@@ -6,7 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { diagnoseLog } = require('../src/shared/logdiag');
-const { requiredJavaMajor } = require('../src/main/javainstall');
+const { requiredJavaMajor, JavaInstaller } = require('../src/main/javainstall');
+const { IniFile } = require('../src/main/util/ini');
 const { withDeadline } = require('../src/main/platforms/unified');
 const { Worlds } = require('../src/main/prism/worlds');
 
@@ -31,6 +32,52 @@ test('Java major for each Minecraft version', () => {
   assert.equal(requiredJavaMajor('24w14a'), 21);
   assert.equal(requiredJavaMajor('23w45a'), 17);
   assert.equal(requiredJavaMajor(''), 0);
+});
+
+test('a profile moved to a newer Minecraft gets the Java it needs, unless the person chose a Java that works', async () => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-java-'));
+  try {
+    const bin = process.platform === 'win32' ? 'javaw.exe' : 'java';
+    const jre = async (home, version) => {
+      await fsp.mkdir(path.join(home, 'bin'), { recursive: true });
+      await fsp.writeFile(path.join(home, 'bin', bin), '');
+      if (version) await fsp.writeFile(path.join(home, 'release'), `JAVA_VERSION="${version}"\n`);
+      return path.join(home, 'bin', bin);
+    };
+    const own = path.join(tmp, 'havihub-java');
+    const engineJava = path.join(tmp, 'launcher', 'java');
+    const java25 = await jre(path.join(own, 'temurin-25'), '25.0.1');
+    // the engine's own download for a 1.21 profile, without a release file
+    const epsilon = await jre(path.join(engineJava, 'java-runtime-epsilon'), '');
+    const mine21 = await jre(path.join(tmp, 'Program Files', 'MyJava21'), '21.0.7');
+    const mine25 = await jre(path.join(tmp, 'Program Files', 'MyJava25'), '25.0.1');
+    const installer = new JavaInstaller({ dir: own, tasks: null, prismJavaDir: async () => engineJava });
+    const profile = async (javaPath) => {
+      const cfg = await IniFile.load(path.join(tmp, `instance-${Math.random()}.cfg`));
+      cfg.set('OverrideJavaLocation', true);
+      cfg.set('JavaPath', javaPath);
+      await cfg.save();
+      return cfg;
+    };
+
+    // a Java the engine set by itself for the old version follows the new one
+    let cfg = await profile(epsilon);
+    assert.equal((await installer.ensureFor(cfg, '26.3')).java, java25);
+    assert.equal(cfg.get('JavaPath'), java25);
+    // a Java the person chose that is too old to run it is replaced too
+    cfg = await profile(mine21);
+    await installer.ensureFor(cfg, '26.3');
+    assert.equal(cfg.get('JavaPath'), java25);
+    // one the person chose that can run it stays
+    cfg = await profile(mine25);
+    assert.equal(await installer.ensureFor(cfg, '26.3'), null);
+    assert.equal(cfg.get('JavaPath'), mine25);
+    cfg = await profile(mine21);
+    assert.equal(await installer.ensureFor(cfg, '1.21.4'), null);
+    assert.equal(cfg.get('JavaPath'), mine21);
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
 });
 
 test('a slow service is given up after its deadline', async () => {

@@ -75,7 +75,16 @@ function guessMajor(home) {
   if (m[1] === 'beta') return 17;
   if (m[1] === 'gamma') return 17;
   if (m[1] === 'delta') return 21;
+  if (m[1] === 'epsilon') return 21;
   return Number(m[1]) || 0;
 }
 
-module.exports = { findJavas, majorOf };
+// The major version of the Java at a java(w) program path, without running
+// it: its "release" file, else its folder's name. 0 when it can't be told.
+async function majorAt(javaExe) {
+  const home = path.dirname(path.dirname(String(javaExe || '')));
+  const rel = await readRelease(home);
+  return majorOf(rel.version) || guessMajor(home);
+}
+
+module.exports = { findJavas, majorOf, majorAt };

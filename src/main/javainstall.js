@@ -11,7 +11,7 @@ const { extractPrefix } = require('./util/zip');
 const { extractTarGz } = require('./util/tar');
 const { exists, listDir } = require('./util/fsx');
 const { UserError, tr } = require('../shared/usertext');
-const { findJavas, majorOf } = require('./java');
+const { findJavas, majorOf, majorAt } = require('./java');
 
 const API = 'https://api.adoptium.net/v3';
 
@@ -150,14 +150,34 @@ class JavaInstaller {
     return p;
   }
 
+  // Whether a Java was set up by Havi Hub or by the engine (its downloads of
+  // Mojang's runtimes), not picked by the person
+  async managed(javaExe) {
+    const dirs = [this.dir, await this.prismJavaDir().catch(() => null)].filter(Boolean);
+    const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+    const file = norm(javaExe);
+    return dirs.some((d) => {
+      const rel = path.relative(norm(d), file);
+      return rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+    });
+  }
+
   // Before starting a profile: the Java it needs, installed if missing, and
-  // set on the profile (unless the user chose a Java for it).
+  // set on the profile. A Java the person chose stays, unless it is too old to
+  // run this Minecraft at all. One set up by Havi Hub or the engine for the
+  // version the profile had before (a clone moved to 26.x, say) follows the
+  // new version.
   async ensureFor(cfg, mcVersion) {
     const major = requiredJavaMajor(mcVersion);
     if (!major) return null;
     if (cfg.get('OverrideJavaLocation', false) === true || String(cfg.get('OverrideJavaLocation', '')) === 'true') {
       const chosen = cfg.get('JavaPath', '');
-      if (chosen && (await exists(chosen))) return null;
+      if (chosen && (await exists(chosen))) {
+        const have = await majorAt(chosen);
+        if (!(await this.managed(chosen))) {
+          if (!have || have >= major) return null;
+        } else if (have === major) return null;
+      }
     }
     let java = await this.installed(major);
     if (!java) java = await this.install(major);
