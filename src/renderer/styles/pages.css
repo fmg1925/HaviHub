@@ -4358,6 +4358,33 @@
 .share-list {
   max-height: 260px;
 }
+/* "Servidor (.zip)": where each mod runs */
+.server-list {
+  max-height: 300px;
+}
+.server-loading {
+  align-items: center;
+  gap: 10px;
+  padding: 12px 2px;
+}
+.server-side {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text2);
+  background: color-mix(in srgb, var(--text2) 14%, transparent);
+}
+.server-side.server {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+.server-side.unsure {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
 .share-status {
   display: flex;
   align-items: center;

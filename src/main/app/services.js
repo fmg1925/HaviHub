@@ -17,6 +17,7 @@ const { Launcher } = require('../prism/launch');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
+const { ServerPack } = require('../platforms/serverpack');
 const { Meta } = require('../platforms/meta');
 const { IniFile } = require('../util/ini');
 const { JavaInstaller } = require('../javainstall');
@@ -124,6 +125,7 @@ async function initPrism() {
           },
         }),
     modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit }),
+    serverpack: new ServerPack({ instances, tasks }),
     meta: new Meta(path.join(app.getPath('userData'), 'cache'), () => state.metaUrl),
     importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),
   };

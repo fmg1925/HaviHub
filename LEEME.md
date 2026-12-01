@@ -304,6 +304,7 @@ Los símbolos son **bloques y objetos de Minecraft** (138: bloque de pasto, dina
    - **CurseForge (.zip)**: el formato de la app de CurseForge. Tus amigos lo abren en CurseForge con **Crear perfil personalizado → Importar → Archivo .zip**, o en Havi Hub y Prism Launcher. Los mods, resource packs y shaders de CurseForge van como enlaces (el archivo pesa poco); lo demás (configuración y archivos de otras fuentes) va dentro del .zip.
    - **Modrinth (.mrpack)**: se abre en la app de Modrinth, Prism Launcher, Havi Hub y otros launchers.
    - **Prism (.zip)**: una copia completa del perfil para Prism Launcher o Havi Hub.
+   - **Servidor (.zip)**: solo lo que necesita un servidor para jugar ese perfil (un modpack de CurseForge o Modrinth, o uno armado a mano). Havi Hub marca solo los mods que también van en el servidor y deja fuera los que son solo de cliente (shaders, minimapas, menús…), según lo que dice cada mod, Modrinth y CurseForge. Los que nadie dice dónde funcionan aparecen como **Sin confirmar** y se incluyen por si acaso. Puedes cambiar cualquiera antes de exportar. El .zip trae los mods, la configuración (`config/`, `defaultconfigs/`, `kubejs/`…) y un `LEEME-SERVIDOR.txt` con el loader y la versión que hay que instalar en el servidor.
 3. Pon nombre, versión y autor, y marca **Incluir mundos** si quieres que vayan tus mundos.
 4. Presiona **Exportar** y elige dónde guardarlo.
 
@@ -473,7 +474,7 @@ La primera versión. Esto es todo lo que trae:
 | **Sincronizar perfiles** con Prism Launcher, CurseForge y la app de Modrinth (los cuatro a la vez), desde una sola ventana | Ajustes → Launcher → Sincronizar perfiles (punto 11) |
 | **Grupos** en mosaicos grandes, con una imagen propia o las de sus perfiles, que se ordenan arrastrando | Mis modpacks / Biblioteca (punto 8) |
 | **Editor de ícono** con 138 bloques y objetos de Minecraft sobre un fondo de color, y tus propias imágenes sin perder calidad | Clic derecho → Cambiar ícono… (punto 9) |
-| **Compartir un perfil** como .zip de CurseForge, .mrpack de Modrinth o .zip de Prism | Clic derecho → Compartir perfil (punto 10) |
+| **Compartir un perfil** como .zip de CurseForge, .mrpack de Modrinth o .zip de Prism, o **exportar solo los mods de servidor** | Clic derecho → Compartir perfil (punto 10) |
 | **Accesos directos** que abren Havi Hub y empiezan a jugar ese perfil | Clic derecho → Crear acceso directo (punto 5) |
 | **Capturas de todos tus perfiles**, con filtros y un visor para copiarlas, abrirlas o borrarlas | Capturas (punto 12) |
 

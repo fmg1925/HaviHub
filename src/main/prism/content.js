@@ -177,6 +177,13 @@ async function readModInfo(file) {
         t = null;
       }
       const m = t && Array.isArray(t.mods) ? t.mods[0] : null;
+      // A Forge / NeoForge mod says it only runs in the game with
+      // clientSideOnly = true (Forge) or displayTest = "IGNORE_SERVER_VERSION"
+      // ("a server doesn't need to have it"; NeoForge and older Forge).
+      let clientOnly = false;
+      if (t) clientOnly = t.clientSideOnly === true || (m && String(m.displayTest || '').toUpperCase() === 'IGNORE_SERVER_VERSION');
+      else clientOnly = /^\s*clientSideOnly\s*=\s*true\b/m.test(modsToml.toString('utf8')) || /^\s*displayTest\s*=\s*["']IGNORE_SERVER_VERSION["']/im.test(modsToml.toString('utf8'));
+      if (clientOnly) info.env = 'client';
       if (m) {
         info.modId = m.modId || '';
         info.name = m.displayName || m.modId || '';

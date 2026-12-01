@@ -177,8 +177,20 @@ const handlers = {
   },
   // what a Prism .zip of this profile would carry of this computer (the share dialog asks)
   'instances.exportSettings': async (id) => need('modpacks').exportSettings(id),
+  // the mods a server of this profile needs, and why (the share dialog's "Servidor" tab)
+  'instances.serverPreview': async (id) => need('serverpack').preview(id),
   'instances.export': async (id, opts = {}) => {
     const inst = await need('instances').get(id);
+    if (opts.format === 'server') {
+      const dest = await saveDialog({
+        defaultPath: path.join(app.getPath('downloads'), `${safeName(inst.name)} (servidor).zip`),
+        filters: [{ name: 'Server', extensions: ['zip'] }],
+      });
+      if (!dest) return '';
+      await need('serverpack').export(id, dest, { mods: Array.isArray(opts.mods) ? opts.mods.slice(0, 5000) : undefined });
+      shell.showItemInFolder(dest);
+      return dest;
+    }
     const ext = opts.format === 'mrpack' ? 'mrpack' : 'zip';
     const curse = opts.format === 'curseforge';
     const dest = await saveDialog({

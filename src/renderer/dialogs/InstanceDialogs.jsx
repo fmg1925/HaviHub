@@ -1,7 +1,7 @@
 // Smaller instance dialogs: clone, share/export, move to group, install results.
 import { useEffect, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
-import { Button, Input, Checkbox, Select, Pills } from '../components/ui.jsx';
+import { Button, Input, Checkbox, Select, Pills, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import { call } from '../lib/api.js';
@@ -68,8 +68,88 @@ function settingLabel(key) {
   return names[key] || key;
 }
 
+// Why a mod goes to the server or stays out (source from serverpack.js classifyMod)
+function serverReason(m) {
+  if (m.source === 'jar') return m.server ? t('El propio mod dice que es de servidor') : t('El propio mod dice que es solo de cliente');
+  if (m.source === 'modrinth') return m.server ? t('Modrinth: funciona en servidores') : t('Modrinth: solo de cliente');
+  if (m.source === 'curseforge') return m.server ? t('CurseForge: funciona en servidores') : t('CurseForge: solo de cliente');
+  if (m.source === 'metadata') return m.server ? t('Datos de la instalación: funciona en servidores') : t('Datos de la instalación: solo de cliente');
+  if (m.source === 'list') return t('Mod conocido como solo de cliente');
+  return t('Nada dice dónde funciona: se incluye por si acaso');
+}
+
+// "Servidor (.zip)": the mods a dedicated server needs, already chosen; the
+// person can change any of them before exporting.
+function ServerExport({ preview, chosen, onToggle, onReset }) {
+  if (preview && preview.error) return <div className="banner warn"><Icon name="alert" size={20} /><span>{preview.error.message}</span></div>;
+  if (!preview) {
+    return (
+      <div className="row server-loading">
+        <Spinner size={18} />
+        <span className="muted">{t('Buscando qué mods van en el servidor…')}</span>
+      </div>
+    );
+  }
+  const changed = preview.mods.some((m) => m.server !== chosen.has(m.fileName));
+  const loader = preview.loader ? `${preview.loader.name} ${preview.loader.version}` : 'Vanilla';
+  return (
+    <>
+      {preview.mods.length ? (
+        <>
+          <div className="import-list-head">
+            <strong>{t('{n} de {total} mods van al servidor', { n: chosen.size, total: preview.mods.length })}</strong>
+            <span className="muted small">
+              {t('Se marcan solos según el propio mod, Modrinth y CurseForge. Puedes cambiar cualquiera.')}
+              {changed ? (
+                <>
+                  {' '}
+                  <button className="link-btn" onClick={onReset}>
+                    {t('Volver a lo recomendado')}
+                  </button>
+                </>
+              ) : null}
+            </span>
+          </div>
+          <div className="import-list share-list server-list">
+            {preview.mods.map((m) => {
+              const on = chosen.has(m.fileName);
+              return (
+                <div key={m.fileName} className={`import-row ${on ? 'on' : ''}`} onClick={() => onToggle(m.fileName, !on)}>
+                  <Checkbox checked={on} onChange={(v) => onToggle(m.fileName, v)} />
+                  <span className="import-row-main">
+                    <strong title={m.fileName}>{m.name}</strong>
+                    <small className="muted">
+                      {m.version ? `${m.version} · ` : ''}
+                      {serverReason(m)}
+                    </small>
+                  </span>
+                  <span className={`server-side ${m.server ? (m.sure ? 'server' : 'unsure') : 'client'}`}>{m.server ? (m.sure ? t('Servidor') : t('Sin confirmar')) : t('Solo cliente')}</span>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <p className="muted">{t('Este perfil no tiene mods activados.')}</p>
+      )}
+      {preview.offline ? (
+        <div className="banner warn">
+          <Icon name="alert" size={20} />
+          <span>{t('No se pudo consultar Modrinth: solo se usó lo que dice cada mod. Revisa la lista antes de exportar.')}</span>
+        </div>
+      ) : null}
+      <p className="muted small">{preview.folders.length ? t('También se incluye la configuración: {list}. Quedan fuera los mundos, resource packs, shaders y tus opciones del juego.', { list: preview.folders.map((f) => `${f}/`).join(', ') }) : t('Quedan fuera los mundos, resource packs, shaders y tus opciones del juego.')}</p>
+      <div className="info-box">
+        <Icon name="info" size={18} />
+        <span>{t('En el servidor instala {loader} para Minecraft {mc} y copia ahí el contenido del .zip. Trae un LEEME-SERVIDOR.txt con los pasos.', { loader, mc: preview.mcVersion || '?' })}</span>
+      </div>
+    </>
+  );
+}
+
 // "Compartir perfil": a CurseForge modpack (.zip, what the CurseForge app
-// imports), a Modrinth modpack (.mrpack) or a Prism instance (.zip).
+// imports), a Modrinth modpack (.mrpack), a Prism instance (.zip) or the mods
+// and configuration a server of this profile needs (.zip).
 export function ShareDialog({ instance, onResolve }) {
   const app = useApp();
   const [format, setFormat] = useState('curseforge');
@@ -82,6 +162,32 @@ export function ShareDialog({ instance, onResolve }) {
   // this PC's commands, Java and variables: left out of a Prism .zip unless checked
   const [personal, setPersonal] = useState([]);
   const [sharePersonal, setSharePersonal] = useState(false);
+  // server: what goes to the server (asked once, when its tab opens)
+  const [serverPv, setServerPv] = useState(null);
+  const [serverMods, setServerMods] = useState(() => new Set());
+  const recommended = (pv) => new Set(pv.mods.filter((m) => m.server).map((m) => m.fileName));
+  useEffect(() => {
+    if (format !== 'server' || serverPv) return undefined;
+    let alive = true;
+    call('instances.serverPreview', instance.id).then(
+      (pv) => {
+        if (!alive) return;
+        setServerPv(pv);
+        setServerMods(recommended(pv));
+      },
+      (e) => alive && setServerPv({ error: e }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [format, instance.id, serverPv]);
+  const toggleServerMod = (fileName, on) =>
+    setServerMods((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(fileName);
+      else next.delete(fileName);
+      return next;
+    });
   useEffect(() => {
     let alive = true;
     if (format === 'zip') call('instances.exportSettings', instance.id).then((list) => alive && setPersonal(list || []), () => {});
@@ -92,7 +198,14 @@ export function ShareDialog({ instance, onResolve }) {
   const exportFile = async () => {
     setBusy(true);
     try {
-      const opts = format === 'mrpack' ? { format, name, version, summary } : format === 'curseforge' ? { format, name, version, author, includeWorlds } : { format, includeWorlds, personalSettings: sharePersonal ? 'keep' : 'drop' };
+      const opts =
+        format === 'mrpack'
+          ? { format, name, version, summary }
+          : format === 'curseforge'
+            ? { format, name, version, author, includeWorlds }
+            : format === 'server'
+              ? { format, mods: [...serverMods] }
+              : { format, includeWorlds, personalSettings: sharePersonal ? 'keep' : 'drop' };
       const dest = await call('instances.export', instance.id, opts);
       if (dest) {
         app.toast(t('Exportado en {p}', { p: dest }), { type: 'success' });
@@ -109,13 +222,13 @@ export function ShareDialog({ instance, onResolve }) {
       icon="share"
       className="share-dialog"
       onClose={() => onResolve(null)}
-      width={600}
+      width={680}
       footer={
         <>
           <Button variant="ghost" onClick={() => onResolve(null)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="primary" icon="shareBox" loading={busy} onClick={exportFile}>
+          <Button variant="primary" icon="shareBox" loading={busy} disabled={format === 'server' && (!serverPv || Boolean(serverPv.error))} onClick={exportFile}>
             {t('Exportar')}
           </Button>
         </>
@@ -129,6 +242,7 @@ export function ShareDialog({ instance, onResolve }) {
             { value: 'curseforge', label: t('CurseForge (.zip)'), logo: 'curseforge' },
             { value: 'mrpack', label: t('Modrinth (.mrpack)'), logo: 'modrinth' },
             { value: 'zip', label: t('Prism (.zip)'), logo: 'prism' },
+            { value: 'server', label: t('Servidor (.zip)'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
           ]}
         />
         {format === 'curseforge' ? (
@@ -152,6 +266,11 @@ export function ShareDialog({ instance, onResolve }) {
               <Icon name="info" size={18} />
               <span>{t('Los códigos de perfil de CurseForge solo los crea la app de CurseForge con tu cuenta y duran 7 días. Para compartir con código: importa este .zip en CurseForge y usa "Compartir perfil" ahí.')}</span>
             </div>
+          </>
+        ) : format === 'server' ? (
+          <>
+            <p className="muted">{t('Lo que necesita un servidor para este perfil: los mods que también funcionan en el servidor y su configuración. Los mods solo de cliente (shaders, minimapas, menús…) se quedan fuera.')}</p>
+            <ServerExport preview={serverPv} chosen={serverMods} onToggle={toggleServerMod} onReset={() => serverPv && serverPv.mods && setServerMods(recommended(serverPv))} />
           </>
         ) : format === 'mrpack' ? (
           <>
