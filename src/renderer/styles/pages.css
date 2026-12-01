@@ -597,7 +597,7 @@
 .inst-running {
   position: absolute;
   left: 8px;
-  top: 200px;
+  top: calc(var(--tile, 236px) - 36px); /* just above the image's lower edge, whatever the card size */
   z-index: 2;
   background: var(--success);
   color: #fff;
@@ -635,9 +635,11 @@
 }
 .inst-card-actions {
   position: absolute;
+  /* below the name and the source, which move up 74px on hover; it follows
+     the card size (- / + in the toolbar) so it never covers them or gets cut */
   left: 16px;
-  top: 259px;
-  width: 206px;
+  top: calc(var(--tile, 236px) + 23px);
+  width: calc(var(--tile, 236px) - 30px);
   height: 45px;
   display: flex;
   gap: 1px;
