@@ -128,6 +128,41 @@ test('update check and update', async () => {
   assert.ok(!files.some((f) => f.startsWith('appleskin-1.3.0')));
 });
 
+test('a cloned profile moved to another Minecraft version gets the mods of that version', async () => {
+  const src = await instances.create({ name: 'Clone source', mcVersion: '26.2', loader: 'fabric', loaderVersion: '0.20.1' });
+  const r = await platforms.install({ source: 'curseforge', projectId: '238222', instanceId: src, type: 'mod' });
+  assert.equal(r.installed.length, 1, JSON.stringify(r));
+  const modsOf = (id) => fs.readdirSync(path.join(data, 'instances', id, 'minecraft', 'mods')).filter((f) => f.endsWith('.jar'));
+  // what an update check offers, as "file now -> file offered"
+  const offered = async (id) => Object.entries((await platforms.checkUpdates(id, 'mods')).updates).map(([f, u]) => `${f} -> ${u.versionNumber}`);
+  const forVersion = (list, mc) => list.length > 0 && list.every((x) => x.split(' -> ')[1].startsWith(`jei-fabric-${mc}-`));
+  assert.ok(modsOf(src).every((f) => f.startsWith('jei-fabric-26.2-')), modsOf(src).join(','));
+  const before = await offered(src);
+  assert.ok(before.every((x) => x.split(' -> ')[1].startsWith('jei-fabric-26.2-')), before.join(','));
+
+  const clone = await instances.clone(src, { name: 'Clone moved' });
+  assert.deepEqual(await offered(clone), before);
+
+  // to another version: the answer kept for the old one no longer counts
+  await instances.setVersion(clone, { mcVersion: '1.21.1' });
+  assert.equal(await platforms.cachedUpdates(clone, 'mods'), null);
+  const up = await offered(clone);
+  assert.ok(forVersion(up, '1.21.1'), up.join(','));
+  await platforms.updateAll(clone, 'mods');
+  assert.ok(modsOf(clone).length === 1 && modsOf(clone)[0].startsWith('jei-fabric-1.21.1-'), modsOf(clone).join(','));
+
+  // and back again, even when the file for that version has a lower id
+  await instances.setVersion(clone, { mcVersion: '26.2' });
+  const back = await offered(clone);
+  assert.ok(forVersion(back, '26.2'), back.join(','));
+  await platforms.updateAll(clone, 'mods');
+  assert.ok(modsOf(clone).length === 1 && modsOf(clone)[0].startsWith('jei-fabric-26.2-'), modsOf(clone).join(','));
+
+  // the original profile was left as it was, and its last check still counts
+  assert.ok(modsOf(src).every((f) => f.startsWith('jei-fabric-26.2-')), modsOf(src).join(','));
+  assert.ok(await platforms.cachedUpdates(src, 'mods'));
+});
+
 test('curseforge install with blocked file reported', async () => {
   const id = await instances.create({ name: 'CF test', mcVersion: '26.2', loader: 'fabric', loaderVersion: '0.20.1' });
   const ok = await platforms.install({ source: 'curseforge', projectId: '238222', instanceId: id, type: 'mod' });

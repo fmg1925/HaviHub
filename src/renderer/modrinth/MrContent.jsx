@@ -122,7 +122,8 @@ export default function MrContent({ instance }) {
         setWorld((w) => w || (l[0] ? l[0].folder : ''));
       })
       .catch(() => setWorlds([]));
-  }, [instance.id]);
+    // also when the profile moves to another game version or loader: its updates are others
+  }, [instance.id, instance.mcVersion, instance.loader && instance.loader.id]);
   useEffect(() => {
     if (lists) load();
     if (filter === 'datapacks') loadDatapacks();

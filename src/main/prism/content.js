@@ -360,7 +360,7 @@ class Content {
         env,
         modId: info.modId || '',
         meta: m
-          ? { provider: m.provider, projectId: m.projectId, fileId: m.fileId, slug: m.slug, releaseType: m.releaseType, lockUpdate: m.lockUpdate, hash: m.download.hash, hashFormat: m.download['hash-format'] }
+          ? { provider: m.provider, projectId: m.projectId, fileId: m.fileId, slug: m.slug, releaseType: m.releaseType, lockUpdate: m.lockUpdate, mcVersions: m.mcVersions, hash: m.download.hash, hashFormat: m.download['hash-format'] }
           : null,
       });
     }

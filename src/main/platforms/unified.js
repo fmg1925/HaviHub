@@ -147,6 +147,11 @@ function withDeadline(p, ms) {
     }),
   ]).finally(() => clearTimeout(timer));
 }
+// What an update check depends on besides the files: the game version and the
+// loader. A check made before they changed (a clone moved to another version,
+// or a change made from Prism) no longer counts.
+const profileKey = (instance) => `${(instance && instance.mcVersion) || ''}|${(instance && instance.loader && instance.loader.id) || ''}`;
+
 const serviceError = (e) => ({ code: (e && e.code) || 'ERROR', message: (e && e.message) || String(e) });
 
 class Platforms {
@@ -620,7 +625,10 @@ class Platforms {
               (x) => (!mc.length || x.gameVersion === mc[0]) && (kind !== 'mods' || !loaderType || x.modLoader === loaderType || x.modLoader == null) && x.releaseType - 1 <= pref,
             );
             const best = candidates.sort((a, b) => b.fileId - a.fileId)[0];
-            if (best && String(best.fileId) !== String(it.meta.fileId) && best.fileId > Number(it.meta.fileId)) {
+            // a lower file id is only "older" for the same game version: after moving
+            // the profile to an older Minecraft, its file is the one to go to
+            const forOtherVersion = mc.length && it.meta.mcVersions && it.meta.mcVersions.length && !it.meta.mcVersions.includes(mc[0]);
+            if (best && String(best.fileId) !== String(it.meta.fileId) && (best.fileId > Number(it.meta.fileId) || forOtherVersion)) {
               updates[it.fileName] = { source: 'curseforge', projectId: String(mod.id), versionId: String(best.fileId), versionNumber: best.filename, type: ['', 'release', 'beta', 'alpha'][best.releaseType] || 'release' };
             }
           }
@@ -630,14 +638,22 @@ class Platforms {
       }
     }
 
-    const res = { updates, identified, errors, checkedAt: Date.now() };
+    const res = { updates, identified, errors, checkedAt: Date.now(), profile: profileKey(instance) };
     // with a service down, check again next time instead of keeping a partial answer
     if (!Object.keys(errors).length) this.updateCache.set(`${instanceId}|${kind}|${world || ''}`, res);
     return res;
   }
 
-  cachedUpdates(instanceId, kind = 'mods', world) {
-    return this.updateCache.get(`${instanceId}|${kind}|${world || ''}`) || null;
+  async cachedUpdates(instanceId, kind = 'mods', world) {
+    const key = `${instanceId}|${kind}|${world || ''}`;
+    const res = this.updateCache.get(key);
+    if (!res) return null;
+    const instance = await this.instances.get(instanceId).catch(() => null);
+    if (!instance || res.profile !== profileKey(instance)) {
+      this.updateCache.delete(key);
+      return null;
+    }
+    return res;
   }
 
   async applyUpdate(instanceId, kind, fileName, upd, { world, reason = 'update' } = {}) {
@@ -664,7 +680,7 @@ class Platforms {
           if (p) await fsp.rename(p, `${p}.disabled`).catch(() => {});
         }
       }
-      const cache = this.cachedUpdates(instanceId, kind, world);
+      const cache = await this.cachedUpdates(instanceId, kind, world);
       if (cache) delete cache.updates[fileName];
       this.emit('content:changed', { instanceId, kind });
       return result;
@@ -679,7 +695,7 @@ class Platforms {
     const it = items.find((i) => i.fileName === fileName);
     if (!it) throw new UserError('Ese archivo ya no está en el perfil');
     if (it.meta && it.meta.provider && it.meta.projectId) return { source: it.meta.provider, projectId: String(it.meta.projectId), versionId: String(it.meta.fileId || ''), versionNumber: it.meta.versionNumber || it.version || '', item: it };
-    const cached = this.cachedUpdates(instanceId, kind, world);
+    const cached = await this.cachedUpdates(instanceId, kind, world);
     if (cached && cached.identified && cached.identified[fileName]) return { ...cached.identified[fileName], projectId: String(cached.identified[fileName].projectId), versionId: String(cached.identified[fileName].versionId), item: it };
     if (it.isDir) return null;
     try {
@@ -782,7 +798,7 @@ class Platforms {
   }
 
   async updateAll(instanceId, kind = 'mods', { world } = {}) {
-    const cache = this.cachedUpdates(instanceId, kind, world) || (await this.checkUpdates(instanceId, kind, { world }));
+    const cache = (await this.cachedUpdates(instanceId, kind, world)) || (await this.checkUpdates(instanceId, kind, { world }));
     const out = { installed: [], skipped: [], blocked: [], failed: [] };
     for (const [fileName, upd] of Object.entries(cache.updates)) {
       try {
