@@ -142,7 +142,7 @@ Ya resueltas en esta rama, de la primera versión de esta lista: la vuelta atrá
 
 1. **Actualizar modpacks instalados**, de CurseForge y Modrinth. La información ya se guarda en `instance.cfg` (`ManagedPack*`). Es la carencia más visible frente a Prism y a las apps oficiales.
 2. **Compartir la lógica entre diseños:** un hook como `useInstanceContent` para `ContentTab` y `MrContent`, y lo mismo para Inicio, Biblioteca e Instancia. Conviene hacerlo antes de agregar funciones grandes.
-3. **Dividir `main.js`** en archivos `ipc/<tema>.js` y validar los argumentos de cada método (cierra el hallazgo 5, `prism.setSettings`).
+3. **Validar los argumentos de cada método del IPC** (cierra el hallazgo 5, `prism.setSettings`). La división de `main.js` ya está hecha: el arranque queda en `main.js`, las partes en `src/main/app/` y cada área del IPC en `src/main/app/api/<tema>.js`, sin cambiar lo que hace.
 4. **Cuentas mientras el juego corre:** el motor guarda sus cuentas desde memoria y podría pisar una cuenta agregada en Havi Hub en ese rato. Hay que probarlo con el juego real.
 5. **CI:** correr al menos `scripts/e2e.mjs` con Xvfb (ahora pasa entero) y agregar ESLint y Prettier. `auto-merge.yml` sigue poniendo como autor del commit al dueño del primer commit de `main`, aunque lo haya escrito otra persona.
 6. **Funciones que faltan frente a Prism:** editor de versión avanzado, ATLauncher, FTB y Technic, y macOS.

@@ -1,0 +1,176 @@
+// API: the app itself — its state and settings, the data folder, files and
+// windows, the clipboard, the Linux menu entry, background tasks and closing.
+const { shell, dialog, clipboard, nativeImage } = require('electron');
+const path = require('node:path');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const http = require('../../util/http');
+const { exists } = require('../../util/fsx');
+const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = require('../../prism/shortcuts');
+const { UserError } = require('../../../shared/usertext');
+const state = require('../state');
+const env = require('../env');
+const { defaultDataDir, installKind, systemLocale } = require('../system');
+const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
+const { initPrism } = require('../services');
+const { emit, pageReady } = require('../events');
+const { hideToTray, quitApp, closeAnswered } = require('../tray');
+const { rezoom } = require('../window');
+const { gameSound } = require('../game-assets');
+const { syncLinuxMenu } = require('../linux-menu');
+const { takePendingLaunch } = require('../launch-args');
+const { pickFiles, saveDialog } = require('../helpers');
+
+// files the interface may open: folders and pictures (see 'app.openPath')
+const OPENABLE_FILE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+
+const handlers = {
+  // ---- app ----
+  'app.state': async () => ({
+    config: state.config.snapshot(),
+    prism: state.ctx ? { dataDir: state.ctx.dataDir, ok: true, defaultDataDir: defaultDataDir() } : { dataDir: '', ok: false, defaultDataDir: defaultDataDir() },
+    engine: state.engine ? state.engine.status() : null,
+    sharing: state.sharing ? await state.sharing.status().catch(() => null) : null,
+    platform: process.platform,
+    version: env.APP_VERSION,
+    installKind: installKind(),
+    locale: systemLocale(),
+    totalMemoryMb: Math.round(os.totalmem() / 1024 / 1024),
+    cfKeySource: curseforgeKeySource(),
+    cfBuiltin: Boolean(CF_BUILD_KEY),
+    clockOffset: env.CLOCK_OFFSET,
+  }),
+  // a sound of the game (fireworks, the scare), or null if it is not on this computer
+  'season.sound': async (name) => {
+    return gameSound(name);
+  },
+  'app.updateConfig': async (patch) => {
+    await state.config.update(patch);
+    emit('config:changed');
+    if (patch && ('uiScale' in patch || 'autoScale' in patch)) {
+      rezoom();
+    }
+    return state.config.snapshot();
+  },
+  'app.setConfigKey': async (key, value) => {
+    await state.config.replaceKey(key, value);
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  // Advanced: use another folder for Havi Hub's data (files are not moved)
+  'app.setDataDir': async (dir) => {
+    if (dir) await fsp.mkdir(dir, { recursive: true });
+    await state.config.update({ dataDir: dir || '' });
+    await initPrism();
+    emit('instances:changed', {});
+    emit('accounts:changed', {});
+    emit('skins:changed', {});
+    return handlers['app.state']();
+  },
+  'app.setEngineExe': async (exe) => {
+    if (exe && !(await exists(exe))) throw new UserError('No se encontró el ejecutable indicado');
+    await state.config.update({ engineExe: exe || '' });
+    if (!exe) state.engine.check({ force: true });
+    return state.engine.status();
+  },
+  'app.openDataDir': async () => state.ctx && shell.openPath(state.ctx.dataDir),
+  'app.openExternal': async (url) => {
+    if (/^https?:\/\//i.test(url)) await shell.openExternal(url);
+  },
+  // folders and pictures (the interface opens nothing else): opening any other
+  // file would run it if it is a program
+  'app.openPath': async (p) => {
+    const st = await fsp.stat(String(p || '')).catch(() => null);
+    if (!st || (!st.isDirectory() && !OPENABLE_FILE.test(String(p)))) throw new UserError('Havi Hub solo abre carpetas e imágenes.');
+    return shell.openPath(p);
+  },
+  'app.showItem': async (p) => shell.showItemInFolder(p),
+  'app.pickFiles': async (opts) => pickFiles(opts),
+  'app.pickFolder': async (opts = {}) => {
+    const r = await dialog.showOpenDialog(state.win, { properties: ['openDirectory', 'createDirectory'], title: opts.title, defaultPath: opts.defaultPath });
+    return r.canceled ? '' : r.filePaths[0];
+  },
+  'app.saveDialog': async (opts = {}) => saveDialog(opts),
+  'app.window': async (action) => {
+    if (!state.win) return false;
+    if (action === 'minimize') state.win.minimize();
+    else if (action === 'maximize') state.win.isMaximized() ? state.win.unmaximize() : state.win.maximize();
+    else if (action === 'close') state.win.close();
+    return state.win.isMaximized();
+  },
+  'app.copyImage': async (p) => {
+    const image = nativeImage.createFromPath(p);
+    if (image.isEmpty()) throw new UserError('No se pudo leer la imagen');
+    // Electron's newer clipboard takes items by type (like the web one); the older one takes the image
+    const { ClipboardItem } = require('electron');
+    if (typeof ClipboardItem === 'function') {
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) })]);
+    } else clipboard.writeImage(image);
+    return true;
+  },
+  'app.copyText': async (t) => {
+    clipboard.writeText(String(t));
+    return true;
+  },
+  'app.fetchImage': async (url) => {
+    // Remote image -> data URL (avoids CORS issues in the 3D skin viewer)
+    if (!/^https:\/\//.test(url)) throw new UserError('URL inválida');
+    const buf = await http.getBuffer(url);
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  },
+
+  // ---- Linux: Havi Hub in the application menu
+  'linux.menuState': async () => {
+    if (process.platform !== 'linux') return { supported: false };
+    const st = await userMenuEntryState();
+    return { supported: true, appImage: Boolean(process.env.APPIMAGE), ...st, enabled: state.config.get().linuxMenu !== false };
+  },
+  'linux.menuInstall': async () => {
+    await state.config.update({ linuxMenu: true });
+    return syncLinuxMenu(true);
+  },
+  'linux.menuRemove': async () => {
+    await state.config.update({ linuxMenu: false });
+    await removeUserMenuEntry();
+    return handlers['linux.menuState']();
+  },
+  'linux.menuInstallSystem': async () => {
+    if (!process.env.APPIMAGE) throw new UserError('Esta opción es para la versión AppImage. Con el paquete .deb, Havi Hub ya aparece para todos los usuarios.');
+    const iconFile = path.join(env.RENDERER_DIR, 'static', 'icon.png');
+    const r = await installSystemMenuEntry({ appImage: process.env.APPIMAGE, iconFile });
+    return { ...r, ...(await handlers['linux.menuState']()) };
+  },
+  // ---- tasks ----
+  'tasks.list': async () => (state.services ? state.services.tasks.list() : []),
+  'tasks.clear': async () => state.services && state.services.tasks.clearFinished(),
+  'tasks.cancel': async (id) => (state.services ? state.services.tasks.cancel(Number(id)) : false),
+  // the instance a shortcut asked to start (taken once)
+  'app.takePendingLaunch': async () => takePendingLaunch(),
+  // the page of a window that woke up from the tray is ready (sleep.js)
+  'ui.ready': async () => {
+    pageReady();
+    return true;
+  },
+  // The answer to "there are tasks running" when the window was being closed
+  'app.closeChoice': async (choice) => {
+    closeAnswered();
+    if (choice === 'background') {
+      hideToTray({ reason: 'close' });
+      return true;
+    }
+    if (choice !== 'stop') return false;
+    const tasks = state.services && state.services.tasks;
+    if (tasks) {
+      await tasks.cancelAll();
+      // moving folders can't stop half way: close as soon as that ends
+      if (tasks.running().length) {
+        emit('app:closing', { waiting: tasks.running().map((t) => t.title) });
+        await tasks.waitForUncancelable();
+      }
+    }
+    quitApp(true);
+    return true;
+  },
+};
+
+module.exports = handlers;

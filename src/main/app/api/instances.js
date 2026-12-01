@@ -1,0 +1,219 @@
+// API: the profiles (instances) — making, naming, grouping and picturing
+// them, their settings and version, starting and stopping them, shortcuts,
+// export and import, repair, and the ones synced with CurseForge / Modrinth.
+const { app, shell, nativeImage } = require('electron');
+const path = require('node:path');
+const fsp = require('node:fs/promises');
+const http = require('../../util/http');
+const { safeName } = require('../../util/fsx');
+const { pathFromUrl } = require('../../urls');
+const groups = require('../../prism/groups');
+const { gameDirOf } = require('../../prism/instances');
+const { createDesktopShortcut } = require('../../prism/shortcuts');
+const { cleanEnv } = require('../../../shared/envvars');
+const { LIMITS, cleanText } = require('../../../shared/limits.js');
+const { UserError } = require('../../../shared/usertext');
+const state = require('../state');
+const env = require('../env');
+const { selfCommand } = require('../system');
+const { need } = require('../services');
+const { emit } = require('../events');
+const { hideToTray } = require('../tray');
+const { repairInstance } = require('../repair');
+const { trash, pickFiles, saveDialog, toBuffer } = require('../helpers');
+
+const handlers = {
+  // ---- instances ----
+  'instances.list': async () => need('instances').list(),
+  'instances.get': async (id) => need('instances').get(id),
+  'instances.counts': async (id) => need('instances').counts(id),
+  'instances.create': async (opts) => {
+    let imagePng = toBuffer(opts.imagePng);
+    // a picture from the web (a server's icon)
+    if (!imagePng && opts.iconUrl && /^https:\/\//.test(opts.iconUrl)) imagePng = await http.getBuffer(opts.iconUrl).catch(() => undefined);
+    const id = await need('instances').create({ ...opts, name: cleanText(opts.name, LIMITS.instanceName), group: cleanText(opts.group, LIMITS.groupName), imagePng });
+    emit('instances:changed', {});
+    return id;
+  },
+  'instances.rename': async (id, name) => {
+    await need('instances').rename(id, cleanText(name, LIMITS.instanceName));
+    emit('instances:changed', {});
+  },
+  'instances.setGroup': async (id, group) => {
+    await need('instances').setGroup(id, cleanText(group, LIMITS.groupName));
+    emit('instances:changed', {});
+  },
+  'instances.createGroup': async (name) => {
+    const n = cleanText(name, LIMITS.groupName);
+    if (!n) throw new UserError('El grupo necesita un nombre');
+    const extra = new Set(state.config.get().extraGroups || []);
+    extra.add(n);
+    await state.config.replaceKey('extraGroups', [...extra]);
+    emit('instances:changed', {});
+  },
+  'instances.renameGroup': async (from, to) => {
+    const t = cleanText(to, LIMITS.groupName);
+    if (!t) throw new UserError('El grupo necesita un nombre');
+    await groups.renameGroup(state.ctx, from, t);
+    await state.config.replaceKey('extraGroups', (state.config.get().extraGroups || []).map((g) => (g === from ? t : g)));
+    await need('instances').renameGroupImage(from, t);
+    emit('instances:changed', {});
+  },
+  'instances.deleteGroup': async (name) => {
+    await groups.deleteGroup(state.ctx, name);
+    await state.config.replaceKey('extraGroups', (state.config.get().extraGroups || []).filter((g) => g !== name));
+    await need('instances').resetGroupImage(name);
+    emit('instances:changed', {});
+  },
+  // the picture on a group's card: a picture of the user's or an icon made in the editor
+  'instances.setGroupImage': async (name, bytes, opts) => {
+    const n = cleanText(name, LIMITS.groupName);
+    if (!n) throw new UserError('El grupo necesita un nombre');
+    await need('instances').setGroupImage(n, toBuffer(bytes), opts || {});
+    emit('instances:changed', {});
+  },
+  'instances.resetGroupImage': async (name) => {
+    await need('instances').resetGroupImage(cleanText(name, LIMITS.groupName));
+    emit('instances:changed', {});
+  },
+  'instances.setImage': async (id, bytes, opts) => {
+    await need('instances').setImage(id, toBuffer(bytes), opts || {});
+    emit('instances:changed', {});
+  },
+  'instances.resetImage': async (id) => {
+    await need('instances').resetImage(id);
+    emit('instances:changed', {});
+  },
+  'instances.clone': async (id, opts) => {
+    const o = opts || {};
+    const newId = await need('instances').clone(id, { ...o, name: cleanText(o.name, LIMITS.instanceName), group: o.group ? cleanText(o.group, LIMITS.groupName) : o.group });
+    emit('instances:changed', {});
+    return newId;
+  },
+  'instances.remove': async (id) => {
+    // a synced instance only loses its link: the shared folder stays for the others
+    const root = await need('instances').locate(id);
+    await need('sync').forgetInstance(id, gameDirOf(root)).catch(() => {});
+    await need('instances').remove(id, trash);
+    emit('instances:changed', {});
+  },
+  'instances.getSettings': async (id) => need('instances').getSettings(id),
+  'instances.setSettings': async (id, patch) => {
+    const p = { ...(patch || {}) };
+    if ('name' in p) {
+      p.name = cleanText(p.name, LIMITS.instanceName);
+      if (!p.name) throw new UserError('El nombre no puede estar vacío');
+    }
+    for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && v.length > LIMITS.textarea) p[k] = v.slice(0, LIMITS.textarea);
+    if ('Env' in p && p.Env !== undefined) p.Env = cleanEnv(p.Env);
+    const r = await need('instances').setSettings(id, p);
+    emit('instances:changed', {});
+    return r;
+  },
+  'instances.setVersion': async (id, v) => {
+    await need('instances').setVersion(id, v);
+    emit('instances:changed', {});
+  },
+  'instances.openFolder': async (id, sub) => {
+    const root = await need('instances').locate(id);
+    const target = sub ? path.join(gameDirOf(root), sub) : gameDirOf(root);
+    await fsp.mkdir(target, { recursive: true });
+    return shell.openPath(target);
+  },
+  'instances.openRoot': async (id) => shell.openPath(await need('instances').locate(id)),
+  'instances.launch': async (id, opts = {}) => {
+    let profile = opts.profile;
+    const instSettings = await need('instances').getSettings(id).catch(() => ({}));
+    const ownAccount = String(instSettings.UseAccountForInstance) === 'true';
+    // a crash is shown by Havi Hub (its log), not by the engine's console
+    if (String(instSettings.OverrideConsole) === 'true' && String(instSettings.ShowConsoleOnError) !== 'false') await need('instances').setSettings(id, { ShowConsoleOnError: false }).catch(() => {});
+    const accounts = opts.offline ? [] : await need('accounts').list().catch(() => []);
+    if (!profile && !opts.offline && !ownAccount) {
+      const active = accounts.find((a) => a.active);
+      if (active) profile = active.name;
+    }
+    // an account signed in with another Microsoft app: the engine would refuse
+    // it with its own window, so Havi Hub asks for the sign-in first
+    const using = ownAccount ? accounts.find((a) => a.id === String(instSettings.InstanceAccountId || '')) : accounts.find((a) => a.name === profile);
+    if (using && using.needsLogin) {
+      const e = new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name });
+      e.code = 'NEEDS_LOGIN';
+      e.data = { account: using.name };
+      throw e;
+    }
+    const r = await need('launcher').launch(id, { ...opts, profile });
+    const c = state.config.get();
+    if (!r.already) {
+      if (c.closeOnLaunch) setTimeout(() => app.quit(), 1500);
+      else if (c.trayOnLaunch) hideToTray({ gameName: ((await need('instances').get(id).catch(() => null)) || {}).name || '', reason: 'game' });
+      else if (c.minimizeOnLaunch && state.win) state.win.minimize();
+    }
+    return r;
+  },
+  'instances.stop': async (id) => need('launcher').stop(id),
+  'instances.applyKeys': async () => need('instances').applyKeys((id) => need('launcher').isRunning(id)),
+  // a modpack that brought its own key bindings: the person chose theirs (modpacks.js, packKeys)
+  'instances.applyKeysTo': async (id) => need('instances').applyKeysTo(id),
+  'instances.running': async () => (state.services && state.services.launcher ? state.services.launcher.runningIds() : []),
+  'instances.shortcut': async (id) => {
+    const inst = await need('instances').get(id);
+    let png = null;
+    if (inst.icon) {
+      try {
+        png = await fsp.readFile(pathFromUrl(inst.icon));
+      } catch {
+        png = null;
+      }
+    }
+    if (png && (png.length < 8 || png.readUInt32BE(0) !== 0x89504e47)) {
+      // JPG/other icons: convert to PNG for the shortcut's .ico
+      const img = png.length >= 8 ? nativeImage.createFromBuffer(png) : null;
+      png = img && !img.isEmpty() ? img.toPNG() : null;
+    }
+    // The shortcut opens Havi Hub (not the engine) and starts the instance
+    const { exe, preArgs } = selfCommand();
+    if (!png) png = await fsp.readFile(path.join(env.RENDERER_DIR, 'static', 'icon.png')).catch(() => null);
+    return createDesktopShortcut({ electron: { app, shell }, exe, preArgs, instanceId: id, name: inst.name, iconPng: png, instanceRoot: inst.root });
+  },
+  // what a Prism .zip of this profile would carry of this computer (the share dialog asks)
+  'instances.exportSettings': async (id) => need('modpacks').exportSettings(id),
+  'instances.export': async (id, opts = {}) => {
+    const inst = await need('instances').get(id);
+    const ext = opts.format === 'mrpack' ? 'mrpack' : 'zip';
+    const curse = opts.format === 'curseforge';
+    const dest = await saveDialog({
+      defaultPath: path.join(app.getPath('downloads'), `${safeName(inst.name)}${curse ? ' (CurseForge)' : ''}.${ext}`),
+      filters: [{ name: ext === 'mrpack' ? 'Modrinth modpack' : curse ? 'CurseForge modpack' : 'Prism instance', extensions: [ext] }],
+    });
+    if (!dest) return '';
+    if (ext === 'mrpack') await need('modpacks').exportMrpack(id, dest, opts);
+    else if (curse) await need('modpacks').exportCurseZip(id, dest, { name: cleanText(opts.name, LIMITS.instanceName), version: cleanText(opts.version, LIMITS.version) || '1.0.0', author: cleanText(opts.author, 64), includeWorlds: Boolean(opts.includeWorlds) });
+    else await need('modpacks').exportZip(id, dest, { includeWorlds: opts.includeWorlds !== false, personalSettings: opts.personalSettings === 'keep' ? 'keep' : 'drop' });
+    shell.showItemInFolder(dest);
+    return dest;
+  },
+  // A Prism instance that would run something on this computer when it starts
+  // (its commands, a Java of its own…): the first call returns what it found
+  // ({ confirm: 'launchSettings' }) and the page asks; the second one says
+  // whether those settings stay (launchSettings: 'keep' | 'drop').
+  'instances.import': async (opts = {}) => {
+    const files = opts.path ? [opts.path] : await pickFiles({ filters: [{ name: 'Modpacks / instancias', extensions: ['zip', 'mrpack'] }] });
+    if (!files.length) return null;
+    if (opts.launchSettings !== 'keep' && opts.launchSettings !== 'drop') {
+      const settings = await need('modpacks').archiveLaunchSettings(files[0]);
+      if (settings.length) return { confirm: 'launchSettings', path: files[0], settings };
+    }
+    const r = await need('modpacks').importArchive(files[0], { group: opts.group, launchSettings: opts.launchSettings });
+    emit('instances:changed', {});
+    return r;
+  },
+  'instances.repair': async (id) => repairInstance(id),
+
+  // ---- profiles synced with CurseForge / Modrinth
+  'sync.scan': async () => need('sync').scan(),
+  'sync.link': async (opts) => need('sync').link(opts),
+  'sync.bring': async (ref) => need('sync').bringToHavi(ref),
+  'sync.detach': async (groupId, dir) => need('sync').detach(groupId, dir),
+};
+
+module.exports = handlers;

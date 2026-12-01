@@ -32,6 +32,7 @@ npm test       # unit tests
 The project is organized as follows:
 
 - `src/main`: the Electron main process (engine management, profiles, downloads, CurseForge and Modrinth clients).
+  - `src/main/main.js` only says in which order the app starts; the window, the tray, the `havihub://` protocol and the services live in `src/main/app`, and each area of the API the interface calls (`app.*`, `instances.*`, `content.*`…) in its own file in `src/main/app/api`.
 - `src/renderer`: the interface, written in React.
 - `src/shared`: code used by both.
 - `tests`: unit tests, run with Node's built-in test runner.

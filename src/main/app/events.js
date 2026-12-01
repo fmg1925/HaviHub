@@ -1,0 +1,50 @@
+// What the main process tells the page ('event' messages: a game that closed,
+// settings that changed…). While the window is put away in the tray (sleep.js)
+// there is no page: what it must still hear about waits for it.
+const state = require('./state');
+const tray = require('./tray');
+const gameAssets = require('./game-assets');
+
+let rendererReady = true;
+let heldEvents = [];
+
+function emit(channel, payloadIn) {
+  const payload = channel === 'config:changed' && state.config ? state.config.snapshot() : payloadIn;
+  if (channel === 'instance:running' && payload && payload.running === false) setTimeout(payload.crash || payload.failed ? tray.bringToFront : tray.restoreAfterGame, 400);
+  // a first game may just have been downloaded: its textures can be used now
+  const mcAssets = gameAssets.currentMcAssets();
+  if (channel === 'instance:running' && mcAssets && !mcAssets.lastKey) mcAssets.recheck().catch(() => {});
+  if (!rendererReady) {
+    // the window is asleep (or just waking up): keep what its page must still
+    // hear about (a game that closed or crashed, a request to open something)
+    const keep = channel === 'app:launch-request' || (channel === 'instance:running' && payload && payload.running === false);
+    if (keep) {
+      heldEvents.push([channel, payload]);
+      if (heldEvents.length > 50) heldEvents.shift();
+    }
+    return;
+  }
+  if (state.win && !state.win.isDestroyed()) state.win.webContents.send('event', channel, payload);
+}
+
+// the window is being put away: from now on, events wait for its next page
+function holdEvents() {
+  rendererReady = false;
+  heldEvents = [];
+}
+
+// the page of a window that woke up is ready: it gets what it missed
+function pageReady() {
+  if (rendererReady) return;
+  rendererReady = true;
+  const held = heldEvents;
+  heldEvents = [];
+  for (const [channel, payload] of held) if (state.win && !state.win.isDestroyed()) state.win.webContents.send('event', channel, payload);
+}
+
+// tests only: say something to the page the way the services do
+function listenForTestEvents() {
+  if (process.env.HAVIHUB_MOCK_NET) process.on('havihub-test-emit', (channel, payload) => emit(channel, payload));
+}
+
+Object.assign(module.exports, { emit, holdEvents, pageReady, listenForTestEvents });

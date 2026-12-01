@@ -1,0 +1,124 @@
+// "Minimize to the tray while the game is open": the window leaves the taskbar
+// and Alt+Tab; an icon next to the clock brings it back. It comes back by
+// itself when the last game closes. Also: quitting (asking first while
+// something is downloading) and bringing the window to the front.
+const { app, Tray, Menu, nativeImage } = require('electron');
+const path = require('node:path');
+const { engineLanguage } = require('../engine');
+const state = require('./state');
+const env = require('./env');
+const { systemLocale } = require('./system');
+const events = require('./events');
+const sleep = require('./sleep');
+
+let hiddenForGame = false;
+
+function uiSpanish() {
+  return engineLanguage(state.config ? state.config.get().language : '', systemLocale()) === 'es';
+}
+
+function showWindow() {
+  hiddenForGame = false;
+  if (state.tray) {
+    state.tray.destroy();
+    state.tray = null;
+  }
+  sleep.cancelSleep();
+  if (sleep.wake()) return; // it shows itself as soon as its page is ready
+  const win = state.win;
+  if (!win || win.isDestroyed()) return;
+  if (!win.isVisible()) win.show();
+  if (win.isMinimized()) win.restore();
+  win.focus();
+}
+
+// reason: 'game' (comes back when the game closes) or 'close' (the window's X)
+function hideToTray({ gameName = '', reason = 'game' } = {}) {
+  if (!state.win || state.win.isDestroyed()) return;
+  const es = uiSpanish();
+  if (!state.tray) {
+    const icon = path.join(env.RENDERER_DIR, 'static', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+    state.tray = new Tray(nativeImage.createFromPath(icon));
+    state.tray.on('click', showWindow);
+    state.tray.on('double-click', showWindow);
+    state.tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: es ? 'Abrir Havi Hub' : 'Open Havi Hub', click: showWindow },
+        { type: 'separator' },
+        { label: es ? 'Salir de Havi Hub' : 'Quit Havi Hub', click: () => quitApp() },
+      ]),
+    );
+  }
+  state.tray.setToolTip(gameName ? (es ? `Havi Hub: jugando ${gameName}` : `Havi Hub: playing ${gameName}`) : 'Havi Hub');
+  if (reason === 'game') hiddenForGame = true;
+  state.win.hide();
+  sleep.scheduleSleep();
+  // the first time the X hides it, say where it went
+  if (reason === 'close' && process.platform === 'win32' && state.config && !state.config.get().trayHintShown) {
+    try {
+      state.tray.displayBalloon({
+        iconType: 'info',
+        title: 'Havi Hub',
+        content: es ? 'Havi Hub sigue abierto aquí. Haz clic en el ícono para volver, o clic derecho y "Salir".' : 'Havi Hub is still running here. Click the icon to come back, or right-click and "Quit".',
+      });
+    } catch {
+      /* balloons are optional */
+    }
+    state.config.update({ trayHintShown: true }).catch(() => {});
+  }
+}
+
+// force: skip the "tasks are running" question (already answered)
+function quitApp(force = false) {
+  if (!force && askBeforeClosing()) return;
+  state.quitting = true;
+  app.quit();
+}
+
+// Closing while something is downloading, importing or installing: ask first.
+// The renderer shows the question; its answer comes back as 'app.closeChoice'.
+let closeAsked = false;
+function askBeforeClosing() {
+  const tasks = state.services && state.services.tasks ? state.services.tasks.running() : [];
+  if (!tasks.length || !state.win || state.win.isDestroyed()) return false;
+  showWindow();
+  if (!closeAsked) {
+    closeAsked = true;
+    events.emit('app:close-request', {
+      tasks: tasks.map((t) => ({ id: t.id, title: t.title, progress: t.progress, detail: t.detail, cancelable: t.cancelable })),
+      tray: Boolean(state.config && state.config.get().closeToTray === true),
+    });
+    // if the window can't answer (it crashed), ask again next time
+    setTimeout(() => {
+      closeAsked = false;
+    }, 60000).unref();
+  }
+  return true;
+}
+
+// the page answered the question (api 'app.closeChoice')
+function closeAnswered() {
+  closeAsked = false;
+}
+
+// A game that crashed (or could not start) brings Havi Hub to the front, even
+// from the tray or minimized; its page then opens the log
+function bringToFront() {
+  showWindow();
+  if (!state.win || state.win.isDestroyed()) return;
+  if (state.win.isMinimized()) state.win.restore();
+  // Windows won't let a window in the background take the focus by itself
+  state.win.setAlwaysOnTop(true);
+  state.win.show();
+  state.win.focus();
+  state.win.moveTop();
+  setTimeout(() => state.win && !state.win.isDestroyed() && state.win.setAlwaysOnTop(false), 600);
+}
+
+function restoreAfterGame() {
+  if (!hiddenForGame) return;
+  const running = state.services && state.services.launcher ? state.services.launcher.runningIds() : [];
+  if (!running.length) showWindow();
+}
+
+Object.assign(module.exports, { showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, bringToFront, restoreAfterGame });

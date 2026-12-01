@@ -1,0 +1,18 @@
+// What the parts of the main process share. One object, so every part sees
+// the current value: the window is replaced when it wakes from the tray, the
+// data folder and its services when the person picks another folder.
+module.exports = {
+  win: null, // the main window (null while put away in the tray, see sleep.js)
+  config: undefined, // AppConfig (appconfig.js), loaded once the app is ready
+  ctx: null, // PrismContext for Havi Hub's own data folder
+  services: null, // instances, content, platforms… (services.js)
+  engine: null, // EngineManager: the private Prism Launcher build (engine.js)
+  sharing: null, // profiles shared with Prism Launcher (sharing.js)
+  login: null, // a Microsoft sign-in going on through the engine
+  tray: null, // the icon next to the clock while hidden (tray.js)
+  quitting: false, // true once the user really quits (tray menu, update, etc.)
+  prismCfgKey: '', // FlameKeyOverride from the engine's settings, when the person put it there
+  metaUrl: '', // MetaURLOverride from the engine's settings
+  allowedRoots: [], // folders the page may show files from (protocol.js)
+  extraRoots: new Set(), // import sources the renderer may show images from
+};

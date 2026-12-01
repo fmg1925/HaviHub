@@ -1,0 +1,223 @@
+// The services behind the API (instances, content, platforms, accounts…), made
+// for Havi Hub's data folder; again when the person picks another folder or
+// shares profiles with Prism Launcher. Also: the engine's settings before a
+// game, and watching the data folder for changes made outside Havi Hub.
+const { app } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const { PrismContext } = require('../prism/paths');
+const { Instances, gameDirOf } = require('../prism/instances');
+const { Content } = require('../prism/content');
+const { Worlds } = require('../prism/worlds');
+const { Logs, Screenshots } = require('../prism/logs');
+const { Accounts } = require('../prism/accounts');
+const { Skins } = require('../prism/skins');
+const { Launcher } = require('../prism/launch');
+const { TaskManager } = require('../tasks');
+const { Platforms } = require('../platforms/unified');
+const { Modpacks } = require('../platforms/modpacks');
+const { Meta } = require('../platforms/meta');
+const { IniFile } = require('../util/ini');
+const { JavaInstaller } = require('../javainstall');
+const { SyncManager } = require('../sync');
+const { EngineManager, prepareData, engineLanguage, HAVIHUB_MSA_CLIENT_ID } = require('../engine');
+const { Importer } = require('../importer');
+const { Sharing } = require('../sharing');
+const { resolvePalette } = require('../../shared/themes.js');
+const { UserError } = require('../../shared/usertext');
+const state = require('./state');
+const env = require('./env');
+const { defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitmap } = require('./system');
+const { keyMark, CF_BUILD_KEY } = require('./curseforge-key');
+const events = require('./events');
+
+// the Microsoft app the engine signs in with: the person's own, if they set
+// one in Ajustes → Avanzado, or Havi Hub's
+function msaClientIdNow() {
+  return (state.config && state.config.get().msaClientId) || HAVIHUB_MSA_CLIENT_ID;
+}
+
+// The engine's settings (prismlauncher.cfg): Havi Hub's colors and language,
+// the shared folders, the Microsoft app and CurseForge's key. dir: another
+// data folder than Havi Hub's (the one of a Microsoft sign-in).
+let preparedKey = '';
+async function prepareEngineData(dir) {
+  const c = state.config.get();
+  const folders = state.sharing ? await state.sharing.activeDirs() : null;
+  // the engine's own requests to CurseForge carry the same key as Havi Hub's
+  const flameKey = { value: c.curseforgeApiKey || CF_BUILD_KEY || '', isOurs: (k) => keyMark(k) === (c.engineCfKeyMark || '') };
+  const target = dir || state.ctx.dataDir;
+  const cfgFile = path.join(target, 'prismlauncher.cfg');
+  const mtime = async () => (await fsp.stat(cfgFile).catch(() => ({ mtimeMs: 0 }))).mtimeMs;
+  const key = JSON.stringify([target, c.themePreset, c.palette, c.language, folders, msaClientIdNow(), keyMark(flameKey.value)]);
+  if (!dir && preparedKey && preparedKey === `${key}|${await mtime()}`) return; // nothing changed since the last game
+  const r = await prepareData(dir || state.ctx.dataDir, { palette: resolvePalette(c.themePreset, c.palette), language: engineLanguage(c.language, systemLocale()), folders, msaClientId: msaClientIdNow(), flameKey });
+  if (r && r.flameKey !== undefined && keyMark(r.flameKey) !== (c.engineCfKeyMark || '')) await state.config.update({ engineCfKeyMark: keyMark(r.flameKey) });
+  if (!dir) preparedKey = `${key}|${await mtime()}`;
+}
+
+// Folders the page may show pictures from: import sources, besides Havi Hub's own
+function allowRoots(roots) {
+  for (const r of roots || []) {
+    if (!r || state.extraRoots.has(r)) continue;
+    state.extraRoots.add(r);
+    state.allowedRoots.push(r);
+  }
+}
+
+async function initPrism() {
+  const { config } = state;
+  const cfg = config.get();
+  const dataDir = cfg.dataDir || defaultDataDir();
+  await fsp.mkdir(path.join(dataDir, 'instances'), { recursive: true });
+  const tasks = state.services ? state.services.tasks : new TaskManager(events.emit);
+  if (!state.sharing) {
+    state.sharing = new Sharing({
+      dataDir: () => config.get().dataDir || defaultDataDir(),
+      appConfig: config,
+      tasks,
+      isRunning: (id) => Boolean(state.services && state.services.launcher && state.services.launcher.isRunning(id)),
+    });
+  }
+  state.ctx = new PrismContext(dataDir, null);
+  await prepareEngineData(dataDir).catch((e) => console.error('engine data', e));
+
+  if (!state.engine) {
+    state.engine = new EngineManager({
+      dir: engineDir(),
+      tasks,
+      emit: events.emit,
+      isRunning: () => Boolean(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()),
+      customExe: () => config.get().engineExe || process.env.HAVIHUB_PRISM_EXE || '',
+      iconBitmap: appIconBitmap,
+      configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json')],
+    });
+    await state.engine.load();
+    // integrity and start check; goes back to the pre-update snapshot if it fails
+    await state.engine.verifyOnStart().catch((e) => console.error('engine verify', e));
+  }
+  const javaInstaller = new JavaInstaller({ dir: path.join(app.getPath('userData'), 'java'), tasks, prismJavaDir: async () => (state.ctx ? (await state.ctx.dirs()).javaDir : null) });
+  const instances = new Instances(state.ctx, config);
+  const content = new Content(instances, path.join(app.getPath('userData'), 'cache'));
+  const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit });
+  state.services = {
+    tasks,
+    instances,
+    content,
+    platforms,
+    worlds: new Worlds(instances),
+    logs: new Logs(instances, events.emit),
+    screenshots: new Screenshots(instances),
+    accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow }),
+    skins: new Skins(state.ctx),
+    launcher: state.services && state.services.launcher ? state.services.launcher : new Launcher(() => state.ctx, events.emit, {
+          engine: state.engine,
+          prepare: () => prepareEngineData(),
+          gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
+          onEngineStart: watchEngineWindows,
+          ensureJava: async (id) => {
+            if (config.get().autoJava === false) return null;
+            const inst = await need('instances').get(id);
+            const instCfg = await IniFile.load(path.join(inst.root, 'instance.cfg'));
+            return javaInstaller.ensureFor(instCfg, inst.mcVersion);
+          },
+        }),
+    modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit }),
+    meta: new Meta(path.join(app.getPath('userData'), 'cache'), () => state.metaUrl),
+    importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),
+  };
+  const { services } = state;
+  services.sync = new SyncManager({
+    appConfig: config,
+    tasks,
+    ctxProvider: () => state.ctx,
+    importer: services.importer,
+    emit: events.emit,
+    isRunning: (id) => Boolean(state.services && state.services.launcher && state.services.launcher.isRunning(id)),
+    allowRoot: allowRoots,
+  });
+  services.sync.check().catch(() => {});
+  if (services.launcher) services.launcher.ctxProvider = () => state.ctx;
+  await refreshPrismCfgCache();
+  await setupWatchers();
+}
+
+// What Havi Hub reads from the engine's settings (a CurseForge key or meta
+// server of the person's own) and the folders the page may show files from
+async function refreshPrismCfgCache() {
+  if (!state.ctx) return;
+  try {
+    const cfg = await state.ctx.loadCfg();
+    // the key in the engine's settings counts as the person's own unless Havi Hub wrote it there
+    const engineKey = cfg.get('FlameKeyOverride', '') || '';
+    state.prismCfgKey = engineKey && keyMark(engineKey) !== (state.config.get().engineCfKeyMark || '') ? engineKey : '';
+    state.metaUrl = cfg.get('MetaURLOverride', '') || '';
+    const d = await state.ctx.dirs();
+    state.allowedRoots = [state.ctx.dataDir, ...d.instanceDirs, d.iconsDir, d.skinsDir, path.join(app.getPath('userData'), 'cache'), env.RENDERER_DIR];
+  } catch {
+    state.allowedRoots = [state.ctx.dataDir, path.join(app.getPath('userData'), 'cache'), env.RENDERER_DIR];
+  }
+  state.allowedRoots.push(...state.extraRoots);
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...a) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...a), ms);
+  };
+}
+
+// Changes made outside Havi Hub (Prism Launcher, a file manager): the page
+// reloads the profiles, accounts or skins
+const watchers = [];
+async function setupWatchers() {
+  for (const w of watchers.splice(0)) {
+    try {
+      w.close();
+    } catch {
+      /* ignore */
+    }
+  }
+  if (!state.ctx) return;
+  const changed = debounce(() => events.emit('instances:changed', {}), 400);
+  const accountsChanged = debounce(() => events.emit('accounts:changed', {}), 300);
+  const watch = (p, cb) => {
+    try {
+      watchers.push(fs.watch(p, { persistent: false }, cb));
+    } catch {
+      /* missing folder */
+    }
+  };
+  const d = await state.ctx.dirs();
+  for (const dir of d.instanceDirs) {
+    watch(dir, changed);
+    try {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) if (ent.isDirectory()) watch(path.join(dir, ent.name), (ev, f) => {
+        if (!f || /instance\.cfg|mmc-pack\.json/.test(f)) changed();
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+  watch(d.iconsDir, changed);
+  watch(state.ctx.dataDir, (ev, f) => {
+    if (f === 'instgroups.json') changed();
+    if (f === 'accounts.json') accountsChanged();
+    if (f && f.endsWith('.cfg')) refreshPrismCfgCache();
+  });
+  watch(d.skinsDir, debounce(() => events.emit('skins:changed', {}), 300));
+}
+
+// A service, or the error the page shows when the data folder is not available
+function need(name) {
+  if (!state.services || !state.services[name]) {
+    const e = new UserError('La carpeta de datos de Havi Hub no está disponible. Revisa Ajustes → Avanzado.');
+    e.code = 'NO_DATA';
+    throw e;
+  }
+  return state.services[name];
+}
+
+Object.assign(module.exports, { initPrism, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });
