@@ -8,6 +8,7 @@ import { LoaderIcon } from '../components/InstanceImage.jsx';
 import { call, platform } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
+import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
 import { LIMITS } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
@@ -47,9 +48,9 @@ function OverrideBlock({ title, enabled, onToggle, children, hint }) {
 // The game sandbox for this profile (Ajustes → Privacidad): on for every
 // profile, or this one left out of it (kept in Havi Hub's settings, which
 // the game can't reach, not in the profile's own files)
-function ProfileSandbox({ app, id }) {
+function ProfileSandbox({ app, id, name }) {
   const sb = (app.config && app.config.sandbox) || {};
-  if (!sb.enabled || (platform !== 'linux' && platform !== 'win32')) return null;
+  if (!sandboxOn(sb) || (platform !== 'linux' && platform !== 'win32')) return null;
   const isolated = !(sb.off || []).includes(id);
   return (
     <div className="override on">
@@ -58,7 +59,13 @@ function ProfileSandbox({ app, id }) {
           <h4>{t('Aislar el juego del resto del PC')}</h4>
           <p className="muted small">{isolated ? t('Los mods de este perfil solo ven su propia carpeta y lo que permitas en Ajustes → Privacidad.') : t('Este perfil se abre sin aislamiento: sus mods tienen acceso a todo tu PC. Úsalo solo si un mod no funciona aislado y confías en él.')}</p>
         </div>
-        <Toggle checked={isolated} onChange={(v) => call('sandbox.setProfile', id, v).catch(app.showError)} />
+        <Toggle
+          checked={isolated}
+          onChange={async (v) => {
+            if (!v && !(await confirmSandboxOff(app, name))) return;
+            call('sandbox.setProfile', id, v).catch(app.showError);
+          }}
+        />
       </div>
     </div>
   );
@@ -260,7 +267,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
             {section === 'launch' ? (
               <>
-                <ProfileSandbox app={app} id={instance.id} />
+                <ProfileSandbox app={app} id={instance.id} name={instance.name} />
                 <div className="override on">
                   <div className="override-head">
                     <h4>{t('Entrar directo a un servidor')}</h4>

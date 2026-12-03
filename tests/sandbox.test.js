@@ -55,8 +55,11 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
   assert.equal(sb.stripSandbox(undefined), '');
 });
 
-test('the settings: off by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: false, network: true, downloads: true, folders: [], off: [] });
+test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: true, folders: [], off: [] });
+  // off only when turned off past the warning, not as saved by an earlier version
+  assert.equal(sb.settingsOf({ sandbox: { enabled: false } }).enabled, true);
+  assert.equal(sb.settingsOf({ sandbox: { enabled: false, optedOut: true } }).enabled, false);
   const s = sb.settingsOf({ sandbox: { enabled: true, network: false, folders: [{ path: 'relative' }, { path: path.resolve('/srv/maps'), write: true }, null], off: ['a', 3] } });
   assert.equal(s.enabled, true);
   assert.equal(s.network, false);

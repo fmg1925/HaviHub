@@ -22,6 +22,7 @@ import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { beginCapture, endCapture } from '../lib/inputCapture.js';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
+import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -1167,6 +1168,12 @@ function SandboxSection({ app, config, cset }) {
   const folders = sb.folders || [];
   const add = (write) => call('sandbox.addFolder', write).catch(app.showError);
   const supported = st ? st.supported : platform === 'linux' || platform === 'win32';
+  const on = sandboxOn(sb);
+  const toggle = async (v) => {
+    if (v) return set({ enabled: true, optedOut: false });
+    if (await confirmSandboxOff(app)) set({ enabled: false, optedOut: true });
+    return undefined;
+  };
   return (
     <Section
       title={t('Aislamiento del juego')}
@@ -1180,15 +1187,15 @@ function SandboxSection({ app, config, cset }) {
             {st.platform === 'win32'
               ? t('Falta el programa que aísla el juego (havihub-sandbox.exe). Reinstala Havi Hub.')
               : st.reason === 'missing'
-                ? t('Para aislar el juego en Linux hace falta bubblewrap. Instálalo con el gestor de paquetes de tu distribución (por ejemplo: sudo apt install bubblewrap) y vuelve a abrir esta página.')
+                ? t('Para aislar el juego en Linux hace falta bubblewrap, y sin él los perfiles no se abren. Instálalo con el gestor de paquetes de tu distribución (por ejemplo: sudo apt install bubblewrap) y vuelve a abrir esta página.')
                 : t('Este sistema no permite que bubblewrap aísle el juego: {detail}', { detail: st.detail || '?' })}
           </span>
         </div>
       ) : null}
-      <Field label={t('Aislar el juego del resto del PC')} hint={t('Se aplica la próxima vez que abras un perfil.')}>
-        <Toggle checked={Boolean(sb.enabled)} disabled={!supported || (st && !st.available && !sb.enabled)} onChange={(v) => set({ enabled: v })} />
+      <Field label={t('Aislar el juego del resto del PC')} hint={on ? t('Activado: recomendado. Se aplica la próxima vez que abras un perfil.') : t('Desactivado: los mods tienen acceso a todo tu PC.')}>
+        <Toggle checked={on} disabled={!supported} onChange={toggle} />
       </Field>
-      {sb.enabled ? (
+      {on ? (
         <>
           <Field label={t('Permitir la conexión a internet')} hint={t('Sin internet no puedes entrar a servidores ni cargar skins.')}>
             <Toggle checked={sb.network !== false} onChange={(v) => set({ network: v })} />

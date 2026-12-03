@@ -49,7 +49,7 @@ function unavailableError(st) {
 // <userData>/sandbox (a folder no game can reach).
 async function wrapperFor(exe) {
   const s = settingsNow();
-  if (!s.enabled || !state.ctx) return '';
+  if (!s.enabled || !state.ctx || !sandbox.supported()) return '';
   // (a folder that holds Havi Hub's own data is never given, however it got there)
   s.folders = s.folders.filter((f) => {
     try {

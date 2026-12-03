@@ -55,8 +55,9 @@ const DEFAULTS = {
   sharedInstances: { enabled: false, prismDir: '' }, // use Prism Launcher's profiles folder
   // the game runs isolated from the rest of the computer (sandbox.js): network,
   // the Downloads folder (read-only), folders added here ({ path, write }), and
-  // profiles left out of it (instance ids)
-  sandbox: { enabled: false, network: true, downloads: true, folders: [], off: [] },
+  // profiles left out of it (instance ids). On for everyone; off only when
+  // the person turns it off past the warning (optedOut)
+  sandbox: { enabled: true, optedOut: false, network: true, downloads: true, folders: [], off: [] },
   privacy: {
     maskServerIps: true,
     streamerMode: false,

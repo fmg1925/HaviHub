@@ -75,13 +75,16 @@ function withSandbox(userCmd, prefix) {
 }
 
 // ------------------------------------------------------------ settings
-const DEFAULTS = { enabled: false, network: true, downloads: true, folders: [], off: [] };
+const DEFAULTS = { enabled: true, network: true, downloads: true, folders: [], off: [] };
 
 function settingsOf(config) {
   const s = (config && config.sandbox) || {};
   const folders = Array.isArray(s.folders) ? s.folders.filter((f) => f && typeof f.path === 'string' && path.isAbsolute(f.path)).map((f) => ({ path: f.path, write: f.write === true })) : [];
   const off = Array.isArray(s.off) ? s.off.filter((id) => typeof id === 'string' && id) : [];
-  return { ...DEFAULTS, ...s, enabled: s.enabled === true, network: s.network !== false, downloads: s.downloads !== false, folders, off };
+  // on unless the person turned it off, past the warning (optedOut): a
+  // setting saved as off by an earlier version doesn't count
+  const enabled = !(s.enabled === false && s.optedOut === true);
+  return { ...DEFAULTS, ...s, enabled, network: s.network !== false, downloads: s.downloads !== false, folders, off };
 }
 
 // What every sandboxed game may read (ro) or change (rw), besides its own

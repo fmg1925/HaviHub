@@ -157,13 +157,16 @@ En **Ajustes → Java y memoria** está todo lo que usa el juego al iniciar: la 
 
 Un mod puede hacer lo mismo que cualquier programa de tu PC. Con el aislamiento, el juego y sus mods solo ven la carpeta de su perfil y lo que tú permitas: un mod malicioso no puede leer tus cuentas guardadas, tus navegadores, Discord, tus claves ni los archivos de otros launchers o de otros perfiles.
 
+Viene activado en todos los perfiles; no tienes que hacer nada. Para ver o cambiar lo que puede hacer el juego aislado:
+
 1. Abre **Ajustes → Privacidad → Aislamiento del juego**.
-2. Activa **Aislar el juego del resto del PC**. Se aplica la próxima vez que abras un perfil.
-3. Si quieres, cambia lo que puede hacer el juego aislado:
+2. Cambia lo que necesites:
    - **Permitir la conexión a internet** (activado): sin internet no puedes entrar a servidores ni cargar skins.
    - **Permitir leer la carpeta Descargas** (activado, solo lectura): para instalar mapas, paquetes de recursos o schematics desde ahí.
    - **Otras carpetas permitidas**: si un mod necesita leer (o escribir) archivos fuera de su perfil. Las carpetas de Havi Hub, con tus cuentas y ajustes, no se pueden agregar.
-4. Si un mod no funciona aislado y confías en él, abre ese perfil sin aislamiento: **Opciones del perfil → Al iniciar → Aislar el juego del resto del PC**.
+3. Si un mod no funciona aislado y confías en él, abre solo ese perfil sin aislamiento: **Opciones del perfil → Al iniciar → Aislar el juego del resto del PC**.
+
+Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo que podría hacer un mod malicioso: robar tus cuentas y contraseñas, vaciar billeteras de criptomonedas, cifrar tus archivos o instalar programas que se abren solos. Lo mejor es dejarlo activado y, si hace falta, quitarlo solo al perfil que lo necesita.
 
 > **Linux**: hace falta **bubblewrap** (`sudo apt install bubblewrap`; el paquete `.deb` lo instala solo). En escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.
 
@@ -517,7 +520,7 @@ La primera versión. Esto es todo lo que trae:
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente y abre el registro del perfil con el archivo que explica el error | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
-| **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |
+| **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |
 | **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 y se actualiza solo. Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
 
 ### Servidores
