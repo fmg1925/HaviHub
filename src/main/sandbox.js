@@ -223,12 +223,22 @@ done
 [ -n "$java" ] || java="\${INST_JAVA:-}"
 jhome=/nonexistent-havihub
 jreal=/nonexistent-havihub
+jhreal=/nonexistent-havihub
 case "$java" in
   */bin/*)
     jhome="\${java%/bin/*}"
     r=$(readlink -f -- "$java" 2>/dev/null) && case "$r" in */bin/*) jreal="\${r%/bin/*}" ;; esac
+    r=$(readlink -f -- "$jhome" 2>/dev/null) && jhreal="$r"
     ;;
 esac
+# a Java folder that is a link (like the ones of SDKMAN! or of setup-java):
+# the link is made again in the sandbox, pointing to the folder it leads to
+# (a folder can't be mounted on a link)
+if [ -L "$jhome" ]; then
+  set -- --symlink "$(readlink -- "$jhome")" "$jhome" -- "$@"
+else
+  set -- --ro-bind-try "$jhome" "$jhome" -- "$@"
+fi
 mkdir -p -- "$INST_MC_DIR" 2>/dev/null
 echo "Havi Hub: the game runs in a sandbox (bubblewrap)." >&2
 exec ${shq(bwrap)} \\
@@ -236,9 +246,9 @@ exec ${shq(bwrap)} \\
   --ro-bind "$INST_DIR" "$INST_DIR" \\
   --bind "$INST_MC_DIR" "$INST_MC_DIR" \\
   --ro-bind-try "$jreal" "$jreal" \\
-  --ro-bind-try "$jhome" "$jhome" \\
+  --ro-bind-try "$jhreal" "$jhreal" \\
   --chdir "$INST_MC_DIR" \\
-  -- "$@"
+  "$@"
 `;
 }
 

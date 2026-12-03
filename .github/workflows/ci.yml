@@ -53,9 +53,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Install bubblewrap
+      - name: Install bubblewrap, and a display for the game
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb libgl1-mesa-dri
       - uses: actions/setup-python@v6
         if: runner.os == 'Windows'
         with:
@@ -66,3 +66,20 @@ jobs:
           python -m pip install ziglang
           node scripts/build-helper.mjs
       - run: node scripts/sandbox-test.mjs
+      # the real game, up to its title screen, inside the sandbox
+      - name: Minecraft in the sandbox (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" node scripts/sandbox-game-test.mjs
+      - name: A software OpenGL for Windows (the machine has no graphics card)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api repos/pal1000/mesa-dist-win/releases/latest --jq '.assets[].browser_download_url' | grep -- '-release-msvc\.7z$' | head -n1)
+          curl -sSL -o mesa.7z "$url"
+          7z x -y -omesa mesa.7z > /dev/null
+          echo "HAVIHUB_TEST_OPENGL=$(cygpath -w "$PWD/mesa/x64/opengl32.dll")" >> "$GITHUB_ENV"
+      - name: Minecraft in the sandbox (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/sandbox-game-test.mjs

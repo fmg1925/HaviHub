@@ -40,11 +40,13 @@ const userData = path.join(work, 'userdata');
 const dataDir = path.join(userData, 'launcher');
 const inst = path.join(dataDir, 'instances', 'Mi perfil');
 const mc = path.join(inst, 'minecraft');
-const other = path.join(dataDir, 'instances', 'Otro perfil', 'minecraft');
+const otherInst = path.join(dataDir, 'instances', 'Otro perfil');
+const other = path.join(otherInst, 'minecraft');
 const libs = path.join(dataDir, 'libraries');
 const assets = path.join(dataDir, 'assets');
 const downloads = path.join(work, 'Downloads');
 const secrets = path.join(work, 'secret');
+const extra = path.join(work, 'Mapas');
 const write = (f, text) => {
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, text);
@@ -57,6 +59,8 @@ write(path.join(inst, 'instance.cfg'), '[General]\nname=Mi perfil\n');
 write(path.join(mc, 'options.txt'), 'fov:0.0\n');
 write(path.join(assets, 'indexes', '26.2.json'), '{}');
 write(path.join(downloads, 'map.zip'), 'map');
+write(path.join(extra, 'mapa.zip'), 'map');
+write(path.join(otherInst, 'instance.cfg'), '[General]\nname=Otro perfil\n');
 fs.mkdirSync(path.join(assets, 'skins'), { recursive: true });
 
 // the "mod": compiled into the shared libraries folder
@@ -70,8 +74,11 @@ const server = net.createServer((s) => s.end('hello\n'));
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 
-async function run({ network, downloadsOn, off = [] }) {
-  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, downloads: downloadsOn, off } });
+const me = { id: 'Mi perfil', inst, mc };
+const them = { id: 'Otro perfil', inst: otherInst, mc: other };
+
+async function run({ network, downloadsOn, off = [], folders = [], profile = me }) {
+  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
@@ -80,8 +87,8 @@ async function run({ network, downloadsOn, off = [] }) {
   const parts = splitArgs(prefix);
   const args = [...parts.slice(1), java, '-cp', classes, 'Probe', JSON.stringify({ port, files: probeFiles() })];
   const child = spawn(parts[0], args, {
-    cwd: mc,
-    env: { ...process.env, INST_ID: 'Mi perfil', INST_DIR: inst, INST_MC_DIR: mc, INST_JAVA: java },
+    cwd: profile.mc,
+    env: { ...process.env, INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let out = '';
@@ -113,6 +120,8 @@ function probeFiles() {
     newInDownloads: path.join(downloads, 'evil.jar'),
     newSkin: path.join(assets, 'skins', 'ab', 'abcdef'),
     newInOther: path.join(other, 'mods', 'evil.jar'),
+    extra: path.join(extra, 'mapa.zip'),
+    newInExtra: path.join(extra, 'nuevo.txt'),
   };
 }
 
@@ -145,6 +154,13 @@ function splitArgs(s) {
 }
 
 try {
+  // another profile is played first: what it was given must not reach this one
+  const o = await run({ network: true, downloadsOn: true, profile: them });
+  expect(o.code === 7 && o.res.options === 'denied', `another profile starts in the sandbox too (${o.code})`);
+  if (o.code !== 7) console.log('--- stdout\n' + o.out + '\n--- stderr\n' + o.err);
+  // (that game could write in its own folder: start clean)
+  fs.rmSync(path.join(other, 'mods'), { recursive: true, force: true });
+  fs.rmSync(path.join(other, 'screenshots'), { recursive: true, force: true });
   const a = await run({ network: true, downloadsOn: true });
   if (a.code !== 7) console.log('--- stdout\n' + a.out + '\n--- stderr\n' + a.err);
   const r = a.res;
@@ -175,6 +191,14 @@ try {
   if (b.code !== 7) console.log('--- stdout\n' + b.out + '\n--- stderr\n' + b.err);
   expect(b.res.downloadsMap === 'denied', `Downloads off: out of reach (${b.res.downloadsMap})`);
   if (!win) expect(b.res.loopback !== 'connected', `network off: no connection (${b.res.loopback})`);
+
+  // a folder the person added, first to write, then only to read, then removed
+  const e1 = await run({ network: true, downloadsOn: true, folders: [{ path: extra, write: true }] });
+  expect(e1.res.extra === 'read' && e1.res['write-newInExtra'] === 'written', `an added folder can be used (${e1.res.extra}, ${e1.res['write-newInExtra']})`);
+  const e2 = await run({ network: true, downloadsOn: true, folders: [{ path: extra, write: false }] });
+  expect(e2.res.extra === 'read' && e2.res['write-newInExtra'] === 'denied', `made read-only, it can't be written any more (${e2.res.extra}, ${e2.res['write-newInExtra']})`);
+  const e3 = await run({ network: true, downloadsOn: true });
+  expect(e3.res.extra === 'denied', `removed, it can't be read any more (${e3.res.extra})`);
 
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);

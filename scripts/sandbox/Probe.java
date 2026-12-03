@@ -16,8 +16,8 @@ public class Probe {
     Map<String, String> files = new LinkedHashMap<>();
     Matcher m = Pattern.compile("\"(\\w+)\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(json);
     while (m.find()) files.put(m.group(1), m.group(2).replace("\\\\", "\\").replace("\\\"", "\""));
-    for (String k : new String[] {"accounts", "config", "ssh", "otherWorld", "options", "assets", "downloadsMap"}) System.out.println(k + "=" + read(files.get(k)));
-    for (String k : new String[] {"newInGame", "instanceCfg", "newInDownloads", "newInOther", "newSkin"}) System.out.println("write-" + k + "=" + write(files.get(k)));
+    for (String k : new String[] {"accounts", "config", "ssh", "otherWorld", "options", "assets", "downloadsMap", "extra"}) System.out.println(k + "=" + read(files.get(k)));
+    for (String k : new String[] {"newInGame", "instanceCfg", "newInDownloads", "newInOther", "newSkin", "newInExtra"}) System.out.println("write-" + k + "=" + write(files.get(k)));
     Matcher p = Pattern.compile("\"port\":(\\d+)").matcher(json);
     if (p.find()) {
       try (Socket s = new Socket()) {
@@ -32,6 +32,7 @@ public class Probe {
   }
 
   static String read(String f) {
+    if (f == null) return "none";
     try (FileInputStream in = new FileInputStream(f)) {
       in.read();
       return "read";
@@ -43,6 +44,7 @@ public class Probe {
   }
 
   static String write(String f) {
+    if (f == null) return "none";
     try {
       File file = new File(f);
       file.getParentFile().mkdirs();

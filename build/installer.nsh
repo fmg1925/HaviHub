@@ -110,12 +110,36 @@
   RMDir "${BASE}"
 !macroend
 
-; The game sandbox's AppContainer (src/main/sandbox.js, APPCONTAINER), with its
-; folder in %LOCALAPPDATA%\Packages. Games keep their data in their profiles;
-; what a mod left in the temporary or app data folders the sandbox gives it
-; goes with it. It is made again with the next sandboxed game.
+; The game sandbox's AppContainers (build/helper/havihub-sandbox.c): one for
+; each profile, listed by the helper in %APPDATA%\havihub\sandbox\containers.txt,
+; with their folders in %LOCALAPPDATA%\Packages. Games keep their data in their
+; profiles; what a mod left in the temporary or app data folders the sandbox
+; gives it goes with them. They are made again with the next sandboxed game.
 !macro havihubRemoveSandbox
-  System::Call 'userenv::DeleteAppContainerProfile(w "HaviHub.GameSandbox") i .r0'
+  ${if} $installMode == "all"
+    SetShellVarContext current
+  ${endif}
+  ClearErrors
+  FileOpen $R0 "$APPDATA\havihub\sandbox\containers.txt" r
+  ${ifNot} ${Errors}
+    ${do}
+      ClearErrors
+      FileRead $R0 $R1
+      ${if} ${Errors}
+        ${break}
+      ${endIf}
+      ; "HaviHub.GameSandbox.<16 hex digits>" and the line break
+      StrCpy $R1 $R1 36
+      StrCpy $R2 $R1 20
+      ${if} $R2 == "HaviHub.GameSandbox."
+        System::Call 'userenv::DeleteAppContainerProfile(w R1) i .r0'
+      ${endIf}
+    ${loop}
+    FileClose $R0
+  ${endIf}
+  ${if} $installMode == "all"
+    SetShellVarContext all
+  ${endif}
 !macroend
 
 !macro customUnInstall

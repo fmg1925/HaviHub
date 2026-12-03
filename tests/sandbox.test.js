@@ -99,6 +99,8 @@ test('the Linux launcher: the profile read-only, its game folder writable, and p
   assert.match(script, /'Mi perfil'\) exec "\$@" ;;/);
   // without the profile's folders it refuses rather than running the game unprotected
   assert.match(script, /if \[ -z "\$\{INST_DIR:-\}" \][^\n]*\n[^\n]*\n\s+exit 1/);
+  // a Java folder that is a link is made again as a link (bwrap can't mount on one)
+  assert.match(script, /if \[ -L "\$jhome" \]; then\n\s+set -- --symlink "\$\(readlink -- "\$jhome"\)" "\$jhome" -- "\$@"/);
 });
 
 test('the Windows policy lists every folder and the skins folder Minecraft writes', () => {

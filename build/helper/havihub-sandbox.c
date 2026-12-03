@@ -9,14 +9,24 @@
 // "key<TAB>value" per line:
 //   name <AppContainer name>   net 0|1   ro <folder>   rw <folder>   off <profile id>
 // Besides those folders the game gets its profile folder (INST_DIR) read-only,
-// its game folder (INST_MC_DIR) read-write and its Java read-only. Access is
-// given with an entry for the AppContainer in each folder's permissions
-// (inherited by everything inside). The engine's standard input and output
-// go to Java as they are, and the game ends with this program (job object).
-// If the sandbox can't be made, the game is not started.
+// its game folder (INST_MC_DIR) read-write and its Java read-only.
+//
+// Each profile runs in an AppContainer of its own ("<name>.<16 hex digits>",
+// from the profile folder's file ID, which stays when the folder is renamed),
+// so a game reaches only its own profile, never another one. The folders
+// every game may use (the policy's, and Java) are given to a capability that
+// all of them hold ("<name>.Shared"). Access is an entry in each folder's
+// permissions, inherited by everything inside. Folders that were given
+// before and are no longer in the policy are taken back at the next start
+// (listed in shared.txt, next to the policy); the AppContainers made are
+// listed in containers.txt, for the uninstaller to remove.
+//
+// The engine's standard input and output go to Java as they are, and the
+// game ends with this program (job object). If the sandbox can't be made,
+// the game is not started.
 //
 // Build (from Linux or Windows): python -m ziglang cc -target x86_64-windows-gnu -Os -s
-//   havihub-sandbox.c -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32
+//   havihub-sandbox.c havihub-sandbox.rc -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32
 //   -Wl,--subsystem,windows        (see scripts/build-helper.mjs)
 #define WIN32_LEAN_AND_MEAN
 #ifndef _WIN32_WINNT
@@ -28,6 +38,7 @@
 #include <shellapi.h>
 #include <userenv.h>
 #include <wchar.h>
+#include <wctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +55,7 @@ static Grant g_grants[MAX_PATHS];
 static int g_grantCount;
 static wchar_t *g_off[MAX_OFF];
 static int g_offCount;
-static wchar_t g_name[128] = L"HaviHub.GameSandbox";
+static wchar_t g_name[128] = L"HaviHub.GameSandbox";  // at most 40 characters
 static BOOL g_net = TRUE;
 
 // Messages go to the engine's log (our standard error)
@@ -105,7 +116,7 @@ static BOOL readPolicy(const wchar_t *file) {
     if (tab) {
       *tab = 0;
       const wchar_t *v = tab + 1;
-      if (!wcscmp(line, L"name") && *v && wcslen(v) < 100) wcscpy(g_name, v);
+      if (!wcscmp(line, L"name") && *v && wcslen(v) <= 40) wcscpy(g_name, v);
       else if (!wcscmp(line, L"net")) g_net = (*v == L'1');
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
@@ -125,14 +136,16 @@ static BOOL hasAce(PACL dacl, PSID sid, DWORD mask) {
     if (ace->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
     ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
     if (!EqualSid((PSID)&a->SidStart, sid)) continue;
-    if ((a->Mask & mask) != mask) continue;
+    if (a->Mask != mask) continue;
     if (ace->AceFlags & INHERIT_ONLY_ACE) continue;
     return TRUE;
   }
   return FALSE;
 }
 
-// Gives the AppContainer access to a folder (and everything in it) or a file.
+// Gives an AppContainer or capability access to a folder (and everything in
+// it) or a file, replacing what it had there (so a folder that went from
+// read-write to read-only loses the writing).
 // force: apply it again even if the folder has it, so files moved in from
 // elsewhere (which keep the permissions of where they came from) get it too.
 static BOOL grant(const wchar_t *p, PSID sid, BOOL write, BOOL force) {
@@ -155,7 +168,7 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write, BOOL force) {
   EXPLICIT_ACCESSW ea;
   ZeroMemory(&ea, sizeof(ea));
   ea.grfAccessPermissions = mask;
-  ea.grfAccessMode = GRANT_ACCESS;
+  ea.grfAccessMode = SET_ACCESS;
   ea.grfInheritance = dir ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
   ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
   ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
@@ -170,6 +183,173 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write, BOOL force) {
     return FALSE;
   }
   return TRUE;
+}
+
+// Takes back what grant() gave (everything inside loses it too). A folder
+// that is gone has nothing to take back.
+static BOOL revoke(const wchar_t *p, PSID sid) {
+  if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) return TRUE;
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  DWORD r = GetNamedSecurityInfoW(p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd);
+  if (r != ERROR_SUCCESS) return FALSE;
+  BOOL has = FALSE;
+  for (DWORD i = 0; dacl && i < dacl->AceCount && !has; i++) {
+    ACE_HEADER *ace;
+    if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE || (ace->AceFlags & INHERITED_ACE)) continue;
+    if (EqualSid((PSID)&((ACCESS_ALLOWED_ACE *)ace)->SidStart, sid)) has = TRUE;
+  }
+  if (!has) {
+    LocalFree(sd);
+    return TRUE;
+  }
+  EXPLICIT_ACCESSW ea;
+  ZeroMemory(&ea, sizeof(ea));
+  ea.grfAccessMode = REVOKE_ACCESS;
+  ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+  ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+  ea.Trustee.ptstrName = (LPWSTR)sid;
+  PACL next = NULL;
+  r = SetEntriesInAclW(1, &ea, dacl, &next);
+  if (r == ERROR_SUCCESS) r = SetNamedSecurityInfoW((LPWSTR)p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, next, NULL);
+  if (next) LocalFree(next);
+  LocalFree(sd);
+  if (r != ERROR_SUCCESS) say(L"Havi Hub sandbox: could not take back the game's access to %ls (%lu)", p, r);
+  return r == ERROR_SUCCESS;
+}
+
+// ---------------------------------------------------------------- lists
+// A UTF-8 file of one line each (shared.txt, containers.txt), next to the policy
+#define MAX_LINES 512
+static int readLines(const wchar_t *file, wchar_t **out, int cap) {
+  HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  LARGE_INTEGER size;
+  if (!GetFileSizeEx(h, &size) || size.QuadPart > 4 * 1024 * 1024) {
+    CloseHandle(h);
+    return 0;
+  }
+  char *buf = (char *)malloc((size_t)size.QuadPart + 1);
+  DWORD got = 0;
+  BOOL ok = buf && ReadFile(h, buf, (DWORD)size.QuadPart, &got, NULL);
+  CloseHandle(h);
+  if (!ok) {
+    free(buf);
+    return 0;
+  }
+  int wn = MultiByteToWideChar(CP_UTF8, 0, buf, (int)got, NULL, 0);
+  wchar_t *w = (wchar_t *)calloc((size_t)wn + 1, sizeof(wchar_t));
+  if (!w) {
+    free(buf);
+    return 0;
+  }
+  MultiByteToWideChar(CP_UTF8, 0, buf, (int)got, w, wn);
+  free(buf);
+  int n = 0;
+  for (wchar_t *line = w; line && *line && n < cap;) {
+    wchar_t *next = wcschr(line, L'\n');
+    if (next) *next++ = 0;
+    size_t len = wcslen(line);
+    while (len && (line[len - 1] == L'\r' || line[len - 1] == L' ')) line[--len] = 0;
+    if (len) out[n++] = line;
+    line = next;
+  }
+  return n;
+}
+
+static BOOL writeLines(const wchar_t *file, wchar_t **lines, int n) {
+  wchar_t tmp[MAX_PATH * 4];
+  _snwprintf(tmp, MAX_PATH * 4 - 1, L"%ls.tmp", file);
+  tmp[MAX_PATH * 4 - 1] = 0;
+  HANDLE h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+  if (h == INVALID_HANDLE_VALUE) return FALSE;
+  BOOL ok = TRUE;
+  for (int i = 0; i < n && ok; i++) {
+    char buf[MAX_PATH * 12];
+    int b = WideCharToMultiByte(CP_UTF8, 0, lines[i], -1, buf, (int)sizeof(buf) - 2, NULL, NULL);
+    if (b <= 0) continue;
+    buf[b - 1] = '\r';
+    buf[b] = '\n';
+    DWORD put = 0;
+    ok = WriteFile(h, buf, (DWORD)b + 1, &put, NULL);
+  }
+  CloseHandle(h);
+  return ok && MoveFileExW(tmp, file, MOVEFILE_REPLACE_EXISTING);
+}
+
+static BOOL listHas(wchar_t **lines, int n, const wchar_t *v) {
+  for (int i = 0; i < n; i++)
+    if (!_wcsicmp(lines[i], v)) return TRUE;
+  return FALSE;
+}
+
+// A file next to the policy
+static void besidePolicy(const wchar_t *policy, const wchar_t *name, wchar_t *out, size_t cap) {
+  _snwprintf(out, cap - 1, L"%ls", policy);
+  out[cap - 1] = 0;
+  wchar_t *slash = wcsrchr(out, L'\\');
+  wchar_t *fwd = wcsrchr(out, L'/');
+  if (fwd > slash) slash = fwd;
+  size_t at = slash ? (size_t)(slash - out) + 1 : 0;
+  _snwprintf(out + at, cap - at - 1, L"%ls", name);
+  out[cap - 1] = 0;
+}
+
+// ---------------------------------------------------------------- identities
+// The SID of a capability named by us, held by every game: the folders all
+// games may use are given to it (DeriveCapabilitySidsFromName, Windows 10)
+typedef BOOL(WINAPI *DeriveCapsFn)(LPCWSTR, PSID **, DWORD *, PSID **, DWORD *);
+static PSID sharedCapability(const wchar_t *name) {
+  const wchar_t *dlls[] = {L"kernelbase.dll", L"advapi32.dll"};
+  DeriveCapsFn derive = NULL;
+  for (int i = 0; i < 2 && !derive; i++) {
+    HMODULE m = GetModuleHandleW(dlls[i]);
+    if (!m) m = LoadLibraryW(dlls[i]);
+    if (m) derive = (DeriveCapsFn)(void *)GetProcAddress(m, "DeriveCapabilitySidsFromName");
+  }
+  if (!derive) return NULL;
+  PSID *groups = NULL, *caps = NULL;
+  DWORD groupCount = 0, capCount = 0;
+  if (!derive(name, &groups, &groupCount, &caps, &capCount)) return NULL;
+  PSID out = NULL;
+  if (capCount && caps[0]) {
+    DWORD len = GetLengthSid(caps[0]);
+    out = malloc(len);
+    if (out && !CopySid(len, out, caps[0])) {
+      free(out);
+      out = NULL;
+    }
+  }
+  for (DWORD i = 0; i < groupCount; i++) LocalFree(groups[i]);
+  for (DWORD i = 0; i < capCount; i++) LocalFree(caps[i]);
+  LocalFree(groups);
+  LocalFree(caps);
+  return out;
+}
+
+// The AppContainer of a profile: from the file ID of its folder (kept when
+// the folder is renamed; a new folder with an old name gets a new one), or
+// from its path if the file system has no IDs
+static void containerName(const wchar_t *instDir, wchar_t *out, size_t cap) {
+  unsigned long long h = 1469598103934665603ULL;
+#define MIX(b) (h = (h ^ (unsigned char)(b)) * 1099511628211ULL)
+  HANDLE f = CreateFileW(instDir, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  BY_HANDLE_FILE_INFORMATION info;
+  if (f != INVALID_HANDLE_VALUE && GetFileInformationByHandle(f, &info)) {
+    DWORD v[3] = {info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow};
+    for (int i = 0; i < 3; i++)
+      for (int b = 0; b < 4; b++) MIX(v[i] >> (b * 8));
+  } else {
+    for (const wchar_t *c = instDir; *c; c++) {
+      wchar_t l = towlower(*c == L'/' ? L'\\' : *c);
+      MIX(l & 0xff);
+      MIX(l >> 8);
+    }
+  }
+#undef MIX
+  if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+  _snwprintf(out, cap - 1, L"%ls.%016llx", g_name, h);
+  out[cap - 1] = 0;
 }
 
 // The Java home of a java.exe / javaw.exe path ("...\bin\javaw.exe" -> "..."), or 0
@@ -306,7 +486,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   wchar_t *env = NULL;
   SECURITY_CAPABILITIES caps;
   ZeroMemory(&caps, sizeof(caps));
-  SID_AND_ATTRIBUTES capList[3];
+  SID_AND_ATTRIBUTES capList[4];
   PSID capSids[3] = {NULL, NULL, NULL};
 
   if (isolate) {
@@ -316,20 +496,61 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       say(L"Havi Hub sandbox: the profile's folders (INST_DIR, INST_MC_DIR) are missing; the game was not started.");
       return 124;
     }
-    HRESULT hr = CreateAppContainerProfile(g_name, L"Havi Hub game", L"Minecraft started by Havi Hub, isolated from the rest of the computer", NULL, 0, &sid);
-    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) hr = DeriveAppContainerSidFromAppContainerName(g_name, &sid);
+    wchar_t name[64];
+    containerName(instDir, name, 64);
+    wchar_t sharedName[64];
+    _snwprintf(sharedName, 63, L"%ls.Shared", g_name);
+    sharedName[63] = 0;
+    PSID shared = sharedCapability(sharedName);
+    if (!shared) {
+      say(L"Havi Hub sandbox: this version of Windows can't give the game its folders (DeriveCapabilitySidsFromName); the game was not started.");
+      return 131;
+    }
+    HRESULT hr = CreateAppContainerProfile(name, L"Havi Hub game", L"Minecraft started by Havi Hub, isolated from the rest of the computer", NULL, 0, &sid);
+    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) hr = DeriveAppContainerSidFromAppContainerName(name, &sid);
     if (FAILED(hr) || !sid) {
       say(L"Havi Hub sandbox: could not create the AppContainer (0x%08lx); the game was not started.", (unsigned long)hr);
       return 125;
     }
+    // one start at a time changes the permissions and the lists
+    HANDLE lock = CreateMutexW(NULL, FALSE, L"Local\\HaviHub.GameSandbox.Permissions");
+    if (lock) WaitForSingleObject(lock, 30000);
+    wchar_t listFile[MAX_PATH * 4];
+    besidePolicy(policy, L"containers.txt", listFile, MAX_PATH * 4);
+    {
+      wchar_t *lines[MAX_LINES + 1];
+      int n = readLines(listFile, lines, MAX_LINES);
+      if (!listHas(lines, n, name)) {
+        lines[n++] = name;
+        writeLines(listFile, lines, n);
+      }
+    }
     // the profile read-only, its game folder read-write (again at every
-    // start: files put there from other folders need it), Java read-only
+    // start: files put there from other folders need it): this profile only
     BOOL ok = grant(instDir, sid, FALSE, FALSE);
     CreateDirectoryW(mcDir, NULL);
     ok = grant(mcDir, sid, TRUE, TRUE) && ok;
     if (!ok) {
+      if (lock) ReleaseMutex(lock);
       say(L"Havi Hub sandbox: the game could not be given access to its profile; it was not started.");
       return 126;
+    }
+    // what every game may use: first take back what is no longer allowed
+    besidePolicy(policy, L"shared.txt", listFile, MAX_PATH * 4);
+    {
+      wchar_t *before[MAX_LINES + 1];
+      int nb = readLines(listFile, before, MAX_LINES);
+      wchar_t *now[MAX_LINES + MAX_PATHS + 1];
+      int nn = 0;
+      for (int i = 0; i < nb; i++) {
+        BOOL still = FALSE;
+        for (int k = 0; k < g_grantCount; k++)
+          if (!_wcsicmp(before[i], g_grants[k].path)) still = TRUE;
+        if (!still && !revoke(before[i], shared)) now[nn++] = before[i];  // tried again next time
+      }
+      for (int k = 0; k < g_grantCount; k++)
+        if (!listHas(now, nn, g_grants[k].path)) now[nn++] = g_grants[k].path;
+      if (!writeLines(listFile, now, nn)) say(L"Havi Hub sandbox: could not write %ls", listFile);
     }
     wchar_t home[MAX_PATH * 4];
     const wchar_t *javaExe = NULL;
@@ -339,11 +560,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       wchar_t *ij = envCopy(L"INST_JAVA");
       if (ij && javaHome(ij, home, MAX_PATH * 4)) javaExe = ij;
     }
-    // Java inside Program Files is readable by every AppContainer already
-    if (javaExe) grant(home, sid, FALSE, FALSE);
+    // Java inside Program Files is readable by every AppContainer already;
+    // a Java is never taken back (another game may be running with it)
+    if (javaExe) grant(home, shared, FALSE, FALSE);
     for (int i = 0; i < g_grantCount; i++) {
       if (g_grants[i].write) CreateDirectoryW(g_grants[i].path, NULL);
-      grant(g_grants[i].path, sid, g_grants[i].write, FALSE);
+      grant(g_grants[i].path, shared, g_grants[i].write, FALSE);
+    }
+    if (lock) {
+      ReleaseMutex(lock);
+      CloseHandle(lock);
     }
 
     // its own folder (temporary files, app data)
@@ -355,8 +581,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     }
     env = makeEnv(acFolder);
 
-    // network: the internet and the local network (servers, LAN worlds)
+    // the folders every game may use, and the network: the internet and the
+    // local network (servers, LAN worlds)
     DWORD n = 0;
+    capList[n].Sid = shared;
+    capList[n].Attributes = SE_GROUP_ENABLED;
+    n++;
     if (g_net) {
       const wchar_t *wanted[] = {L"S-1-15-3-1", L"S-1-15-3-2", L"S-1-15-3-3"};
       for (int i = 0; i < 3; i++) {
@@ -426,7 +656,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     return 130;
   }
   if (job) AssignProcessToJobObject(job, pi.hProcess);
-  if (isolate) say(L"Havi Hub: the game runs in a sandbox (AppContainer %ls).", g_name);
+  if (isolate) say(L"Havi Hub: the game runs in a sandbox (AppContainer).");
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
   WaitForSingleObject(pi.hProcess, INFINITE);
