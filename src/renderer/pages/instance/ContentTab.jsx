@@ -9,7 +9,7 @@ import { t } from '../../lib/i18n.js';
 import { formatSize, formatDate } from '../../lib/format.js';
 import { showInstallResult } from '../../lib/actions.js';
 import SwitchVersionDialog from '../../dialogs/SwitchVersionDialog.jsx';
-import UpdateProjectsDialog from '../../dialogs/UpdateProjectsDialog.jsx';
+import { updateProjects } from '../../lib/updateProjects.js';
 import { downServices } from '../browseShared.jsx';
 
 const KIND_TYPE = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack' };
@@ -166,7 +166,9 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     if (filter === 'server') l = l.filter((i) => envOf(i, exOf(i)) === 'server');
     const key = sort.key;
     const authorOf = (i) => (i.authors[0] || ((exOf(i) || {}).author) || '').toLowerCase();
-    // Acción: up to date first, then unknown, then the ones with an update
+    // Acción: the up-to-date ones from the last updated to the oldest, then the
+    // unknown ones, then the ones with an update waiting (and all of it the
+    // other way round when clicked again)
     const actionRank = (i) => (updates[i.fileName] ? 2 : i.meta ? 0 : 1);
     const envRank = (i) => ({ client: 0, server: 1, both: 2 })[envOf(i, exOf(i))] ?? 3;
     const val = (i) =>
@@ -174,6 +176,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     const byName = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     // the ones with an update waiting always go first; each part keeps the order chosen
     const pending = (i) => (updates[i.fileName] ? 0 : 1);
+    if (key === 'action') return [...l].sort((a, b) => (actionRank(a) - actionRank(b) || b.mtime - a.mtime || byName(a, b)) * sort.dir);
     return [...l].sort((a, b) => {
       const p = pending(a) - pending(b);
       if (p) return p;
@@ -213,7 +216,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     load();
   };
 
-  // one update: the same dialog, with its changelog open before confirming
+  // one update: the same as Update all, for this one
   const updateOne = async (item) => {
     const u = updates[item.fileName];
     if (!u) return;
@@ -230,7 +233,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     const list = (only || items).filter((i) => updates[i.fileName]);
     if (!list.length) return;
     const entries = list.map((i) => ({ item: i, upd: { ...updates[i.fileName] }, icon: iconOf(i) }));
-    const r = await app.openDialog(UpdateProjectsDialog, { instance, kind, world, entries });
+    const r = await updateProjects(app, { instance, kind, world, entries, onBusy: (files) => setUpdating(new Set(files)) });
     if (!r) return;
     setSelected(new Set());
     await showInstallResult(app, r, t('Actualización'));

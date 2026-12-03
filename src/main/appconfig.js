@@ -26,6 +26,7 @@ const DEFAULTS = {
   hideInstalledContent: true, // "Hide already downloaded" in a profile's Add content, for every profile
   autoJava: true, // download Eclipse Temurin when a profile needs a Java that isn't installed
   backupWorldsBeforeUpdate: false, // zip saves/ before updating mods or a modpack (3 per profile)
+  reviewUpdates: null, // Update opens the "Actualizar proyectos" window first (false: updates straight away; null: not asked yet)
   writePrismMetadata: true,
   checkUpdatesOnOpen: true,
   libraryView: 'grid',

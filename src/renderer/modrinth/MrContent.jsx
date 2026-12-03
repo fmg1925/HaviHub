@@ -7,7 +7,7 @@ import Icon from '../components/Icon.jsx';
 import { Checkbox, Spinner, Toggle, Select } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../components/Menu.jsx';
 import SwitchVersionDialog from '../dialogs/SwitchVersionDialog.jsx';
-import UpdateProjectsDialog from '../dialogs/UpdateProjectsDialog.jsx';
+import { updateProjects } from '../lib/updateProjects.js';
 import { useApp } from '../lib/store.jsx';
 import { call, pathForFile } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
@@ -25,6 +25,8 @@ const SORTS = () => [
   { value: 'name', label: t('Nombre (A-Z)') },
   { value: 'nameDesc', label: t('Nombre (Z-A)') },
   { value: 'date', label: t('Agregados recientemente') },
+  { value: 'updated', label: t('Actualizados recientemente') },
+  { value: 'updatedDesc', label: t('Por actualizar primero') },
   { value: 'size', label: t('Tamaño') },
 ];
 
@@ -147,6 +149,13 @@ export default function MrContent({ instance }) {
     const byName = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     // the ones with an update waiting always go first; each part keeps the order chosen
     const pending = (i) => (updates[keyOf(i)] ? 0 : 1);
+    // updated: the up-to-date ones from the last updated to the oldest, then the
+    // unknown ones, then the ones with an update waiting; updatedDesc, the other way round
+    if (sort === 'updated' || sort === 'updatedDesc') {
+      const rank = (i) => (updates[keyOf(i)] ? 2 : i.meta ? 0 : 1);
+      const dir = sort === 'updated' ? 1 : -1;
+      return [...l].sort((a, b) => (rank(a) - rank(b) || b.mtime - a.mtime || byName(a, b)) * dir);
+    }
     const order = sort === 'nameDesc' ? (a, b) => -byName(a, b) : sort === 'date' ? (a, b) => b.mtime - a.mtime : sort === 'size' ? (a, b) => b.size - a.size : byName;
     return [...l].sort((a, b) => pending(a) - pending(b) || order(a, b));
   }, [all, query, state, sort, updates, extra]);
@@ -200,7 +209,7 @@ export default function MrContent({ instance }) {
     }
     setUpdates(out);
   };
-  // one update: the same dialog, with its changelog open before confirming
+  // one update: the same as Update all, for this one
   const updateOne = async (i) => {
     const u = updates[keyOf(i)];
     if (!u) return;
@@ -213,7 +222,7 @@ export default function MrContent({ instance }) {
     const out = { installed: [], skipped: [], blocked: [], failed: [] };
     for (const k of [...new Set(list.map((i) => i.kind))]) {
       const entries = list.filter((i) => i.kind === k).map((i) => ({ item: i, upd: { ...updates[keyOf(i)] }, icon: iconOf(i) }));
-      const r = await app.openDialog(UpdateProjectsDialog, { instance, kind: k, entries });
+      const r = await updateProjects(app, { instance, kind: k, entries, onBusy: (files) => entries.forEach((e) => mark(keyOf(e.item), files.length > 0)) });
       if (!r) break;
       for (const key of Object.keys(out)) out[key].push(...(r[key] || []));
     }

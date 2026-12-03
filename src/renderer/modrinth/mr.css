@@ -1841,6 +1841,10 @@ html[data-layout='modrinth'] .switch-version .sv-grid,
 html[data-layout='modrinth'] .up-table {
   border-color: var(--surface2);
 }
+html[data-layout='modrinth'] .up-log {
+  border-color: var(--surface2);
+  border-radius: var(--mr-r-md);
+}
 /* project page (shared) */
 html[data-layout='modrinth'] .project-icon {
   border-radius: var(--mr-r-xl);

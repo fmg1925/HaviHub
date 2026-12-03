@@ -482,6 +482,12 @@ export default function Settings() {
                 <Field label={t('Buscar actualizaciones al abrir un perfil')}>
                   <Toggle checked={config.checkUpdatesOnOpen} onChange={(v) => cset({ checkUpdatesOnOpen: v })} />
                 </Field>
+                <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Al actualizar un mod, paquete o shader se abre una ventana con la versión nueva y sus cambios. Desactivado, se actualiza directo.')}>
+                  <Toggle checked={config.reviewUpdates !== false} onChange={(v) => cset({ reviewUpdates: v })} />
+                </Field>
+                <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Comprime saves/ y guarda las 3 últimas copias en la carpeta backups del perfil.')}>
+                  <Toggle checked={Boolean(config.backupWorldsBeforeUpdate)} onChange={(v) => cset({ backupWorldsBeforeUpdate: v })} />
+                </Field>
                 <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
                   <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
                 </Field>

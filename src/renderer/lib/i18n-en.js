@@ -1475,5 +1475,22 @@ export default {
  "Ver, cambiar o borrar tus archivos, fotos y los mundos de tus otros perfiles.": "See, change or delete your files, photos and the worlds of your other profiles.",
  "Ya ha pasado: en 2023, mods infectados con fractureiser se propagaron así por CurseForge y robaron cuentas y contraseñas.": "It has happened: in 2023, mods infected with fractureiser spread this way through CurseForge and stole accounts and passwords.",
  "¿Abrir este perfil sin aislamiento?": "Open this profile without the sandbox?",
- "¿Desactivar el aislamiento del juego?": "Turn off the game sandbox?"
+ "¿Desactivar el aislamiento del juego?": "Turn off the game sandbox?",
+ "Actualizando {name}…": "Updating {name}…",
+ "Actualizando {n} proyectos…": "Updating {n} projects…",
+ "Actualizar directo": "Update right away",
+ "Actualizar {name}": "Update {name}",
+ "Al actualizar un mod, paquete o shader se abre una ventana con la versión nueva y sus cambios. Desactivado, se actualiza directo.": "Updating a mod, pack or shader opens a window with the new version and its changes. Off, it updates right away.",
+ "Comprime saves/ y guarda las 3 últimas copias en la carpeta backups del perfil.": "Zips saves/ and keeps the last 3 copies in the profile's backups folder.",
+ "Copia de los mundos": "Back up worlds",
+ "Hacer una copia de los mundos antes de actualizar": "Back up the worlds before updating",
+ "Más información": "More information",
+ "Puedes cambiarlo cuando quieras en Ajustes → Addons → Descargas.": "You can change it any time in Settings → Addons → Downloads.",
+ "Revisar antes de actualizar": "Review before updating",
+ "Revisar los cambios antes de actualizar": "Review the changes before updating",
+ "Se abre una ventana con la versión nueva y sus cambios. Eliges qué actualizar.": "A window opens with the new version and its changes. You choose what to update.",
+ "Se instala la versión nueva de inmediato, sin abrir ninguna ventana.": "The new version is installed right away, with no window.",
+ "Una actualización puede dañar tus mundos. La copia comprime saves/ antes de actualizar y se guardan las 3 últimas en la carpeta backups del perfil.": "An update can damage your worlds. The backup zips saves/ before updating, and the last 3 are kept in the profile's backups folder.",
+ "¿Cómo quieres actualizar?": "How do you want to update?",
+ "Por actualizar primero": "Updates waiting first"
 };

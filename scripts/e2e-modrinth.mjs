@@ -204,11 +204,15 @@ try {
     await page.locator('.mr-textbtn', { hasText: 'Recargar' }).click();
     await page.waitForSelector('.mr-textbtn.brand:not(:disabled)', { timeout: 20000 });
     await page.locator('.mr-textbtn.brand', { hasText: 'Actualizar todo' }).click();
+    // the first time it asks how to update
+    await page.waitForSelector('.update-review', { timeout: 15000 });
+    await page.locator('.update-review .cb-option', { hasText: 'Revisar antes de actualizar' }).click();
+    await page.locator('.update-review .btn-primary').click();
     await page.waitForSelector('.update-projects .up-row', { timeout: 15000 });
     await cap('04-update-projects', 600);
     const rows = await page.locator('.update-projects .up-row').count();
     await page.locator('.update-projects .up-row', { hasText: 'AppleSkin' }).locator('.checkbox').click();
-    await page.locator('.update-projects .up-row', { hasText: 'Sodium' }).locator('.btn', { hasText: 'Ver' }).click();
+    await page.locator('.update-projects .up-row', { hasText: 'Sodium' }).locator('.up-log-btn').click();
     await cap('04b-update-unchecked-log', 900);
     const label = await page.locator('.update-projects .modal-foot .btn-primary').textContent();
     console.log('update dialog:', rows, 'rows,', label.trim());
