@@ -1,0 +1,107 @@
+// The game sandbox (src/main/sandbox.js): the wrapper command it puts in
+// front of the person's own, the folders each game may reach, and the
+// Linux launcher script. scripts/sandbox-test.mjs runs it for real.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const sb = require('../src/main/sandbox');
+
+// the engine's own splitting of its wrapper command (Commandline::splitArgs)
+function splitArgs(s) {
+  const out = [];
+  let cur = '';
+  let quote = '';
+  let esc = false;
+  for (const c of s) {
+    if (esc) {
+      cur += c;
+      esc = false;
+    } else if (quote) {
+      if (c === '\\') esc = true;
+      else if (c === quote) quote = '';
+      else cur += c;
+    } else if (c === ' ') {
+      if (cur) out.push(cur);
+      cur = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else cur += c;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+test('the wrapper prefix survives the engine splitting it, spaces, quotes and accents included', () => {
+  const linux = sb.wrapperPrefix({ launcher: '/home/ana/.config/Havi Hub/sandbox/havihub-sandbox.sh', platform: 'linux' });
+  assert.deepEqual(splitArgs(linux), ['/home/ana/.config/Havi Hub/sandbox/havihub-sandbox.sh', '--']);
+  const odd = sb.wrapperPrefix({ launcher: '/home/a"b\\c/havihub-sandbox.sh', platform: 'linux' });
+  assert.deepEqual(splitArgs(odd), ['/home/a"b\\c/havihub-sandbox.sh', '--']);
+  const win = sb.wrapperPrefix({ launcher: 'C:\\Program Files\\Havi Hub\\resources\\havihub-sandbox.exe', policy: 'C:\\Users\\Ñandú\\AppData\\Roaming\\Havi Hub\\sandbox\\havihub-sandbox.txt', platform: 'win32' });
+  assert.deepEqual(splitArgs(win), ['C:/Program Files/Havi Hub/resources/havihub-sandbox.exe', '--policy', 'C:/Users/Ñandú/AppData/Roaming/Havi Hub/sandbox/havihub-sandbox.txt', '--']);
+});
+
+test("the person's own wrapper command stays theirs: added after the sandbox, shown without it", () => {
+  const prefix = sb.wrapperPrefix({ launcher: 'C:\\HH\\havihub-sandbox.exe', policy: 'C:\\HH\\p.txt', platform: 'win32' });
+  assert.equal(sb.withSandbox('', prefix), prefix);
+  const both = sb.withSandbox('gamemoderun', prefix);
+  assert.equal(both, `${prefix} gamemoderun`);
+  assert.equal(sb.stripSandbox(both), 'gamemoderun');
+  assert.equal(sb.prefixOf(both), prefix);
+  // again with the sandbox already there: not twice
+  assert.equal(sb.withSandbox(both, prefix), both);
+  // sandbox off: only theirs
+  assert.equal(sb.withSandbox(both, ''), 'gamemoderun');
+  assert.equal(sb.stripSandbox('prime-run'), 'prime-run');
+  assert.equal(sb.hasSandbox('prime-run'), false);
+  assert.equal(sb.stripSandbox(undefined), '');
+});
+
+test('the settings: off by default, network and Downloads on, and only absolute folders', () => {
+  assert.deepEqual(sb.settingsOf({}), { enabled: false, network: true, downloads: true, folders: [], off: [] });
+  const s = sb.settingsOf({ sandbox: { enabled: true, network: false, folders: [{ path: 'relative' }, { path: path.resolve('/srv/maps'), write: true }, null], off: ['a', 3] } });
+  assert.equal(s.enabled, true);
+  assert.equal(s.network, false);
+  assert.deepEqual(s.folders, [{ path: path.resolve('/srv/maps'), write: true }]);
+  assert.deepEqual(s.off, ['a']);
+});
+
+test("a game reaches the engine's version folder, the shared libraries and assets, never the engine's copies of the accounts", () => {
+  const engine = path.resolve('/hh/engine');
+  const data = path.resolve('/hh/launcher');
+  const settings = sb.settingsOf({ sandbox: { enabled: true, folders: [{ path: path.resolve('/srv/w'), write: true }] } });
+  const p = sb.allowedPaths({ dataDir: data, engineExe: path.join(engine, 'versions', '11.1.1', 'PrismLauncher'), ownEngineDir: engine, downloadsDir: path.resolve('/home/a/Downloads'), settings });
+  assert.deepEqual(p.ro, [path.join(engine, 'versions', '11.1.1'), path.join(data, 'libraries'), path.join(data, 'assets'), path.resolve('/home/a/Downloads')]);
+  assert.deepEqual(p.rw, [path.resolve('/srv/w')]);
+  assert.ok(!p.ro.some((d) => d === engine || d === data), 'not the engine folder (snapshot) nor the data folder (accounts.json)');
+  const noDownloads = sb.allowedPaths({ dataDir: data, engineExe: '', downloadsDir: '/x', settings: sb.settingsOf({ sandbox: { downloads: false } }) });
+  assert.ok(!noDownloads.ro.includes(path.resolve('/x')));
+});
+
+test('the Linux sandbox: an empty home and /tmp, no session bus, network only when allowed', () => {
+  const env = { XDG_RUNTIME_DIR: '/run/user/1000', WAYLAND_DISPLAY: 'wayland-0', XAUTHORITY: '/run/user/1000/xauth', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' };
+  const args = sb.linuxArgs({ ro: ['/data/libraries'], rw: [], network: true, assetsDir: '/data/assets', env, home: '/home/ana', lstat: () => null, readdir: () => ['nvidia0', 'null'] });
+  const pairs = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
+  assert.ok(pairs('--tmpfs').includes('/home/ana') && pairs('--tmpfs').includes('/tmp'));
+  assert.ok(pairs('--tmpfs').includes('/data/assets/skins'), 'skins: a private folder for each game');
+  assert.ok(args.indexOf('--tmpfs') < args.indexOf('/data/libraries'), 'the home is emptied before anything is put back');
+  assert.ok(!args.includes('--unshare-net'));
+  assert.ok(pairs('--unsetenv').includes('DBUS_SESSION_BUS_ADDRESS') && pairs('--unsetenv').includes('SSH_AUTH_SOCK'));
+  assert.ok(!args.includes('/run/user/1000/bus'), 'not the session bus');
+  assert.ok(args.includes('/run/user/1000/wayland-0') && args.includes('/run/user/1000/discord-ipc-0'));
+  assert.ok(pairs('--dev-bind-try').includes('/dev/nvidia0') && !pairs('--dev-bind-try').includes('/dev/null'));
+  assert.ok(sb.linuxArgs({ ro: [], rw: [], network: false, env: {}, home: '/h', lstat: () => null, readdir: () => [] }).includes('--unshare-net'));
+});
+
+test('the Linux launcher: the profile read-only, its game folder writable, and profiles left out run as they are', () => {
+  const script = sb.linuxScript({ bwrap: '/usr/bin/bwrap', args: ['--tmpfs', "/home/o'neil"], off: ['Mi perfil'] });
+  assert.match(script, /--ro-bind "\$INST_DIR" "\$INST_DIR"/);
+  assert.match(script, /--bind "\$INST_MC_DIR" "\$INST_MC_DIR"/);
+  assert.match(script, /'\/home\/o'\\''neil'/);
+  assert.match(script, /'Mi perfil'\) exec "\$@" ;;/);
+  // without the profile's folders it refuses rather than running the game unprotected
+  assert.match(script, /if \[ -z "\$\{INST_DIR:-\}" \][^\n]*\n[^\n]*\n\s+exit 1/);
+});
+
+test('the Windows policy lists every folder and the skins folder Minecraft writes', () => {
+  const text = sb.windowsPolicy({ ro: ['C:\\hh\\libraries'], rw: ['D:\\maps'], network: false, assetsDir: 'C:\\hh\\assets', off: ['x'] });
+  assert.equal(text, `name\tHaviHub.GameSandbox\r\nnet\t0\r\nro\tC:\\hh\\libraries\r\nrw\t${path.join('C:\\hh\\assets', 'skins')}\r\nrw\tD:\\maps\r\noff\tx\r\n`);
+});

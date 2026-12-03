@@ -11,6 +11,7 @@ const groups = require('../../prism/groups');
 const { gameDirOf } = require('../../prism/instances');
 const { createDesktopShortcut } = require('../../prism/shortcuts');
 const { cleanEnv } = require('../../../shared/envvars');
+const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
 const { LIMITS, cleanText } = require('../../../shared/limits.js');
 const { UserError } = require('../../../shared/usertext');
 const state = require('../state');
@@ -97,7 +98,12 @@ const handlers = {
     await need('instances').remove(id, trash);
     emit('instances:changed', {});
   },
-  'instances.getSettings': async (id) => need('instances').getSettings(id),
+  // the profile's wrapper command as the person wrote it (without the sandbox)
+  'instances.getSettings': async (id) => {
+    const o = await need('instances').getSettings(id);
+    if (o && 'WrapperCommand' in o) o.WrapperCommand = stripSandbox(o.WrapperCommand);
+    return o;
+  },
   'instances.setSettings': async (id, patch) => {
     const p = { ...(patch || {}) };
     if ('name' in p) {
@@ -106,7 +112,13 @@ const handlers = {
     }
     for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && v.length > LIMITS.textarea) p[k] = v.slice(0, LIMITS.textarea);
     if ('Env' in p && p.Env !== undefined) p.Env = cleanEnv(p.Env);
+    // the sandbox stays in front of the wrapper command (it is set again at each start anyway)
+    if (typeof p.WrapperCommand === 'string') {
+      const before = await need('instances').getSettings(id).catch(() => ({}));
+      p.WrapperCommand = withSandbox(p.WrapperCommand, prefixOf(before.WrapperCommand));
+    }
     const r = await need('instances').setSettings(id, p);
+    if (r && 'WrapperCommand' in r) r.WrapperCommand = stripSandbox(r.WrapperCommand);
     emit('instances:changed', {});
     return r;
   },

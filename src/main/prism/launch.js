@@ -38,7 +38,7 @@ class Launcher {
       exe = await this.engine.ensure();
       // the engine's settings and the Java its Minecraft needs (8, 17, 21…,
       // downloaded if missing) at the same time
-      await Promise.all([this.prepare(), this.ensureJava(id)]);
+      await Promise.all([this.prepare(exe, id), this.ensureJava(id)]);
     } catch (e) {
       this.starting.delete(id);
       this.emit('instance:running', { id, running: false, error: String(e.message || e) });

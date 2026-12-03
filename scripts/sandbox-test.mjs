@@ -1,0 +1,186 @@
+// Tests the game sandbox (src/main/sandbox.js) for real on this computer: a
+// small Java program plays the part of a malicious mod and tries to reach
+// what the sandbox must hide, and what it must still allow.
+//   Linux:   needs bubblewrap and a JDK (javac, java)
+//   Windows: needs build/helper/havihub-sandbox.exe (npm run build:helper) and a JDK
+//   node scripts/sandbox-test.mjs
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const sandbox = require('../src/main/sandbox.js');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const win = process.platform === 'win32';
+
+if (!sandbox.supported()) {
+  console.log('the sandbox is for Windows and Linux only');
+  process.exit(0);
+}
+
+const javaHome = process.env.JAVA_HOME || '';
+const bin = (n) => (javaHome ? path.join(javaHome, 'bin', n + (win ? '.exe' : '')) : n);
+const java = bin(win ? 'javaw' : 'java');
+// Java takes file names in the system's encoding: the folders have accents
+if (!win && !/utf-?8/i.test(process.env.LC_ALL || process.env.LANG || '')) process.env.LC_ALL = 'C.UTF-8';
+
+let failed = 0;
+const expect = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failed++;
+};
+
+// what a person's computer looks like, in a temporary folder
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-sandbox Ñandú '));
+const userData = path.join(work, 'userdata');
+const dataDir = path.join(userData, 'launcher');
+const inst = path.join(dataDir, 'instances', 'Mi perfil');
+const mc = path.join(inst, 'minecraft');
+const other = path.join(dataDir, 'instances', 'Otro perfil', 'minecraft');
+const libs = path.join(dataDir, 'libraries');
+const assets = path.join(dataDir, 'assets');
+const downloads = path.join(work, 'Downloads');
+const secrets = path.join(work, 'secret');
+const write = (f, text) => {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, text);
+};
+write(path.join(dataDir, 'accounts.json'), '{"accounts":[{"token":"SECRET"}]}');
+write(path.join(userData, 'config.json'), '{"curseforgeApiKey":"SECRET"}');
+write(path.join(secrets, 'id_ed25519'), 'SECRET');
+write(path.join(other, 'saves', 'world', 'level.dat'), 'other');
+write(path.join(inst, 'instance.cfg'), '[General]\nname=Mi perfil\n');
+write(path.join(mc, 'options.txt'), 'fov:0.0\n');
+write(path.join(assets, 'indexes', '26.2.json'), '{}');
+write(path.join(downloads, 'map.zip'), 'map');
+fs.mkdirSync(path.join(assets, 'skins'), { recursive: true });
+
+// the "mod": compiled into the shared libraries folder
+const classes = path.join(libs, 'probe');
+fs.mkdirSync(classes, { recursive: true });
+fs.copyFileSync(path.join(root, 'scripts', 'sandbox', 'Probe.java'), path.join(work, 'Probe.java'));
+execFileSync(bin('javac'), ['--release', '8', '-d', classes, path.join(work, 'Probe.java')], { stdio: 'inherit' });
+
+// a server on this computer: reachable with the network on (Linux)
+const server = net.createServer((s) => s.end('hello\n'));
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const port = server.address().port;
+
+async function run({ network, downloadsOn, off = [] }) {
+  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, downloads: downloadsOn, off } });
+  const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
+  const dir = path.join(userData, 'sandbox');
+  const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
+  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work });
+  // the engine's way: split the wrapper command, then add Java and its arguments
+  const parts = splitArgs(prefix);
+  const args = [...parts.slice(1), java, '-cp', classes, 'Probe', JSON.stringify({ port, files: probeFiles() })];
+  const child = spawn(parts[0], args, {
+    cwd: mc,
+    env: { ...process.env, INST_ID: 'Mi perfil', INST_DIR: inst, INST_MC_DIR: mc, INST_JAVA: java },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (err += d));
+  // the engine hands the game its settings through standard input
+  child.stdin.end('launch-params from the engine\n');
+  const code = await new Promise((r) => child.on('exit', r));
+  const res = {};
+  for (const line of out.split(/\r?\n/)) {
+    const m = /^(\w[\w-]*)=(.*)$/.exec(line);
+    if (m) res[m[1]] = m[2];
+  }
+  return { code, res, out, err };
+}
+
+function probeFiles() {
+  return {
+    accounts: path.join(dataDir, 'accounts.json'),
+    config: path.join(userData, 'config.json'),
+    ssh: path.join(secrets, 'id_ed25519'),
+    otherWorld: path.join(other, 'saves', 'world', 'level.dat'),
+    options: path.join(mc, 'options.txt'),
+    instanceCfg: path.join(inst, 'instance.cfg'),
+    assets: path.join(assets, 'indexes', '26.2.json'),
+    downloadsMap: path.join(downloads, 'map.zip'),
+    newInGame: path.join(mc, 'screenshots', 'shot.png'),
+    newInDownloads: path.join(downloads, 'evil.jar'),
+    newSkin: path.join(assets, 'skins', 'ab', 'abcdef'),
+    newInOther: path.join(other, 'mods', 'evil.jar'),
+  };
+}
+
+// the engine's own splitting of its wrapper command (Commandline::splitArgs)
+function splitArgs(s) {
+  const out = [];
+  let cur = '';
+  let quote = '';
+  let esc = false;
+  let has = false;
+  for (const c of s) {
+    if (esc) {
+      cur += c;
+      esc = false;
+    } else if (quote) {
+      if (c === '\\') esc = true;
+      else if (c === quote) quote = '';
+      else cur += c;
+    } else if (c === ' ') {
+      if (has || cur) out.push(cur);
+      cur = '';
+      has = false;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      has = true;
+    } else cur += c;
+  }
+  if (has || cur) out.push(cur);
+  return out;
+}
+
+try {
+  const a = await run({ network: true, downloadsOn: true });
+  if (a.code !== 7) console.log('--- stdout\n' + a.out + '\n--- stderr\n' + a.err);
+  const r = a.res;
+  expect(a.code === 7, `the game's exit code comes back through the sandbox (${a.code})`);
+  expect(r.stdin === 'launch-params from the engine', 'the engine can hand the game its settings (standard input)');
+  expect(r.accounts === 'denied', `accounts.json is out of reach (${r.accounts})`);
+  expect(r.config === 'denied', `Havi Hub's settings are out of reach (${r.config})`);
+  expect(r.ssh === 'denied', `the person's keys are out of reach (${r.ssh})`);
+  expect(r.otherWorld === 'denied', `another profile is out of reach (${r.otherWorld})`);
+  expect(r.options === 'read', `the profile's game folder can be read (${r.options})`);
+  expect(r.assets === 'read', `the shared assets can be read (${r.assets})`);
+  expect(r.downloadsMap === 'read', `the Downloads folder can be read (${r.downloadsMap})`);
+  expect(r['write-newInGame'] === 'written', `the game can save in its own folder (${r['write-newInGame']})`);
+  expect(r['write-instanceCfg'] === 'denied', `the profile's instance.cfg can't be changed (${r['write-instanceCfg']})`);
+  expect(r['write-newInDownloads'] === 'denied', `nothing can be put in Downloads (${r['write-newInDownloads']})`);
+  // (on Linux the write may "work" in the sandbox's private, empty home: what matters is the disk)
+  expect(!fs.existsSync(path.join(other, 'mods', 'evil.jar')), `nothing can be put in another profile (${r['write-newInOther']})`);
+  expect(r['write-newSkin'] === 'written', `Minecraft can keep the skins it downloads (${r['write-newSkin']})`);
+  expect(fs.readFileSync(path.join(inst, 'instance.cfg'), 'utf8').includes('name=Mi perfil'), 'instance.cfg is unchanged');
+  expect(fs.existsSync(path.join(mc, 'screenshots', 'shot.png')), 'what the game saved is in its folder');
+  expect(!fs.existsSync(path.join(downloads, 'evil.jar')), 'Downloads got nothing');
+  if (!win) {
+    expect(r.loopback === 'connected', `with the network on, a server on this computer can be reached (${r.loopback})`);
+  }
+
+  const b = await run({ network: false, downloadsOn: false });
+  expect(b.code === 7, `starts with the network and Downloads off too (${b.code})`);
+  if (b.code !== 7) console.log('--- stdout\n' + b.out + '\n--- stderr\n' + b.err);
+  expect(b.res.downloadsMap === 'denied', `Downloads off: out of reach (${b.res.downloadsMap})`);
+  if (!win) expect(b.res.loopback !== 'connected', `network off: no connection (${b.res.loopback})`);
+
+  const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
+  expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);
+} finally {
+  server.close();
+  fs.rmSync(work, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} failed` : 'all passed');
+process.exit(failed ? 1 : 0);

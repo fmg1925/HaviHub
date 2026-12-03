@@ -63,6 +63,10 @@
           "to": "havihub-windows.exe"
         },
         {
+          "from": "build/helper/havihub-sandbox.exe",
+          "to": "havihub-sandbox.exe"
+        },
+        {
           "from": "build/icon.ico",
           "to": "icon.ico"
         }
@@ -133,7 +137,11 @@
     ],
     "deb": {
       "packageName": "havihub",
-      "maintainer": "Havikun <noreply@havihub.invalid>"
+      "maintainer": "Havikun <noreply@havihub.invalid>",
+      "recommends": [
+        "libappindicator3-1",
+        "bubblewrap"
+      ]
     },
     "appImage": {
       "artifactName": "HaviHub-${version}-linux-${arch}.${ext}"

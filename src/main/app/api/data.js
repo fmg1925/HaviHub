@@ -1,13 +1,15 @@
 // API: where Havi Hub's profiles live and what runs them — profiles shared
 // with Prism Launcher, the engine, imports from other launchers and the
 // engine's own settings (prismlauncher.cfg).
-const { shell } = require('electron');
+const { shell, dialog } = require('electron');
 const { findJavas } = require('../../java');
 const { cleanEnv } = require('../../../shared/envvars');
 const { UserError } = require('../../../shared/usertext');
 const state = require('../state');
 const { initPrism, need, refreshPrismCfgCache, setupWatchers } = require('../services');
 const { emit } = require('../events');
+const sandbox = require('../sandbox');
+const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
 
 const handlers = {
   // ---- profiles shared with Prism Launcher ----
@@ -69,26 +71,59 @@ const handlers = {
     return r;
   },
   // ---- prism settings ----
+  // the wrapper command as the person wrote it: without the game sandbox,
+  // which Havi Hub puts in front of it (sandbox.js)
   'prism.getSettings': async () => {
     if (!state.ctx) return {};
-    return (await state.ctx.loadCfg()).toObject();
+    const o = (await state.ctx.loadCfg()).toObject();
+    if ('WrapperCommand' in o) o.WrapperCommand = stripSandbox(o.WrapperCommand);
+    return o;
   },
   'prism.setSettings': async (patch) => {
     if (!state.ctx) throw Object.assign(new UserError('Prism no configurado'), { code: 'NO_PRISM' });
     const cfg = await state.ctx.loadCfg();
+    const sandboxPrefix = prefixOf(cfg.get('WrapperCommand', ''));
     for (const [k, v] of Object.entries(patch)) {
-      if (v === undefined) cfg.remove(k);
+      if (k === 'WrapperCommand' && sandboxPrefix) cfg.set(k, withSandbox(v || '', sandboxPrefix));
+      else if (v === undefined) cfg.remove(k);
       else cfg.set(k, k === 'Env' ? cleanEnv(v) : v); // environment variables: always a clean JSON object
     }
     await cfg.save();
     await refreshPrismCfgCache();
-    return cfg.toObject();
+    return handlers['prism.getSettings']();
   },
   'prism.findJava': async () => {
     const javaDir = state.ctx ? (await state.ctx.dirs()).javaDir : null;
     return findJavas(javaDir);
   },
   'prism.openDataDir': async () => state.ctx && shell.openPath(state.ctx.dataDir),
+
+  // ---- game sandbox ----
+  'sandbox.status': async () => sandbox.status({ fresh: true }),
+  // a folder every sandboxed game may read (or also change)
+  'sandbox.addFolder': async (write) => {
+    const r = await dialog.showOpenDialog(state.win, { properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return state.config.snapshot();
+    const dir = sandbox.checkFolder(r.filePaths[0]);
+    const now = (state.config.get().sandbox || {}).folders || [];
+    const folders = [...now.filter((f) => f && f.path !== dir), { path: dir, write: write === true }];
+    await state.config.update({ sandbox: { folders } });
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  'sandbox.removeFolder': async (dir) => {
+    const now = (state.config.get().sandbox || {}).folders || [];
+    await state.config.update({ sandbox: { folders: now.filter((f) => f && f.path !== dir) } });
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  // a profile left out of the sandbox (a mod that doesn't work in it)
+  'sandbox.setProfile': async (id, isolated) => {
+    const now = ((state.config.get().sandbox || {}).off || []).filter((x) => x !== id);
+    await state.config.update({ sandbox: { off: isolated ? now : [...now, String(id)] } });
+    emit('config:changed');
+    return state.config.snapshot();
+  },
 };
 
 module.exports = handlers;

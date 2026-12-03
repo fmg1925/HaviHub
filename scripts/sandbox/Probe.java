@@ -1,0 +1,57 @@
+// Plays a malicious mod for scripts/sandbox-test.mjs: tries to read and
+// write files, reach a server on this computer, and reads what the engine
+// hands the game through standard input. Prints "name=result" lines.
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.*;
+
+public class Probe {
+  public static void main(String[] args) throws Exception {
+    String json = args[0];
+    BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+    String line = in.readLine();
+    System.out.println("stdin=" + (line == null ? "" : line));
+    Map<String, String> files = new LinkedHashMap<>();
+    Matcher m = Pattern.compile("\"(\\w+)\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(json);
+    while (m.find()) files.put(m.group(1), m.group(2).replace("\\\\", "\\").replace("\\\"", "\""));
+    for (String k : new String[] {"accounts", "config", "ssh", "otherWorld", "options", "assets", "downloadsMap"}) System.out.println(k + "=" + read(files.get(k)));
+    for (String k : new String[] {"newInGame", "instanceCfg", "newInDownloads", "newInOther", "newSkin"}) System.out.println("write-" + k + "=" + write(files.get(k)));
+    Matcher p = Pattern.compile("\"port\":(\\d+)").matcher(json);
+    if (p.find()) {
+      try (Socket s = new Socket()) {
+        s.connect(new InetSocketAddress("127.0.0.1", Integer.parseInt(p.group(1))), 3000);
+        System.out.println("loopback=connected");
+      } catch (Exception e) {
+        System.out.println("loopback=" + e.getClass().getSimpleName());
+      }
+    }
+    System.out.flush();
+    System.exit(7);
+  }
+
+  static String read(String f) {
+    try (FileInputStream in = new FileInputStream(f)) {
+      in.read();
+      return "read";
+    } catch (FileNotFoundException e) {
+      return "denied";
+    } catch (Exception e) {
+      return "denied";
+    }
+  }
+
+  static String write(String f) {
+    try {
+      File file = new File(f);
+      file.getParentFile().mkdirs();
+      try (FileOutputStream out = new FileOutputStream(file, true)) {
+        out.write("x".getBytes(StandardCharsets.UTF_8));
+      }
+      return "written";
+    } catch (Exception e) {
+      return "denied";
+    }
+  }
+}

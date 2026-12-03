@@ -9,13 +9,14 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 
-// The engine window helper ships prebuilt; rebuild it only when it is missing
-const helper = path.join(__dirname, '..', 'build', 'helper', 'havihub-windows.exe');
-if (!fs.existsSync(helper)) {
+// The engine window helper and the game sandbox ship prebuilt; rebuild them
+// only when one is missing
+const helpers = ['havihub-windows.exe', 'havihub-sandbox.exe'].map((n) => path.join(__dirname, '..', 'build', 'helper', n));
+if (!helpers.every((f) => fs.existsSync(f))) {
   try {
     execFileSync(process.execPath, [path.join(__dirname, 'build-helper.mjs')], { stdio: 'inherit' });
   } catch {
-    console.error('Falta build/helper/havihub-windows.exe y no se pudo compilar (pip install ziglang).');
+    console.error('Faltan build/helper/havihub-windows.exe o havihub-sandbox.exe y no se pudieron compilar (pip install ziglang).');
     process.exit(1);
   }
 }

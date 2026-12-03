@@ -6,6 +6,7 @@
 // them before importing such a profile and the person chooses whether they
 // stay (main.js, instances.import).
 const { parseEnv, serializeEnv } = require('../../shared/envvars');
+const { stripSandbox } = require('../sandbox');
 
 const COMMANDS = ['PreLaunchCommand', 'WrapperCommand', 'PostExitCommand'];
 // Java options that load or run another program
@@ -15,9 +16,11 @@ const RISKY_ENV = /^(LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|JAVA_TOOL_OPTI
 const LIBRARIES = ['CustomGLFWPath', 'CustomOpenALPath'];
 
 const isOn = (cfg, key) => String(cfg.get(key, '')) === 'true';
+// (the wrapper command without Havi Hub's game sandbox in front, sandbox.js)
 const valueOf = (cfg, key) => {
   const v = cfg.get(key, '');
-  return v === undefined || v === null ? '' : String(v).trim();
+  const s = v === undefined || v === null ? '' : String(v).trim();
+  return key === 'WrapperCommand' ? stripSandbox(s) : s;
 };
 
 // [{ key, value }]: what in this instance.cfg would run something

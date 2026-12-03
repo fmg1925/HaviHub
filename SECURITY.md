@@ -24,7 +24,8 @@ This policy covers the code in this repository and the files published in its re
 
 - a modpack, profile or world that, when installed or imported, can write files outside the folders Havi Hub uses;
 - account data, such as a sign-in token, stored or sent where it should not be;
-- a way to make Havi Hub download and run something other than the official Prism Launcher build.
+- a way to make Havi Hub download and run something other than the official Prism Launcher build;
+- a way for a game started with the game sandbox on (Settings → Privacy) to read or change files it was not given, other than the limitations listed in that section.
 
 Problems in Prism Launcher itself, which Havi Hub uses as its game engine, should be reported to the [Prism Launcher project](https://github.com/PrismLauncher/PrismLauncher/security). Malicious mods or modpacks should be reported to their authors and to the site that publishes them; both CurseForge and Modrinth let you report a project from its page.
 
@@ -58,7 +59,8 @@ Esta política cubre el código de este repositorio y los archivos publicados en
 
 - un modpack, perfil o mundo que, al instalarse o importarse, pueda escribir archivos fuera de las carpetas que usa Havi Hub;
 - datos de una cuenta, como un token de inicio de sesión, guardados o enviados donde no corresponde;
-- una forma de hacer que Havi Hub descargue y ejecute algo distinto de la versión oficial de Prism Launcher.
+- una forma de hacer que Havi Hub descargue y ejecute algo distinto de la versión oficial de Prism Launcher;
+- una forma de que un juego abierto con el aislamiento activado (Ajustes → Privacidad) lea o cambie archivos a los que no tiene acceso, fuera de las limitaciones que indica esa sección.
 
 Los problemas del propio Prism Launcher, que Havi Hub usa como motor de juego, se reportan al [proyecto Prism Launcher](https://github.com/PrismLauncher/PrismLauncher/security). Los mods o modpacks maliciosos se reportan a sus autores y al sitio que los publica; tanto CurseForge como Modrinth permiten reportar un proyecto desde su página.
 

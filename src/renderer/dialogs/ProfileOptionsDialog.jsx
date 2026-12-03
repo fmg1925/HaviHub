@@ -44,6 +44,26 @@ function OverrideBlock({ title, enabled, onToggle, children, hint }) {
   );
 }
 
+// The game sandbox for this profile (Ajustes → Privacidad): on for every
+// profile, or this one left out of it (kept in Havi Hub's settings, which
+// the game can't reach, not in the profile's own files)
+function ProfileSandbox({ app, id }) {
+  const sb = (app.config && app.config.sandbox) || {};
+  if (!sb.enabled || (platform !== 'linux' && platform !== 'win32')) return null;
+  const isolated = !(sb.off || []).includes(id);
+  return (
+    <div className="override on">
+      <div className="override-head">
+        <div>
+          <h4>{t('Aislar el juego del resto del PC')}</h4>
+          <p className="muted small">{isolated ? t('Los mods de este perfil solo ven su propia carpeta y lo que permitas en Ajustes → Privacidad.') : t('Este perfil se abre sin aislamiento: sus mods tienen acceso a todo tu PC. Úsalo solo si un mod no funciona aislado y confías en él.')}</p>
+        </div>
+        <Toggle checked={isolated} onChange={(v) => call('sandbox.setProfile', id, v).catch(app.showError)} />
+      </div>
+    </div>
+  );
+}
+
 export default function ProfileOptionsDialog({ instance, onResolve, initialSection = 'general' }) {
   const app = useApp();
   const [section, setSection] = useState(initialSection);
@@ -240,6 +260,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
             {section === 'launch' ? (
               <>
+                <ProfileSandbox app={app} id={instance.id} />
                 <div className="override on">
                   <div className="override-head">
                     <h4>{t('Entrar directo a un servidor')}</h4>

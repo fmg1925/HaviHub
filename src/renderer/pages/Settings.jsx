@@ -540,6 +540,7 @@ export default function Settings() {
                 </Field>
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
               </Section>
+              <SandboxSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>
                 <Field label={t('Ocultar las direcciones IP de los servidores')} hint={t('En el menú Jugar se muestra 2*.***.**.151 en vez de la IP completa')}>
                   <Toggle checked={config.privacy.maskServerIps !== false} onChange={(v) => cset({ privacy: { maskServerIps: v } })} />
@@ -1151,6 +1152,83 @@ function SeasonsSection({ app, config, cset }) {
         </div>
       </Section>
     </div>
+  );
+}
+
+// The game sandbox (src/main/sandbox.js): mods see only their profile and
+// what is allowed here. Applies from the next game started.
+function SandboxSection({ app, config, cset }) {
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    call('sandbox.status').then(setSt).catch(() => setSt({ supported: false }));
+  }, []);
+  const sb = config.sandbox || {};
+  const set = (patch) => cset({ sandbox: patch });
+  const folders = sb.folders || [];
+  const add = (write) => call('sandbox.addFolder', write).catch(app.showError);
+  const supported = st ? st.supported : platform === 'linux' || platform === 'win32';
+  return (
+    <Section
+      title={t('Aislamiento del juego (beta)')}
+      desc={t('El juego y sus mods se ejecutan en una zona aislada: solo ven la carpeta de su perfil y lo que permitas aquí. Un mod malicioso no puede leer tus cuentas, tus navegadores, Discord, tus claves ni los archivos de otros launchers. Es una capa más de protección, no una garantía: descarga mods solo de fuentes confiables.')}
+    >
+      {!supported ? <p className="muted small">{t('Disponible en Windows y Linux.')}</p> : null}
+      {supported && st && !st.available ? (
+        <div className="info-box">
+          <Icon name="alert" size={20} />
+          <span>
+            {st.platform === 'win32'
+              ? t('Falta el programa que aísla el juego (havihub-sandbox.exe). Reinstala Havi Hub.')
+              : st.reason === 'missing'
+                ? t('Para aislar el juego en Linux hace falta bubblewrap. Instálalo con el gestor de paquetes de tu distribución (por ejemplo: sudo apt install bubblewrap) y vuelve a abrir esta página.')
+                : t('Este sistema no permite que bubblewrap aísle el juego: {detail}', { detail: st.detail || '?' })}
+          </span>
+        </div>
+      ) : null}
+      <Field label={t('Aislar el juego del resto del PC')} hint={t('Se aplica la próxima vez que abras un perfil.')}>
+        <Toggle checked={Boolean(sb.enabled)} disabled={!supported || (st && !st.available && !sb.enabled)} onChange={(v) => set({ enabled: v })} />
+      </Field>
+      {sb.enabled ? (
+        <>
+          <Field label={t('Permitir la conexión a internet')} hint={t('Sin internet no puedes entrar a servidores ni cargar skins.')}>
+            <Toggle checked={sb.network !== false} onChange={(v) => set({ network: v })} />
+          </Field>
+          <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, paquetes de recursos o schematics desde ahí.')}>
+            <Toggle checked={sb.downloads !== false} onChange={(v) => set({ downloads: v })} />
+          </Field>
+          <span className="label">{t('Otras carpetas permitidas')}</span>
+          {folders.length ? (
+            <div className="sandbox-folders">
+              {folders.map((f) => (
+                <div key={f.path} className="row">
+                  <Input className="grow mono" value={f.path} readOnly />
+                  <span className="muted small">{f.write ? t('Lectura y escritura') : t('Solo lectura')}</span>
+                  <Button variant="ghost" onClick={() => call('sandbox.removeFolder', f.path).catch(app.showError)}>
+                    {t('Quitar')}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted small">{t('Ninguna. Agrega una si un mod necesita leer archivos fuera de su perfil.')}</p>
+          )}
+          <div className="row">
+            <Button variant="outline" onClick={() => add(false)}>
+              {t('Agregar carpeta (solo lectura)')}
+            </Button>
+            <Button variant="outline" onClick={() => add(true)}>
+              {t('Agregar carpeta (lectura y escritura)')}
+            </Button>
+          </div>
+          <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.')}</p>
+          <p className="muted small">
+            {platform === 'win32'
+              ? t('Limitaciones: un juego aislado no puede conectarse a un servidor abierto en este mismo PC (localhost) ni mostrar tu actividad en Discord.')
+              : t('Limitaciones: en escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.')}
+          </p>
+        </>
+      ) : null}
+    </Section>
   );
 }
 

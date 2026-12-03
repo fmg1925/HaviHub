@@ -1,5 +1,6 @@
-// Builds build/helper/havihub-windows.exe (the engine window helper, Windows
-// only) with Zig's C compiler, which cross-compiles from Linux too:
+// Builds build/helper/havihub-windows.exe (the engine window helper) and
+// build/helper/havihub-sandbox.exe (the game sandbox, src/main/sandbox.js),
+// Windows only, with Zig's C compiler, which cross-compiles from Linux too:
 //   pip install ziglang   (or have "zig" on PATH)
 //   node scripts/build-helper.mjs [--test]
 // --test also builds build/helper/test/*.exe (used by scripts/helper-test.mjs).
@@ -32,6 +33,8 @@ const cc = (args) => execFileSync(cmd, [...pre, 'cc', '-target', 'x86_64-windows
 
 cc(['-Os', '-s', '-Wall', 'havihub-windows.c', 'havihub-windows.rc', '-o', 'havihub-windows.exe', '-luser32', '-lshell32', '-lole32', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-windows.exe'), fs.statSync(path.join(dir, 'havihub-windows.exe')).size, 'bytes');
+cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-Wl,--subsystem,windows']);
+console.log('built', path.join(dir, 'havihub-sandbox.exe'), fs.statSync(path.join(dir, 'havihub-sandbox.exe')).size, 'bytes');
 
 if (process.argv.includes('--test')) {
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });

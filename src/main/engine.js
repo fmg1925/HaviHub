@@ -24,6 +24,7 @@ const { IniFile } = require('./util/ini');
 const { resolvePalette, luminance, mix } = require('../shared/themes.js');
 const { brandEngine, isBranded } = require('./engine-brand');
 const { UserError, tr } = require('../shared/usertext');
+const { withSandbox } = require('./sandbox');
 
 const REPO = 'PrismLauncher/PrismLauncher';
 const API_RELEASES = `https://api.github.com/repos/${REPO}/releases`;
@@ -184,12 +185,15 @@ function qtTheme(palette) {
 // empty setting or a key Havi Hub wrote before (isOurs): a key the person put
 // in the engine's settings stays. Returns { flameKey } with the key now in
 // the setting when Havi Hub wrote it (undefined when it was left alone).
+// sandbox: the game sandbox's wrapper prefix (sandbox.js) to put in front of
+// the person's own wrapper command, '' to take it out; undefined leaves the
+// wrapper command as it is.
 // Havi Hub's app in Microsoft Entra, approved by Mojang for the Minecraft
 // services. Microsoft's sign-in page shows its name. It is a public client ID,
 // not a secret: it identifies the app, like the one built into the engine.
 const HAVIHUB_MSA_CLIENT_ID = '10ba024d-897d-422d-bf41-2f818b9a1468';
 
-async function prepareData(dataDir, { palette, language = 'es', showConsole, folders, msaClientId, flameKey } = {}) {
+async function prepareData(dataDir, { palette, language = 'es', showConsole, folders, msaClientId, flameKey, sandbox } = {}) {
   await fsp.mkdir(dataDir, { recursive: true });
   const cfgPath = path.join(dataDir, 'prismlauncher.cfg');
   const cfg = await IniFile.load(cfgPath);
@@ -217,6 +221,10 @@ async function prepareData(dataDir, { palette, language = 'es', showConsole, fol
   // a game that crashes is shown by Havi Hub: it opens the profile's log
   want.ShowConsoleOnError = false;
   if (showConsole !== undefined) want.ShowConsole = Boolean(showConsole);
+  if (sandbox !== undefined) {
+    const wrapper = withSandbox(cfg.get('WrapperCommand', ''), sandbox);
+    if (wrapper || cfg.has('WrapperCommand')) want.WrapperCommand = wrapper;
+  }
   let flameKeyWritten;
   if (flameKey) {
     const current = String(cfg.get('FlameKeyOverride', '') || '');

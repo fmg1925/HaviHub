@@ -15,6 +15,7 @@ const { gameDirOf, LOADER_UIDS } = require('../prism/instances');
 const { writeMetadata, readMetadata } = require('../prism/content');
 const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepath');
 const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
+const { hasSandbox, stripSandbox } = require('../sandbox');
 const { UserError, tr } = require('../../shared/usertext');
 
 const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' };
@@ -333,12 +334,19 @@ class Modpacks {
     if (!includeScreenshots) skip.push(`${gameRel}/screenshots`);
     return this.tasks.run(tr('Exportando {name}', { name: id }), { kind: 'export', instanceId: id }, async () => {
       const items = await zip.collectFiles(root, '', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part'));
-      if (personal !== 'keep') {
-        const at = items.findIndex((it) => it.name === 'instance.cfg' && it.abs);
-        if (at >= 0) {
-          const cfg = await IniFile.load(items[at].abs);
-          if (dropPersonalSettings(cfg)) items[at] = { name: 'instance.cfg', buffer: Buffer.from(cfg.toString(), 'utf8') };
+      const at = items.findIndex((it) => it.name === 'instance.cfg' && it.abs);
+      if (at >= 0) {
+        const cfg = await IniFile.load(items[at].abs);
+        let changed = personal !== 'keep' && dropPersonalSettings(cfg) > 0;
+        // Havi Hub's game sandbox is of this computer: never shared
+        const wrapper = String(cfg.get('WrapperCommand', '') || '');
+        if (hasSandbox(wrapper)) {
+          const own = stripSandbox(wrapper);
+          if (own) cfg.set('WrapperCommand', own);
+          else cfg.remove('WrapperCommand');
+          changed = true;
         }
+        if (changed) items[at] = { name: 'instance.cfg', buffer: Buffer.from(cfg.toString(), 'utf8') };
       }
       await zip.writeZip(dest, items);
       return dest;
