@@ -172,6 +172,7 @@ try {
   expect(r.otherWorld === 'denied', `another profile is out of reach (${r.otherWorld})`);
   expect(r.options === 'read', `the profile's game folder can be read (${r.options})`);
   expect(r.assets === 'read', `the shared assets can be read (${r.assets})`);
+  expect(r['real-options'] === 'real' && r['real-assets'] === 'real', `Java can find the real path of what it may read (${r['real-options']}, ${r['real-assets']})`);
   expect(r.downloadsMap === 'read', `the Downloads folder can be read (${r.downloadsMap})`);
   expect(r['write-newInGame'] === 'written', `the game can save in its own folder (${r['write-newInGame']})`);
   expect(r['write-instanceCfg'] === 'denied', `the profile's instance.cfg can't be changed (${r['write-instanceCfg']})`);

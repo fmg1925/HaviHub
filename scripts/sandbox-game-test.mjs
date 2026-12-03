@@ -159,7 +159,16 @@ expect(ready, 'Minecraft loaded its textures: the title screen is up');
 expect(alive, 'and kept running until it was closed');
 expect(fs.existsSync(path.join(mc, 'logs', 'latest.log')), 'the game wrote its log in its own folder');
 expect(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8').includes('SECRET'), 'accounts.json is as it was');
-if (failed) console.log('--- game output\n' + log.slice(-6000));
+if (failed) {
+  console.log('--- game output (end)\n' + log.slice(-4000));
+  // the game's own log: its warnings and errors, with what follows each
+  const game = path.join(mc, 'logs', 'latest.log');
+  if (fs.existsSync(game)) {
+    const lines = fs.readFileSync(game, 'utf8').split(/\r?\n/);
+    const keep = lines.flatMap((l, i) => (/\/(WARN|ERROR|FATAL)\]/.test(l) ? lines.slice(i, i + 4) : []));
+    console.log('--- logs/latest.log (warnings and errors)\n' + keep.join('\n').slice(0, 12000));
+  }
+}
 fs.rmSync(work, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

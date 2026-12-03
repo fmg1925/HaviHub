@@ -185,6 +185,52 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write, BOOL force) {
   return TRUE;
 }
 
+// Lets the game see the names in the folders on the way to one it was given
+// (not what is in them): Java needs it to find a file's real path, which the
+// game does with its own jar. Only adds, never narrows what is there.
+#define LIST_ONLY (FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+static void listParents(const wchar_t *p, PSID sid) {
+  wchar_t dir[MAX_PATH * 4];
+  _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls", p);
+  dir[MAX_PATH * 4 - 1] = 0;
+  for (wchar_t *c = dir; *c; c++)
+    if (*c == L'/') *c = L'\\';
+  for (;;) {
+    size_t n = wcslen(dir);
+    while (n > 3 && dir[n - 1] == L'\\') dir[--n] = 0;
+    wchar_t *slash = wcsrchr(dir, L'\\');
+    if (!slash || slash - dir < 2) return;
+    if (slash - dir == 2) slash[1] = 0;  // "C:\"
+    else *slash = 0;
+    PACL dacl = NULL;
+    PSECURITY_DESCRIPTOR sd = NULL;
+    if (GetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) == ERROR_SUCCESS) {
+      BOOL has = FALSE;
+      for (DWORD i = 0; dacl && i < dacl->AceCount && !has; i++) {
+        ACE_HEADER *ace;
+        if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE || (ace->AceFlags & INHERIT_ONLY_ACE)) continue;
+        ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
+        if (EqualSid((PSID)&a->SidStart, sid) && (a->Mask & LIST_ONLY) == LIST_ONLY) has = TRUE;
+      }
+      if (!has) {
+        EXPLICIT_ACCESSW ea;
+        ZeroMemory(&ea, sizeof(ea));
+        ea.grfAccessPermissions = LIST_ONLY;
+        ea.grfAccessMode = GRANT_ACCESS;
+        ea.grfInheritance = NO_INHERITANCE;
+        ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+        ea.Trustee.ptstrName = (LPWSTR)sid;
+        PACL next = NULL;
+        if (SetEntriesInAclW(1, &ea, dacl, &next) == ERROR_SUCCESS) SetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, next, NULL);
+        if (next) LocalFree(next);
+      }
+      LocalFree(sd);
+    }
+    if (wcslen(dir) <= 3) return;
+  }
+}
+
 // Takes back what grant() gave (everything inside loses it too). A folder
 // that is gone has nothing to take back.
 static BOOL revoke(const wchar_t *p, PSID sid) {
@@ -404,27 +450,28 @@ static void appendArg(wchar_t *cmd, size_t cap, const wchar_t *arg) {
 
 // ---------------------------------------------------------------- environment
 // Our environment, with the temporary and app data folders moved to ones the
-// AppContainer can write (the person's own are closed to it).
+// AppContainer can write (the person's own are closed to it). LOCALAPPDATA
+// stays: Windows finds an AppContainer's own temporary folder from it.
 static wchar_t *makeEnv(const wchar_t *acFolder) {
   wchar_t *cur = GetEnvironmentStringsW();
   size_t total = 0;
   for (wchar_t *e = cur; *e; e += wcslen(e) + 1) total += wcslen(e) + 1;
-  size_t cap = total + 4 * (wcslen(acFolder) + 64) + 1;
+  size_t cap = total + 3 * (wcslen(acFolder) + 64) + 1;
   wchar_t *env = (wchar_t *)calloc(cap, sizeof(wchar_t));
   if (!env) return NULL;
   wchar_t *o = env;
-  static const wchar_t *moved[] = {L"TMP=", L"TEMP=", L"APPDATA=", L"LOCALAPPDATA="};
+  static const wchar_t *moved[] = {L"TMP=", L"TEMP=", L"APPDATA="};
   for (wchar_t *e = cur; *e; e += wcslen(e) + 1) {
     BOOL skip = FALSE;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 3; i++)
       if (!_wcsnicmp(e, moved[i], wcslen(moved[i]))) skip = TRUE;
     if (skip) continue;
     wcscpy(o, e);
     o += wcslen(e) + 1;
   }
   FreeEnvironmentStringsW(cur);
-  const wchar_t *sub[] = {L"Temp", L"Temp", L"Roaming", L"Local"};
-  for (int i = 0; i < 4; i++) {
+  const wchar_t *sub[] = {L"Temp", L"Temp", L"Roaming"};
+  for (int i = 0; i < 3; i++) {
     wchar_t dir[MAX_PATH * 2];
     _snwprintf(dir, MAX_PATH * 2 - 1, L"%ls\\%ls", acFolder, sub[i]);
     dir[MAX_PATH * 2 - 1] = 0;
@@ -567,6 +614,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       if (g_grants[i].write) CreateDirectoryW(g_grants[i].path, NULL);
       grant(g_grants[i].path, shared, g_grants[i].write, FALSE);
     }
+    // and the names on the way to each of them
+    listParents(mcDir, shared);
+    if (javaExe) listParents(home, shared);
+    for (int i = 0; i < g_grantCount; i++) listParents(g_grants[i].path, shared);
     if (lock) {
       ReleaseMutex(lock);
       CloseHandle(lock);
