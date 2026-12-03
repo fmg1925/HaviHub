@@ -18,6 +18,8 @@ public class Probe {
     while (m.find()) files.put(m.group(1), m.group(2).replace("\\\\", "\\").replace("\\\"", "\""));
     for (String k : new String[] {"accounts", "config", "ssh", "otherWorld", "options", "assets", "downloadsMap", "extra"}) System.out.println(k + "=" + read(files.get(k)));
     for (String k : new String[] {"newInGame", "instanceCfg", "newInDownloads", "newInOther", "newSkin", "newInExtra"}) System.out.println("write-" + k + "=" + write(files.get(k)));
+    // files brought in from elsewhere: only read
+    for (Map.Entry<String, String> f : files.entrySet()) if (f.getKey().startsWith("in")) System.out.println(f.getKey() + "=" + read(f.getValue()));
     // what Java does to open a jar as a file system (the game does it with its own)
     for (String k : new String[] {"options", "assets"}) System.out.println("real-" + k + "=" + real(files.get(k)));
     Matcher p = Pattern.compile("\"port\":(\\d+)").matcher(json);

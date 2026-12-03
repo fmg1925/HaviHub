@@ -77,7 +77,7 @@ const port = server.address().port;
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, downloadsOn, off = [], folders = [], profile = me }) {
+async function run({ network, downloadsOn, off = [], folders = [], profile = me, also = {} }) {
   const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
@@ -85,7 +85,7 @@ async function run({ network, downloadsOn, off = [], folders = [], profile = me 
   const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
-  const args = [...parts.slice(1), java, '-cp', classes, 'Probe', JSON.stringify({ port, files: probeFiles() })];
+  const args = [...parts.slice(1), java, '-cp', classes, 'Probe', JSON.stringify({ port, files: { ...probeFiles(), ...also } })];
   const child = spawn(parts[0], args, {
     cwd: profile.mc,
     env: { ...process.env, INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java },
@@ -200,6 +200,45 @@ try {
   expect(e2.res.extra === 'read' && e2.res['write-newInExtra'] === 'denied', `made read-only, it can't be written any more (${e2.res.extra}, ${e2.res['write-newInExtra']})`);
   const e3 = await run({ network: true, downloadsOn: true });
   expect(e3.res.extra === 'denied', `removed, it can't be read any more (${e3.res.extra})`);
+
+  // files that arrive later without inheriting the folder's permissions: a
+  // hard link to another launcher's file (Havi Hub's import), a file or a
+  // folder moved in from elsewhere, one with its inheritance turned off
+  const elsewhere = path.join(work, 'otro launcher');
+  write(path.join(elsewhere, 'objects', 'ab', 'abc123'), 'asset');
+  write(path.join(elsewhere, 'movido.png'), 'asset');
+  write(path.join(elsewhere, 'carpeta', 'dentro', 'mod.jar'), 'lib');
+  write(path.join(elsewhere, 'mapa.zip'), 'map');
+  write(path.join(elsewhere, 'mundo.dat'), 'world');
+  const arrived = {
+    inLinked: path.join(assets, 'objects', 'ab', 'abc123'),
+    inMoved: path.join(assets, 'objects', 'movido.png'),
+    inFolder: path.join(libs, 'carpeta', 'dentro', 'mod.jar'),
+    inDownloads: path.join(downloads, 'mapa.zip'),
+    inGame: path.join(mc, 'saves', 'mundo.dat'),
+  };
+  fs.mkdirSync(path.dirname(arrived.inLinked), { recursive: true });
+  fs.linkSync(path.join(elsewhere, 'objects', 'ab', 'abc123'), arrived.inLinked);
+  fs.renameSync(path.join(elsewhere, 'movido.png'), arrived.inMoved);
+  fs.renameSync(path.join(elsewhere, 'carpeta'), path.join(libs, 'carpeta'));
+  fs.renameSync(path.join(elsewhere, 'mapa.zip'), arrived.inDownloads);
+  fs.mkdirSync(path.dirname(arrived.inGame), { recursive: true });
+  fs.renameSync(path.join(elsewhere, 'mundo.dat'), arrived.inGame);
+  const inheritanceOff = path.join(libs, 'sin-herencia.jar');
+  write(inheritanceOff, 'lib');
+  arrived.inNoInherit = inheritanceOff;
+  if (win) execFileSync('icacls', [inheritanceOff, '/inheritance:r', '/grant:r', `${process.env.USERNAME}:F`], { stdio: 'ignore' });
+  const d = await run({ network: true, downloadsOn: true, also: arrived });
+  if (d.code !== 7) console.log('--- stdout\n' + d.out + '\n--- stderr\n' + d.err);
+  for (const [k, f] of Object.entries(arrived)) expect(d.res[k] === 'read', `${k}: ${path.relative(work, f)} can be read (${d.res[k]})`);
+  expect(d.res.ssh === 'denied' && d.res.accounts === 'denied', `and what is not given stays out of reach (${d.res.ssh}, ${d.res.accounts})`);
+  // Downloads turned off: what came into it is taken back with it
+  const d2 = await run({ network: true, downloadsOn: false, also: arrived });
+  expect(d2.res.inDownloads === 'denied', `Downloads off: what was moved into it is out of reach too (${d2.res.inDownloads})`);
+  // and with nothing new, a start doesn't check everything again
+  const t0 = Date.now();
+  await run({ network: true, downloadsOn: false, also: arrived });
+  console.log(`(a start with nothing new: ${Date.now() - t0} ms)`);
 
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);

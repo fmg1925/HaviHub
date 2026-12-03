@@ -16,7 +16,10 @@
 // so a game reaches only its own profile, never another one. The folders
 // every game may use (the policy's, and Java) are given to a capability that
 // all of them hold ("<name>.Shared"). Access is an entry in each folder's
-// permissions, inherited by everything inside. Folders that were given
+// permissions, inherited by everything inside; at every start, whatever was
+// brought into them since the last one without inheriting it (moved in, a
+// hard link, inheritance off) is made to inherit it (checked.txt keeps when
+// each folder was last checked). Folders that were given
 // before and are no longer in the policy are taken back at the next start
 // (listed in shared.txt, next to the policy); the AppContainers made are
 // listed in containers.txt, for the uninstaller to remove.
@@ -146,9 +149,8 @@ static BOOL hasAce(PACL dacl, PSID sid, DWORD mask) {
 // Gives an AppContainer or capability access to a folder (and everything in
 // it) or a file, replacing what it had there (so a folder that went from
 // read-write to read-only loses the writing).
-// force: apply it again even if the folder has it, so files moved in from
-// elsewhere (which keep the permissions of where they came from) get it too.
-static BOOL grant(const wchar_t *p, PSID sid, BOOL write, BOOL force) {
+// (What arrives in it later without inheriting it: sweep(), below.)
+static BOOL grant(const wchar_t *p, PSID sid, BOOL write) {
   DWORD attrs = GetFileAttributesW(p);
   if (attrs == INVALID_FILE_ATTRIBUTES) return TRUE;  // not there: nothing to give
   BOOL dir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
@@ -161,7 +163,7 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write, BOOL force) {
     say(L"Havi Hub sandbox: could not read the permissions of %ls (%lu)", p, r);
     return FALSE;
   }
-  if (!force && hasAce(dacl, sid, mask)) {
+  if (hasAce(dacl, sid, mask)) {
     LocalFree(sd);
     return TRUE;
   }
@@ -339,6 +341,195 @@ static void besidePolicy(const wchar_t *policy, const wchar_t *name, wchar_t *ou
   size_t at = slash ? (size_t)(slash - out) + 1 : 0;
   _snwprintf(out + at, cap - at - 1, L"%ls", name);
   out[cap - 1] = 0;
+}
+
+// ---------------------------------------------------------------- arrivals
+// A folder's permission reaches what is inside it by inheritance, but a file
+// that arrives without being made there keeps the permissions of where it
+// came from: one moved in from another folder, a hard link to another
+// launcher's file (what Havi Hub's import does to reuse the game's files),
+// or one whose inheritance was turned off. The game would get "access
+// denied" on it. So at every start each given folder is walked (names and
+// times only, which is fast): whatever changed since the last walk (the
+// change time moves with a move, a new link or new permissions; a folder
+// moved in brings everything under it) is checked, and if it lacks the
+// game's access it is made to inherit again from the folder it is in now.
+// Nothing gets an access of its own: taking a folder back still takes back
+// everything in it.
+
+// sid has (at least) need on it
+static BOOL aclAllows(PACL dacl, PSID sid, DWORD need) {
+  if (!dacl) return FALSE;
+  for (DWORD i = 0; i < dacl->AceCount; i++) {
+    ACE_HEADER *ace;
+    if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE || (ace->AceFlags & INHERIT_ONLY_ACE)) continue;
+    ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
+    if (EqualSid((PSID)&a->SidStart, sid) && (a->Mask & need) == need) return TRUE;
+  }
+  return FALSE;
+}
+
+// Makes p inherit from the folder it is in (keeping its own entries), if
+// sid lacks need on it. 1: it had it, 2: it has it now, 0: it still lacks it.
+static int inheritAgain(const wchar_t *p, PSID sid, DWORD need) {
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  if (GetNamedSecurityInfoW(p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) != ERROR_SUCCESS) return 0;
+  if (aclAllows(dacl, sid, need)) {
+    LocalFree(sd);
+    return 1;
+  }
+  DWORD size = sizeof(ACL) + (dacl ? dacl->AclSize : 0);
+  PACL own = (PACL)LocalAlloc(LPTR, size);
+  BOOL ok = own && InitializeAcl(own, size, ACL_REVISION);
+  for (DWORD i = 0; ok && dacl && i < dacl->AceCount; i++) {
+    ACE_HEADER *ace;
+    if (GetAce(dacl, i, (LPVOID *)&ace) && !(ace->AceFlags & INHERITED_ACE)) ok = AddAce(own, ACL_REVISION, MAXDWORD, ace, ace->AceSize);
+  }
+  LocalFree(sd);
+  if (ok) ok = SetNamedSecurityInfoW((LPWSTR)p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION, NULL, NULL, own, NULL) == ERROR_SUCCESS;
+  if (own) LocalFree(own);
+  if (!ok) {
+    // its permissions can't be changed (another owner): a file is replaced
+    // by a copy made here, which inherits like any new file
+    DWORD attrs = GetFileAttributesW(p);
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) return 0;
+    size_t len = wcslen(p) + 16;
+    wchar_t *tmp = (wchar_t *)calloc(len, sizeof(wchar_t));
+    if (!tmp) return 0;
+    _snwprintf(tmp, len - 1, L"%ls.hh-copy", p);
+    ok = CopyFileW(p, tmp, FALSE) && MoveFileExW(tmp, p, MOVEFILE_REPLACE_EXISTING);
+    if (!ok) DeleteFileW(tmp);
+    free(tmp);
+    if (!ok) return 0;
+  }
+  dacl = NULL;
+  sd = NULL;
+  if (GetNamedSecurityInfoW(p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) != ERROR_SUCCESS) return 0;
+  int r = aclAllows(dacl, sid, need) ? 2 : 0;
+  LocalFree(sd);
+  return r;
+}
+
+typedef struct {
+  PSID sid;
+  DWORD need;
+  ULONGLONG since;        // what changed after this is checked (0: everything)
+  const wchar_t *skip;    // a folder inside with a walk of its own
+  int fixed, missing;
+} Sweep;
+
+static void sweepDir(const wchar_t *dir, Sweep *w, BOOL all, int depth) {
+  if (depth > 64) return;
+  HANDLE h = CreateFileW(dir, FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  if (h == INVALID_HANDLE_VALUE) return;
+  static BYTE buf[64 * 1024];
+  FILE_INFO_BY_HANDLE_CLASS cls = FileFullDirectoryRestartInfo;
+  // the folders inside are walked after this one is read
+  wchar_t **subs = NULL;
+  BOOL *subAll = NULL;
+  int nsub = 0, cap = 0;
+  while (GetFileInformationByHandleEx(h, cls, buf, sizeof(buf))) {
+    cls = FileFullDirectoryInfo;
+    for (FILE_FULL_DIR_INFO *e = (FILE_FULL_DIR_INFO *)buf;;) {
+      size_t n = e->FileNameLength / sizeof(wchar_t);
+      BOOL dot = (n == 1 && e->FileName[0] == L'.') || (n == 2 && e->FileName[0] == L'.' && e->FileName[1] == L'.');
+      if (!dot) {
+        size_t dl = wcslen(dir);
+        wchar_t *full = (wchar_t *)calloc(dl + n + 2, sizeof(wchar_t));
+        if (full) {
+          memcpy(full, dir, dl * sizeof(wchar_t));
+          if (dl && full[dl - 1] != L'\\') full[dl++] = L'\\';
+          memcpy(full + dl, e->FileName, n * sizeof(wchar_t));
+          BOOL isDir = (e->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+          BOOL link = (e->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+          BOOL skipped = w->skip && !_wcsicmp(full, w->skip);
+          BOOL fresh = all || (ULONGLONG)e->ChangeTime.QuadPart > w->since || (ULONGLONG)e->CreationTime.QuadPart > w->since;
+          if (!skipped && fresh) {
+            int r = inheritAgain(full, w->sid, w->need);
+            if (r == 2) w->fixed++;
+            else if (r == 0) w->missing++;
+          }
+          if (isDir && !link && !skipped) {
+            if (nsub == cap) {
+              cap = cap ? cap * 2 : 32;
+              subs = (wchar_t **)realloc(subs, cap * sizeof(wchar_t *));
+              subAll = (BOOL *)realloc(subAll, cap * sizeof(BOOL));
+            }
+            if (subs && subAll) {
+              subs[nsub] = full;
+              subAll[nsub++] = fresh;
+              full = NULL;
+            }
+          }
+          free(full);
+        }
+      }
+      if (!e->NextEntryOffset) break;
+      e = (FILE_FULL_DIR_INFO *)((BYTE *)e + e->NextEntryOffset);
+    }
+  }
+  CloseHandle(h);
+  for (int i = 0; i < nsub; i++) {
+    sweepDir(subs[i], w, subAll[i], depth + 1);
+    free(subs[i]);
+  }
+  free(subs);
+  free(subAll);
+}
+
+// checked.txt, next to the policy: "<time>\t<who>\t<ro|rw>\t<folder>", when
+// each folder was last walked for whom (a container, or the shared capability)
+static wchar_t *g_checked[MAX_LINES + 1];
+static int g_checkedCount;
+static wchar_t g_checkedFile[MAX_PATH * 4];
+
+static ULONGLONG checkedSince(const wchar_t *key) {
+  size_t kl = wcslen(key);
+  for (int i = 0; i < g_checkedCount; i++) {
+    wchar_t *tab = wcschr(g_checked[i], L'\t');
+    if (tab && !_wcsicmp(tab + 1, key) && wcslen(tab + 1) == kl) return _wcstoui64(g_checked[i], NULL, 10);
+  }
+  return 0;
+}
+
+static void checkedNow(const wchar_t *key, ULONGLONG t) {
+  size_t len = wcslen(key) + 32;
+  wchar_t *line = (wchar_t *)calloc(len, sizeof(wchar_t));
+  if (!line) return;
+  _snwprintf(line, len - 1, L"%llu\t%ls", t, key);
+  for (int i = 0; i < g_checkedCount; i++) {
+    wchar_t *tab = wcschr(g_checked[i], L'\t');
+    if (tab && !_wcsicmp(tab + 1, key)) {
+      g_checked[i] = line;
+      return;
+    }
+  }
+  if (g_checkedCount < MAX_LINES) g_checked[g_checkedCount++] = line;
+}
+
+// Walks a given folder for whom (its name in checked.txt) and remembers when
+static void sweep(const wchar_t *path, PSID sid, const wchar_t *who, BOOL write, const wchar_t *skip) {
+  DWORD attrs = GetFileAttributesW(path);
+  if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) return;
+  wchar_t key[MAX_PATH * 4 + 80];
+  _snwprintf(key, MAX_PATH * 4 + 79, L"%ls\t%ls\t%ls", who, write ? L"rw" : L"ro", path);
+  key[MAX_PATH * 4 + 79] = 0;
+  FILETIME ft;
+  GetSystemTimeAsFileTime(&ft);
+  ULONGLONG started = ((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+  Sweep w;
+  ZeroMemory(&w, sizeof(w));
+  w.sid = sid;
+  w.need = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+  if (write) w.need |= FILE_GENERIC_WRITE | DELETE;
+  w.since = checkedSince(key);
+  w.skip = skip;
+  sweepDir(path, &w, FALSE, 0);
+  if (w.fixed) say(L"Havi Hub sandbox: gave the game access to %d file(s) brought into %ls from elsewhere", w.fixed, path);
+  if (w.missing) say(L"Havi Hub sandbox: %d file(s) in %ls could not be given to the game", w.missing, path);
+  // what could not be fixed is tried again next time
+  if (!w.missing) checkedNow(key, started);
 }
 
 // ---------------------------------------------------------------- identities
@@ -572,16 +763,20 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
         writeLines(listFile, lines, n);
       }
     }
-    // the profile read-only, its game folder read-write (again at every
-    // start: files put there from other folders need it): this profile only
-    BOOL ok = grant(instDir, sid, FALSE, FALSE);
+    // when each folder was last checked for files brought in from elsewhere
+    besidePolicy(policy, L"checked.txt", g_checkedFile, MAX_PATH * 4);
+    g_checkedCount = readLines(g_checkedFile, g_checked, MAX_LINES);
+    // the profile read-only, its game folder read-write: this profile only
+    BOOL ok = grant(instDir, sid, FALSE);
     CreateDirectoryW(mcDir, NULL);
-    ok = grant(mcDir, sid, TRUE, TRUE) && ok;
+    ok = grant(mcDir, sid, TRUE) && ok;
     if (!ok) {
       if (lock) ReleaseMutex(lock);
       say(L"Havi Hub sandbox: the game could not be given access to its profile; it was not started.");
       return 126;
     }
+    sweep(instDir, sid, name, FALSE, mcDir);
+    sweep(mcDir, sid, name, TRUE, NULL);
     // what every game may use: first take back what is no longer allowed
     besidePolicy(policy, L"shared.txt", listFile, MAX_PATH * 4);
     {
@@ -609,11 +804,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     }
     // Java inside Program Files is readable by every AppContainer already;
     // a Java is never taken back (another game may be running with it)
-    if (javaExe) grant(home, shared, FALSE, FALSE);
+    if (javaExe && grant(home, shared, FALSE)) sweep(home, shared, L"shared", FALSE, NULL);
     for (int i = 0; i < g_grantCount; i++) {
       if (g_grants[i].write) CreateDirectoryW(g_grants[i].path, NULL);
-      grant(g_grants[i].path, shared, g_grants[i].write, FALSE);
+      if (grant(g_grants[i].path, shared, g_grants[i].write)) sweep(g_grants[i].path, shared, L"shared", g_grants[i].write, NULL);
     }
+    if (!writeLines(g_checkedFile, g_checked, g_checkedCount)) say(L"Havi Hub sandbox: could not write %ls", g_checkedFile);
     // and the names on the way to each of them
     listParents(mcDir, shared);
     if (javaExe) listParents(home, shared);
