@@ -4,7 +4,8 @@
 // from Mojang (once, into the folder given), like the engine would.
 //   Linux:   needs bubblewrap, a display (xvfb-run) and Java 21
 //   Windows: needs build/helper/havihub-sandbox.exe and Java 21; with no
-//            graphics card, give Mesa's opengl32.dll in HAVIHUB_TEST_OPENGL
+//            graphics card, Mesa's DLLs next to java.exe (GLFW loads
+//            opengl32.dll from there first)
 //   node scripts/sandbox-game-test.mjs [download folder]
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -93,17 +94,7 @@ fs.cpSync(store, libs, { recursive: true });
 fs.cpSync(path.join(cache, 'assets'), assets, { recursive: true });
 const inLibs = (f) => path.join(libs, path.relative(store, f));
 
-const extra = [];
 const env = { ...process.env, INST_ID: 'Mi perfil', INST_DIR: inst, INST_MC_DIR: mc, INST_JAVA: java, GALLIUM_DRIVER: 'llvmpipe' };
-if (win && process.env.HAVIHUB_TEST_OPENGL) {
-  // a software OpenGL, among the libraries every game may read
-  const gl = path.join(libs, 'mesa');
-  fs.cpSync(path.dirname(process.env.HAVIHUB_TEST_OPENGL), gl, { recursive: true });
-  extra.push(`-Dorg.lwjgl.opengl.libname=${path.join(gl, path.basename(process.env.HAVIHUB_TEST_OPENGL))}`);
-  // (where Windows looks for the DLLs it needs)
-  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
-  env[key] = `${gl};${env[key] || ''}`;
-}
 
 const settings = sandbox.settingsOf({ sandbox: { enabled: true, network: true, downloads: false } });
 const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: '', settings });
@@ -121,7 +112,6 @@ const args = [
   ...parts.slice(1),
   java,
   '-Xmx2G',
-  ...extra,
   '-cp',
   cp.map(inLibs).join(path.delimiter),
   version.mainClass,

@@ -79,7 +79,8 @@ jobs:
           url=$(gh api repos/pal1000/mesa-dist-win/releases/latest --jq '.assets[].browser_download_url' | grep -- '-release-msvc\.7z$' | head -n1)
           curl -sSL -o mesa.7z "$url"
           7z x -y -omesa mesa.7z > /dev/null
-          echo "HAVIHUB_TEST_OPENGL=$(cygpath -w "$PWD/mesa/x64/opengl32.dll")" >> "$GITHUB_ENV"
+          # next to java.exe, where GLFW looks for opengl32.dll first
+          cp mesa/x64/*.dll "$(cygpath -u "$JAVA_HOME")/bin/"
       - name: Minecraft in the sandbox (Windows)
         if: runner.os == 'Windows'
         run: node scripts/sandbox-game-test.mjs
