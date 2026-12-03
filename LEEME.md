@@ -153,11 +153,11 @@ Sirven para cosas como usar la tarjeta gráfica NVIDIA en un portátil con Linux
 
 En **Ajustes → Java y memoria** está todo lo que usa el juego al iniciar: la **memoria** (mueve el control o escribe los MB en la casilla), las **versiones de Java**, los **argumentos**, los **comandos personalizados**, las **variables de entorno**, las **librerías nativas** (GLFW y OpenAL del sistema, con la ruta de cada una si no está en el lugar habitual), los arreglos para **versiones antiguas** y, en Linux, **GameMode**, **MangoHud**, la **tarjeta gráfica dedicada** y **Zink**. Cada perfil puede cambiar cualquiera de estos en **Opciones del perfil**.
 
-### Aislar el juego del resto del PC (beta)
+### Aislar el juego del resto del PC
 
 Un mod puede hacer lo mismo que cualquier programa de tu PC. Con el aislamiento, el juego y sus mods solo ven la carpeta de su perfil y lo que tú permitas: un mod malicioso no puede leer tus cuentas guardadas, tus navegadores, Discord, tus claves ni los archivos de otros launchers o de otros perfiles.
 
-1. Abre **Ajustes → Privacidad → Aislamiento del juego (beta)**.
+1. Abre **Ajustes → Privacidad → Aislamiento del juego**.
 2. Activa **Aislar el juego del resto del PC**. Se aplica la próxima vez que abras un perfil.
 3. Si quieres, cambia lo que puede hacer el juego aislado:
    - **Permitir la conexión a internet** (activado): sin internet no puedes entrar a servidores ni cargar skins.
@@ -167,7 +167,7 @@ Un mod puede hacer lo mismo que cualquier programa de tu PC. Con el aislamiento,
 
 > **Linux**: hace falta **bubblewrap** (`sudo apt install bubblewrap`; el paquete `.deb` lo instala solo). En escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.
 
-> **Windows**: un juego aislado no puede conectarse a un servidor abierto en tu mismo PC (localhost) ni mostrar tu actividad en Discord.
+> **Windows**: un juego aislado no puede conectarse a un servidor abierto en tu mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro). Cada perfil tiene su propio aislamiento: un perfil no alcanza a los demás.
 
 > Como en cualquier launcher, el juego recibe la sesión de la cuenta con la que juegas, porque la necesita para entrar a los servidores; tus cuentas guardadas no las ve.
 
@@ -517,7 +517,7 @@ La primera versión. Esto es todo lo que trae:
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente y abre el registro del perfil con el archivo que explica el error | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
-| **Aislamiento del juego (beta)**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |
+| **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |
 | **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 y se actualiza solo. Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
 
 ### Servidores

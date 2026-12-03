@@ -1169,7 +1169,7 @@ function SandboxSection({ app, config, cset }) {
   const supported = st ? st.supported : platform === 'linux' || platform === 'win32';
   return (
     <Section
-      title={t('Aislamiento del juego (beta)')}
+      title={t('Aislamiento del juego')}
       desc={t('El juego y sus mods se ejecutan en una zona aislada: solo ven la carpeta de su perfil y lo que permitas aquí. Un mod malicioso no puede leer tus cuentas guardadas, tus navegadores, Discord, tus claves ni los archivos de otros launchers. Es una capa más de protección, no una garantía: descarga mods solo de fuentes confiables.')}
     >
       {!supported ? <p className="muted small">{t('Disponible en Windows y Linux.')}</p> : null}
@@ -1223,7 +1223,7 @@ function SandboxSection({ app, config, cset }) {
           <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.')}</p>
           <p className="muted small">
             {platform === 'win32'
-              ? t('Limitaciones: un juego aislado no puede conectarse a un servidor abierto en este mismo PC (localhost) ni mostrar tu actividad en Discord.')
+              ? t('Limitaciones: un juego aislado no puede conectarse a un servidor abierto en este mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro).')
               : t('Limitaciones: en escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.')}
           </p>
         </>
