@@ -1,0 +1,30 @@
+// Version info and icon of havihub-sandbox.exe (shown in Task Manager while a
+// sandboxed game runs)
+#include <winver.h>
+
+1 ICON "../icon.ico"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Havi Hub"
+      VALUE "FileDescription", "Havi Hub - aislamiento del juego"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "InternalName", "havihub-sandbox"
+      VALUE "OriginalFilename", "havihub-sandbox.exe"
+      VALUE "ProductName", "Havi Hub"
+      VALUE "ProductVersion", "1.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

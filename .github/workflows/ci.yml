@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # main gets its commits from the auto-merge workflow, whose pushes start no
+  # other workflow: this lets CI be started by hand on it
+  workflow_dispatch:
 
 permissions:
   contents: read

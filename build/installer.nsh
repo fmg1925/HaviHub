@@ -110,9 +110,18 @@
   RMDir "${BASE}"
 !macroend
 
+; The game sandbox's AppContainer (src/main/sandbox.js, APPCONTAINER), with its
+; folder in %LOCALAPPDATA%\Packages. Games keep their data in their profiles;
+; what a mod left in the temporary or app data folders the sandbox gives it
+; goes with it. It is made again with the next sandboxed game.
+!macro havihubRemoveSandbox
+  System::Call 'userenv::DeleteAppContainerProfile(w "HaviHub.GameSandbox") i .r0'
+!macroend
+
 !macro customUnInstall
   !insertmacro havihubStopHelper
   ${ifNot} ${isUpdated}
+    !insertmacro havihubRemoveSandbox
     !insertmacro havihubRemoveEngine "$LOCALAPPDATA\havihub"
     !insertmacro havihubRemoveEngine "$LOCALAPPDATA\havi-hub"
     !insertmacro havihubRemoveEngine "$LOCALAPPDATA\Havi Hub"

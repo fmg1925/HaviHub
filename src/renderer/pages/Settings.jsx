@@ -1170,7 +1170,7 @@ function SandboxSection({ app, config, cset }) {
   return (
     <Section
       title={t('Aislamiento del juego (beta)')}
-      desc={t('El juego y sus mods se ejecutan en una zona aislada: solo ven la carpeta de su perfil y lo que permitas aquí. Un mod malicioso no puede leer tus cuentas, tus navegadores, Discord, tus claves ni los archivos de otros launchers. Es una capa más de protección, no una garantía: descarga mods solo de fuentes confiables.')}
+      desc={t('El juego y sus mods se ejecutan en una zona aislada: solo ven la carpeta de su perfil y lo que permitas aquí. Un mod malicioso no puede leer tus cuentas guardadas, tus navegadores, Discord, tus claves ni los archivos de otros launchers. Es una capa más de protección, no una garantía: descarga mods solo de fuentes confiables.')}
     >
       {!supported ? <p className="muted small">{t('Disponible en Windows y Linux.')}</p> : null}
       {supported && st && !st.available ? (
