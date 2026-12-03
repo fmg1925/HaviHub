@@ -32,5 +32,6 @@ export function confirmSandboxOff(app, name) {
     confirmLabel: t('Desactivar de todas formas'),
     cancelLabel: t('Mantenerlo activado'),
     danger: true,
+    width: 540,
   });
 }

@@ -46,13 +46,13 @@ export function Modal({ title, onClose, children, footer, width = 520, className
   );
 }
 
-export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger, onResolve, icon }) {
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger, onResolve, icon, width = 460 }) {
   return (
     <Modal
       title={title}
       icon={icon || (danger ? 'alert' : undefined)}
       onClose={() => onResolve(false)}
-      width={460}
+      width={width}
       footer={
         <>
           <Button variant="ghost" onClick={() => onResolve(false)}>
