@@ -191,6 +191,33 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write) {
 // (not what is in them): Java needs it to find a file's real path, which the
 // game does with its own jar. Only adds, never narrows what is there.
 #define LIST_ONLY (FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+static void listOnly(const wchar_t *dir, PSID sid) {
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  if (GetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) != ERROR_SUCCESS) return;
+  BOOL has = FALSE;
+  for (DWORD i = 0; dacl && i < dacl->AceCount && !has; i++) {
+    ACE_HEADER *ace;
+    if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE || (ace->AceFlags & INHERIT_ONLY_ACE)) continue;
+    ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
+    if (EqualSid((PSID)&a->SidStart, sid) && (a->Mask & LIST_ONLY) == LIST_ONLY) has = TRUE;
+  }
+  if (!has) {
+    EXPLICIT_ACCESSW ea;
+    ZeroMemory(&ea, sizeof(ea));
+    ea.grfAccessPermissions = LIST_ONLY;
+    ea.grfAccessMode = GRANT_ACCESS;
+    ea.grfInheritance = NO_INHERITANCE;
+    ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea.Trustee.ptstrName = (LPWSTR)sid;
+    PACL next = NULL;
+    if (SetEntriesInAclW(1, &ea, dacl, &next) == ERROR_SUCCESS) SetNamedSecurityInfoW((LPWSTR)dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, next, NULL);
+    if (next) LocalFree(next);
+  }
+  LocalFree(sd);
+}
+
 static void listParents(const wchar_t *p, PSID sid) {
   wchar_t dir[MAX_PATH * 4];
   _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls", p);
@@ -204,31 +231,7 @@ static void listParents(const wchar_t *p, PSID sid) {
     if (!slash || slash - dir < 2) return;
     if (slash - dir == 2) slash[1] = 0;  // "C:\"
     else *slash = 0;
-    PACL dacl = NULL;
-    PSECURITY_DESCRIPTOR sd = NULL;
-    if (GetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) == ERROR_SUCCESS) {
-      BOOL has = FALSE;
-      for (DWORD i = 0; dacl && i < dacl->AceCount && !has; i++) {
-        ACE_HEADER *ace;
-        if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE || (ace->AceFlags & INHERIT_ONLY_ACE)) continue;
-        ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
-        if (EqualSid((PSID)&a->SidStart, sid) && (a->Mask & LIST_ONLY) == LIST_ONLY) has = TRUE;
-      }
-      if (!has) {
-        EXPLICIT_ACCESSW ea;
-        ZeroMemory(&ea, sizeof(ea));
-        ea.grfAccessPermissions = LIST_ONLY;
-        ea.grfAccessMode = GRANT_ACCESS;
-        ea.grfInheritance = NO_INHERITANCE;
-        ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
-        ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-        ea.Trustee.ptstrName = (LPWSTR)sid;
-        PACL next = NULL;
-        if (SetEntriesInAclW(1, &ea, dacl, &next) == ERROR_SUCCESS) SetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, next, NULL);
-        if (next) LocalFree(next);
-      }
-      LocalFree(sd);
-    }
+    listOnly(dir, sid);
     if (wcslen(dir) <= 3) return;
   }
 }
@@ -814,15 +817,29 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     listParents(mcDir, shared);
     if (javaExe) listParents(home, shared);
     for (int i = 0; i < g_grantCount; i++) listParents(g_grants[i].path, shared);
+    // its own folder (temporary files, app data), and the names on the way to
+    // it too: the game is told its app data and temporary folders are there,
+    // and mods take their real path (FancyMenu does, looking for .minecraft,
+    // and shows none of its images if it can't)
+    wchar_t *sidText = NULL;
+    PWSTR acFolder = NULL;
+    BOOL found = ConvertSidToStringSidW(sid, &sidText) && SUCCEEDED(GetAppContainerFolderPath(sidText, &acFolder)) && acFolder;
+    if (found) {
+      wchar_t own[MAX_PATH * 4];
+      _snwprintf(own, MAX_PATH * 4 - 1, L"%ls", acFolder);
+      own[MAX_PATH * 4 - 1] = 0;
+      wchar_t *slash = wcsrchr(own, L'\\');
+      if (slash) {
+        *slash = 0;  // Packages\<its name>: the folder Windows made for it
+        listOnly(own, sid);
+        listParents(own, shared);
+      }
+    }
     if (lock) {
       ReleaseMutex(lock);
       CloseHandle(lock);
     }
-
-    // its own folder (temporary files, app data)
-    wchar_t *sidText = NULL;
-    PWSTR acFolder = NULL;
-    if (!ConvertSidToStringSidW(sid, &sidText) || FAILED(GetAppContainerFolderPath(sidText, &acFolder)) || !acFolder) {
+    if (!found) {
       say(L"Havi Hub sandbox: could not find the AppContainer's folder; the game was not started.");
       return 127;
     }

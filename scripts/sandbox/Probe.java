@@ -22,6 +22,12 @@ public class Probe {
     for (Map.Entry<String, String> f : files.entrySet()) if (f.getKey().startsWith("in")) System.out.println(f.getKey() + "=" + read(f.getValue()));
     // what Java does to open a jar as a file system (the game does it with its own)
     for (String k : new String[] {"options", "assets"}) System.out.println("real-" + k + "=" + real(files.get(k)));
+    // the folders the game is pointed at, as mods check them (FancyMenu looks
+    // for .minecraft there, and gives up on every image of its own if it can't)
+    String appData = System.getenv("APPDATA");
+    System.out.println("real-appdata=" + (appData == null ? "none" : projected(java.nio.file.Paths.get(appData, ".minecraft", "assets"))));
+    System.out.println("real-tmp=" + projected(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "mod-cache")));
+    System.out.println("real-home=" + projected(java.nio.file.Paths.get(System.getProperty("user.home"), ".minecraft")));
     Matcher p = Pattern.compile("\"port\":(\\d+)").matcher(json);
     if (p.find()) {
       try (Socket s = new Socket()) {
@@ -50,6 +56,26 @@ public class Probe {
   static String real(String f) {
     try {
       java.nio.file.Paths.get(f).toRealPath();
+      return "real";
+    } catch (Exception e) {
+      return e.getClass().getSimpleName();
+    }
+  }
+
+  // the nearest folder that is there, then its real path
+  static String projected(java.nio.file.Path p) {
+    try {
+      java.nio.file.Path cur = p.toAbsolutePath();
+      while (cur != null) {
+        try {
+          java.nio.file.Files.readAttributes(cur, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+          break;
+        } catch (java.nio.file.NoSuchFileException e) {
+          cur = cur.getParent();
+        }
+      }
+      if (cur == null) return "nothing";
+      cur.toRealPath();
       return "real";
     } catch (Exception e) {
       return e.getClass().getSimpleName();
