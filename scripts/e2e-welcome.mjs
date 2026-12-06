@@ -138,8 +138,14 @@ async function originals(page) {
     check('A: every profile preselected', (await page.locator('.import-row.on').count()) === 5);
     await shot('A5b-import-list');
     // what that Prism Launcher has to bring: its account, its 2 skins, its settings
-    const options = await page.locator('.import-options').textContent();
-    check('A: options for what it has', /Importar cuentas de Prism Launcher \(havikun/.test(options) && /Importar las 2 skins/.test(options) && /Importar ajustes de Prism Launcher \(memoria y argumentos\)/.test(options), options);
+    const tiles = await page.locator('.import-tile').evaluateAll((els) => els.map((e) => `${e.querySelector('strong').textContent}: ${e.querySelector('small').textContent}`));
+    check('A: a tile for each thing it has, with what exactly', ['Grupos: Vanilla y Horror', 'Cuentas: havikun', 'Skins: 2 skins', 'Ajustes: Memoria y argumentos'].every((x) => tiles.includes(x)), tiles.join(' | '));
+    check('A: everything comes along but moving', (await page.locator('.import-tile[aria-checked="true"]').count()) === tiles.length - 1 && (await page.locator('.import-tile.warn[aria-checked="false"]').count()) === 1);
+    await page.locator('.import-tile', { hasText: 'Mover en vez de copiar' }).click();
+    await page.waitForTimeout(250);
+    await shot('A5c-import-move');
+    check('A: "Mover" says so on the button', (await page.locator('.modal-foot .btn-primary', { hasText: 'Mover 5 perfiles' }).count()) === 1);
+    await page.locator('.import-tile', { hasText: 'Mover en vez de copiar' }).click();
     await page.locator('.modal-foot .btn-primary').click();
     await page.waitForSelector('.import-dialog', { state: 'detached', timeout: 30000 });
     // the game's files: Mojang out of reach first
@@ -221,7 +227,7 @@ async function originals(page) {
     await page.locator('.import-dialog .modal-foot .btn-primary').click();
     await page.waitForSelector('.import-dialog .import-row', { timeout: 20000 });
     await page.waitForTimeout(800);
-    check('D: no skins, no option for them', !/skin/i.test(await page.locator('.import-options').textContent()));
+    check('D: no skins, no tile for them', (await page.locator('.import-tile', { hasText: 'Skins' }).count()) === 0 && (await page.locator('.import-tile', { hasText: 'Cuentas' }).count()) === 1);
     await page.locator('.modal-foot .btn-primary').click();
     await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
     check('D: the game came with the instances, so no waiting step', !(await page.evaluate(() => window.__sawPrepare)));

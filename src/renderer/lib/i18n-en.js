@@ -1500,9 +1500,6 @@ export default {
  "Elige una opción": "Pick an option",
  "Elige una vez y no te lo volvemos a preguntar.": "Choose once and we won't ask again.",
  "En Ajustes → Temas cambias entre el diseño de CurseForge y el de Modrinth cuando quieras. Los dos tienen las mismas funciones.": "In Settings → Themes you can switch between the CurseForge and Modrinth layouts whenever you like. Both have the same features.",
- "Importar ajustes de Prism Launcher ({list})": "Import Prism Launcher settings ({list})",
- "Importar la skin de Prism Launcher": "Import the Prism Launcher skin",
- "Importar las {n} skins de Prism Launcher": "Import the {n} Prism Launcher skins",
  "Java": "Java",
  "Tu cuenta y tu skin": "Your account and skin",
  "argumentos": "arguments",
@@ -1510,5 +1507,13 @@ export default {
  "memoria": "memory",
  "otros ajustes": "other settings",
  "variables de entorno": "environment variables",
- "¿No te gusta el layout? ¡Puedes cambiarlo!": "Don't like the layout? You can change it!"
+ "¿No te gusta el layout? ¡Puedes cambiarlo!": "Don't like the layout? You can change it!",
+ "1 skin": "1 skin",
+ "Archivos del juego": "Game files",
+ "Grupos": "Groups",
+ "Mover en vez de copiar": "Move instead of copying",
+ "Más rápido; salen de Prism Launcher": "Faster; they leave Prism Launcher",
+ "Qué más traer": "Also bring",
+ "Reusa lo descargado: abre más rápido": "Reuses downloads: launches faster",
+ "{n} skins": "{n} skins"
 };

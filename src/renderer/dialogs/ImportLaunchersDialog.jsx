@@ -18,6 +18,28 @@ const KINDS = [
   { source: 'prism', name: 'Prism Launcher', icon: 'prism' },
 ];
 const keyOf = (s) => `${s.source}|${s.dir}`;
+const join = (list) => new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(list);
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// One thing that can come along with the profiles: what it is, what exactly
+// (names, how many), and whether it comes. tone 'warn': it changes the other
+// launcher (moving the profiles out of it)
+function OptionTile({ icon, title, detail, on, onChange, tone = '' }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={on} className={`import-tile ${on ? 'on' : ''} ${tone}`} onClick={() => onChange(!on)} title={detail}>
+      <span className="import-tile-icon">
+        <Icon name={tone === 'warn' && on ? 'alert' : icon} size={20} />
+      </span>
+      <span className="import-tile-text">
+        <strong>{title}</strong>
+        <small>{detail}</small>
+      </span>
+      <span className={`checkbox-box ${on ? 'checked' : ''}`} aria-hidden="true">
+        {on ? <Icon name="check" size={14} stroke={3} /> : null}
+      </span>
+    </button>
+  );
+}
 
 function SourceCard({ s, on, onToggle, onPick }) {
   const kind = KINDS.find((k) => k.source === s.source);
@@ -156,7 +178,8 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
   // the settings that would change, named as the person knows them
   const prismSettings = [...new Set(prismData.flatMap((d) => d.settings || []))];
   const settingNames = { java: t('Java'), memory: t('memoria'), args: t('argumentos'), env: t('variables de entorno'), commands: t('comandos'), other: t('otros ajustes') };
-  const settingsList = new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(prismSettings.map((g) => settingNames[g]));
+  // the groups of the ticked profiles: none, no option to keep them
+  const groupNames = [...new Set(chosen.flatMap((s) => ((lists[keyOf(s)] || {}).instances || []).filter((i) => i.group && (selected[keyOf(s)] || new Set()).has(i.id)).map((i) => i.group)))];
   const loading = step === 'list' && chosen.some((s) => !lists[keyOf(s)]);
 
   const run = async () => {
@@ -302,18 +325,17 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
               );
             })}
           </div>
-          <div className="import-options">
-            <Checkbox checked={opts.groups} onChange={(v) => setOpts((o) => ({ ...o, groups: v }))} label={t('Mantener los grupos')} />
-            {hasPrism ? (
-              <>
-                {/* only what there is to bring: no accounts, skins or settings of its own, no option */}
-                {prismAccounts.length ? <Checkbox checked={opts.accounts} onChange={(v) => setOpts((o) => ({ ...o, accounts: v }))} label={t('Importar cuentas de Prism Launcher ({list})', { list: prismAccounts.map((a) => a.name).join(', ') })} /> : null}
-                {prismSkins ? <Checkbox checked={opts.skins} onChange={(v) => setOpts((o) => ({ ...o, skins: v }))} label={prismSkins === 1 ? t('Importar la skin de Prism Launcher') : t('Importar las {n} skins de Prism Launcher', { n: prismSkins })} /> : null}
-                {prismSettings.length ? <Checkbox checked={opts.globals} onChange={(v) => setOpts((o) => ({ ...o, globals: v }))} label={t('Importar ajustes de Prism Launcher ({list})', { list: settingsList })} /> : null}
-              </>
-            ) : null}
-            <Checkbox checked={opts.shared} onChange={(v) => setOpts((o) => ({ ...o, shared: v }))} label={t('Reusar los archivos del juego que esos launchers ya descargaron (el primer inicio es mucho más rápido)')} />
-            {hasPrism ? <Checkbox checked={opts.move} onChange={(v) => setOpts((o) => ({ ...o, move: v }))} label={t('Prism Launcher: mover en vez de copiar (más rápido; los perfiles dejan de estar en Prism Launcher)')} /> : null}
+          {/* what else comes along, one tile each; only what there is to bring */}
+          <div className="import-options" role="group" aria-label={t('Qué más traer')}>
+            <span className="import-options-title">{t('Qué más traer')}</span>
+            <div className="import-tiles">
+              {groupNames.length ? <OptionTile icon="groupGrid" title={t('Grupos')} detail={join(groupNames)} on={opts.groups} onChange={(v) => setOpts((o) => ({ ...o, groups: v }))} /> : null}
+              {prismAccounts.length ? <OptionTile icon="users" title={t('Cuentas')} detail={join(prismAccounts.map((a) => a.name))} on={opts.accounts} onChange={(v) => setOpts((o) => ({ ...o, accounts: v }))} /> : null}
+              {prismSkins ? <OptionTile icon="shirt" title={t('Skins')} detail={prismSkins === 1 ? t('1 skin') : t('{n} skins', { n: prismSkins })} on={opts.skins} onChange={(v) => setOpts((o) => ({ ...o, skins: v }))} /> : null}
+              {prismSettings.length ? <OptionTile icon="sliders" title={t('Ajustes')} detail={capital(join(prismSettings.map((g) => settingNames[g])))} on={opts.globals} onChange={(v) => setOpts((o) => ({ ...o, globals: v }))} /> : null}
+              <OptionTile icon="zap" title={t('Archivos del juego')} detail={t('Reusa lo descargado: abre más rápido')} on={opts.shared} onChange={(v) => setOpts((o) => ({ ...o, shared: v }))} />
+              {hasPrism ? <OptionTile icon="swap" tone="warn" title={t('Mover en vez de copiar')} detail={t('Más rápido; salen de Prism Launcher')} on={opts.move} onChange={(v) => setOpts((o) => ({ ...o, move: v }))} /> : null}
+            </div>
           </div>
         </>
       )}

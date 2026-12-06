@@ -4242,6 +4242,95 @@
   flex-direction: column;
   gap: 8px;
 }
+.import-options-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text2);
+}
+/* what comes along: short name, the exact things, a tick */
+.import-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.import-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.import-tile:hover {
+  background: var(--surface2);
+}
+.import-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.import-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.import-tile-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.import-tile-text strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.import-tile-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+/* off: quieter; on: the icon takes the accent (the borders stay calm) */
+.import-tile:not(.on) .import-tile-text strong {
+  color: var(--text2);
+}
+.import-tile.on .import-tile-icon {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface2));
+  color: var(--accent);
+}
+/* moving takes the profiles out of the other launcher: amber when on */
+.import-tile.warn.on {
+  border-color: color-mix(in srgb, var(--warning) 70%, var(--border));
+  background: color-mix(in srgb, var(--warning) 9%, var(--surface));
+}
+.import-tile.warn.on .import-tile-text small {
+  color: var(--warning);
+}
+.import-tile.warn.on .import-tile-icon {
+  background: color-mix(in srgb, var(--warning) 18%, var(--surface2));
+  color: var(--warning);
+}
+.import-tile.warn.on .checkbox-box {
+  background: var(--warning);
+  color: #1a1206;
+}
+@media (max-width: 720px) {
+  .import-tiles {
+    grid-template-columns: 1fr;
+  }
+}
 .import-progress {
   display: flex;
   flex-direction: column;

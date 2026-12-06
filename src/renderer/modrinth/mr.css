@@ -2879,3 +2879,11 @@ html[data-layout='modrinth'] .tour-icon,
 html[data-layout='modrinth'] .tour-btn {
   border-radius: var(--mr-r-md);
 }
+
+/* import: the tiles of what comes along, rounder */
+html[data-layout='modrinth'] .import-tile {
+  border-radius: var(--mr-r-md);
+}
+html[data-layout='modrinth'] .import-tile-icon {
+  border-radius: var(--mr-r-sm);
+}
