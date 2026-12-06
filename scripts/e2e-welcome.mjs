@@ -9,10 +9,10 @@
 //   C: a later start that finds no game files: only the welcome's last step.
 //   D: bring the instances from a Prism Launcher that has the game: its files
 //      come along, so there is nothing to wait for.
-//   E: an update from a version that never asked what the X does: no welcome,
-//      only the question about the X, in its own dialog. And a new start of an
-//      installation that already has instances: the welcome alone asks it (the
-//      dialog doesn't open on top once the layout is chosen).
+//   E: an update from a version that never asked what the X does: nothing at
+//      the start; the first X asks it ("Volver" leaves the window open, an
+//      answer is saved and carried out). And a new start of an installation
+//      that already has instances: no dialog over the welcome, nor after it.
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/e2e-welcome.mjs [outDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,16 +110,10 @@ async function originals(page) {
     await shot('A2-layout');
     await page.locator('.lp-choice', { hasText: 'Estilo CurseForge' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await page.waitForSelector('.welcome-close .cb-option');
-    check('A: the layout is saved', configOf(userData).layout === 'curseforge');
-    check('A: "Continuar" waits for an answer', await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).isDisabled());
-    await page.locator('.welcome .cb-option', { hasText: 'Dejarlo en la bandeja' }).click();
-    await page.waitForTimeout(300);
-    await shot('A3-close');
-    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     // Havikun's channels: loading on their own comes chosen; here, only when opened
     await page.waitForSelector('.welcome-socials .cb-option');
-    check('A: what the X does is saved', configOf(userData).closeToTray === true);
+    check('A: the layout is saved', configOf(userData).layout === 'curseforge');
+    check('A: the welcome no longer asks what the X does', (await page.locator('.welcome-close').count()) === 0);
     check('A: the channels come set to load on their own', (await page.locator('.welcome-socials .cb-option[aria-checked="true"]', { hasText: 'Cargarlas solas' }).count()) === 1 && (await page.locator('.welcome-socials .cb-tag', { hasText: 'Recomendado' }).count()) === 1);
     check('A: "Continuar" ready without touching anything', !(await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).isDisabled()));
     check('A: it says what turning it off does, and where the policy is', (await page.locator('.welcome-socials .cb-option', { hasText: 'Solo se desactiva la carga automática' }).count()) === 1 && (await page.locator('.welcome-socials .welcome-link', { hasText: 'Ver la política de privacidad' }).count()) === 1);
@@ -142,6 +136,10 @@ async function originals(page) {
     await page.waitForSelector('.import-dialog .import-row', { timeout: 20000 });
     await page.waitForTimeout(800);
     check('A: every profile preselected', (await page.locator('.import-row.on').count()) === 5);
+    await shot('A5b-import-list');
+    // what that Prism Launcher has to bring: its account, its 2 skins, its settings
+    const options = await page.locator('.import-options').textContent();
+    check('A: options for what it has', /Importar cuentas de Prism Launcher \(havikun/.test(options) && /Importar las 2 skins/.test(options) && /Importar ajustes de Prism Launcher \(memoria y argumentos\)/.test(options), options);
     await page.locator('.modal-foot .btn-primary').click();
     await page.waitForSelector('.import-dialog', { state: 'detached', timeout: 30000 });
     // the game's files: Mojang out of reach first
@@ -158,6 +156,10 @@ async function originals(page) {
     const share = await page.evaluate(() => parseFloat(document.querySelector('.welcome-prepare .progress-bar').style.width));
     check('A: the download shows how far it went', share > 0 && share < 100, `${share}%`);
     await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
+    // then the tour, starting on "Descubrir"; skipped, back to the profiles
+    await page.waitForSelector('.tour-card', { timeout: 10000 });
+    check('A: the tour starts on Descubrir, with CurseForge and Modrinth lit', (await page.locator('.tour-card h3', { hasText: 'CurseForge y Modrinth juntos' }).count()) === 1 && (await page.locator('[data-tour="sources"]').count()) === 1);
+    await page.locator('.tour-skip').click();
     await page.waitForSelector('.group-card', { timeout: 10000 });
     await page.waitForTimeout(800);
     await shot('A8-after');
@@ -181,7 +183,7 @@ async function originals(page) {
     await c.page.waitForSelector('.welcome-prepare', { timeout: 30000 });
     await c.page.waitForTimeout(600);
     await c.shot('C1-prepare-only');
-    check('C: only the last step, without the steps bar', (await c.page.locator('.welcome-steps').count()) === 0 && (await c.page.locator('.welcome-hello, .welcome-layout, .welcome-close, .welcome-socials, .welcome-instance').count()) === 0);
+    check('C: only the last step, without the steps bar', (await c.page.locator('.welcome-steps').count()) === 0 && (await c.page.locator('.welcome-hello, .welcome-layout, .welcome-socials, .welcome-instance').count()) === 0);
     check('C: the app behind is hidden', (await covered(c.page, '.game-title')) === true);
     await c.page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
     await c.page.waitForTimeout(600);
@@ -199,13 +201,13 @@ async function originals(page) {
 {
   const userData = path.join(work, 'D-userdata');
   const data = path.join(work, 'D-data');
+  // this one has no skins: the dialog doesn't offer to bring any
+  fs.rmSync(path.join(oldPrism, 'skins', 'index.json'), { force: true });
   const { app, page, shot } = await launch({ HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_IMPORT_DIRS: oldPrism });
   try {
     await page.waitForSelector('.welcome-hello', { timeout: 30000 });
     await page.locator('.welcome .lp-go', { hasText: 'Empezar' }).click();
     await page.locator('.lp-choice', { hasText: 'Estilo CurseForge' }).click();
-    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await page.locator('.welcome .cb-option', { hasText: 'Cerrarlo del todo' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await page.waitForSelector('.welcome-socials .cb-option');
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
@@ -218,6 +220,8 @@ async function originals(page) {
     await page.locator('.welcome-card', { hasText: 'Traer mis instancias' }).click();
     await page.locator('.import-dialog .modal-foot .btn-primary').click();
     await page.waitForSelector('.import-dialog .import-row', { timeout: 20000 });
+    await page.waitForTimeout(800);
+    check('D: no skins, no option for them', !/skin/i.test(await page.locator('.import-options').textContent()));
     await page.locator('.modal-foot .btn-primary').click();
     await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
     check('D: the game came with the instances, so no waiting step', !(await page.evaluate(() => window.__sawPrepare)));
@@ -245,7 +249,7 @@ async function originals(page) {
     await run.page.locator('.welcome .lp-go', { hasText: 'Empezar' }).click();
     await run.page.locator('.lp-choice', { hasText: 'Estilo Modrinth' }).click();
     await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await run.page.waitForSelector('.welcome-close .cb-option');
+    await run.page.waitForSelector('.welcome-socials .cb-option');
     check('B: the Modrinth layout is saved', configOf(userData).layout === 'modrinth');
   } catch (e) {
     check(`B: ${e.message.split('\n')[0]}`, false);
@@ -256,13 +260,10 @@ async function originals(page) {
   // quit halfway: the next start goes on from there
   run = await launch(env);
   try {
-    await run.page.waitForSelector('.welcome-close .cb-option', { timeout: 30000 });
+    await run.page.waitForSelector('.welcome-socials .cb-option', { timeout: 30000 });
     check('B: the next start picks up at the same step', (await run.page.locator('.welcome-hello').count()) === 0);
     await run.page.waitForTimeout(400);
     await run.shot('B1-resumed');
-    await run.page.locator('.welcome .cb-option', { hasText: 'Cerrarlo del todo' }).click();
-    await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await run.page.waitForSelector('.welcome-socials .cb-option');
     await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await run.page.waitForSelector('.welcome-instance .welcome-card');
     check('B: the channels keep loading on their own', configOf(userData).privacy.socialAutoload === true && configOf(userData).privacy.socialAsked === true);
@@ -290,7 +291,7 @@ async function originals(page) {
     const instances = fs.readdirSync(path.join(data, 'instances')).filter((d) => fs.existsSync(path.join(data, 'instances', d, 'instance.cfg')));
     check('B: the instance exists', instances.length === 1, instances.join(', '));
     const cfg = configOf(userData);
-    check('B: the answers and the end are saved', cfg.closeToTray === false && cfg.layout === 'modrinth' && cfg.welcomeDone === true);
+    check('B: the answers and the end are saved', cfg.closeToTray == null && cfg.layout === 'modrinth' && cfg.welcomeDone === true);
   } catch (e) {
     check(`B: ${e.message.split('\n')[0]}`, false);
     await run.shot('B-failure').catch(() => {});
@@ -321,20 +322,40 @@ async function originals(page) {
   fs.mkdirSync(updated, { recursive: true });
   fs.writeFileSync(path.join(updated, 'config.json'), JSON.stringify({ layout: 'curseforge', importPromptDone: true, privacy: { socialAsked: true } }));
   let run = await launch({ HAVIHUB_USER_DATA: updated, HAVIHUB_PRISM_DIR: data });
+  let exited = false;
+  run.app.process().on('exit', () => (exited = true));
+  const closeWindow = () => run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => {});
   try {
-    await run.page.waitForSelector('.close-behavior .cb-option', { timeout: 30000 });
-    check('E: an update gets the question about the X in its dialog, without the welcome', (await run.page.locator('.welcome').count()) === 0);
-    await run.page.locator('.close-behavior .cb-option', { hasText: 'Cerrarlo del todo' }).click();
-    await run.page.locator('.close-behavior .btn-primary').click();
-    await run.page.waitForSelector('.close-behavior', { state: 'detached' });
-    // the dialog closes before the settings file is written: give it a moment
-    for (let i = 0; i < 20 && (() => { try { return configOf(updated).closeToTray; } catch { return undefined; } })() !== false; i++) await run.page.waitForTimeout(150);
-    check('E: and it is saved', configOf(updated).closeToTray === false);
+    await run.page.waitForSelector('.inst-card', { timeout: 30000 });
+    await run.page.waitForTimeout(1500);
+    check('E: an update is not asked about the X when it starts', (await run.page.locator('.modal').count()) === 0 && (await run.page.locator('.welcome').count()) === 0);
+    // the first X asks, styled like the welcome
+    await closeWindow();
+    await run.page.waitForSelector('.close-ask .cb-option', { timeout: 10000 });
+    check('E: the first X asks what it should do', !exited && (await run.page.locator('.close-ask .lp-go').isDisabled()));
+    await run.page.waitForTimeout(500);
+    await run.shot('E1-close-ask');
+    // "Volver": nothing saved, the window stays
+    await run.page.locator('.close-ask-back').click();
+    await run.page.waitForSelector('.close-ask', { state: 'detached' });
+    await run.page.waitForTimeout(500);
+    check('E: "Volver" keeps the window open and saves nothing', !exited && configOf(updated).closeToTray == null);
+    // the X again: asked again; "Cerrarlo del todo" saves it and closes
+    await closeWindow();
+    await run.page.waitForSelector('.close-ask .cb-option', { timeout: 10000 });
+    await run.page.locator('.close-ask .cb-option', { hasText: 'Cerrarlo del todo' }).click();
+    check('E: the button says what will happen', (await run.page.locator('.close-ask .lp-go', { hasText: 'Cerrar Havi Hub' }).count()) === 1);
+    await run.page.waitForTimeout(300);
+    await run.shot('E2-close-chosen');
+    await run.page.locator('.close-ask .lp-go').click();
+    for (let i = 0; i < 50 && !exited; i++) await new Promise((r) => setTimeout(r, 200));
+    check('E: and Havi Hub closes', exited);
+    check('E: the answer is saved', configOf(updated).closeToTray === false);
   } catch (e) {
     check(`E: ${e.message.split('\n')[0]}`, false);
     await run.shot('E-failure').catch(() => {});
   } finally {
-    await run.app.close();
+    await run.app.close().catch(() => {});
   }
   // a new start over instances that are already there
   const fresh = path.join(work, 'E-fresh');
@@ -344,16 +365,13 @@ async function originals(page) {
     await run.page.locator('.welcome .lp-go', { hasText: 'Empezar' }).click();
     await run.page.locator('.lp-choice', { hasText: 'Estilo CurseForge' }).click();
     await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await run.page.waitForSelector('.welcome-close .cb-option');
-    await run.page.waitForTimeout(1500);
-    check('E: with instances already there, no dialog over the welcome', (await run.page.locator('.close-behavior').count()) === 0);
-    await run.page.locator('.welcome .cb-option', { hasText: 'Dejarlo en la bandeja' }).click();
-    await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await run.page.waitForSelector('.welcome-socials .cb-option');
+    await run.page.waitForTimeout(1500);
+    check('E: with instances already there, no dialog over the welcome', (await run.page.locator('.modal').count()) === 0);
     await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await run.page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
     await run.page.waitForTimeout(1500);
-    check('E: the welcome ends straight into the app (the instances were there)', (await run.page.locator('.close-behavior').count()) === 0 && configOf(fresh).closeToTray === true && configOf(fresh).welcomeDone === true);
+    check('E: the welcome ends straight into the app (the instances were there)', (await run.page.locator('.close-ask').count()) === 0 && configOf(fresh).closeToTray == null && configOf(fresh).welcomeDone === true);
   } catch (e) {
     check(`E: ${e.message.split('\n')[0]}`, false);
     await run.shot('E2-failure').catch(() => {});

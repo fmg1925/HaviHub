@@ -1125,6 +1125,116 @@ img.brand-logo {
 .cb-note {
   flex: 1;
 }
+/* asked the first time the X is used (CloseBehaviorDialog): the welcome's look */
+.modal.close-ask {
+  --bg: #0e0f12;
+  --surface: #16171b;
+  --surface2: #1f2126;
+  --surface3: #2a2c33;
+  --text: #ffffff;
+  --text2: #c4c7cf;
+  --text-muted: #a7abb6;
+  --accent: #e9eaee;
+  --titlebar: #1f2126;
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid #2a2c33;
+  background: radial-gradient(circle at 12% 0%, rgba(241, 100, 54, 0.16), transparent 50%), radial-gradient(circle at 92% 100%, rgba(27, 217, 106, 0.12), transparent 50%), #0e0f12;
+  color: #e9eaee;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  animation: close-ask-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.modal-backdrop:has(> .close-ask) {
+  background: rgba(5, 6, 8, 0.72);
+  backdrop-filter: blur(6px);
+}
+@keyframes close-ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+.close-ask .modal-body {
+  padding: 0;
+  overflow: auto;
+}
+.close-ask-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 40px 40px 28px;
+  text-align: center;
+}
+.close-ask-body h2 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.close-ask-lead {
+  margin: 0 0 10px;
+  max-width: 52ch;
+  font-size: 17px;
+  line-height: 1.5;
+  color: #a7abb6;
+  text-wrap: pretty;
+}
+.close-ask .cb-options {
+  width: 100%;
+}
+.close-ask-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+.close-ask-foot .lp-go {
+  margin-top: 0;
+  min-width: 260px;
+  justify-content: center;
+}
+.close-ask-back {
+  height: 54px;
+  padding: 0 24px;
+  border-radius: 14px;
+  border: 2px solid #2a2c33;
+  color: #c4c7cf;
+  font-size: 17px;
+  font-weight: 600;
+  transition: border-color 0.15s, color 0.15s;
+}
+.close-ask-back:hover {
+  border-color: #454955;
+  color: #fff;
+}
+.close-ask-back:focus-visible,
+.close-ask .lp-go:focus-visible {
+  outline: 3px solid #4f9cff;
+  outline-offset: 3px;
+}
+.close-ask-note {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #7f8491;
+}
+@media (max-width: 720px) {
+  .close-ask-body {
+    padding: 28px 20px 20px;
+  }
+  .close-ask .cb-options {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal.close-ask {
+    animation: none;
+  }
+}
 /* the same question about Havikun's channels, for whoever updated */
 .socials-ask-lead {
   margin: 0 0 14px;
@@ -2223,10 +2333,12 @@ html[data-quiet] .sleigh-run {
   font-weight: 600;
   vertical-align: 3px;
 }
-.welcome .cb-options {
+.welcome .cb-options,
+.close-ask .cb-options {
   gap: 22px;
 }
-.welcome .cb-option {
+.welcome .cb-option,
+.close-ask .cb-option {
   gap: 10px;
   padding: 16px;
   border-radius: 18px;
@@ -2235,22 +2347,27 @@ html[data-quiet] .sleigh-run {
   color: #a7abb6;
   font-size: 16px;
 }
-.welcome .cb-option:hover {
+.welcome .cb-option:hover,
+.close-ask .cb-option:hover {
   border-color: #454955;
   background: #16171b;
 }
-.welcome .cb-option.on {
+.welcome .cb-option.on,
+.close-ask .cb-option.on {
   border-color: #e9eaee;
 }
-.welcome .cb-option:focus-visible {
+.welcome .cb-option:focus-visible,
+.close-ask .cb-option:focus-visible {
   outline: 3px solid #4f9cff;
   outline-offset: 3px;
 }
-.welcome .cb-option strong {
+.welcome .cb-option strong,
+.close-ask .cb-option strong {
   font-size: 22px;
   color: #fff;
 }
-.welcome .cb-pic {
+.welcome .cb-pic,
+.close-ask .cb-pic {
   --accent: #eb622b; /* the tray icon in the app icon's orange */
   border-radius: 10px;
 }
@@ -2365,21 +2482,31 @@ html[data-quiet] .sleigh-run {
   z-index: 950;
   pointer-events: auto;
 }
-.tour-dim,
-.tour-spot {
+.tour-shade {
   position: fixed;
-  transition: left 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), top 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), height 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.tour-dim {
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  width: 100%;
+  height: 100%;
 }
-/* the lit part: everything around it is dimmed */
-.tour-spot {
-  border-radius: 6px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
-  outline: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
-  outline-offset: 0;
+.tour-veil {
+  fill: rgba(0, 0, 0, 0.6);
+}
+.tour-hole {
+  rx: 8px;
+}
+.tour-hole,
+.tour-ring {
+  transition: x 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), y 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), left 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), top 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), height 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* the outline of each lit part; the one the step is about a little brighter */
+.tour-ring {
+  position: fixed;
+  border-radius: 8px;
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+}
+.tour-ring-lead {
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
 }
 .tour-card {
   position: fixed;
@@ -2483,8 +2610,8 @@ html[data-quiet] .sleigh-run {
   color: var(--accent-text);
 }
 @media (prefers-reduced-motion: reduce) {
-  .tour-dim,
-  .tour-spot,
+  .tour-hole,
+  .tour-ring,
   .tour-dots i {
     transition: none;
   }

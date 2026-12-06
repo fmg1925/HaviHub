@@ -2864,8 +2864,11 @@ html[data-layout='modrinth'] .tile-size-mr .tile-size-sep {
 }
 
 /* guided tour, Modrinth style: rounder, the panel's own surfaces */
-html[data-layout='modrinth'] .tour-spot {
+html[data-layout='modrinth'] .tour-ring {
   border-radius: var(--mr-r-lg);
+}
+html[data-layout='modrinth'] .tour-hole {
+  rx: var(--mr-r-lg);
 }
 html[data-layout='modrinth'] .tour-card {
   border-radius: var(--mr-r-lg);

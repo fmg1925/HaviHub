@@ -108,6 +108,11 @@ function createWindow(resume = null) {
       e.preventDefault();
       return;
     }
+    // the first X: what should it do? (asked once, then saved)
+    if (tray.askCloseBehavior()) {
+      e.preventDefault();
+      return;
+    }
     if (!state.config || state.config.get().closeToTray !== true) return;
     e.preventDefault();
     tray.hideToTray({ reason: 'close' });

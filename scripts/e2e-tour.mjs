@@ -1,5 +1,6 @@
-// The guided tour after the welcome, in both layouts: every step lights up
-// its part of the window, Next / Previous move, Skip ends it for good.
+// The guided tour after the welcome, in both layouts: every step opens its
+// page and lights up its parts (the CurseForge / Modrinth buttons, the layout
+// picker, the account menu opened from the skin), Next moves, the end is saved.
 //   xvfb-run -s "-screen 0 1920x1080x24" node scripts/e2e-tour.mjs [outDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,13 +32,23 @@ for (const layout of ['curseforge', 'modrinth']) {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1536, 864));
   try {
     await page.waitForSelector('.tour-card', { timeout: 20000 });
-    for (let i = 0; i < 4; i++) {
-      await page.waitForTimeout(700);
-      const lit = await page.locator('.tour-spot').count();
-      if (!lit) throw new Error(`${layout}: step ${i + 1} lights up nothing`);
+    // what each step must have lit up (all of it, and nothing missing)
+    const expect = [
+      ['[data-tour="sources"]', '[data-tour="types"]'],
+      ['[data-tour="layout"]', '[data-tour="settings-themes"]'],
+      ['[data-tour="account"]', '.account-menu'],
+    ];
+    for (let i = 0; i < expect.length; i++) {
+      await page.waitForTimeout(1200);
+      for (const sel of expect[i]) if (!(await page.locator(sel).count())) throw new Error(`${layout}: step ${i + 1} has no ${sel}`);
+      const lit = await page.locator('.tour-ring').count();
+      if (lit < expect[i].length) throw new Error(`${layout}: step ${i + 1} lights up ${lit} parts`);
+      if (i === 0 && !(await page.locator('[data-tour="sources"] .pill', { hasText: 'CurseForge' }).count())) throw new Error(`${layout}: no CurseForge button lit`);
       await page.screenshot({ path: path.join(out, `${layout}-${i + 1}.png`) });
       await page.locator('.tour-btn.primary').click();
     }
+    await page.waitForTimeout(400);
+    if (await page.locator('.account-menu').count()) throw new Error(`${layout}: the account menu stayed open`);
     await page.waitForTimeout(500);
     if (await page.locator('.tour-card').count()) throw new Error(`${layout}: the tour is still open after the last step`);
     const cfg = JSON.parse(fs.readFileSync(path.join(work, 'userdata', 'config.json'), 'utf8'));

@@ -283,7 +283,7 @@ export default function MrBrowse() {
           </span>
         </div>
       ) : null}
-      <MrTabs value={type} onChange={setType} tabs={typeTabs.map((x) => ({ value: x.value, label: x.label, icon: TYPE_ICON[x.value] }))} />
+      <MrTabs tour="types" value={type} onChange={setType} tabs={typeTabs.map((x) => ({ value: x.value, label: x.label, icon: TYPE_ICON[x.value] }))} />
       <div className="mr-search lg">
         <Icon name="search" size={20} />
         <input autoFocus value={query} maxLength={120} placeholder={t('Buscar {type}…', { type: typeLabel.toLowerCase() })} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
@@ -304,7 +304,7 @@ export default function MrBrowse() {
             <MenuItem key={s.value} label={s.label} checked={sort === s.value} onClick={() => (sortMenu.close(), setSort(s.value))} />
           ))}
         </Popover>
-        {type !== 'world' ? <Pills value={source} onChange={setSource} options={SOURCE_OPTIONS()} /> : <span className="mr-chip">{t('Los mundos solo están en CurseForge')}</span>}
+        {type !== 'world' ? <Pills value={source} onChange={setSource} options={SOURCE_OPTIONS()} tour="sources" /> : <span className="mr-chip">{t('Los mundos solo están en CurseForge')}</span>}
         <span className="spacer" />
         <span className="muted">{results === null ? '' : search.total === 1 ? t('1 proyecto') : t('{n} proyectos', { n: formatCount(search.total) })}</span>
       </div>

@@ -8,7 +8,7 @@ import { Button, Checkbox, Spinner, Progress } from '../components/ui.jsx';
 import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
-import { t, tm } from '../lib/i18n.js';
+import { t, tm, getLanguage } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 
@@ -153,6 +153,10 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
   const prismData = chosen.filter((s) => s.source === 'prism').map((s) => lists[keyOf(s)]).filter(Boolean);
   const prismAccounts = prismData.flatMap((d) => d.accounts || []);
   const prismSkins = prismData.reduce((n, d) => n + (d.skins || 0), 0);
+  // the settings that would change, named as the person knows them
+  const prismSettings = [...new Set(prismData.flatMap((d) => d.settings || []))];
+  const settingNames = { java: t('Java'), memory: t('memoria'), args: t('argumentos'), env: t('variables de entorno'), commands: t('comandos'), other: t('otros ajustes') };
+  const settingsList = new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(prismSettings.map((g) => settingNames[g]));
   const loading = step === 'list' && chosen.some((s) => !lists[keyOf(s)]);
 
   const run = async () => {
@@ -163,7 +167,9 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
       for (const s of chosen) {
         const ids = [...(selected[keyOf(s)] || [])];
         if (!ids.length) continue;
-        const r = await call('import.runFrom', { source: s.source, srcDir: s.dir, ids, ...opts, move: s.source === 'prism' && opts.move });
+        // an option that wasn't shown brings nothing
+        const d = lists[keyOf(s)] || {};
+        const r = await call('import.runFrom', { source: s.source, srcDir: s.dir, ids, ...opts, accounts: opts.accounts && Boolean((d.accounts || []).length), skins: opts.skins && Boolean(d.skins), globals: opts.globals && Boolean((d.settings || []).length), move: s.source === 'prism' && opts.move });
         done.push(...r.imported);
         failed.push(...(r.failed || []));
       }
@@ -300,9 +306,10 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
             <Checkbox checked={opts.groups} onChange={(v) => setOpts((o) => ({ ...o, groups: v }))} label={t('Mantener los grupos')} />
             {hasPrism ? (
               <>
-                <Checkbox checked={opts.accounts} disabled={!prismAccounts.length} onChange={(v) => setOpts((o) => ({ ...o, accounts: v }))} label={prismAccounts.length ? t('Importar cuentas de Prism Launcher ({list})', { list: prismAccounts.map((a) => a.name).join(', ') }) : t('Importar cuentas de Prism Launcher (no hay)')} />
-                <Checkbox checked={opts.skins} disabled={!prismSkins} onChange={(v) => setOpts((o) => ({ ...o, skins: v }))} label={t('Importar skins de Prism Launcher ({n})', { n: prismSkins })} />
-                <Checkbox checked={opts.globals} onChange={(v) => setOpts((o) => ({ ...o, globals: v }))} label={t('Importar ajustes de Prism Launcher (Java, memoria, argumentos, variables de entorno y comandos)')} />
+                {/* only what there is to bring: no accounts, skins or settings of its own, no option */}
+                {prismAccounts.length ? <Checkbox checked={opts.accounts} onChange={(v) => setOpts((o) => ({ ...o, accounts: v }))} label={t('Importar cuentas de Prism Launcher ({list})', { list: prismAccounts.map((a) => a.name).join(', ') })} /> : null}
+                {prismSkins ? <Checkbox checked={opts.skins} onChange={(v) => setOpts((o) => ({ ...o, skins: v }))} label={prismSkins === 1 ? t('Importar la skin de Prism Launcher') : t('Importar las {n} skins de Prism Launcher', { n: prismSkins })} /> : null}
+                {prismSettings.length ? <Checkbox checked={opts.globals} onChange={(v) => setOpts((o) => ({ ...o, globals: v }))} label={t('Importar ajustes de Prism Launcher ({list})', { list: settingsList })} /> : null}
               </>
             ) : null}
             <Checkbox checked={opts.shared} onChange={(v) => setOpts((o) => ({ ...o, shared: v }))} label={t('Reusar los archivos del juego que esos launchers ya descargaron (el primer inicio es mucho más rápido)')} />

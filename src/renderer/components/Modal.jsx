@@ -5,7 +5,7 @@ import Icon from './Icon.jsx';
 import { Button, Input } from './ui.jsx';
 import { t } from '../lib/i18n.js';
 
-export function Modal({ title, onClose, children, footer, width = 520, className = '', icon, closeOnBackdrop = true }) {
+export function Modal({ title, onClose, children, footer, width = 520, className = '', icon, closeOnBackdrop = true, labelledBy }) {
   const backdrop = useRef(null);
   useEffect(() => {
     const onKey = (e) => {
@@ -26,7 +26,7 @@ export function Modal({ title, onClose, children, footer, width = 520, className
         if (e.target === e.currentTarget && closeOnBackdrop && onClose) onClose();
       }}
     >
-      <div className={`modal ${className}`} style={{ width }} role="dialog" aria-modal="true">
+      <div className={`modal ${className}`} style={{ width }} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
         {title ? (
           <div className="modal-head">
             {icon ? <Icon name={icon} size={22} className="modal-icon" /> : null}

@@ -396,7 +396,7 @@ export default function Settings() {
               {n.group()}
             </div>
           ) : (
-            <button key={n.id} className={`settings-item ${section === n.id ? 'active' : ''}`} onClick={() => app.patchRoute({ section: n.id })}>
+            <button key={n.id} className={`settings-item ${section === n.id ? 'active' : ''}`} onClick={() => app.patchRoute({ section: n.id })} data-tour={`settings-${n.id}`}>
               <Icon name={n.icon} size={22} />
               {n.label()}
             </button>
@@ -1013,7 +1013,9 @@ function ThemeSection({ app, config, cset }) {
     <>
       <h1>{t('Temas')}</h1>
       <Section title={t('Diseño')} desc={t('Cómo se ordena la app. Los dos tienen las mismas funciones; al cambiar, se usa el tema original de ese diseño (después puedes elegir otro).')}>
-        <LayoutChoice value={config.layout || 'curseforge'} onChange={(v) => v !== (config.layout || 'curseforge') && app.setLayout(v)} />
+        <div data-tour="layout">
+          <LayoutChoice value={config.layout || 'curseforge'} onChange={(v) => v !== (config.layout || 'curseforge') && app.setLayout(v)} />
+        </div>
       </Section>
       <Section title={t('Temas predefinidos')} desc={t('Elige una base y cambia cualquier color abajo: todos los colores de la app son personalizables.')}>
         <div className="preset-grid">

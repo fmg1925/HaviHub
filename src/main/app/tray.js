@@ -101,6 +101,35 @@ function closeAnswered() {
   closeAsked = false;
 }
 
+// The first time the window's X is used, before anyone said what it does: the
+// page asks (CloseAskDialog), saves the answer and sends it back as
+// 'app.closeBehavior'. Not when the page can't answer (still loading, crashed):
+// then the X simply closes.
+let behaviorAsked = false;
+function askCloseBehavior() {
+  const cfg = state.config && state.config.get();
+  if (!cfg || (cfg.closeToTray !== null && cfg.closeToTray !== undefined)) return false;
+  const win = state.win;
+  if (!win || win.isDestroyed() || win.webContents.isLoading() || win.webContents.isCrashed()) return false;
+  showWindow();
+  if (!behaviorAsked) {
+    behaviorAsked = true;
+    events.emit('app:close-behavior', {});
+    // if the window can't answer, ask again next time
+    setTimeout(() => {
+      behaviorAsked = false;
+    }, 60000).unref();
+  }
+  return true;
+}
+
+// toTray: true (keep it in the tray), false (quit) or null (the person went back)
+function closeBehaviorAnswered(toTray) {
+  behaviorAsked = false;
+  if (toTray === true) hideToTray({ reason: 'close' });
+  else if (toTray === false) quitApp();
+}
+
 // A game that crashed (or could not start) brings Havi Hub to the front, even
 // from the tray or minimized; its page then opens the log
 function bringToFront() {
@@ -121,4 +150,4 @@ function restoreAfterGame() {
   if (!running.length) showWindow();
 }
 
-Object.assign(module.exports, { showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, bringToFront, restoreAfterGame });
+Object.assign(module.exports, { showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });

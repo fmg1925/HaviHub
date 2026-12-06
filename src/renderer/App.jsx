@@ -130,10 +130,11 @@ function Main() {
   );
 }
 
-// Whoever updated from a version that didn't ask it yet: what the window's X
-// does, and whether Havikun's channels load on their own. A new installation
-// answers both in the welcome (components/Welcome.jsx).
-// Asked once per start, even if the shell changes layout under it.
+// Whoever updated from a version that didn't ask it yet whether Havikun's
+// channels load on their own. A new installation answers it in the welcome
+// (components/Welcome.jsx). Asked once per start, even if the shell changes
+// layout under it. (What the window's X does is asked the first time it's used:
+// see CloseGuard.)
 let firstRunStarted = false;
 function FirstRun() {
   const app = useApp();
@@ -144,19 +145,10 @@ function FirstRun() {
     // same itself, even once its first answers make it look no longer due
     // (a layout chosen with instances already there)
     if (needsWelcome(app.config, app.instances)) return;
-    // what the welcome asks, for whoever updated from a version that didn't
-    const askClose = app.config.closeToTray === null || app.config.closeToTray === undefined;
-    const askSocials = !(app.config.privacy && app.config.privacy.socialAsked);
-    if (!askClose && !askSocials) return;
+    if (app.config.privacy && app.config.privacy.socialAsked) return;
     (async () => {
-      if (askClose) {
-        const choice = await app.openDialog(CloseBehaviorDialog, {});
-        await app.updateConfig({ closeToTray: choice === true });
-      }
-      if (askSocials) {
-        const auto = await app.openDialog(SocialsDialog, {});
-        await app.updateConfig({ privacy: { socialAutoload: auto !== false, socialAsked: true } });
-      }
+      const auto = await app.openDialog(SocialsDialog, {});
+      await app.updateConfig({ privacy: { socialAutoload: auto !== false, socialAsked: true } });
     })();
   }, [app.config, app.instancesLoaded]);
   return null;
@@ -194,20 +186,31 @@ function LaunchRequests() {
   return null;
 }
 
-// The X while tasks are running: main asks, this answers (CloseTasksDialog)
+// The window's X: main asks, this answers. While tasks are running, whether to
+// stop them (CloseTasksDialog); the first time it's used, what it should do
+// from now on (CloseBehaviorDialog).
 function CloseGuard() {
   const app = useApp();
   const open = useRef(false);
-  useEffect(
-    () =>
-      on('app:close-request', async ({ tasks, tray }) => {
-        if (open.current) return;
-        open.current = true;
-        await app.openDialog(CloseTasksDialog, { tasks, tray });
-        open.current = false;
-      }),
-    [app.openDialog],
-  );
+  const asking = useRef(false);
+  useEffect(() => {
+    const offTasks = on('app:close-request', async ({ tasks, tray }) => {
+      if (open.current) return;
+      open.current = true;
+      await app.openDialog(CloseTasksDialog, { tasks, tray });
+      open.current = false;
+    });
+    const offBehavior = on('app:close-behavior', async () => {
+      if (asking.current) return;
+      asking.current = true;
+      await app.openDialog(CloseBehaviorDialog, {});
+      asking.current = false;
+    });
+    return () => {
+      offTasks();
+      offBehavior();
+    };
+  }, [app.openDialog]);
   return null;
 }
 

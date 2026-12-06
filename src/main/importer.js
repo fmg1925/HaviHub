@@ -45,6 +45,13 @@ const GLOBAL_KEYS = [
   'ShowConsole', 'AutoCloseConsole', 'RecordGameTime', 'ShowGameTime', 'ShowGlobalGameTime',
 ];
 
+// how the import dialog names them (see globalGroups)
+const GLOBAL_GROUP = {
+  JavaPath: 'java', AutomaticJavaSwitch: 'java', AutomaticJavaDownload: 'java', IgnoreJavaCompatibility: 'java',
+  MinMemAlloc: 'memory', MaxMemAlloc: 'memory', PermGen: 'memory', LowMemWarning: 'memory',
+  JvmArgs: 'args', Env: 'env', PreLaunchCommand: 'commands', WrapperCommand: 'commands', PostExitCommand: 'commands',
+};
+
 function otherLauncherDirs() {
   const home = os.homedir();
   if (process.platform === 'win32') {
@@ -159,6 +166,7 @@ class Importer {
       groups: groupNames,
       accounts: (accounts.accounts || []).filter((a) => a.profile && a.profile.name).map((a) => ({ name: a.profile.name, type: a.type || 'MSA' })),
       skins: Array.isArray(skinsIndex.skins) ? skinsIndex.skins.length : 0,
+      settings: await this.globalGroups(src, ctx),
     };
   }
 
@@ -289,21 +297,46 @@ class Importer {
     return path.join(ctx.dataDir, path.relative(src.dataDir, p));
   }
 
-  async copyGlobals(src, ctx, linked) {
-    const from = await src.loadCfg();
-    const to = await ctx.loadCfg();
-    let n = 0;
+  // the other installation's global settings that differ from Havi Hub's: [key, value]
+  async globalChanges(src, ctx, linked, from, to) {
+    const out = [];
     for (const key of GLOBAL_KEYS) {
       if (!from.has(key)) continue;
       let v = from.get(key);
       if (key === 'JavaPath') v = this.movePath(v, src, ctx, linked);
       if (key === 'Env') v = cleanEnv(v);
-      if (String(to.get(key)) === String(v)) continue;
-      to.set(key, v);
-      n++;
+      if (to && String(to.get(key)) === String(v)) continue;
+      out.push([key, v]);
     }
-    if (n) await to.save();
-    return n;
+    return out;
+  }
+
+  async copyGlobals(src, ctx, linked) {
+    const from = await src.loadCfg();
+    const to = await ctx.loadCfg();
+    const changes = await this.globalChanges(src, ctx, linked, from, to);
+    for (const [key, v] of changes) to.set(key, v);
+    if (changes.length) await to.save();
+    return changes.length;
+  }
+
+  // What importing the global settings would bring, as the dialog names it
+  // ('java', 'memory', 'args', 'env', 'commands', 'other'): nothing when they
+  // are the same as Havi Hub's or only empty ones
+  async globalGroups(src, ctx) {
+    try {
+      const from = await src.loadCfg();
+      const to = ctx ? await ctx.loadCfg().catch(() => null) : null;
+      const groups = new Set();
+      for (const [key, v] of await this.globalChanges(src, ctx || src, true, from, to)) {
+        const empty = (x) => x === undefined || x === null || String(x) === '' || (key === 'Env' && /^\s*(\{\s*\}|\[\s*\])?\s*$/.test(String(x)));
+        if (empty(v) && (!to || empty(to.get(key)))) continue;
+        groups.add(GLOBAL_GROUP[key] || 'other');
+      }
+      return ['java', 'memory', 'args', 'env', 'commands', 'other'].filter((g) => groups.has(g));
+    } catch {
+      return [];
+    }
   }
 
   // ------------------------------------------------ CurseForge / Modrinth app

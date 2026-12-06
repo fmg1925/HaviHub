@@ -231,6 +231,8 @@ test('import from Prism Launcher: profiles, groups, images, accounts, skins, Jav
   const ids = listed.instances.map((i) => i.id);
   assert.ok(ids.includes('26.2 Vanilla'));
   assert.ok(listed.accounts.some((a) => a.name === 'havikun'));
+  assert.ok(listed.skins > 0, 'it says there are skins to bring');
+  for (const g of ['java', 'memory', 'args', 'env']) assert.ok(listed.settings.includes(g), `it says the ${g} settings would come`);
   const sizes = await imp.sizes(old, ['26.2 Vanilla']);
   assert.ok(sizes['26.2 Vanilla'] > 0);
 
@@ -258,6 +260,8 @@ test('import from Prism Launcher: profiles, groups, images, accounts, skins, Jav
   assert.equal(ownCfg.get('JavaPath'), ownJava);
   assert.equal(ownCfg.has('Language'), false, "Havi Hub's own settings are not copied");
   assert.ok(r.globals >= 6);
+  // brought once, there is nothing left to bring
+  assert.deepEqual((await imp.list(old)).settings, []);
   assert.ok(fs.existsSync(path.join(own, 'instances', '26.2 Vanilla', 'minecraft', 'mods')));
   const accounts = JSON.parse(await fsp.readFile(path.join(own, 'accounts.json'), 'utf8'));
   assert.equal(accounts.accounts[0].profile.name, 'havikun');

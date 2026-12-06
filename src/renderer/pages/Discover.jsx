@@ -166,6 +166,7 @@ export default function Discover() {
     <div className="page discover">
       <div className="discover-top">
         <Tabs
+          tour="types"
           value={type}
           onChange={setType}
           tabs={[
@@ -177,7 +178,7 @@ export default function Discover() {
         />
         <span className="spacer" />
         <span className="muted">{t('Buscar en:')}</span>
-        <Pills value={source} onChange={(v) => app.updateConfig({ discoverSource: v })} options={SOURCE_OPTIONS()} />
+        <Pills value={source} onChange={(v) => app.updateConfig({ discoverSource: v })} options={SOURCE_OPTIONS()} tour="sources" />
       </div>
       <ServiceDownNote errors={data && data.errors} />
       {cfBanner && source !== 'modrinth' ? (

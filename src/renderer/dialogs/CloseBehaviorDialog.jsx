@@ -1,9 +1,10 @@
-// What the window's X does. Asked in the first-start welcome, or with this
-// dialog to whoever updated from a version that didn't ask yet; the same
-// choice lives in Ajustes → Launcher → Comportamiento.
+// What the window's X does. Asked the first time it is used (main asks, this
+// dialog answers); the same choice lives in Ajustes → Launcher → Comportamiento.
 import { useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
-import { Button } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import { useApp } from '../lib/store.jsx';
+import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 
 // Small pictures of each outcome: the taskbar corner with Havi Hub's icon kept
@@ -41,7 +42,7 @@ function ClosePicture() {
   );
 }
 
-// The two answers, side by side (also in the first-start welcome)
+// The two answers, side by side
 export function CloseChoice({ value, onChange }) {
   const options = [
     { value: true, title: t('Dejarlo en la bandeja'), text: t('La X esconde Havi Hub junto al reloj de Windows. Sigue abierto y vuelve con un clic en su ícono.'), Picture: TrayPicture },
@@ -60,26 +61,43 @@ export function CloseChoice({ value, onChange }) {
   );
 }
 
+// The first time the window's X is used: what should it do from now on? Shown
+// over whatever is open (the welcome too), styled like the welcome. The answer
+// is saved and then carried out; "Volver" or Escape leave the window open and
+// ask again the next time.
 export default function CloseBehaviorDialog({ onResolve }) {
+  const app = useApp();
   const [choice, setChoice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const back = () => {
+    if (busy) return;
+    call('app.closeBehavior', null).catch(() => {});
+    onResolve(null);
+  };
+  const go = async () => {
+    if (choice === null || busy) return;
+    setBusy(true);
+    await app.updateConfig({ closeToTray: choice }).catch(() => {});
+    onResolve(choice);
+    call('app.closeBehavior', choice).catch(() => {});
+  };
   return (
-    <Modal
-      title={t('¿Qué hace la X de la ventana?')}
-      icon="settings"
-      width={640}
-      closeOnBackdrop={false}
-      onClose={null}
-      className="close-behavior"
-      footer={
-        <>
-          <span className="muted small cb-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Launcher → Comportamiento.')}</span>
-          <Button variant="primary" disabled={choice === null} onClick={() => onResolve(choice)}>
-            {t('Guardar')}
-          </Button>
-        </>
-      }
-    >
-      <CloseChoice value={choice} onChange={setChoice} />
+    <Modal onClose={back} closeOnBackdrop={false} width={820} className="close-ask" labelledBy="close-ask-title">
+      <div className="close-ask-body">
+        <h2 id="close-ask-title">{t('¿Qué hace la X de la ventana?')}</h2>
+        <p className="close-ask-lead">{t('Elige una vez y no te lo volvemos a preguntar.')}</p>
+        <CloseChoice value={choice} onChange={setChoice} />
+        <div className="close-ask-foot">
+          <button type="button" className="close-ask-back" onClick={back} disabled={busy}>
+            {t('Volver')}
+          </button>
+          <button type="button" className="lp-go" disabled={choice === null || busy} onClick={go}>
+            {choice === true ? t('Dejar en la bandeja') : choice === false ? t('Cerrar Havi Hub') : t('Elige una opción')}
+            <Icon name={choice === false ? 'x' : choice === true ? 'minimize' : 'arrowRight'} size={20} />
+          </button>
+        </div>
+        <p className="close-ask-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Launcher → Comportamiento.')}</p>
+      </div>
     </Modal>
   );
 }

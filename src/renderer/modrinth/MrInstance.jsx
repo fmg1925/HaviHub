@@ -19,9 +19,9 @@ import { t } from '../lib/i18n.js';
 import { timeAgo, formatPlaytime } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
 
-export function MrTabs({ value, onChange, tabs }) {
+export function MrTabs({ value, onChange, tabs, tour }) {
   return (
-    <div className="mr-tabs" role="tablist">
+    <div className="mr-tabs" role="tablist" data-tour={tour}>
       {tabs.map((tb) => (
         <button key={tb.value} role="tab" aria-selected={value === tb.value} className={`mr-tab ${value === tb.value ? 'on' : ''}`} onClick={() => onChange(tb.value)}>
           {tb.icon ? <Icon name={tb.icon} size={18} /> : null}

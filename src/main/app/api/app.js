@@ -14,7 +14,7 @@ const { defaultDataDir, installKind, systemLocale } = require('../system');
 const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
 const { initPrism } = require('../services');
 const { emit, pageReady } = require('../events');
-const { hideToTray, quitApp, closeAnswered } = require('../tray');
+const { hideToTray, quitApp, closeAnswered, closeBehaviorAnswered } = require('../tray');
 const { rezoom } = require('../window');
 const { gameSound } = require('../game-assets');
 const { syncLinuxMenu } = require('../linux-menu');
@@ -149,6 +149,13 @@ const handlers = {
   // the page of a window that woke up from the tray is ready (sleep.js)
   'ui.ready': async () => {
     pageReady();
+    return true;
+  },
+  // The answer to "what does the X do?", asked the first time it's used (the
+  // page already saved it): true keeps Havi Hub in the tray, false quits, null
+  // goes back to the window
+  'app.closeBehavior': async (toTray) => {
+    closeBehaviorAnswered(toTray === true ? true : toTray === false ? false : null);
     return true;
   },
   // The answer to "there are tasks running" when the window was being closed

@@ -118,9 +118,9 @@ function Explore() {
   return (
     <div className="page browse">
       <div className="browse-top">
-        <Tabs value={type} onChange={setType} tabs={types} />
+        <Tabs value={type} onChange={setType} tabs={types} tour="types" />
         <span className="spacer" />
-        {type !== 'world' ? <Pills value={source} onChange={setSource} options={SOURCE_OPTIONS()} /> : <span className="muted small">{t('Los mundos solo están en CurseForge')}</span>}
+        {type !== 'world' ? <Pills value={source} onChange={setSource} options={SOURCE_OPTIONS()} tour="sources" /> : <span className="muted small">{t('Los mundos solo están en CurseForge')}</span>}
       </div>
       <div className="browse-layout">
         <aside className="browse-filters">

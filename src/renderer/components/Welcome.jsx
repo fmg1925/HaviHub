@@ -1,7 +1,6 @@
 // The first start: a welcome that covers the whole window until Havi Hub is
-// ready to use. It asks for the layout, for what the window's X does and
-// whether Havikun's channels load on their own (nothing connects to them before
-// that answer), has the person create a first instance (or bring theirs from another launcher),
+// ready to use. It asks for the layout and whether Havikun's channels load on
+// their own (nothing connects to them before that answer), has the person create a first instance (or bring theirs from another launcher),
 // and waits for Minecraft's own files, so the game's title and grass block are
 // already there the first time the app behind it shows them. Whoever quits
 // halfway picks up where they left off on the next start. Its last step alone
@@ -17,13 +16,12 @@ import Icon from './Icon.jsx';
 import { Progress, Spinner } from './ui.jsx';
 import { Logo } from './Shell.jsx';
 import { LayoutChoice } from './LayoutPicker.jsx';
-import { CloseChoice } from '../dialogs/CloseBehaviorDialog.jsx';
 import { SocialChoice } from './SocialChoice.jsx';
 import CreateInstanceDialog from '../dialogs/CreateInstanceDialog.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 
 // the steps after the greeting, shown as the bar at the top of each one
-const STEPS = ['layout', 'close', 'socials', 'instance', 'prepare'];
+const STEPS = ['layout', 'socials', 'instance', 'prepare'];
 
 // the welcome's main button (the white one at the end of each step)
 function Go({ children, onClick, disabled, loading, icon = 'arrowRight' }) {
@@ -39,7 +37,6 @@ const socialsAsked = (config) => Boolean(config && config.privacy && config.priv
 
 function firstStep(config, instances) {
   if (!config.layout) return 'hello';
-  if (config.closeToTray === null || config.closeToTray === undefined) return 'close';
   if (!socialsAsked(config)) return 'socials';
   if (!instances.length) return 'instance';
   return 'prepare';
@@ -211,7 +208,6 @@ function Welcome({ onDone, only = null }) {
   const app = useApp();
   const [step, setStep] = useState(() => only || firstStep(app.config, app.instances));
   const [layout, setLayout] = useState((app.config && app.config.layout) || 'curseforge');
-  const [closeChoice, setCloseChoice] = useState(app.config && typeof app.config.closeToTray === 'boolean' ? app.config.closeToTray : null);
   // on unless the person chooses otherwise
   const [socialChoice, setSocialChoice] = useState(!(app.config && app.config.privacy && app.config.privacy.socialAutoload === false));
   const [busy, setBusy] = useState(false);
@@ -227,7 +223,7 @@ function Welcome({ onDone, only = null }) {
     if (app.instances.length) afterInstance();
     else setStep('instance');
   };
-  const afterClose = () => {
+  const afterLayout = () => {
     if (!socialsAsked(app.config)) setStep('socials');
     else afterSocials();
   };
@@ -261,30 +257,7 @@ function Welcome({ onDone, only = null }) {
             setBusy(true);
             await app.setLayout(layout);
             setBusy(false);
-            if (closeChoice === null) setStep('close');
-            else afterClose();
-          }}
-        >
-          {t('Continuar')}
-        </Go>
-      </>
-    );
-  } else if (step === 'close') {
-    body = (
-      <>
-        <h1 id="welcome-title">{t('¿Qué hace la X de la ventana?')}</h1>
-        <p className="welcome-lead">{t('Puedes cambiarlo cuando quieras en Ajustes → Launcher → Comportamiento.')}</p>
-        <div className="welcome-x">
-          <CloseChoice value={closeChoice} onChange={setCloseChoice} />
-        </div>
-        <Go
-          disabled={closeChoice === null}
-          loading={busy}
-          onClick={async () => {
-            setBusy(true);
-            await app.updateConfig({ closeToTray: closeChoice === true }).catch(() => {});
-            setBusy(false);
-            afterClose();
+            afterLayout();
           }}
         >
           {t('Continuar')}

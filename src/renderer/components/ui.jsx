@@ -215,9 +215,9 @@ export function Select({ value, options, onChange, placeholder, className = '', 
   );
 }
 
-export function Tabs({ tabs, value, onChange, className = '', size = 'md' }) {
+export function Tabs({ tabs, value, onChange, className = '', size = 'md', tour }) {
   return (
-    <div className={`tabs tabs-${size} ${className}`} role="tablist">
+    <div className={`tabs tabs-${size} ${className}`} role="tablist" data-tour={tour}>
       {tabs.map((tab) => (
         <button key={tab.value} role="tab" aria-selected={tab.value === value} className={`tab ${tab.value === value ? 'active' : ''}`} onClick={() => onChange(tab.value)}>
           {tab.icon ? <Icon name={tab.icon} size={18} /> : null}
@@ -246,9 +246,9 @@ export function SubTabs({ tabs, value, onChange }) {
   );
 }
 
-export function Pills({ options, value, onChange, className = '' }) {
+export function Pills({ options, value, onChange, className = '', tour }) {
   return (
-    <div className={`pills ${className}`}>
+    <div className={`pills ${className}`} data-tour={tour}>
       {options.map((o) => (
         <button key={o.value} className={`pill ${o.value === value ? 'active' : ''}`} onClick={() => onChange(o.value)} title={o.title}>
           {o.logo ? <BrandLogo brand={o.logo} size={16} title="" /> : o.dot ? <span className="pill-dot" style={{ background: o.dot }} /> : null}
