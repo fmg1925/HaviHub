@@ -1515,5 +1515,7 @@ export default {
  "Más rápido; salen de Prism Launcher": "Faster; they leave Prism Launcher",
  "Qué más traer": "Also bring",
  "Reusa lo descargado: abre más rápido": "Reuses downloads: launches faster",
- "{n} skins": "{n} skins"
+ "{n} skins": "{n} skins",
+ "*bostezo*": "*yawn*",
+ "¡¡¡HIPERVELOCIDAD!!!": "HYPERSPEED!!!"
 };

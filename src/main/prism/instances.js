@@ -105,6 +105,19 @@ async function writeOptions(file, lines) {
 }
 
 // key bindings the user changed ('' = keep Minecraft's) in this version's format
+// options.txt's mouseSensitivity for the percentage Minecraft shows: the game
+// stores half of it (0.5 is "100%") and shows it truncated, (int)(value * 200),
+// in doubles since 1.19 and in floats before. value = percent / 200 can fall a
+// hair short (0.145 shows as 28%, not 29%): then the smallest step up that
+// shows the right number in both.
+function sensitivityOption(percent) {
+  const pct = Math.max(0, Math.min(200, Math.round(Number(percent) || 0)));
+  const shows = (v) => Math.trunc(2 * v * 100) === pct && Math.trunc(Math.fround(Math.fround(v) * 200)) === pct;
+  let v = pct / 200;
+  for (let i = 0; i < 1000 && !shows(v); i++) v = Number((pct / 200 + (i + 1) * 1e-7).toPrecision(12));
+  return Number.isInteger(v) ? v.toFixed(1) : String(v);
+}
+
 function setKeyLines(lines, keys, mcVersion) {
   let n = 0;
   for (const [id, key] of Object.entries(keys || {})) {
@@ -383,7 +396,8 @@ class Instances {
     lines.set('fov', num(Math.max(-1, Math.min(1, (Number(d.fov) - 70) / 40))));
     lines.set('autoJump', String(Boolean(d.autoJump)));
     lines.set('invertYMouse', String(Boolean(d.invertYMouse)));
-    lines.set('mouseSensitivity', num(Number(d.mouseSensitivity) / 100));
+    // kept as half the percentage the game shows (50 is "100%"), like the game itself
+    lines.set('mouseSensitivity', sensitivityOption(Number(d.mouseSensitivity) * 2));
     const sound = d.sound || {};
     for (const [k, v] of Object.entries(sound)) lines.set(`soundCategory_${k}`, num(Number(v) / 100));
     setKeyLines(lines, d.keys, mc);
@@ -544,4 +558,4 @@ class Instances {
   }
 }
 
-module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt };
+module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt, sensitivityOption };

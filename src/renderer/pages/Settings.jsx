@@ -612,7 +612,8 @@ export default function Settings() {
                     <Toggle checked={igd.invertYMouse} onChange={(v) => setIgd({ invertYMouse: v })} />
                   </Field>
                   <Field label={t('Sensibilidad del mouse')}>
-                    <Slider value={igd.mouseSensitivity} min={0} max={100} onChange={(v) => setIgd({ mouseSensitivity: v })} />
+                    {/* as Minecraft shows it: 0 to 200 %, 100 % by default (the setting keeps half of it, like options.txt) */}
+                    <Slider value={Math.round(Number(igd.mouseSensitivity) * 2)} min={0} max={200} format={(v) => (v === 0 ? t('*bostezo*') : v === 200 ? t('¡¡¡HIPERVELOCIDAD!!!') : `${v}%`)} onChange={(v) => setIgd({ mouseSensitivity: v / 2 })} />
                   </Field>
                   <h4 className="set-sub">{t('Sonido')}</h4>
                   {[
