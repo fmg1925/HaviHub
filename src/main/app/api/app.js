@@ -10,7 +10,7 @@ const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = requ
 const { UserError } = require('../../../shared/usertext');
 const state = require('../state');
 const env = require('../env');
-const { defaultDataDir, installKind, systemLocale } = require('../system');
+const { defaultDataDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
 const { initPrism } = require('../services');
 const { emit, pageReady } = require('../events');
@@ -34,6 +34,8 @@ const handlers = {
     platform: process.platform,
     version: env.APP_VERSION,
     installKind: installKind(),
+    installChannel: installChannel(),
+    osLabel: osLabel(),
     locale: systemLocale(),
     totalMemoryMb: Math.round(os.totalmem() / 1024 / 1024),
     cfKeySource: curseforgeKeySource(),

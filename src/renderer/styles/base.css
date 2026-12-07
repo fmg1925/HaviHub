@@ -269,6 +269,13 @@ img {
 .side-btn.active {
   color: var(--accent);
 }
+/* the bug report button: red, a bit brighter under the mouse */
+.side-btn.danger {
+  color: var(--danger);
+}
+.side-btn.danger:hover {
+  color: color-mix(in srgb, var(--danger) 80%, #fff);
+}
 .side-btn:hover::after,
 .side-game:hover::after {
   opacity: 1;

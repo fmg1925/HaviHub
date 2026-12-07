@@ -57,7 +57,7 @@ Se ponen solos en su fecha, en los dos diseños.
 | | Estilo CurseForge | Estilo Modrinth |
 |---|---|---|
 | **Halloween**<br>25 de octubre al 1 de noviembre | ![Halloween, estilo CurseForge](docs/screenshots/curseforge/es/season-halloween.webp) | ![Halloween, estilo Modrinth](docs/screenshots/modrinth/es/season-halloween.webp) |
-| **Navidad**<br>19 al 26 de diciembre | ![Navidad, estilo CurseForge](docs/screenshots/curseforge/es/season-christmas.webp) | ![Navidad, estilo Modrinth](docs/screenshots/modrinth/es/season-christmas.webp) |
+| **Navidad**<br>1 al 26 de diciembre | ![Navidad, estilo CurseForge](docs/screenshots/curseforge/es/season-christmas.webp) | ![Navidad, estilo Modrinth](docs/screenshots/modrinth/es/season-christmas.webp) |
 | **Año Nuevo**<br>27 de diciembre al 2 de enero | ![Año Nuevo, estilo CurseForge](docs/screenshots/curseforge/es/season-newyear.webp) | ![Año Nuevo, estilo Modrinth](docs/screenshots/modrinth/es/season-newyear.webp) |
 
 ## Descarga

@@ -3,7 +3,7 @@
 
 const SEASONS = {
   halloween: { start: [10, 25], end: [11, 1] },
-  christmas: { start: [12, 19], end: [12, 26] },
+  christmas: { start: [12, 1], end: [12, 26] },
   newyear: { start: [12, 27], end: [1, 2] }, // goes into the next year
 };
 const ORDER = ['halloween', 'christmas', 'newyear'];

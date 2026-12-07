@@ -274,6 +274,12 @@ button.mr-crumb:hover {
   opacity: 1;
   transform: scale(1);
 }
+.mr-navbtn.mr-report {
+  color: var(--danger);
+}
+.mr-navbtn.mr-report:hover {
+  color: color-mix(in srgb, var(--danger) 80%, #fff);
+}
 .mr-navbtn.mr-create {
   border: 1.5px dashed var(--surface3);
 }
@@ -380,6 +386,16 @@ button.mr-crumb:hover {
 /* the shared pages (project, servers, skins, screenshots, help) inside the panel */
 html[data-layout='modrinth'] .mr-viewport > .page {
   padding: 1.5rem;
+}
+
+/* the help page with the Modrinth layout's rounder corners */
+html[data-layout='modrinth'] .help-qs,
+html[data-layout='modrinth'] .help-reach-card,
+html[data-layout='modrinth'] .help-empty {
+  border-radius: var(--mr-r-lg);
+}
+html[data-layout='modrinth'] .help-go {
+  border-radius: 999px;
 }
 
 /* right sidebar */

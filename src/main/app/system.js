@@ -4,6 +4,7 @@
 const { app, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { DIR_NAME } = require('../migrate');
 const { startWindowHelper } = require('../winhelper');
 const env = require('./env');
@@ -38,6 +39,41 @@ function installKind() {
   if (process.env.PORTABLE_EXECUTABLE_FILE) return 'portable';
   if (process.platform === 'win32' && fs.existsSync(path.join(path.dirname(process.execPath), `Uninstall ${app.getName()}.exe`))) return 'installed';
   return 'unpacked';
+}
+
+// How this copy was installed, in the words of the bug report's list (see
+// src/shared/bugreport.js): 'setup', 'portable', 'appimage', 'deb', 'source',
+// or '' when it is none of them (a build for macOS)
+function installChannel() {
+  const kind = installKind();
+  if (kind === 'dev') return 'source';
+  if (process.platform === 'win32') return kind === 'installed' ? 'setup' : 'portable';
+  if (process.platform === 'linux') return process.env.APPIMAGE ? 'appimage' : 'deb';
+  return '';
+}
+
+// The system's name and version for a bug report: "Windows 11 (build 26100)",
+// "Ubuntu 24.04.1 LTS (Wayland)" or "macOS 15.1"
+function osLabel() {
+  const version = (process.getSystemVersion && process.getSystemVersion()) || os.release();
+  if (process.platform === 'win32') {
+    const build = Number(String(version).split('.')[2]) || 0;
+    return `Windows ${build >= 22000 ? 11 : 10}${build ? ` (build ${build})` : ''}`;
+  }
+  if (process.platform === 'darwin') return `macOS ${version}`;
+  if (process.platform === 'linux') {
+    let name = 'Linux';
+    try {
+      const m = fs.readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]*)"?$/m);
+      if (m && m[1]) name = m[1];
+    } catch {
+      /* no os-release: just "Linux" */
+    }
+    const session = String(process.env.XDG_SESSION_TYPE || '').toLowerCase();
+    const shown = session === 'wayland' ? 'Wayland' : session === 'x11' ? 'X11' : '';
+    return shown ? `${name} (${shown})` : name;
+  }
+  return `${process.platform} ${version}`;
 }
 
 function systemLocale() {
@@ -75,4 +111,4 @@ function appIconBitmap(size) {
   }
 }
 
-module.exports = { defaultDataDir, engineDir, watchEngineWindows, installKind, systemLocale, selfCommand, appIconBitmap };
+module.exports = { defaultDataDir, engineDir, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap };

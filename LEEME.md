@@ -402,7 +402,7 @@ Los servidores guardados en todos tus perfiles, con **Entrar**, editar y quitar.
 | Tema | Cuándo | Qué trae |
 |---|---|---|
 | **Halloween** | 25 de octubre al 1 de noviembre | Colores de noche, **calabazas y murciélagos de Minecraft**, la luna del juego y un paisaje de bloques |
-| **Navidad** | 19 al 26 de diciembre | Luces, **la nevada de Minecraft**, un **trineo con renos** que cruza la ventana y pinos nevados |
+| **Navidad** | 1 al 26 de diciembre | Luces, **la nevada de Minecraft**, un **trineo con renos** que cruza la ventana y pinos nevados |
 | **Año Nuevo** | 27 de diciembre al 2 de enero | Cuenta regresiva, **el reloj de Minecraft marcando tu hora** y **fuegos artificiales del juego al llegar las 00:00** (sus chispas, su cohete y sus sonidos) |
 
 - Cada uno se adapta al diseño que uses: en Modrinth los colores salen de la paleta de Modrinth, y los adornos van en su barra de arriba y en su barra de íconos.

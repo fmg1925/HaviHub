@@ -9,6 +9,7 @@ import { t, tm } from '../lib/i18n.js';
 import { skinFace, defaultSkinUrl } from '../lib/skin.js';
 import AddAccountDialog, { OfflineAccountDialog } from '../dialogs/AddAccountDialog.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
+import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
 import { BRAND_MARK } from '../lib/brand-mark.js';
 import { TopTabsDecor } from './Seasonal.jsx';
 import BrandLogo from './BrandLogo.jsx';
@@ -50,16 +51,16 @@ export function Titlebar() {
 }
 
 // Icon sizes that give the same glyph sizes as CurseForge's sidebar
-const SIDE_ICON_SIZE = { home: 38, plus: 42, download: 26, help: 31, settings: 30 };
+const SIDE_ICON_SIZE = { home: 38, plus: 42, download: 26, help: 31, settings: 30, bug: 33 };
 
 // CurseForge-style label that slides out to the right of the sidebar
 function SideTip({ label }) {
   return <span className="side-tip">{label}</span>;
 }
 
-function SideButton({ icon, label, active, onClick, badge, anchorRef, accent, children, tour }) {
+function SideButton({ icon, label, active, onClick, badge, anchorRef, accent, danger, children, tour }) {
   return (
-    <button ref={anchorRef} className={`side-btn ${active ? 'active' : ''} ${accent ? 'accent' : ''}`} onClick={onClick} aria-label={label} data-tour={tour}>
+    <button ref={anchorRef} className={`side-btn ${active ? 'active' : ''} ${accent ? 'accent' : ''} ${danger ? 'danger' : ''}`} onClick={onClick} aria-label={label} data-tour={tour}>
       {children || <Icon name={icon} size={SIDE_ICON_SIZE[icon] || 30} />}
       {badge ? <span className="side-badge">{badge}</span> : null}
       <SideTip label={label} />
@@ -99,7 +100,7 @@ function GameTile({ active, onClick }) {
 }
 
 export function Sidebar() {
-  const { route, navigate, tasks } = useApp();
+  const { route, navigate, tasks, openDialog } = useApp();
   const dl = useMenu();
   const runningTasks = tasks.filter((x) => x.status === 'running').length;
   const gamePages = ['library', 'instance', 'discover', 'browse', 'project', 'servers', 'screenshots', 'skins'];
@@ -119,6 +120,7 @@ export function Sidebar() {
       </div>
       <div className="side-bottom">
         <SideButton icon="download" label={t('Descargas')} anchorRef={dl.anchor} active={dl.open} onClick={dl.toggle} badge={runningTasks || null} />
+        <SideButton icon="bug" danger label={t('Reportar errores / bugs')} onClick={() => openDialog(ReportBugDialog)} />
         <SideButton icon="help" label={t('Ayuda')} active={route.page === 'help'} onClick={() => navigate({ page: 'help' })} />
         <SideButton icon="settings" tour="settings" label={t('Ajustes')} active={route.page === 'settings'} onClick={() => navigate({ page: 'settings', section: 'launcher' })} />
       </div>

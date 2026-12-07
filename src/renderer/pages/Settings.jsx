@@ -1115,7 +1115,7 @@ function SeasonsSection({ app, config, cset }) {
   }, [app.route.focus]);
   const rows = [
     { id: 'halloween', name: t('Halloween'), when: t('Del 25 de octubre al 1 de noviembre, con calabazas y murciélagos') },
-    { id: 'christmas', name: t('Navidad'), when: t('Del 19 al 26 de diciembre, con luces y nieve') },
+    { id: 'christmas', name: t('Navidad'), when: t('Del 1 al 26 de diciembre, con luces y nieve') },
     { id: 'newyear', name: t('Año Nuevo'), when: t('Del 27 de diciembre al 2 de enero, con fuegos artificiales a medianoche') },
   ];
   const set = (patch) => cset({ seasons: patch });

@@ -57,7 +57,7 @@ They turn on by themselves on their dates, in both layouts.
 | | CurseForge style | Modrinth style |
 |---|---|---|
 | **Halloween**<br>October 25 to November 1 | ![Halloween, CurseForge style](docs/screenshots/curseforge/en/season-halloween.webp) | ![Halloween, Modrinth style](docs/screenshots/modrinth/en/season-halloween.webp) |
-| **Christmas**<br>December 19 to 26 | ![Christmas, CurseForge style](docs/screenshots/curseforge/en/season-christmas.webp) | ![Christmas, Modrinth style](docs/screenshots/modrinth/en/season-christmas.webp) |
+| **Christmas**<br>December 1 to 26 | ![Christmas, CurseForge style](docs/screenshots/curseforge/en/season-christmas.webp) | ![Christmas, Modrinth style](docs/screenshots/modrinth/en/season-christmas.webp) |
 | **New Year**<br>December 27 to January 2 | ![New Year, CurseForge style](docs/screenshots/curseforge/en/season-newyear.webp) | ![New Year, Modrinth style](docs/screenshots/modrinth/en/season-newyear.webp) |
 
 ## Download

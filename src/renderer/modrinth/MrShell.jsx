@@ -3,7 +3,7 @@
 // account), the page in a rounded panel, and a sidebar on the right with the
 // account, first steps, downloads and Havikun's channels. Same features as the CurseForge
 // layout, arranged the way the Modrinth app arranges them.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from '../components/Icon.jsx';
 import { Progress, Spinner } from '../components/ui.jsx';
@@ -11,6 +11,7 @@ import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.js
 import { Logo, AccountAvatar, AccountMenuContent, DownloadsPanel } from '../components/Shell.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
+import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
@@ -188,6 +189,27 @@ function NavBar() {
         .slice(0, 4),
     [instances],
   );
+  // On a short window the bar shows fewer recent profiles, so the buttons at
+  // its foot (help, bug report, settings, account) are never pushed out of sight
+  const navRef = useRef(null);
+  const spacerRef = useRef(null);
+  const [fit, setFit] = useState(4);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const spacer = spacerRef.current;
+    if (!nav || !spacer) return undefined;
+    const check = () => {
+      const item = parseFloat(getComputedStyle(document.documentElement).fontSize) * 3.25; // a profile and its gap
+      if (nav.scrollHeight > nav.clientHeight + 1) setFit((n) => Math.max(0, n - 1));
+      else if (spacer.offsetHeight > item + 8) setFit((n) => Math.min(4, n + 1));
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(nav);
+    ro.observe(spacer);
+    return () => ro.disconnect();
+  }, [fit, recent.length]);
+  const shownRecent = recent.slice(0, fit);
   const page = route.page;
   const inInstance = route.page === 'instance' || ((route.page === 'browse' || route.page === 'project') && route.instanceId);
   const browsing = (page === 'browse' || page === 'discover' || page === 'project') && !route.instanceId;
@@ -203,7 +225,7 @@ function NavBar() {
     }
   });
   return (
-    <nav className="mr-navbar">
+    <nav className="mr-navbar" ref={navRef}>
       <MrNavDecor />
       <div className={`mr-navbtn-wrap ${libOver ? 'drop' : ''}`} {...libProps}>
         <NavButton icon="play" label={t('Inicio')} active={page === 'home' || page === 'library'} sub={inInstance} onClick={() => navigate({ page: 'library' })} />
@@ -212,8 +234,8 @@ function NavBar() {
       <NavButton icon="shirt" label={t('Skins')} active={page === 'skins'} onClick={() => navigate({ page: 'skins' })} />
       <NavButton icon="image" label={t('Capturas')} active={page === 'screenshots'} onClick={() => navigate({ page: 'screenshots' })} />
       <NavButton icon="server" label={t('Servidores')} active={page === 'servers'} onClick={() => navigate({ page: 'servers' })} />
-      {recent.length ? <span className="mr-nav-sep" /> : null}
-      {recent.map((i) => (
+      {shownRecent.length ? <span className="mr-nav-sep" /> : null}
+      {shownRecent.map((i) => (
         <QuickInstance key={i.id} inst={i} active={route.page === 'instance' && route.id === i.id} />
       ))}
       <NavButton
@@ -225,7 +247,9 @@ function NavBar() {
           setTimeout(() => window.dispatchEvent(new CustomEvent('havihub:create-instance')), page === 'library' || page === 'home' ? 0 : 80);
         }}
       />
-      <span className="mr-nav-spacer" />
+      <span className="mr-nav-spacer" ref={spacerRef} />
+      <NavButton icon="bug" label={t('Reportar errores / bugs')} className="mr-report" onClick={() => app.openDialog(ReportBugDialog)} />
+      <NavButton icon="help" label={t('Ayuda')} active={page === 'help'} onClick={() => navigate({ page: 'help' })} />
       <NavButton icon="settings" tour="settings" label={t('Ajustes')} active={page === 'settings'} onClick={() => navigate({ page: 'settings', section: 'launcher' })} />
       <NavButton tour="account" label={activeAccount ? activeAccount.name : t('Iniciar sesión')} anchorRef={acc.anchor} active={acc.open} onClick={acc.toggle} className="mr-account">
         {activeAccount ? <AccountAvatar account={activeAccount} size={32} /> : <Icon name="logIn" size={24} className="mr-login" />}

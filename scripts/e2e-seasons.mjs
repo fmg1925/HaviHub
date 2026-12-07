@@ -101,9 +101,10 @@ await run('newyear', '2026-12-31T23:59:51', async ({ page, cap }) => {
   if (!/2027/.test(chip)) throw new Error(`after midnight the chip says ${chip}`);
 });
 
-await run('preview', '', async ({ page, cap }) => {
+// a day with no season, so the previews start from the normal look
+await run('preview', '2026-06-15T12:00:00', async ({ page, cap }) => {
   const season = await page.evaluate(() => document.documentElement.dataset.season);
-  if (season) throw new Error(`no season expected today, got ${season}`);
+  if (season) throw new Error(`no season expected in June, got ${season}`);
   await page.locator(SETTINGS_BTN).click();
   await page.locator('.settings-item', { hasText: 'Temas' }).click();
   await page.locator('.season-row', { hasText: 'Navidad' }).locator('.btn', { hasText: 'Vista previa' }).click();

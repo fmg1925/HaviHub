@@ -15,8 +15,12 @@ test('seasons turn on during their week only', () => {
   assert.equal(activeSeason(d('2026-10-31')), 'halloween');
   assert.equal(activeSeason(d('2026-11-01')), 'halloween');
   assert.equal(activeSeason(d('2026-11-02')), null);
-  assert.equal(activeSeason(d('2026-12-18')), null);
+  assert.equal(activeSeason(d('2026-11-30')), null);
+  // Christmas from December 1 at midnight until New Year's week
+  assert.equal(activeSeason(new Date(2026, 10, 30, 23, 59, 59)), null);
+  assert.equal(activeSeason(new Date(2026, 11, 1, 0, 0, 0)), 'christmas');
   assert.equal(activeSeason(d('2026-12-24')), 'christmas');
+  assert.equal(activeSeason(new Date(2026, 11, 26, 23, 59, 59)), 'christmas');
   assert.equal(activeSeason(d('2026-12-27')), 'newyear');
   assert.equal(activeSeason(d('2026-12-31')), 'newyear');
   assert.equal(activeSeason(d('2027-01-02')), 'newyear');

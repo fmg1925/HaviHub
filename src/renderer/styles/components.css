@@ -2619,3 +2619,34 @@ html[data-quiet] .sleigh-run {
     animation: none;
   }
 }
+
+/* the bug report dialog (dialogs/ReportBugDialog.jsx) */
+.report-bug .report-field {
+  gap: 6px;
+}
+.report-bug .textarea.short {
+  min-height: 70px;
+}
+.report-bug .report-auto {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 13px;
+}
+.report-bug .report-auto .icon {
+  flex: none;
+  color: var(--text-muted);
+}
+.report-bug .report-note {
+  margin: 0;
+}
+.report-bug .report-cancel {
+  margin-right: auto;
+}
+.report-bug-btn .icon {
+  color: var(--danger);
+}

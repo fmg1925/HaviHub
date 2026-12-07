@@ -116,6 +116,7 @@ const MAP = {
   tray: ['rounded', 'move_to_inbox'],
   helpOutline: ['rounded', 'help'],
   devices: ['rounded', 'devices'],
+  bug: ['rounded', 'bug_report-fill'],
 };
 
 // Drawn to match CurseForge where Material has no equivalent (0 -960 960 960 grid)
