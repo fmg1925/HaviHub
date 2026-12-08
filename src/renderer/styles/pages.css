@@ -4108,11 +4108,10 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
-  max-width: 1180px;
 }
 .help-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 410px);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
   gap: 28px;
   align-items: end;
   padding-bottom: 22px;
@@ -4221,8 +4220,10 @@
   flex-wrap: wrap;
 }
 .help-groups {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  /* two columns once each can be 540px wide, one below that */
+  grid-template-columns: repeat(auto-fill, minmax(max(540px, calc(50% - 14px)), 1fr));
+  align-items: start;
   gap: 28px;
   padding-bottom: 12px;
 }
