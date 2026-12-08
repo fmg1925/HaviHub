@@ -10,7 +10,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 
@@ -313,19 +313,10 @@ export default function AddContent({ instance }) {
           </span>
         ) : null}
         <span className="spacer" />
-        <Select
-          className="ac-sort"
-          icon="sort"
-          value={sort}
-          onChange={setSort}
-          options={[
-            { value: 'relevance', label: t('Relevancia') },
-            { value: 'downloads', label: t('Descargas') },
-            { value: 'follows', label: t('Popularidad') },
-            { value: 'updated', label: t('Actualizado recientemente') },
-            { value: 'newest', label: t('Más nuevos') },
-          ]}
-        />
+        <span className="ac-dest">
+          <span className="muted">{t('Ordenar por:')}</span>
+          <Select className="ac-sort" icon="sort" value={sort} onChange={setSort} options={BROWSE_SORTS()} />
+        </span>
         <button className={`ac-filters-btn ac-hide-btn ${hideInstalled ? 'open' : ''}`} aria-pressed={hideInstalled} onClick={() => setHideInstalled((v) => !v)}>
           <Icon name={hideInstalled ? 'eyeOff' : 'eye'} size={22} />
           {t('Ocultar ya descargados')}

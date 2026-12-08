@@ -1580,5 +1580,15 @@ export default {
  "¿Cómo reporto un error?": "How do I report a bug?",
  "¿Cómo se actualiza Havi Hub?": "How does Havi Hub update?",
  "¿De dónde salen las texturas y los sonidos de Minecraft?": "Where do Minecraft's textures and sounds come from?",
- "¿Dónde encuentro tus redes?": "Where can I find your social networks?"
+ "¿Dónde encuentro tus redes?": "Where can I find your social networks?",
+ "1 variable": "1 variable",
+ "{n} variables": "{n} variables",
+ "Agrupar por:": "Group by:",
+ "Cuánto se ve la nieve que cae. Solo aparece mientras dura la Navidad de Havi Hub.": "How visible the falling snow is. Only shown while Havi Hub's Christmas lasts.",
+ "Encontré variables de entorno de otro launcher escondidas en {n} perfiles. Ahora están en Ajustes → Minecraft → Variables de entorno, donde puedes verlas o quitarlas.": "I found environment variables from another launcher hidden in {n} profiles. They are now in Settings → Minecraft → Environment variables, where you can see or remove them.",
+ "Estos perfiles usan variables propias, así que las de arriba no se les aplican:": "These profiles use their own variables, so the ones above don't apply to them:",
+ "Opacidad de la nieve": "Snow opacity",
+ "Sin nieve": "No snow",
+ "Usar las generales": "Use the general ones",
+ "{name} ahora usa las variables generales.": "{name} now uses the general variables."
 };

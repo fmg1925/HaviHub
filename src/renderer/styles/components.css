@@ -1614,13 +1614,14 @@ img.brand-logo {
   }
 }
 
-/* snow */
+/* snow (how much it shows: Ajustes → Temas, during Christmas) */
 .season-snow {
   position: fixed;
   inset: 0;
   z-index: 30;
   pointer-events: none;
   overflow: hidden;
+  opacity: var(--snow-opacity, 1);
 }
 /* the game's snow sheet, tiled: it falls by one tile and starts over, swaying a little */
 .snow-sway {

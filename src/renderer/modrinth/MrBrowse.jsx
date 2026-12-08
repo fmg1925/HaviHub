@@ -12,20 +12,13 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from '../pages/browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
 import { MrTabs } from './MrInstance.jsx';
 import { loaderText } from './MrHome.jsx';
 
-const SORTS = () => [
-  { value: 'relevance', label: t('Relevancia') },
-  { value: 'downloads', label: t('Descargas') },
-  { value: 'follows', label: t('Seguidores') },
-  { value: 'newest', label: t('Más nuevos') },
-  { value: 'updated', label: t('Actualizados') },
-];
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'];
 const LOADER_NAME = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' };
 const TYPE_ICON = { modpack: 'package', mod: 'puzzle', resourcepack: 'layers', shader: 'sun', datapack: 'globe', world: 'map' };
@@ -296,11 +289,11 @@ export default function MrBrowse() {
       <div className="mr-browse-bar">
         <button ref={sortMenu.anchor} className="mr-combo" onClick={sortMenu.toggle}>
           <span className="mr-combo-prefix">{t('Ordenar por:')}</span>
-          {(SORTS().find((s) => s.value === sort) || SORTS()[0]).label}
+          {(BROWSE_SORTS().find((s) => s.value === sort) || BROWSE_SORTS()[0]).label}
           <Icon name="chevronDown" size={16} />
         </button>
         <Popover anchor={sortMenu.anchor} open={sortMenu.open} onClose={sortMenu.close} className="menu mr-pop">
-          {SORTS().map((s) => (
+          {BROWSE_SORTS().map((s) => (
             <MenuItem key={s.value} label={s.label} checked={sort === s.value} onClick={() => (sortMenu.close(), setSort(s.value))} />
           ))}
         </Popover>

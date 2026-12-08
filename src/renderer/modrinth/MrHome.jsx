@@ -331,12 +331,12 @@ export default function MrHome() {
             ) : null}
           </div>
           <button ref={sortMenu.anchor} className="mr-combo" onClick={sortMenu.toggle}>
-            <span className="mr-combo-prefix">{t('Ordenar:')}</span>
+            <span className="mr-combo-prefix">{t('Ordenar por:')}</span>
             {(SORTS.find((s) => s.id === sort) || SORTS[0]).label()}
             <Icon name="chevronDown" size={16} />
           </button>
           <button ref={groupMenu.anchor} className="mr-combo" onClick={groupMenu.toggle}>
-            <span className="mr-combo-prefix">{t('Agrupar:')}</span>
+            <span className="mr-combo-prefix">{t('Agrupar por:')}</span>
             {{ group: t('Grupo'), loader: t('Cargador'), version: t('Versión'), none: t('Nada') }[groupBy]}
             <Icon name="chevronDown" size={16} />
           </button>

@@ -49,9 +49,12 @@ const DEFAULTS = {
   // seasonal themes (each one turns itself on during its week) and the
   // hidden Halloween scare
   seasons: { halloween: true, christmas: true, newyear: true, scares: true },
+  snowOpacity: 100, // the Christmas snow, in percent (its slider shows only during Christmas)
   scareNotice: '', // the year whose Halloween-week notice about the scare was answered
   seasonNotices: {}, // "halloween-2026": true once its notice was shown
   lastScare: '', // day of the last scare (one per day at most)
+  envRepairDone: [], // data folders whose profiles were checked for variables an import hid (prism/envrepair.js)
+  envRepairNotice: null, // { names, profiles }: what that repair moved, until the page has said so
   sync: { groups: [] }, // profiles synced with CurseForge / Modrinth (sync.js)
   sharedInstances: { enabled: false, prismDir: '' }, // use Prism Launcher's profiles folder
   // the game runs isolated from the rest of the computer (sandbox.js): network,

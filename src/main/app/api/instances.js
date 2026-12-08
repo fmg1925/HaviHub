@@ -11,6 +11,7 @@ const groups = require('../../prism/groups');
 const { gameDirOf } = require('../../prism/instances');
 const { createDesktopShortcut } = require('../../prism/shortcuts');
 const { cleanEnv } = require('../../../shared/envvars');
+const { envOverrides } = require('../../prism/envrepair');
 const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
 const { LIMITS, cleanText } = require('../../../shared/limits.js');
 const { UserError } = require('../../../shared/usertext');
@@ -99,6 +100,16 @@ const handlers = {
     emit('instances:changed', {});
   },
   // the profile's wrapper command as the person wrote it (without the sandbox)
+  // profiles with environment variables of their own (they don't use the general ones)
+  'instances.envOverrides': async () => {
+    const { instances } = await need('instances').list();
+    return envOverrides(instances.filter((i) => !i.broken));
+  },
+  // a profile goes back to the general variables (its own list is kept, unused)
+  'instances.useGlobalEnv': async (id) => {
+    await need('instances').setSettings(id, { OverrideEnv: false });
+    emit('instances:changed', {});
+  },
   'instances.getSettings': async (id) => {
     const o = await need('instances').getSettings(id);
     if (o && 'WrapperCommand' in o) o.WrapperCommand = stripSandbox(o.WrapperCommand);

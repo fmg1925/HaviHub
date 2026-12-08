@@ -727,7 +727,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   wchar_t *env = NULL;
   SECURITY_CAPABILITIES caps;
   ZeroMemory(&caps, sizeof(caps));
-  SID_AND_ATTRIBUTES capList[4];
+  SID_AND_ATTRIBUTES capList[5];
   PSID capSids[3] = {NULL, NULL, NULL};
 
   if (isolate) {
@@ -860,6 +860,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
           n++;
         }
       }
+    }
+    // the microphone, for voice chat mods (Simple Voice Chat, Plasmo Voice):
+    // Windows lets an AppContainer record only with this capability (and
+    // still asks the person, in Privacy → Microphone)
+    PSID mic = sharedCapability(L"microphone");
+    if (mic) {
+      capList[n].Sid = mic;
+      capList[n].Attributes = SE_GROUP_ENABLED;
+      n++;
     }
     caps.AppContainerSid = sid;
     caps.Capabilities = n ? capList : NULL;

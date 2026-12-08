@@ -19,7 +19,7 @@ const { isPlainFileName } = require('./util/safepath');
 const { hashFile } = require('./util/hash');
 const { fileUrl } = require('./urls');
 const { throwIfCancelled } = require('./util/cancel');
-const { cleanEnv } = require('../shared/envvars');
+const { cleanEnv, parseEnv } = require('../shared/envvars');
 const { UserError, tr } = require('../shared/usertext');
 
 const LOADER_INFO = {
@@ -477,6 +477,7 @@ class Importer {
           failed.push({ id: p.name, error: String(e.message || e) });
         }
       }
+      if (imported.length && launch && launch.env && Object.keys(launch.env).length) await this.addGlobalEnv(ctx, launch.env).catch(() => {});
       let linked = 0;
       if (opts.shared !== false) {
         for (const [from, name] of shared) {
@@ -487,6 +488,17 @@ class Importer {
       this.emit('instances:changed', {});
       return { imported, failed, accounts: 0, skins: 0, shared: linked };
     });
+  }
+
+  // Variables another launcher used for every game join the general ones of
+  // Ajustes → Minecraft; one already there keeps its value
+  async addGlobalEnv(ctx, env) {
+    const cfg = await ctx.loadCfg();
+    const current = Object.fromEntries(parseEnv(cfg.get('Env', '')).map((r) => [r.name, r.value]));
+    const merged = { ...env, ...current };
+    if (Object.keys(merged).length === Object.keys(current).length) return;
+    cfg.set('Env', cleanEnv(JSON.stringify(merged)));
+    await cfg.save();
   }
 
   // instance.cfg + mmc-pack.json for a profile from another launcher.
@@ -516,10 +528,12 @@ class Importer {
       cfg.set('AutomaticJava', false);
       cfg.set('JavaPath', p.javaPath);
     }
-    const env = { ...(g.env || {}), ...(p.env || {}) };
-    if (Object.keys(env).length) {
+    // the other launcher's variables for every game go to the general ones
+    // (importExternal); a profile gets a list of its own only when it had one,
+    // and then with those too, since the engine uses one list or the other
+    if (p.env && Object.keys(p.env).length) {
       cfg.set('OverrideEnv', true);
-      cfg.set('Env', cleanEnv(JSON.stringify(env)));
+      cfg.set('Env', cleanEnv(JSON.stringify({ ...(g.env || {}), ...p.env })));
     }
     const res = p.resolution || g.resolution || null;
     const full = p.fullscreen === true || (p.fullscreen !== false && g.fullscreen === true);

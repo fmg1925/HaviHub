@@ -1166,6 +1166,12 @@ export default function SeasonLayer() {
   const { season, seasonPreview, config } = app;
   const reduce = Boolean(config && config.reduceMotion);
   const [notice, setNotice] = useState(null);
+  // how much the snow shows (Ajustes → Temas, during Christmas); the slider
+  // there changes the same variable while it is dragged
+  const snowOpacity = config && Number.isFinite(Number(config.snowOpacity)) ? Math.min(100, Math.max(0, Number(config.snowOpacity))) : 100;
+  useEffect(() => {
+    document.documentElement.style.setProperty("--snow-opacity", String(snowOpacity / 100));
+  }, [snowOpacity]);
 
   useEffect(() => {
     if (!season || seasonPreview || !config) return;

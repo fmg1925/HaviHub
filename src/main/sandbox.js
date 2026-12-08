@@ -128,12 +128,24 @@ const px = path.posix;
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 // The fixed part of bwrap's arguments: the system, the devices and the
-// sockets a game needs (screen, sound, Discord's Rich Presence), the
-// folders allowed for every game, and nothing of the home folder.
-// env/fsInfo are injectable for the tests.
-function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.homedir(), lstat = safeLstat, readdir = safeReaddir }) {
+// sockets a game needs (screen, graphics card, sound, controllers, Discord's
+// Rich Presence), the folders allowed for every game, and nothing of the
+// home folder. What the system has is looked up as it is now, so nothing a
+// driver or a distribution keeps in its own place is left out.
+// env/home/lstat/readdir/realpath are injectable for the tests; protect: the
+// folders no path given here may contain (Havi Hub's own data).
+function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.homedir(), lstat = safeLstat, readdir = safeReaddir, realpath = safeRealpath, readlink = safeReadlink, protect = [] }) {
   const a = [];
   const add = (...x) => a.push(...x);
+  // a path, and the real one behind its links (Java and the mods often
+  // take a file's real path: /home → /var/home on Fedora Atomic and Bazzite,
+  // a games folder that is a link to another disk…)
+  const both = (p) => {
+    const r = realpath(p);
+    return r && r !== p ? [p, r] : [p];
+  };
+  const SYSTEM = ['/usr', '/etc', '/opt', '/nix', '/gnu', '/run/current-system', '/run/opengl-driver', '/run/opengl-driver-32'];
+  const inSystem = (p) => SYSTEM.some((d) => p === d || p.startsWith(`${d}/`));
   add('--die-with-parent', '--new-session', '--unshare-pid', '--unshare-uts', '--unshare-cgroup-try');
   if (!network) add('--unshare-net');
   // the system, read-only
@@ -141,20 +153,41 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   for (const d of ['/bin', '/sbin', '/lib', '/lib32', '/lib64', '/libx32']) {
     const st = lstat(d);
     if (!st) continue;
-    if (st.isSymbolicLink()) add('--symlink', fs.readlinkSync(d), d);
+    if (st.isSymbolicLink()) add('--symlink', readlink(d), d);
     else if (st.isDirectory()) add('--ro-bind', d, d);
   }
   add('--ro-bind', '/etc', '/etc');
-  for (const d of ['/opt', '/nix', '/gnu', '/run/current-system', '/run/opengl-driver', '/run/opengl-driver-32', '/run/systemd/resolve', '/run/NetworkManager', '/run/resolvconf', '/var/lib/alternatives', '/etc/alternatives']) add('--ro-bind-try', d, d);
+  for (const d of ['/opt', '/nix', '/gnu', '/run/current-system', '/run/opengl-driver', '/run/opengl-driver-32', '/run/systemd/resolve', '/run/NetworkManager', '/run/resolvconf', '/run/netconfig', '/run/connman', '/run/udev', '/var/lib/alternatives', '/etc/alternatives', '/var/cache/fontconfig']) add('--ro-bind-try', d, d);
+  // /var/run is a link to /run on most systems (and /etc/resolv.conf may lead there)
+  const varRun = lstat('/var/run');
+  if (varRun && varRun.isSymbolicLink()) add('--symlink', readlink('/var/run'), '/var/run');
+  add('--tmpfs', '/var/tmp');
+  // system files that are links to somewhere else (the DNS servers, the
+  // certificates, the time zone): where they lead, so the internet and the
+  // servers' names work
+  for (const f of ['/etc/resolv.conf', '/etc/hosts', '/etc/localtime', '/etc/machine-id', '/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/certs/java/cacerts']) {
+    const r = realpath(f);
+    if (r && r !== f && !inSystem(r) && !r.startsWith('/run/user/')) add('--ro-bind-try', r, r);
+  }
+  // NVIDIA's daemons (persistenced, the X driver's socket)
+  for (const n of readdir('/run').filter((n) => /^nvidia/.test(n)).sort()) add('--ro-bind-try', `/run/${n}`, `/run/${n}`);
   add('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/dev/shm');
-  // graphics, sound and game controllers
+  // the graphics card (Mesa: /dev/dri; NVIDIA: /dev/nvidia*, /dev/nvidia-caps;
+  // ARM boards: mali, pvr…; buffers shared with the screen: dma_heap,
+  // udmabuf), sound and game controllers
   add('--dev-bind-try', '/dev/dri', '/dev/dri');
-  for (const n of readdir('/dev').filter((n) => /^nvidia/.test(n)).sort()) add('--dev-bind-try', `/dev/${n}`, `/dev/${n}`);
+  for (const n of readdir('/dev').filter((n) => /^(nvidia|mali|pvr|galcore|kfd$|dma_heap$|udmabuf$)/.test(n)).sort()) add('--dev-bind-try', `/dev/${n}`, `/dev/${n}`);
   add('--dev-bind-try', '/dev/snd', '/dev/snd', '--dev-bind-try', '/dev/input', '/dev/input');
-  for (const d of ['/sys/dev', '/sys/devices', '/sys/bus', '/sys/class', '/sys/block']) add('--ro-bind-try', d, d);
+  // what drivers and Java read about the hardware (the card, its driver's
+  // settings in /sys/module, the processor, huge pages)
+  for (const d of ['/sys/dev', '/sys/devices', '/sys/bus', '/sys/class', '/sys/block', '/sys/module', '/sys/kernel/mm/transparent_hugepage']) add('--ro-bind-try', d, d);
   // a private, empty /tmp and home folder
   add('--tmpfs', '/tmp');
-  if (home && home !== '/') add('--tmpfs', home);
+  if (home && home !== '/') {
+    add('--tmpfs', home);
+    const realHome = realpath(home);
+    if (realHome && realHome !== home && realHome !== '/') add('--tmpfs', realHome);
+  }
   // X11 and Wayland
   add('--ro-bind-try', '/tmp/.X11-unix', '/tmp/.X11-unix');
   if (env.XAUTHORITY && px.isAbsolute(env.XAUTHORITY)) add('--ro-bind-try', env.XAUTHORITY, env.XAUTHORITY);
@@ -174,18 +207,53 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
       }
     }
   }
+  // a sound server somewhere else
+  const pulse = /^unix:(\/.+)$/.exec(String(env.PULSE_SERVER || ''));
+  if (pulse) add('--ro-bind-try', pulse[1], pulse[1]);
+  if (env.PIPEWIRE_REMOTE && px.isAbsolute(env.PIPEWIRE_REMOTE)) add('--ro-bind-try', env.PIPEWIRE_REMOTE, env.PIPEWIRE_REMOTE);
   if (home) {
-    // sound server cookie and the person's own fonts
-    for (const f of ['.config/pulse/cookie', '.local/share/fonts', '.fonts']) add('--ro-bind-try', px.join(home, f), px.join(home, f));
+    // read-only, the person's settings for sound, graphics drivers, fonts and
+    // mouse pointers (not their data): the sound server's cookie, OpenAL and
+    // ALSA, Mesa (.drirc), Vulkan layers (MangoHud…), fonts and cursors
+    for (const f of ['.config/pulse/cookie', '.asoundrc', '.alsoftrc', '.config/alsoft.conf', '.drirc', '.config/vulkan', '.local/share/vulkan', '.config/MangoHud', '.config/fontconfig', '.local/share/fonts', '.fonts', '.icons', '.local/share/icons']) add('--ro-bind-try', px.join(home, f), px.join(home, f));
   }
-  for (const p of ro) add('--ro-bind-try', p, p);
+  // drivers, Vulkan layers and libraries that the person's environment
+  // points to (a Mesa of their own, an ICD file…), read-only
+  for (const p of envPaths(env)) {
+    if (inSystem(p) || !safeToGive(p, home, protect)) continue;
+    add('--ro-bind-try', p, p);
+  }
+  for (const p of ro) for (const q of both(p)) add('--ro-bind-try', q, q);
   // Minecraft keeps the skins it downloads next to the assets: a private
   // folder for each game (the shared one stays read-only)
-  if (assetsDir) add('--tmpfs', px.join(assetsDir, 'skins'));
-  for (const p of rw) add('--bind-try', p, p);
+  if (assetsDir) for (const q of both(px.join(assetsDir, 'skins'))) add('--tmpfs', q);
+  for (const p of rw) for (const q of both(p)) add('--bind-try', q, q);
   // no way to talk to the desktop session or the person's keys
   for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'DBUS_SYSTEM_BUS_ADDRESS', 'SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'SESSION_MANAGER', 'TMPDIR', 'GNOME_KEYRING_CONTROL']) add('--unsetenv', v);
   return a;
+}
+
+// The paths that the environment's graphics, sound and library variables name
+const ENV_PATHS = ['LD_LIBRARY_PATH', 'LD_PRELOAD', 'LIBGL_DRIVERS_PATH', 'LIBVA_DRIVERS_PATH', 'GBM_BACKENDS_PATH', 'VK_ICD_FILENAMES', 'VK_DRIVER_FILES', 'VK_ADD_DRIVER_FILES', 'VK_LAYER_PATH', 'VK_ADD_LAYER_PATH', '__EGL_VENDOR_LIBRARY_FILENAMES', '__EGL_VENDOR_LIBRARY_DIRS', 'XCURSOR_PATH', 'ALSOFT_CONF', 'MANGOHUD_CONFIGFILE'];
+function envPaths(env) {
+  const out = [];
+  for (const k of ENV_PATHS) {
+    for (const p of String(env[k] || '').split(/[:\s]+/)) if (p && px.isAbsolute(p)) out.push(px.normalize(p).replace(/\/+$/, '') || '/');
+  }
+  return [...new Set(out)];
+}
+
+// Not the home folder, nor a folder above it, nor one of its first-level
+// folders (~/.config, ~/.local: they hold every app's data), nor a folder
+// that holds Havi Hub's own data
+function safeToGive(p, home, protect) {
+  if (p === '/' || !px.isAbsolute(p)) return false;
+  if (home) {
+    if (p === home || home.startsWith(`${p}/`)) return false;
+    if (p.startsWith(`${home}/`) && px.relative(home, p).split('/').length < 2) return false;
+    if (p.startsWith(`${home}/.local/`) && px.relative(home, p).split('/').length < 3) return false;
+  }
+  return !protect.some((d) => d && (p === d || String(d).startsWith(`${p}/`)));
 }
 
 function safeLstat(p) {
@@ -193,6 +261,22 @@ function safeLstat(p) {
     return fs.lstatSync(p);
   } catch {
     return null;
+  }
+}
+
+function safeRealpath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return '';
+  }
+}
+
+function safeReadlink(p) {
+  try {
+    return fs.readlinkSync(p);
+  } catch {
+    return '';
   }
 }
 
@@ -243,10 +327,15 @@ else
   set -- --ro-bind-try "$jhome" "$jhome" -- "$@"
 fi
 mkdir -p -- "$INST_MC_DIR" 2>/dev/null
+# the profile's folders where they really are, behind links (/home → /var/home…)
+ireal=$(readlink -f -- "$INST_DIR" 2>/dev/null) || ireal="$INST_DIR"
+mreal=$(readlink -f -- "$INST_MC_DIR" 2>/dev/null) || mreal="$INST_MC_DIR"
 echo "Havi Hub: the game runs in a sandbox (bubblewrap)." >&2
 exec ${shq(bwrap)} \\
   ${fixed} \\
+  --ro-bind "$ireal" "$ireal" \\
   --ro-bind "$INST_DIR" "$INST_DIR" \\
+  --bind "$mreal" "$mreal" \\
   --bind "$INST_MC_DIR" "$INST_MC_DIR" \\
   --ro-bind-try "$jreal" "$jreal" \\
   --ro-bind-try "$jhreal" "$jhreal" \\
@@ -300,12 +389,12 @@ function windowsPolicy({ ro, rw, network, assetsDir, off = [], name = APPCONTAIN
 // ------------------------------------------------------------ writing it
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
-// opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home }) {
+// opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given) }
+async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [] }) {
   await fsp.mkdir(dir, { recursive: true });
   if (platform === 'linux') {
     const script = path.join(dir, `${SANDBOX_NAME}.sh`);
-    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home });
+    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home, protect: [...protect, path.dirname(dir)] });
     await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off }), 0o755);
     return wrapperPrefix({ launcher: script, platform });
   }

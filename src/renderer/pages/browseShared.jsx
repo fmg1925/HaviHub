@@ -18,6 +18,15 @@ export const TYPE_TABS = () => [
 
 export const KIND_OF = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks' };
 
+// "Ordenar por" for projects, the same in both layouts
+export const BROWSE_SORTS = () => [
+  { value: 'relevance', label: t('Relevancia') },
+  { value: 'downloads', label: t('Descargas') },
+  { value: 'follows', label: t('Seguidores') },
+  { value: 'newest', label: t('Más nuevos') },
+  { value: 'updated', label: t('Actualizados recientemente') },
+];
+
 export const SOURCE_OPTIONS = () => [
   { value: 'both', label: t('Ambos'), title: t('Busca en CurseForge y Modrinth; si un proyecto está en los dos, muestra el más actualizado') },
   { value: 'modrinth', label: 'Modrinth', logo: 'modrinth' },

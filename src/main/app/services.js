@@ -19,6 +19,7 @@ const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
 const { ServerPack } = require('../platforms/serverpack');
 const { Meta } = require('../platforms/meta');
+const { repairImportedEnv } = require('../prism/envrepair');
 const { IniFile } = require('../util/ini');
 const { JavaInstaller } = require('../javainstall');
 const { SyncManager } = require('../sync');
@@ -153,6 +154,22 @@ async function initPrism() {
   if (services.launcher) services.launcher.ctxProvider = () => state.ctx;
   await refreshPrismCfgCache();
   await setupWatchers();
+  await repairEnvOnce(instances).catch((e) => console.error('env repair', e));
+}
+
+// Once per data folder: the variables an earlier import hid in each profile
+// go back to Ajustes → Minecraft (prism/envrepair.js); the page says so once
+async function repairEnvOnce(instances) {
+  const { config } = state;
+  const mark = path.resolve(state.ctx.dataDir);
+  if ((config.get().envRepairDone || []).includes(mark)) return;
+  const { instances: list } = await instances.list();
+  const r = await repairImportedEnv(state.ctx, list.filter((i) => !i.broken));
+  await config.update({
+    envRepairDone: [...(config.get().envRepairDone || []), mark],
+    ...(r.profiles.length ? { envRepairNotice: { names: r.moved.slice(0, 8), profiles: r.profiles.length } } : {}),
+  });
+  if (r.profiles.length) events.emit('instances:changed', {});
 }
 
 // What Havi Hub reads from the engine's settings (a CurseForge key or meta

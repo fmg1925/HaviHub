@@ -212,7 +212,10 @@ for (const [label, old] of [
     const ccfg = await IniFile.load(path.join(own, 'instances', cobId, 'instance.cfg'));
     assert.equal(ccfg.get('ManagedPackType'), 'modrinth');
     assert.equal(String(ccfg.get('MaxMemAlloc')), '3072', 'the app-wide memory');
-    assert.deepEqual(JSON.parse(ccfg.get('Env')), { GLOBAL_VAR: '1', SHARED: 'global' });
+    // the app's variables for every game are general ones in Havi Hub, not hidden in each profile
+    assert.equal(ccfg.has('Env'), false);
+    assert.notEqual(ccfg.get('OverrideEnv'), 'true');
+    assert.deepEqual(JSON.parse((await ctx.loadCfg()).get('Env')), { GLOBAL_VAR: '1', SHARED: 'global' });
     assert.equal(ccfg.has('JavaPath'), false);
     assert.equal(ccfg.get('ManagedPackID'), 'MdwFAVRL');
     assert.equal(ccfg.get('ManagedPackVersionID'), 'abc123');

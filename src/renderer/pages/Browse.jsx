@@ -7,7 +7,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 
 export function ProjectRow({ p, installed, busy, onInstall, onOpen, actionLabel }) {
@@ -125,6 +125,8 @@ function Explore() {
       <div className="browse-layout">
         <aside className="browse-filters">
           <SearchInput value={query} onChange={setQuery} placeholder={t('Buscar {type}…', { type: types.find((x) => x.value === type) ? types.find((x) => x.value === type).label.toLowerCase() : '' })} />
+          <label className="label">{t('Ordenar por')}</label>
+          <Select value={sort} onChange={setSort} options={BROWSE_SORTS()} />
           <label className="label">{t('Versión del juego')}</label>
           <Select value={version} onChange={setVersion} options={[{ value: '', label: t('Todas las versiones') }, ...gameVersions.map((v) => ({ value: v, label: v }))]} maxHeight={360} />
           {type === 'mod' || type === 'modpack' ? (
@@ -143,18 +145,6 @@ function Explore() {
               />
             </>
           ) : null}
-          <label className="label">{t('Ordenar por')}</label>
-          <Select
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: 'relevance', label: t('Relevancia') },
-              { value: 'downloads', label: t('Descargas') },
-              { value: 'follows', label: t('Popularidad') },
-              { value: 'updated', label: t('Actualizado recientemente') },
-              { value: 'newest', label: t('Más nuevos') },
-            ]}
-          />
           {catOptions.length ? (
             <>
               <label className="label">{t('Categorías')}</label>

@@ -2,6 +2,7 @@
 // like the Explore page, with the best-known public servers in the same list)
 // and the servers saved in your instances.
 import { KNOWN_SERVERS } from '../../shared/knownServers.js';
+import { orderServers } from '../../shared/serverOrder.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Empty, Spinner, Input, Select, Tabs, Checkbox, SearchInput, useDebounced } from '../components/ui.jsx';
@@ -104,6 +105,16 @@ function withoutRepeats(list) {
 // The well-known servers as rows of the list. They say nothing about their
 // versions or categories, so filters on those leave them out.
 // In Spanish the Spanish-speaking ones come first; in English, the international ones.
+// "Ordenar por" (the directory's own orders, src/main/platforms/servers.js SORTS)
+const SERVER_SORTS = () => [
+  { value: 'relevance', label: t('Relevancia') },
+  { value: 'online', label: t('Más jugadores ahora') },
+  { value: 'plays', label: t('Más jugados') },
+  { value: 'follows', label: t('Seguidores') },
+  { value: 'newest', label: t('Más nuevos') },
+  { value: 'updated', label: t('Actualizados recientemente') },
+];
+
 function knownRows(lang) {
   const rows = KNOWN_SERVERS.map((k) => ({ id: k.id, known: true, name: k.name, address: k.address, summary: k[lang], lang: k.lang, kind: 'vanilla', versions: null, categories: [] }));
   return lang === 'en' ? [...rows.filter((k) => k.lang !== 'es'), ...rows.filter((k) => k.lang === 'es')] : rows;
@@ -406,7 +417,7 @@ function DiscoverServers() {
     if (!list) return [];
     return knownRows(lang).filter((k) => knownMatch(k, filters) && !list.some((s) => sameServer(s, k)) && !(online && pings[k.address] && pings[k.address].error));
   }, [list, lang, filters, online, pings]);
-  const rows = useMemo(() => (list ? [...known, ...list] : null), [list, known]);
+  const rows = useMemo(() => orderServers(list, known, sort, pings), [list, known, sort, pings]);
   // latency and players, measured from this computer, top of the list first
   useEffect(() => {
     for (const s of rows || []) {
@@ -426,20 +437,9 @@ function DiscoverServers() {
     <div className="browse-layout">
       <aside className="browse-filters srv-filters">
         <SearchInput value={query} onChange={setQuery} placeholder={t('Buscar servidores…')} />
-        <Checkbox checked={online} onChange={setOnline} label={t('Solo servidores en línea')} />
         <label className="label">{t('Ordenar por')}</label>
-        <Select
-          value={sort}
-          onChange={setSort}
-          options={[
-            { value: 'relevance', label: t('Relevancia') },
-            { value: 'plays', label: t('Más jugados') },
-            { value: 'online', label: t('Más jugadores ahora') },
-            { value: 'follows', label: t('Más seguidos') },
-            { value: 'newest', label: t('Más nuevos') },
-            { value: 'updated', label: t('Actualizados recientemente') },
-          ]}
-        />
+        <Select value={sort} onChange={setSort} options={SERVER_SORTS()} />
+        <Checkbox checked={online} onChange={setOnline} label={t('Solo servidores en línea')} />
         <label className="label">{t('Tipo')}</label>
         <Select
           value={kind}
@@ -485,8 +485,6 @@ function DiscoverServers() {
               {t('Quitar filtros')}
             </button>
           ) : null}
-          <span className="spacer" />
-          <span className="muted small">{t('Lista de servidores de Modrinth')}</span>
         </div>
         {error ? (
           <div className="banner err">

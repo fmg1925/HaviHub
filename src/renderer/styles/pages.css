@@ -4963,7 +4963,7 @@
   border-radius: 2px;
 }
 .select.ac-sort {
-  min-width: 270px;
+  min-width: 250px;
   height: 46px;
   font-size: 17px;
   background: var(--surface);
@@ -5380,6 +5380,11 @@
   border-top: 1px dashed var(--border);
 }
 
+/* the snow's opacity: the text, then a slider as wide as the row allows */
+.season-sub.snow-opacity {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+}
+
 /* ---------------------------------------------------------------- servers: discover */
 .srv-filters .cat-list {
   max-height: none;
@@ -5761,4 +5766,34 @@
   flex-direction: column;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+/* Ajustes → Minecraft: profiles with environment variables of their own */
+.env-overrides {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.env-overrides > p {
+  margin: 0 0 4px;
+}
+.env-override {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+}
+.env-override > .icon {
+  color: var(--text-muted);
+}
+.env-override-name {
+  color: var(--text);
+  font-weight: 700;
+}
+.env-override-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }

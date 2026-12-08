@@ -75,6 +75,7 @@ async function wrapperFor(exe) {
     settings: s,
     paths,
     assetsDir,
+    protect: [app.getPath('userData'), dataDir, engineDir()].filter(Boolean),
   });
 }
 

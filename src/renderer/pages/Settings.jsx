@@ -182,6 +182,52 @@ function LicensesDialog({ onResolve }) {
   );
 }
 
+// The profiles that use environment variables of their own: the engine gives
+// them those instead of the general ones above, so they are listed here
+function EnvOverrides() {
+  const app = useApp();
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    call('instances.envOverrides')
+      .then((l) => alive && setList(l || []))
+      .catch(() => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, [app.instances]);
+  if (!list || !list.length) return null;
+  return (
+    <div className="env-overrides">
+      <p className="muted">{t('Estos perfiles usan variables propias, así que las de arriba no se les aplican:')}</p>
+      {list.map((p) => (
+        <div key={p.id} className="env-override">
+          <Icon name="cube" size={18} />
+          <button className="env-override-name" onClick={() => app.navigate({ page: 'instance', id: p.id })}>
+            {p.name}
+          </button>
+          <span className="muted">{p.count === 1 ? t('1 variable') : t('{n} variables', { n: p.count })}</span>
+          <span className="spacer" />
+          <Button
+            size="sm"
+            onClick={async () => {
+              try {
+                await call('instances.useGlobalEnv', p.id);
+                setList((l) => l.filter((x) => x.id !== p.id));
+                app.toast(t('{name} ahora usa las variables generales.', { name: p.name }), { type: 'success' });
+              } catch (e) {
+                app.showError(e);
+              }
+            }}
+          >
+            {t('Usar las generales')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Section({ title, children, desc }) {
   return (
     <section className="set-section">
@@ -768,6 +814,7 @@ export default function Settings() {
               </Section>
               <Section title={t('Variables de entorno')} desc={t('Se pasan al juego en todos los perfiles. Cada perfil puede tener las suyas en sus opciones.')}>
                 <EnvVarsEditor lazy value={pget('Env', '{}')} onChange={(text) => pset('Env', text)} />
+                <EnvOverrides />
               </Section>
               <Section title={t('Librerías nativas')}>
                 <Field label={t('Usar GLFW del sistema')}>
@@ -1156,11 +1203,45 @@ function SeasonsSection({ app, config, cset }) {
                     <Toggle checked={seasons.scares !== false} disabled={!on} onChange={(v) => set({ scares: v })} />
                   </div>
                 ) : null}
+                {r.id === 'christmas' && app.season === 'christmas' && !app.seasonPreview ? <SnowOpacity value={config.snowOpacity} onCommit={(v) => cset({ snowOpacity: v })} /> : null}
               </div>
             );
           })}
         </div>
       </Section>
+    </div>
+  );
+}
+
+// How much the Christmas snow shows: only while Havi Hub's Christmas is on.
+// The snow changes while the thumb is dragged; the setting is saved when it
+// is let go.
+function SnowOpacity({ value, onCommit }) {
+  const saved = Number.isFinite(Number(value)) ? Number(value) : 100;
+  const [draft, setDraft] = useState(null);
+  const shown = draft === null ? saved : draft;
+  const live = (v) => document.documentElement.style.setProperty('--snow-opacity', String(v / 100));
+  return (
+    <div className="season-sub snow-opacity">
+      <div className="season-text">
+        <strong>{t('Opacidad de la nieve')}</strong>
+        <span className="muted">{t('Cuánto se ve la nieve que cae. Solo aparece mientras dura la Navidad de Havi Hub.')}</span>
+      </div>
+      <Slider
+        value={shown}
+        min={0}
+        max={100}
+        step={5}
+        format={(v) => (v === 0 ? t('Sin nieve') : `${v}%`)}
+        onChange={(v) => {
+          setDraft(v);
+          live(v);
+        }}
+        onCommit={(v) => {
+          setDraft(null);
+          if (v !== saved) onCommit(v);
+        }}
+      />
     </div>
   );
 }

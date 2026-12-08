@@ -81,7 +81,7 @@ test("a game reaches the engine's version folder, the shared libraries and asset
 
 test('the Linux sandbox: an empty home and /tmp, no session bus, network only when allowed', () => {
   const env = { XDG_RUNTIME_DIR: '/run/user/1000', WAYLAND_DISPLAY: 'wayland-0', XAUTHORITY: '/run/user/1000/xauth', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' };
-  const args = sb.linuxArgs({ ro: ['/data/libraries'], rw: [], network: true, assetsDir: '/data/assets', env, home: '/home/ana', lstat: () => null, readdir: () => ['nvidia0', 'null'] });
+  const args = sb.linuxArgs({ ro: ['/data/libraries'], rw: [], network: true, assetsDir: '/data/assets', env, home: '/home/ana', lstat: () => null, readdir: () => ['nvidia0', 'null'], realpath: () => '' });
   const pairs = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
   assert.ok(pairs('--tmpfs').includes('/home/ana') && pairs('--tmpfs').includes('/tmp'));
   assert.ok(pairs('--tmpfs').includes('/data/assets/skins'), 'skins: a private folder for each game');
@@ -91,12 +91,15 @@ test('the Linux sandbox: an empty home and /tmp, no session bus, network only wh
   assert.ok(!args.includes('/run/user/1000/bus'), 'not the session bus');
   assert.ok(args.includes('/run/user/1000/wayland-0') && args.includes('/run/user/1000/discord-ipc-0'));
   assert.ok(pairs('--dev-bind-try').includes('/dev/nvidia0') && !pairs('--dev-bind-try').includes('/dev/null'));
-  assert.ok(sb.linuxArgs({ ro: [], rw: [], network: false, env: {}, home: '/h', lstat: () => null, readdir: () => [] }).includes('--unshare-net'));
+  assert.ok(sb.linuxArgs({ ro: [], rw: [], network: false, env: {}, home: '/h', lstat: () => null, readdir: () => [], realpath: () => '' }).includes('--unshare-net'));
 });
 
 test('the Linux launcher: the profile read-only, its game folder writable, and profiles left out run as they are', () => {
   const script = sb.linuxScript({ bwrap: '/usr/bin/bwrap', args: ['--tmpfs', "/home/o'neil"], off: ['Mi perfil'] });
   assert.match(script, /--ro-bind "\$INST_DIR" "\$INST_DIR"/);
+  // and where they really are, behind links, the real one first
+  assert.match(script, /--ro-bind "\$ireal" "\$ireal" \\\n\s+--ro-bind "\$INST_DIR"/);
+  assert.match(script, /--bind "\$mreal" "\$mreal" \\\n\s+--bind "\$INST_MC_DIR"/);
   assert.match(script, /--bind "\$INST_MC_DIR" "\$INST_MC_DIR"/);
   assert.match(script, /'\/home\/o'\\''neil'/);
   assert.match(script, /'Mi perfil'\) exec "\$@" ;;/);
@@ -109,4 +112,26 @@ test('the Linux launcher: the profile read-only, its game folder writable, and p
 test('the Windows policy lists every folder and the skins folder Minecraft writes', () => {
   const text = sb.windowsPolicy({ ro: ['C:\\hh\\libraries'], rw: ['D:\\maps'], network: false, assetsDir: 'C:\\hh\\assets', off: ['x'] });
   assert.equal(text, `name\tHaviHub.GameSandbox\r\nnet\t0\r\nro\tC:\\hh\\libraries\r\nrw\t${path.join('C:\\hh\\assets', 'skins')}\r\nrw\tD:\\maps\r\noff\tx\r\n`);
+});
+
+test("the Linux sandbox gives the graphics card whole, and every place a driver or the DNS lives", () => {
+  const links = { '/home/ana': '/var/home/ana', '/data/libraries': '/disk/libraries', '/etc/resolv.conf': '/var/run/NetworkManager/resolv.conf', '/etc/localtime': '/usr/share/zoneinfo/America/Santiago' };
+  const dirs = { '/dev': ['nvidia0', 'nvidiactl', 'nvidia-caps', 'nvidia-uvm', 'dma_heap', 'null', 'sda'], '/run': ['nvidia-persistenced', 'user'] };
+  const lstat = (p) => (p === '/var/run' ? { isSymbolicLink: () => true, isDirectory: () => false } : null);
+  const env = { XDG_RUNTIME_DIR: '/run/user/1000', VK_ICD_FILENAMES: '/home/ana/mesa/icd.json:/usr/share/vulkan/icd.d/x.json', LD_LIBRARY_PATH: '/home/ana:/home/ana/.config:/home/ana/HaviHub', LD_PRELOAD: 'libgamemodeauto.so.0', PULSE_SERVER: 'unix:/tmp/pulse-sock' };
+  const args = sb.linuxArgs({ ro: ['/data/libraries'], rw: ['/srv/maps'], network: true, assetsDir: '/data/assets', env, home: '/home/ana', lstat, readlink: () => '../run', readdir: (d) => dirs[d] || [], realpath: (p) => links[p] || '', protect: ['/home/ana/HaviHub/data'] });
+  const pairs = (flag) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
+  for (const d of ['/dev/nvidia0', '/dev/nvidiactl', '/dev/nvidia-caps', '/dev/nvidia-uvm', '/dev/dma_heap', '/dev/dri']) assert.ok(pairs('--dev-bind-try').includes(d), d);
+  assert.ok(!pairs('--dev-bind-try').includes('/dev/sda'), 'not the disks');
+  for (const d of ['/sys/module', '/sys/devices', '/run/udev', '/run/nvidia-persistenced', '/var/run/NetworkManager/resolv.conf']) assert.ok(pairs('--ro-bind-try').includes(d), d);
+  assert.ok(!pairs('--ro-bind-try').includes('/usr/share/zoneinfo/America/Santiago'), 'already there with /usr');
+  assert.ok(args.join(' ').includes('--symlink ../run /var/run'));
+  // a home that is a link, and folders behind links, by both names
+  assert.ok(pairs('--tmpfs').includes('/var/home/ana'));
+  assert.ok(pairs('--ro-bind-try').includes('/data/libraries') && pairs('--ro-bind-try').includes('/disk/libraries'));
+  // what the environment points to, but never the home, ~/.config or Havi Hub's data
+  assert.ok(pairs('--ro-bind-try').includes('/home/ana/mesa/icd.json'));
+  assert.ok(pairs('--ro-bind-try').includes('/tmp/pulse-sock'));
+  for (const d of ['/home/ana', '/home/ana/.config', '/home/ana/HaviHub']) assert.ok(!pairs('--ro-bind-try').includes(d), d);
+  assert.ok(!args.includes('libgamemodeauto.so.0'));
 });

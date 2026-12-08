@@ -288,6 +288,20 @@ export function AppProvider({ children }) {
     setLangVersion((v) => v + 1);
   }, [appState && appState.config.language, appState && appState.locale]);
 
+  // Variables an earlier import had hidden in each profile were moved to the
+  // general ones (main: prism/envrepair.js): said once, with the way there
+  const envNotice = config && config.envRepairNotice;
+  useEffect(() => {
+    if (!envNotice || !envNotice.profiles) return;
+    setConfigKey('envRepairNotice', null).catch(() => {});
+    toast(t('Encontré variables de entorno de otro launcher escondidas en {n} perfiles. Ahora están en Ajustes → Minecraft → Variables de entorno, donde puedes verlas o quitarlas.', { n: envNotice.profiles }), {
+      type: 'info',
+      duration: 20000,
+      action: { label: t('Ver'), onClick: () => navigate({ page: 'settings', section: 'minecraft' }) },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [envNotice && envNotice.profiles]);
+
   // initial load + events
   const loaded = useRef(false);
   useEffect(() => {
