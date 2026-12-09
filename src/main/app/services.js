@@ -125,6 +125,8 @@ async function initPrism() {
             const wrapper = await prepareEngineData(undefined, { exe });
             // a profile with its own wrapper command gets the sandbox too
             if (id) await sandbox.applyToInstance(await need('instances').locate(id), wrapper || '');
+            // the game settings changed in Havi Hub (mouse sensitivity, FOV, volume…) into its options.txt
+            if (id) await need('instances').syncGameSettings(id).catch(() => {});
           },
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
           onEngineStart: watchEngineWindows,

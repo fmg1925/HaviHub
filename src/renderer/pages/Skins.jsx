@@ -11,7 +11,10 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { defaultSkinUrl, defaultCapeUrl, detectSlim, readFileAsDataUrl, dataUrlToBytes } from '../lib/skin.js';
-import { SkyScene } from '../lib/skyscene.js';
+import { SkyScene, FESTIVE_SCENES } from '../lib/skyscene.js';
+import { SeasonIcon } from '../components/Seasonal.jsx';
+import { seasonYear } from '../../shared/seasons.js';
+import { now } from '../lib/clock.js';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 
 // 2D front render of a skin texture (for the library cards)
@@ -245,7 +248,24 @@ export default function Skins() {
   const [model, setModel] = useState('CLASSIC');
   const [capeId, setCapeId] = useState('');
   const [elytra, setElytra] = useState(false);
-  const [bg, setBg] = useState(cfg.background || 'night');
+  // In its season the viewer shows that season's scene (Christmas, Halloween,
+  // New Year) unless another one was chosen during it; the choice lasts the season.
+  const festive = FESTIVE_SCENES.includes(app.season) ? app.season : null;
+  const festiveKey = festive ? `${festive}-${seasonYear(now(), festive)}` : null;
+  const sceneFor = () => {
+    if (festive) return cfg.festive && cfg.festive.key === festiveKey && cfg.festive.mode ? cfg.festive.mode : festive;
+    return FESTIVE_SCENES.includes(cfg.background) ? 'night' : cfg.background || 'night';
+  };
+  const [bg, setBg] = useState(sceneFor);
+  useEffect(() => setBg(sceneFor()), [festiveKey]);
+  const pickBg = (mode) => {
+    bgMenu.close();
+    setBg(mode);
+    if (festive) app.updateConfig({ skins: { festive: { key: festiveKey, mode } } }).catch(() => {});
+  };
+  // the Christmas snow over the 3D view: it falls over it unless chosen otherwise (only while it snows)
+  const snowing = app.season === 'christmas' && !(app.config && app.config.reduceMotion);
+  const snowShield = Boolean(cfg.snowShield);
   const [paused, setPaused] = useState(Boolean(cfg.paused));
   const [anim, setAnim] = useState(cfg.animation || 'walk');
   const [capeTextures, setCapeTextures] = useState({});
@@ -379,9 +399,17 @@ export default function Skins() {
     window.addEventListener('havihub:quiet', onQuiet);
     document.addEventListener('visibilitychange', onQuiet);
     onQuiet();
+    // A new size empties the canvas until the next picture: drawn at once,
+    // before the window shows it, so dragging the edge does not flicker
+    let size = '';
     const ro = new ResizeObserver(() => {
       const el = wrapRef.current;
-      if (el) viewer.setSize(el.clientWidth, el.clientHeight);
+      if (!el || !el.clientWidth || !el.clientHeight) return;
+      const now = `${el.clientWidth}x${el.clientHeight}`;
+      if (now === size) return;
+      size = now;
+      viewer.setSize(el.clientWidth, el.clientHeight);
+      viewer.render();
     });
     ro.observe(wrapRef.current);
     return () => {
@@ -464,7 +492,9 @@ export default function Skins() {
   useEffect(() => {
     if (!app.config) return;
     const s = app.config.skins || {};
-    if (s.background !== bg || s.paused !== paused || s.animation !== anim) app.updateConfig({ skins: { background: bg, paused, animation: anim } }).catch(() => {});
+    // a festive scene is not kept as the usual one: after its season, the usual one is back
+    const background = FESTIVE_SCENES.includes(bg) ? s.background : bg;
+    if (s.background !== background || s.paused !== paused || s.animation !== anim) app.updateConfig({ skins: { background, paused, animation: anim } }).catch(() => {});
   }, [bg, paused, anim]);
 
   const original = useMemo(() => {
@@ -555,7 +585,7 @@ export default function Skins() {
           <span className="hint-sep" />
           <Icon name="sort" size={16} /> {t('Rueda para hacer zoom')}
         </div>
-        <div className="skin-canvas-wrap" ref={wrapRef} data-snow-shield="">
+        <div className="skin-canvas-wrap" ref={wrapRef} data-snow-shield={snowing && snowShield ? '' : undefined}>
           <canvas ref={canvasRef} style={webglError ? { display: 'none' } : undefined} />
           {webglError ? (
             <div className="skin-fallback">
@@ -573,8 +603,13 @@ export default function Skins() {
             <Icon name="wings" size={20} />
           </button>
           <button ref={bgMenu.anchor} className={`skin-tool ${bgMenu.open ? 'active' : ''}`} onClick={bgMenu.toggle} title={t('Fondo')}>
-            <Icon name={bg === 'day' ? 'sun' : bg === 'night' ? 'sparkle' : 'noBg'} size={20} />
+            {FESTIVE_SCENES.includes(bg) ? <SeasonIcon season={bg} size={20} /> : <Icon name={bg === 'day' ? 'sun' : bg === 'night' ? 'sparkle' : 'noBg'} size={20} />}
           </button>
+          {snowing ? (
+            <button className={`skin-tool ${snowShield ? '' : 'active'}`} onClick={() => app.updateConfig({ skins: { snowShield: !snowShield } }).catch(() => {})} title={snowShield ? t('La nieve no cae sobre la vista — hacer que caiga') : t('La nieve cae sobre la vista — quitarla de aquí')} aria-pressed={!snowShield}>
+              <Icon name="snowflake" size={20} />
+            </button>
+          ) : null}
           <button className={`skin-tool ${paused ? 'active' : ''}`} onClick={() => setPaused((p) => !p)} title={paused ? t('Reanudar animación') : t('Pausar animación')}>
             <Icon name={paused ? 'play' : 'pause'} size={paused ? 18 : 20} />
           </button>
@@ -603,9 +638,12 @@ export default function Skins() {
           {!capes.length ? <div className="menu-header">{t('Esta cuenta no tiene capas')}</div> : null}
         </Popover>
         <Popover anchor={bgMenu.anchor} open={bgMenu.open} onClose={bgMenu.close} className="menu">
-          <MenuItem icon="noBg" label={t('Sin fondo')} checked={bg === 'none'} onClick={() => (bgMenu.close(), setBg('none'))} />
-          <MenuItem icon="sun" label={t('Cielo de día')} checked={bg === 'day'} onClick={() => (bgMenu.close(), setBg('day'))} />
-          <MenuItem icon="sparkle" label={t('Cielo de noche')} checked={bg === 'night'} onClick={() => (bgMenu.close(), setBg('night'))} />
+          {festive ? (
+            <MenuItem icon={<SeasonIcon season={festive} size={20} />} label={{ christmas: t('Navidad nevada'), halloween: t('Noche de tormenta'), newyear: t('Fuegos artificiales') }[festive]} checked={bg === festive} onClick={() => pickBg(festive)} />
+          ) : null}
+          <MenuItem icon="noBg" label={t('Sin fondo')} checked={bg === 'none'} onClick={() => pickBg('none')} />
+          <MenuItem icon="sun" label={t('Cielo de día')} checked={bg === 'day'} onClick={() => pickBg('day')} />
+          <MenuItem icon="sparkle" label={t('Cielo de noche')} checked={bg === 'night'} onClick={() => pickBg('night')} />
         </Popover>
         <Popover anchor={animMenu.anchor} open={animMenu.open} onClose={animMenu.close} className="menu">
           <MenuHeader>{t('Animación')}</MenuHeader>

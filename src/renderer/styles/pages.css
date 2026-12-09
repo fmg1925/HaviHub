@@ -3347,7 +3347,7 @@
    skins", which never gets narrower than two cards */
 .skins-page {
   display: grid;
-  grid-template-columns: minmax(380px, var(--skin-viewer-w, 475px)) 22px minmax(340px, 1fr);
+  grid-template-columns: minmax(380px, var(--skin-viewer-w, 1fr)) 22px minmax(340px, 1fr);
   padding-top: 16px;
   align-items: start;
 }

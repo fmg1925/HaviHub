@@ -11,6 +11,7 @@ const { fileUrl } = require('../urls');
 const groups = require('./groups');
 const { keyForOptions } = require('../../shared/mckeys-legacy');
 const { UserError } = require('../../shared/usertext');
+const { DEFAULTS: APP_DEFAULTS } = require('../appconfig');
 
 const ICON_EXTS = ['png', 'svg', 'jpg', 'jpeg', 'webp', 'gif', 'ico'];
 // instance.cfg key with the recipe of a generated icon ("background/symbol")
@@ -117,6 +118,37 @@ function sensitivityOption(percent) {
   for (let i = 0; i < 1000 && !shows(v); i++) v = Number((pct / 200 + (i + 1) * 1e-7).toPrecision(12));
   return Number.isInteger(v) ? v.toFixed(1) : String(v);
 }
+
+// The options.txt lines of Havi Hub's game settings (Ajustes → Minecraft),
+// without the key bindings. The same names and values in every version of
+// the game: older ones skip the lines they do not know.
+const num = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+// before 1.11 the game names its languages with a capital country ("es_ES")
+function langFor(lang, mcVersion) {
+  const v = String(mcVersion || '').toLowerCase();
+  const rel = /^1\.(\d+)/.exec(v);
+  const old = (rel && Number(rel[1]) < 11) || /^(a|b|c|rd|inf)[-\d.]|^(alpha|beta|classic|indev|infdev)/.test(v) || /^1[0-6]w\d\d[a-z]$/.test(v);
+  const m = /^([a-z]{2,3})_([a-z]{2,3})$/i.exec(lang);
+  return old && m ? `${m[1].toLowerCase()}_${m[2].toUpperCase()}` : String(lang).toLowerCase();
+}
+function defaultOptionLines(d, mcVersion) {
+  const lines = new Map();
+  lines.set('fullscreen', String(Boolean(d.fullscreen)));
+  lines.set('bobView', String(Boolean(d.bobView)));
+  lines.set('guiScale', String(d.guiScale | 0));
+  lines.set('gamma', num(Number(d.gamma)));
+  lines.set('renderDistance', String(d.renderDistance | 0));
+  lines.set('fov', num(Math.max(-1, Math.min(1, (Number(d.fov) - 70) / 40))));
+  lines.set('autoJump', String(Boolean(d.autoJump)));
+  lines.set('invertYMouse', String(Boolean(d.invertYMouse)));
+  // kept as half the percentage the game shows (50 is "100%"), like the game itself
+  lines.set('mouseSensitivity', sensitivityOption(Number(d.mouseSensitivity) * 2));
+  for (const [k, v] of Object.entries(d.sound || {})) lines.set(`soundCategory_${k}`, num(Number(v) / 100));
+  if (d.lang) lines.set('lang', langFor(d.lang, mcVersion));
+  return lines;
+}
+// what was last written into a profile's options.txt from those settings (instance.cfg)
+const SYNC_KEY = 'HaviHubGameSettings';
 
 function setKeyLines(lines, keys, mcVersion) {
   let n = 0;
@@ -387,22 +419,57 @@ class Instances {
     if (!force && (await exists(file))) return;
     const mc = mcVersion || (await readPack(path.dirname(gameDir)).catch(() => ({}))).mcVersion || '';
     const lines = await readOptions(file);
-    const num = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
-    lines.set('fullscreen', String(Boolean(d.fullscreen)));
-    lines.set('bobView', String(Boolean(d.bobView)));
-    lines.set('guiScale', String(d.guiScale | 0));
-    lines.set('gamma', num(Number(d.gamma)));
-    lines.set('renderDistance', String(d.renderDistance | 0));
-    lines.set('fov', num(Math.max(-1, Math.min(1, (Number(d.fov) - 70) / 40))));
-    lines.set('autoJump', String(Boolean(d.autoJump)));
-    lines.set('invertYMouse', String(Boolean(d.invertYMouse)));
-    // kept as half the percentage the game shows (50 is "100%"), like the game itself
-    lines.set('mouseSensitivity', sensitivityOption(Number(d.mouseSensitivity) * 2));
-    const sound = d.sound || {};
-    for (const [k, v] of Object.entries(sound)) lines.set(`soundCategory_${k}`, num(Number(v) / 100));
+    const mine = defaultOptionLines(d, mc);
+    for (const [k, v] of mine) lines.set(k, v);
     setKeyLines(lines, d.keys, mc);
-    if (d.lang) lines.set('lang', d.lang);
     await writeOptions(file, lines);
+    await this.rememberSettings(path.dirname(gameDir), mine).catch(() => {});
+  }
+
+  async rememberSettings(root, lines) {
+    const file = path.join(root, 'instance.cfg');
+    if (!(await exists(file))) return;
+    const cfg = await IniFile.load(file);
+    const text = JSON.stringify(Object.fromEntries(lines));
+    if (cfg.get(SYNC_KEY) === text) return;
+    cfg.set(SYNC_KEY, text);
+    await cfg.save();
+  }
+
+  // Before a profile starts: the game settings changed in Havi Hub since they
+  // were last written into its options.txt get written now (a profile from
+  // before, or a modpack that brings its own options.txt, gets the ones that
+  // differ from Havi Hub's own defaults). What was changed in the game itself
+  // and not in Havi Hub stays as it is.
+  async syncGameSettings(id) {
+    const d = this.appConfig.get().inGameDefaults;
+    if (!d || !d.enabled) return false;
+    const inst = await this.get(id);
+    const gameDir = gameDirOf(inst.root);
+    const file = path.join(gameDir, 'options.txt');
+    if (!(await exists(file))) {
+      await this.writeDefaultOptions(gameDir, { mcVersion: inst.mcVersion });
+      return true;
+    }
+    const cfg = await IniFile.load(path.join(inst.root, 'instance.cfg'));
+    let before = null;
+    try {
+      before = JSON.parse(cfg.get(SYNC_KEY) || 'null');
+    } catch {
+      before = null;
+    }
+    if (!before || typeof before !== 'object') before = Object.fromEntries(defaultOptionLines(APP_DEFAULTS.inGameDefaults, inst.mcVersion));
+    const mine = defaultOptionLines(d, inst.mcVersion);
+    const lines = await readOptions(file);
+    let changed = false;
+    for (const [k, v] of mine) {
+      if (before[k] === v || lines.get(k) === v) continue;
+      lines.set(k, v);
+      changed = true;
+    }
+    if (changed) await writeOptions(file, lines);
+    await this.rememberSettings(inst.root, mine);
+    return changed;
   }
 
   // Writes only the customized key bindings into every profile's options.txt
@@ -558,4 +625,4 @@ class Instances {
   }
 }
 
-module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt, sensitivityOption };
+module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt, sensitivityOption, defaultOptionLines };

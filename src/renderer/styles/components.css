@@ -1492,7 +1492,7 @@ img.brand-logo {
   height: 190px;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.9;
+  opacity: calc(0.9 * var(--backdrop-opacity, 0.4));
 }
 .season-corner {
   margin-left: auto;

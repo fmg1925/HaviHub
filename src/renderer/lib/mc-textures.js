@@ -13,6 +13,9 @@ export const SCENE_TEXTURES = [
   'block/dirt', 'block/stone', 'block/short_grass', 'block/grass', 'block/poppy', 'block/dandelion', 'block/oxeye_daisy', 'block/cornflower', 'block/azure_bluet',
   'block/oak_log', 'block/oak_log_top', 'block/oak_leaves', 'misc/shadow',
   'environment/clouds', 'environment/celestial/sun', 'environment/sun', 'environment/celestial/moon/full_moon', 'environment/moon_phases',
+  // the festive scenes: snow and spruces at Christmas, rain and pumpkins at Halloween
+  'block/snow', 'block/grass_block_snow', 'block/spruce_log', 'block/spruce_log_top', 'block/spruce_leaves', 'environment/rain',
+  'block/pumpkin_side', 'block/pumpkin_top',
 ];
 
 // the festive themes (components/Seasonal.jsx): pumpkins, the snow that falls,
@@ -256,6 +259,7 @@ export function loadMcTextures() {
       const blades = c('block/short_grass') || c('block/grass');
       if (blades) put('block/short_grass#tint', tinted(blades, GRASS_TINT));
       if (c('block/oak_leaves')) put('block/oak_leaves#tint', tinted(c('block/oak_leaves'), '#77ab2f'));
+      if (c('block/spruce_leaves')) put('block/spruce_leaves#tint', tinted(c('block/spruce_leaves'), '#619961'));
       // the bat, front view, from the pieces of its texture (as its model lays them out): wings up and wings down
       const bat = c('entity/bat/bat') || c('entity/bat');
       if (bat && bat.width === 32 && bat.height === 32) {

@@ -49,7 +49,8 @@ const DEFAULTS = {
   // seasonal themes (each one turns itself on during its week) and the
   // hidden Halloween scare
   seasons: { halloween: true, christmas: true, newyear: true, scares: true },
-  snowOpacity: 100, // the Christmas snow, in percent (its slider shows only during Christmas)
+  snowOpacity: 20, // the Christmas snow, in percent (its slider shows only during Christmas)
+  backdropOpacity: { christmas: 40, halloween: 40, newyear: 40 }, // the scene along the bottom in each season, in percent (its slider shows only in that season)
   skinViewerWidth: 0, // the skin viewer's width in Skins (0: the usual)
   scareNotice: '', // the year whose Halloween-week notice about the scare was answered
   seasonNotices: {}, // "halloween-2026": true once its notice was shown
@@ -73,7 +74,8 @@ const DEFAULTS = {
     socialAutoload: true,
     socialAsked: false,
   },
-  skins: { background: 'night', paused: false, animation: 'walk' },
+  // festive: the scene chosen during a season ({ key: 'christmas-2026', mode }); snowShield: the Christmas snow does not fall over the 3D view
+  skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false },
   inGameDefaults: {
     enabled: true,
     fullscreen: true,

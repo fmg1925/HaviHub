@@ -1206,10 +1206,15 @@ export default function SeasonLayer() {
   const [notice, setNotice] = useState(null);
   // how much the snow shows (Ajustes → Temas, during Christmas); the slider
   // there changes the same variable while it is dragged
-  const snowOpacity = config && Number.isFinite(Number(config.snowOpacity)) ? Math.min(100, Math.max(0, Number(config.snowOpacity))) : 100;
+  const snowOpacity = config && Number.isFinite(Number(config.snowOpacity)) ? Math.min(100, Math.max(0, Number(config.snowOpacity))) : 20;
   useEffect(() => {
     document.documentElement.style.setProperty("--snow-opacity", String(snowOpacity / 100));
   }, [snowOpacity]);
+  // and the scene along the bottom (trees, pumpkins, the city), each season its own
+  const backdrop = config && config.backdropOpacity && Number.isFinite(Number(config.backdropOpacity[season])) ? Math.min(100, Math.max(0, Number(config.backdropOpacity[season]))) : 40;
+  useEffect(() => {
+    document.documentElement.style.setProperty("--backdrop-opacity", String(backdrop / 100));
+  }, [backdrop]);
   useSnowShield(season === "christmas" && !reduce);
 
   useEffect(() => {

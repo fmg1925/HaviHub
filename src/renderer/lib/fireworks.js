@@ -98,8 +98,8 @@ function heartOutline() {
   }
   return pts;
 }
-const STAR = starOutline();
-const HEART = heartOutline();
+export const STAR = starOutline();
+export const HEART = heartOutline();
 
 const DRAG = 0.969; // per frame (60 fps)
 const GRAVITY = 0.011;

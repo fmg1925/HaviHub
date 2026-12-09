@@ -1595,5 +1595,13 @@ export default {
  "El log está vacío.": "The log is empty.",
  "Cada uno se pone solo en sus fechas y después vuelve tu tema.": "Each one turns on by itself on its dates, then your theme comes back.",
  "Ancho de la vista de la skin": "Skin view width",
- "Arrastra para cambiar el ancho": "Drag to change the width"
+ "Arrastra para cambiar el ancho": "Drag to change the width",
+ "Fuegos artificiales": "Fireworks",
+ "La nieve cae sobre la vista — quitarla de aquí": "The snow falls over the view — keep it off here",
+ "La nieve no cae sobre la vista — hacer que caiga": "The snow doesn't fall over the view — let it fall",
+ "Navidad nevada": "Snowy Christmas",
+ "Noche de tormenta": "Stormy night",
+ "Se aplican a tus perfiles al jugar. Lo que cambies dentro del juego se mantiene mientras no cambies ese ajuste aquí.": "Applied to your profiles when you play. What you change in the game stays as long as you don't change that setting here.",
+ "Si está desactivado, Havi Hub no toca los ajustes del juego": "When off, Havi Hub leaves the game's settings alone",
+ "Opacidad del fondo de abajo": "Opacity of the scene at the bottom"
 };

@@ -75,7 +75,7 @@ export function Popover({ anchor, point, open, onClose, align = 'left', side = '
 export function MenuItem({ icon, label, onClick, danger, disabled, right, external, checked, hint }) {
   return (
     <button className={`menu-item${danger ? ' danger' : ''}`} disabled={disabled} onClick={onClick}>
-      {icon !== undefined ? <span className="menu-icon">{icon ? <Icon name={icon} size={20} /> : null}</span> : null}
+      {icon !== undefined ? <span className="menu-icon">{typeof icon === 'string' ? <Icon name={icon} size={20} /> : icon || null}</span> : null}
       <span className="menu-label">
         {label}
         {hint ? <small>{hint}</small> : null}

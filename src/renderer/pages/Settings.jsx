@@ -619,8 +619,8 @@ export default function Settings() {
           {section === 'minecraft' ? (
             <>
               <h1>Minecraft</h1>
-              <Section title={t('Ajustes del juego por defecto')} desc={t('Se escriben en el options.txt de cada perfil nuevo que crees o instales.')}>
-                <Field label={t('Personalizar los ajustes del juego')} hint={t('Si está desactivado, los perfiles nuevos usan los ajustes por defecto de Minecraft')}>
+              <Section title={t('Ajustes del juego por defecto')} desc={t('Se aplican a tus perfiles al jugar. Lo que cambies dentro del juego se mantiene mientras no cambies ese ajuste aquí.')}>
+                <Field label={t('Personalizar los ajustes del juego')} hint={t('Si está desactivado, Havi Hub no toca los ajustes del juego')}>
                   <Toggle checked={igd.enabled} onChange={(v) => setIgd({ enabled: v })} />
                 </Field>
                 <div className={igd.enabled ? '' : 'disabled-block'}>
@@ -1203,7 +1203,19 @@ function SeasonsSection({ app, config, cset }) {
                     <Toggle checked={seasons.scares !== false} disabled={!on} onChange={(v) => set({ scares: v })} />
                   </div>
                 ) : null}
-                {r.id === 'christmas' && app.season === 'christmas' && !app.seasonPreview ? <SnowOpacity value={config.snowOpacity} onCommit={(v) => cset({ snowOpacity: v })} /> : null}
+                {r.id === 'christmas' && app.season === 'christmas' && !app.seasonPreview ? (
+                  <SeasonOpacity title={t('Opacidad de la nieve')} value={config.snowOpacity} usual={20} cssVar="--snow-opacity" none={t('Sin nieve')} onCommit={(v) => cset({ snowOpacity: v })} />
+                ) : null}
+                {r.id === app.season && !app.seasonPreview ? (
+                  <SeasonOpacity
+                    title={t('Opacidad del fondo de abajo')}
+                    value={(config.backdropOpacity || {})[r.id]}
+                    usual={40}
+                    cssVar="--backdrop-opacity"
+                    none={t('Sin fondo')}
+                    onCommit={(v) => cset({ backdropOpacity: { [r.id]: v } })}
+                  />
+                ) : null}
               </div>
             );
           })}
@@ -1213,25 +1225,25 @@ function SeasonsSection({ app, config, cset }) {
   );
 }
 
-// How much the Christmas snow shows: only while Havi Hub's Christmas is on.
-// The snow changes while the thumb is dragged; the setting is saved when it
-// is let go.
-function SnowOpacity({ value, onCommit }) {
-  const saved = Number.isFinite(Number(value)) ? Number(value) : 100;
+// How much the Christmas snow, or the scene along the bottom, shows: only
+// while that season of Havi Hub is on. It changes while the thumb is dragged;
+// the setting is saved when it is let go.
+function SeasonOpacity({ title, value, usual, cssVar, none, onCommit }) {
+  const saved = Number.isFinite(Number(value)) ? Number(value) : usual;
   const [draft, setDraft] = useState(null);
   const shown = draft === null ? saved : draft;
-  const live = (v) => document.documentElement.style.setProperty('--snow-opacity', String(v / 100));
+  const live = (v) => document.documentElement.style.setProperty(cssVar, String(v / 100));
   return (
     <div className="season-sub snow-opacity">
       <div className="season-text">
-        <strong>{t('Opacidad de la nieve')}</strong>
+        <strong>{title}</strong>
       </div>
       <Slider
         value={shown}
         min={0}
         max={100}
         step={5}
-        format={(v) => (v === 0 ? t('Sin nieve') : `${v}%`)}
+        format={(v) => (v === 0 ? none : `${v}%`)}
         onChange={(v) => {
           setDraft(v);
           live(v);
