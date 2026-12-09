@@ -332,18 +332,6 @@ button.mr-crumb:hover {
   background: var(--accent);
   border: 2px solid var(--sidebar);
 }
-.mr-nav-season {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 2.5rem;
-  margin-bottom: 0.125rem;
-  border-radius: var(--mr-r-md);
-}
-.mr-nav-season:hover {
-  background: var(--surface2);
-}
 
 /* the page panel */
 .mr-contents {

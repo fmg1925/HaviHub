@@ -770,10 +770,34 @@ static const wchar_t *g_instDir, *g_mcDir;
 
 static BOOL startsWithI(const wchar_t *s, const wchar_t *p) { return !_wcsnicmp(s, p, wcslen(p)); }
 
+// Where an open file or folder really is, past junctions, links and short
+// (8.3) names, as C:\\… ('' if it isn't on a drive of this computer)
+static BOOL handlePath(HANDLE h, wchar_t *out, size_t cap) {
+  wchar_t buf[MAX_PATH * 4 + 8];
+  DWORD n = GetFinalPathNameByHandleW(h, buf, MAX_PATH * 4 + 8, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if (!n || n >= MAX_PATH * 4 + 8) return FALSE;
+  const wchar_t *p = buf;
+  if (!wcsncmp(p, L"\\\\?\\", 4)) p += 4;
+  if (!(iswalpha(p[0]) && p[1] == L':' && p[2] == L'\\')) return FALSE;  // \\?\\UNC\\…: a network share
+  if (wcslen(p) >= cap) return FALSE;
+  wcscpy(out, p);
+  return TRUE;
+}
+
+static BOOL realPath(const wchar_t *p, wchar_t *out, size_t cap) {
+  HANDLE h = CreateFileW(p, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  if (h == INVALID_HANDLE_VALUE) return FALSE;
+  BOOL ok = handlePath(h, out, cap);
+  CloseHandle(h);
+  return ok;
+}
+
+// full: a real path (handlePath). The folder is compared by where it
+// really is too (a games folder that is a junction to another disk…).
 static BOOL insideDir(const wchar_t *full, const wchar_t *dir) {
   if (!dir || !*dir) return FALSE;
   wchar_t d[MAX_PATH * 4];
-  if (!GetFullPathNameW(dir, MAX_PATH * 4, d, NULL)) return FALSE;
+  if (!realPath(dir, d, MAX_PATH * 4) && !GetFullPathNameW(dir, MAX_PATH * 4, d, NULL)) return FALSE;
   size_t n = wcslen(d);
   while (n && (d[n - 1] == L'\\' || d[n - 1] == L'/')) d[--n] = 0;
   return !_wcsnicmp(full, d, n) && (full[n] == 0 || full[n] == L'\\');
@@ -833,10 +857,106 @@ static BOOL uriToPath(const wchar_t *uri, wchar_t *out, size_t cap) {
     if (*c < 32 || *c == L'"' || *c == L'*' || *c == L'?' || *c == L'<' || *c == L'>' || *c == L'|') return FALSE;
   }
   if (!(iswalpha(path[0]) && path[1] == L':' && path[2] == L'\\')) return FALSE;
+  // no ':' after the drive: a file's hidden streams (x.txt:y)
+  if (wcschr(path + 2, L':')) return FALSE;
   return GetFullPathNameW(path, (DWORD)cap, out, NULL) > 0;
 }
 
+// Opening a file: a copy of it, read from the very file that was checked,
+// in a folder of the person's own the game can't reach (it can't change it
+// or swap it afterwards). A picture must really be one (its first bytes).
+static BOOL viewCopy(HANDLE src, const wchar_t *name, BOOL picture, wchar_t *out, size_t cap) {
+  LARGE_INTEGER size;
+  if (!GetFileSizeEx(src, &size) || size.QuadPart > 256LL * 1024 * 1024) return FALSE;
+  BYTE head[8] = {0};
+  DWORD got = 0;
+  if (!ReadFile(src, head, 8, &got, NULL)) return FALSE;
+  if (picture) {
+    static const BYTE png[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    BOOL ok = (got >= 8 && !memcmp(head, png, 8)) || (got >= 3 && head[0] == 0xff && head[1] == 0xd8 && head[2] == 0xff) || (got >= 4 && !memcmp(head, "GIF8", 4));
+    if (!ok) return FALSE;
+  }
+  wchar_t tmp[MAX_PATH], dir[MAX_PATH * 2];
+  if (!GetTempPathW(MAX_PATH, tmp)) return FALSE;
+  _snwprintf(dir, MAX_PATH * 2 - 1, L"%lsHaviHub-view-%lu-%llu", tmp, GetCurrentProcessId(), (unsigned long long)GetTickCount64());
+  dir[MAX_PATH * 2 - 1] = 0;
+  if (!CreateDirectoryW(dir, NULL)) return FALSE;
+  if ((size_t)_snwprintf(out, cap - 1, L"%ls\\%ls", dir, name) >= cap - 1) return FALSE;
+  out[cap - 1] = 0;
+  HANDLE dst = CreateFileW(out, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (dst == INVALID_HANDLE_VALUE) return FALSE;
+  BOOL ok = TRUE;
+  DWORD put;
+  if (got && (!WriteFile(dst, head, got, &put, NULL) || put != got)) ok = FALSE;
+  static BYTE buf[65536];
+  while (ok) {
+    if (!ReadFile(src, buf, sizeof(buf), &got, NULL)) ok = FALSE;
+    else if (!got) break;
+    else if (!WriteFile(dst, buf, got, &put, NULL) || put != got) ok = FALSE;
+  }
+  CloseHandle(dst);
+  if (!ok) DeleteFileW(out);
+  return ok;
+}
+
+// copies opened for an earlier game, after half a day
+static void sweepViews(void) {
+  wchar_t tmp[MAX_PATH], pat[MAX_PATH * 2];
+  if (!GetTempPathW(MAX_PATH, tmp)) return;
+  _snwprintf(pat, MAX_PATH * 2 - 1, L"%lsHaviHub-view-*", tmp);
+  pat[MAX_PATH * 2 - 1] = 0;
+  WIN32_FIND_DATAW fd;
+  HANDLE f = FindFirstFileW(pat, &fd);
+  if (f == INVALID_HANDLE_VALUE) return;
+  FILETIME now;
+  GetSystemTimeAsFileTime(&now);
+  ULONGLONG t = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
+  do {
+    ULONGLONG w = ((ULONGLONG)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime;
+    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || t - w < 12ULL * 3600 * 10000000) continue;
+    wchar_t dir[MAX_PATH * 2], inner[MAX_PATH * 2];
+    _snwprintf(dir, MAX_PATH * 2 - 1, L"%ls%ls", tmp, fd.cFileName);
+    dir[MAX_PATH * 2 - 1] = 0;
+    _snwprintf(inner, MAX_PATH * 2 - 1, L"%ls\\*", dir);
+    inner[MAX_PATH * 2 - 1] = 0;
+    WIN32_FIND_DATAW in;
+    HANDLE g = FindFirstFileW(inner, &in);
+    if (g != INVALID_HANDLE_VALUE) {
+      do {
+        if (in.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        wchar_t file[MAX_PATH * 3];
+        _snwprintf(file, MAX_PATH * 3 - 1, L"%ls\\%ls", dir, in.cFileName);
+        file[MAX_PATH * 3 - 1] = 0;
+        DeleteFileW(file);
+      } while (FindNextFileW(g, &in));
+      FindClose(g);
+    }
+    RemoveDirectoryW(dir);
+  } while (FindNextFileW(f, &fd));
+  FindClose(f);
+}
+
+// A few at once, then one every 3 seconds: a mod can't flood the desktop
+// with windows (what is refused doesn't count)
+static int g_openTokens = 5;
+static ULONGLONG g_openLast;
+static BOOL mayOpenNow(void) {
+  ULONGLONG now = GetTickCount64();
+  if (!g_openLast) g_openLast = now;
+  ULONGLONG add = (now - g_openLast) / 3000;
+  if (add) {
+    g_openTokens += add > 5 ? 5 : (int)add;
+    g_openLast += add * 3000;
+    if (g_openTokens > 5) {
+      g_openTokens = 5;
+      g_openLast = now;
+    }
+  }
+  return g_openTokens > 0;
+}
+
 static void openForGame(const wchar_t *uri) {
+  if (!mayOpenNow()) return;
   while (*uri == L' ' || *uri == L'"') uri++;
   wchar_t v[4096];
   _snwprintf(v, 4095, L"%ls", uri);
@@ -846,21 +966,45 @@ static void openForGame(const wchar_t *uri) {
   if (startsWithI(v, L"http://") || startsWithI(v, L"https://")) {
     for (wchar_t *c = v; *c; c++)
       if (*c <= 32 || *c == L'"' || *c == 127) return;
+    g_openTokens--;
     ShellExecuteW(NULL, L"open", v, NULL, NULL, SW_SHOWNORMAL);
     say(L"Havi Hub sandbox: opened a link for the game.");
     return;
   }
-  wchar_t full[MAX_PATH * 4];
-  if (!uriToPath(v, full, MAX_PATH * 4)) return;
-  DWORD attrs = GetFileAttributesW(full);
+  wchar_t asked[MAX_PATH * 4], full[MAX_PATH * 4];
+  if (!uriToPath(v, asked, MAX_PATH * 4)) return;
+  // what is checked and opened is where the path really leads (a junction
+  // or a link in the game folder can't lead somewhere else)
+  // (shared for writing: the game keeps its log open while it plays; not
+  // for deleting: the file can't be swapped while it is copied)
+  DWORD attrs = GetFileAttributesW(asked);
   if (attrs == INVALID_FILE_ATTRIBUTES) return;
-  if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
-    if (!mayOpenFolder(full)) return;
-    ShellExecuteW(NULL, L"explore", full, NULL, NULL, SW_SHOWNORMAL);
-  } else {
-    if (!insideDir(full, g_mcDir) || !safeFileType(full)) return;
-    ShellExecuteW(NULL, L"open", full, NULL, NULL, SW_SHOWNORMAL);
+  DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | ((attrs & FILE_ATTRIBUTE_DIRECTORY) ? FILE_SHARE_DELETE : 0);
+  HANDLE h = CreateFileW(asked, GENERIC_READ, share, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  if (h == INVALID_HANDLE_VALUE) return;
+  BY_HANDLE_FILE_INFORMATION info;
+  if (!GetFileInformationByHandle(h, &info) || !handlePath(h, full, MAX_PATH * 4)) {
+    CloseHandle(h);
+    return;
   }
+  if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+    CloseHandle(h);
+    if (!mayOpenFolder(full)) return;
+    g_openTokens--;
+    ShellExecuteW(NULL, L"explore", full, NULL, NULL, SW_SHOWNORMAL);
+    say(L"Havi Hub sandbox: opened %ls for the game.", full);
+    return;
+  }
+  const wchar_t *name = wcsrchr(full, L'\\');
+  name = name ? name + 1 : full;
+  const wchar_t *dot = wcsrchr(name, L'.');
+  BOOL picture = dot && _wcsicmp(dot, L".txt") && _wcsicmp(dot, L".log");
+  wchar_t copy[MAX_PATH * 4];
+  BOOL ok = insideDir(full, g_mcDir) && safeFileType(full) && viewCopy(h, name, picture, copy, MAX_PATH * 4);
+  CloseHandle(h);
+  if (!ok) return;
+  g_openTokens--;
+  ShellExecuteW(NULL, L"open", copy, NULL, NULL, SW_SHOWNORMAL);
   say(L"Havi Hub sandbox: opened %ls for the game.", full);
 }
 
@@ -1184,6 +1328,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   HANDLE keeper = NULL;
   if (isolate) {
     g_gamePid = pi.dwProcessId;
+    sweepViews();
     keeper = CreateThread(NULL, 0, keepPointer, NULL, 0, NULL);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
   }

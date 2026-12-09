@@ -20,7 +20,7 @@ import { timeAgo } from '../lib/format.js';
 import MrSocials from './MrSocials.jsx';
 import { useDropTarget } from '../lib/instanceDrag.js';
 import { capturingInput } from '../lib/inputCapture.js';
-import { MrNavDecor, MrTitleDecor } from './MrSeasonal.jsx';
+import { MrTitleDecor } from './MrSeasonal.jsx';
 import { SeasonBackdrop } from '../components/Seasonal.jsx';
 
 // ---------------------------------------------------------------- sidebar slot
@@ -226,7 +226,6 @@ function NavBar() {
   });
   return (
     <nav className="mr-navbar" ref={navRef}>
-      <MrNavDecor />
       <div className={`mr-navbtn-wrap ${libOver ? 'drop' : ''}`} {...libProps}>
         <NavButton icon="play" label={t('Inicio')} active={page === 'home' || page === 'library'} sub={inInstance} onClick={() => navigate({ page: 'library' })} />
       </div>

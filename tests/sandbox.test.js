@@ -136,14 +136,29 @@ test("the Linux sandbox gives the graphics card whole, and every place a driver 
   assert.ok(!args.includes('libgamemodeauto.so.0'));
 });
 
+test("the Linux sandbox never gets the person's keys, browsers or Steam account, even through a variable", () => {
+  const links = { '/opt/mylibs': '/home/ana/.ssh' };
+  const env = { LD_LIBRARY_PATH: '/home/ana/.ssh/x:/home/ana/.local/share:/home/ana/.local/share/Steam:/home/ana/.local/share/Steam/ubuntu12_64:/home/ana/.mozilla/firefox:/home/ana/.config/google-chrome/Default', VK_LAYER_PATH: '/opt/mylibs:/home/ana/.steam/steam/config', LD_PRELOAD: '/home/ana/.local/share/Steam/ubuntu12_64/gameoverlayrenderer.so' };
+  const args = sb.linuxArgs({ ro: [], rw: [], network: true, env, home: '/home/ana', lstat: () => null, readdir: () => [], realpath: (p) => links[p] || '' });
+  const given = args.flatMap((a, i) => (a === '--ro-bind-try' ? [args[i + 1]] : []));
+  for (const d of ['/home/ana/.ssh/x', '/home/ana/.local/share', '/home/ana/.local/share/Steam', '/home/ana/.mozilla/firefox', '/home/ana/.config/google-chrome/Default', '/opt/mylibs', '/home/ana/.steam/steam/config']) assert.ok(!given.includes(d), d);
+  // Steam's libraries and overlay still can be
+  assert.ok(given.includes('/home/ana/.local/share/Steam/ubuntu12_64'));
+  assert.ok(given.includes('/home/ana/.local/share/Steam/ubuntu12_64/gameoverlayrenderer.so'));
+});
+
 test("links and folders the game asks to open go through the wrapper, outside the sandbox", () => {
   const script = sb.linuxScript({ bwrap: 'bwrap', args: [], shims: '/u/sandbox/bin', open: ['/home/a/Downloads'] });
   // the game's xdg-open is the shim, and the pipe is the only way out
-  assert.match(script, /--ro-bind "\$shims" \/run\/havihub\/bin --bind "\$ipc" \/run\/havihub\/ipc --setenv PATH "\/run\/havihub\/bin:/);
+  assert.match(script, /--ro-bind "\$shims" \/run\/havihub\/bin --bind "\$ipc\/open" \/run\/havihub\/ipc\/open --setenv PATH "\/run\/havihub\/bin:/);
   // only web pages, the folders it may use and pictures or text in its game folder
   assert.match(script, /http:\/\/\*\|https:\/\/\*\)/);
   assert.match(script, /for d in "\$mreal" "\$ireal" '\/home\/a\/Downloads'; do/);
-  assert.match(script, /\*\.png\|[^\n]*\*\.txt\|\*\.log\) ;;/);
+  assert.match(script, /\*\.png\|\*\.PNG\) kind=png ;;/);
+  assert.match(script, /\*\.txt\|\*\.log\) kind=text ;;/);
+  // a private copy is what gets checked and opened
+  assert.match(script, /cp -P -- "\$r" "\$f"/);
+  assert.match(script, /xdg-open "\$f"/);
   // the game's exit code comes back, and the pipe closes with it
   assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\nexit \$code/);
   assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);

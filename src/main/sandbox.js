@@ -225,7 +225,7 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   // drivers, Vulkan layers and libraries that the person's environment
   // points to (a Mesa of their own, an ICD file…), read-only
   for (const p of envPaths(env)) {
-    if (inSystem(p) || !safeToGive(p, home, protect)) continue;
+    if (inSystem(p) || !safeToGive(p, home, protect, realpath)) continue;
     add('--ro-bind-try', p, p);
   }
   for (const p of ro) for (const q of both(p)) add('--ro-bind-try', q, q);
@@ -248,17 +248,33 @@ function envPaths(env) {
   return [...new Set(out)];
 }
 
+// Folders of the home folder with the person's keys, passwords, browsers'
+// sessions and accounts (Steam's included): never in the sandbox, even if a
+// variable names one of them or a folder that holds one. (Steam's libraries
+// and overlay, in its own subfolders, still can be: a game started from
+// Steam keeps them.)
+const PRIVATE = ['.ssh', '.gnupg', '.pki', '.password-store', '.mozilla', '.librewolf', '.waterfox', '.thunderbird', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/microsoft-edge', '.config/vivaldi', '.config/opera', '.config/discord', '.config/Signal', '.config/keepassxc', '.config/Bitwarden', '.config/gh', '.config/rclone', '.local/share/keyrings', '.local/share/kwalletd', '.local/share/Steam/config', '.local/share/Steam/userdata', '.steam/steam/config', '.steam/steam/userdata', '.var/app/com.valvesoftware.Steam/.local/share/Steam/config', '.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata', '.var/app/org.mozilla.firefox', '.var/app/com.google.Chrome', '.var/app/org.chromium.Chromium', '.var/app/com.brave.Browser', '.var/app/com.discordapp.Discord', '.aws', '.kube', '.docker', '.netrc', '.git-credentials'];
+
 // Not the home folder, nor a folder above it, nor one of its first-level
 // folders (~/.config, ~/.local: they hold every app's data), nor a folder
-// that holds Havi Hub's own data
-function safeToGive(p, home, protect) {
+// that holds Havi Hub's own data or the person's private data (PRIVATE).
+// Where a link leads counts too.
+function safeToGive(p, home, protect, realpath = safeRealpath) {
   if (p === '/' || !px.isAbsolute(p)) return false;
-  if (home) {
-    if (p === home || home.startsWith(`${p}/`)) return false;
-    if (p.startsWith(`${home}/`) && px.relative(home, p).split('/').length < 2) return false;
-    if (p.startsWith(`${home}/.local/`) && px.relative(home, p).split('/').length < 3) return false;
+  const real = realpath(p);
+  for (const q of real && real !== p ? [p, real] : [p]) {
+    if (q === '/') return false;
+    if (home) {
+      if (q === home || home.startsWith(`${q}/`)) return false;
+      if (q.startsWith(`${home}/`) && px.relative(home, q).split('/').length < 2) return false;
+      if (q.startsWith(`${home}/.local/`) && px.relative(home, q).split('/').length < 3) return false;
+      for (const d of PRIVATE.map((f) => px.join(home, f))) {
+        if (q === d || q.startsWith(`${d}/`) || d.startsWith(`${q}/`)) return false;
+      }
+    }
+    if (protect.some((d) => d && (q === d || String(d).startsWith(`${q}/`)))) return false;
   }
-  return !protect.some((d) => d && (p === d || String(d).startsWith(`${p}/`)));
+  return true;
 }
 
 function safeLstat(p) {
@@ -354,6 +370,7 @@ open_for_game() {
     *[[:cntrl:]]*) return ;;
     http://*|https://*)
       case "$u" in *[[:space:]\\"\\'\\\`\\\\\\<\\>]*) return ;; esac
+      opened=1
       xdg-open "$u" >/dev/null 2>&1 &
       return ;;
     file://*) p=\${u#file://} ;;
@@ -364,6 +381,7 @@ open_for_game() {
   case "$p" in /*) ;; *) return ;; esac
   p=$(printf '%s' "$p" | LC_ALL=C awk 'BEGIN { for (i = 0; i < 256; i++) h[sprintf("%02x", i)] = i }
     { s = $0; o = ""; while (match(s, /%[0-9A-Fa-f][0-9A-Fa-f]/)) { o = o substr(s, 1, RSTART - 1) sprintf("%c", h[tolower(substr(s, RSTART + 1, 2))]); s = substr(s, RSTART + 3) } printf "%s", o s }')
+  case "$p" in *[[:cntrl:]]*) return ;; esac
   r=$(readlink -f -- "$p" 2>/dev/null) || return
   if [ -d "$r" ]; then
     ok=""
@@ -371,13 +389,37 @@ open_for_game() {
       inside "$r" "$d" && ok=1
     done
     [ -n "$ok" ] || return
-  elif [ -f "$r" ]; then
-    inside "$r" "$mreal" || return
-    case "$r" in *.png|*.PNG|*.jpg|*.JPG|*.jpeg|*.JPEG|*.gif|*.GIF|*.txt|*.log) ;; *) return ;; esac
-  else
+    opened=1
+    xdg-open "$r" >/dev/null 2>&1 &
     return
   fi
-  xdg-open "$r" >/dev/null 2>&1 &
+  [ -f "$r" ] || return
+  inside "$r" "$mreal" || return
+  case "$r" in
+    *.png|*.PNG) kind=png ;;
+    *.jpg|*.JPG|*.jpeg|*.JPEG) kind=jpg ;;
+    *.gif|*.GIF) kind=gif ;;
+    *.txt|*.log) kind=text ;;
+    *) return ;;
+  esac
+  # A copy out of the game's reach, of what is checked and opened: the game
+  # can't change it or turn it into a link afterwards, and it can't be run
+  # (no execute permission). It must really be what its name says: a picture
+  # by its first bytes; a text that is not a script nor a desktop launcher
+  # (some file managers go by the contents, not by the name).
+  view=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-view.XXXXXX" 2>/dev/null) || return
+  f="$view/\${r##*/}"
+  if ! cp -P -- "$r" "$f" 2>/dev/null || [ -L "$f" ] || [ ! -f "$f" ]; then rm -rf -- "$view"; return; fi
+  chmod 600 -- "$f"
+  head=$(head -c 8 -- "$f" | od -An -tx1 | tr -d ' \\n')
+  case "$kind:$head" in
+    png:89504e470d0a1a0a|jpg:ffd8ff*|gif:47494638*) ;;
+    text:2321*) rm -rf -- "$view"; return ;;
+    text:*) if grep -qs '^[[:space:]]*\\[Desktop Entry\\]' "$f"; then rm -rf -- "$view"; return; fi ;;
+    *) rm -rf -- "$view"; return ;;
+  esac
+  opened=1
+  xdg-open "$f" >/dev/null 2>&1 &
 }
 ipc=""
 shims=${shq(shims)}
@@ -390,11 +432,30 @@ if [ -n "$ipc" ]; then
   exec 9<>"$ipc/open"
   (
     exec 9>&-
-    while IFS= read -r uri; do open_for_game "$uri"; done <"$ipc/open"
+    # a few at once, then one every 3 seconds: a mod can't flood the
+    # desktop with windows (what is refused doesn't count)
+    tokens=5
+    last=$(date +%s)
+    while IFS= read -r uri; do
+      now=$(date +%s)
+      add=$(( (now - last) / 3 ))
+      if [ "$add" -gt 0 ]; then
+        tokens=$((tokens + add))
+        last=$((last + add * 3))
+        [ "$tokens" -gt 5 ] && tokens=5 && last=$now
+      fi
+      [ "$tokens" -gt 0 ] || continue
+      opened=""
+      open_for_game "$uri"
+      [ -n "$opened" ] && tokens=$((tokens - 1))
+    done <"$ipc/open"
     rm -rf -- "$ipc"
   ) </dev/null >/dev/null 2>&1 &
-  set -- --ro-bind "$shims" /run/havihub/bin --bind "$ipc" /run/havihub/ipc --setenv PATH "/run/havihub/bin:\${PATH:-/usr/bin:/bin}" "$@"
+  # in the sandbox, only the pipe (not the folder it is in)
+  set -- --ro-bind "$shims" /run/havihub/bin --bind "$ipc/open" /run/havihub/ipc/open --setenv PATH "/run/havihub/bin:\${PATH:-/usr/bin:/bin}" "$@"
 fi
+# copies opened for an earlier game (see open_for_game), after a while
+find "\${XDG_RUNTIME_DIR:-/tmp}" -maxdepth 1 -name 'havihub-view.*' -mmin +720 -exec rm -rf -- {} + 2>/dev/null
 echo "Havi Hub: the game runs in a sandbox (bubblewrap)." >&2
 ${shq(bwrap)} \\
   ${fixed} \\
