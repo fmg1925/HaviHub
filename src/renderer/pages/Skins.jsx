@@ -412,7 +412,18 @@ export default function Skins() {
       viewer.render();
     });
     ro.observe(wrapRef.current);
+    let typed = '';
+    const onKey = (e) => {
+      const el = e.target;
+      if (e.ctrlKey || e.metaKey || e.altKey || !/^[a-z]$/i.test(e.key) || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+      typed = (typed + e.key.toLowerCase()).slice(-9);
+      let h = 2166136261;
+      for (const c of typed) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+      if (h === 3242111069 && skyRef.current) skyRef.current.summon();
+    };
+    window.addEventListener('keydown', onKey);
     return () => {
+      window.removeEventListener('keydown', onKey);
       ro.disconnect();
       io.disconnect();
       skyRef.current.dispose();

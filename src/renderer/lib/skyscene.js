@@ -29,11 +29,29 @@ const SKY = {
   newyear: { top: '#02030a', horizon: '#0a0f1f', light: [0.3, 0.34, 0.5], cloud: [0.16, 0.19, 0.3] },
 };
 // what each scene has
+// What decorates each festive scene, all of it the game's own blocks, put
+// here and there on the ground (chance: of a column having one):
+//   a snowman (two snow blocks and a carved pumpkin, as one is built in the
+//   game), cobwebs and dead bushes, mossy cobblestone graves, glowstone and
+//   lit redstone lamps
+const PROPS = {
+  christmas: [{ stack: ['block/snow', 'block/snow', 'pumpkin:block/carved_pumpkin'], chance: 0.004 }],
+  halloween: [
+    { cross: 'block/cobweb', chance: 0.01 },
+    { cross: 'block/dead_bush', chance: 0.018 },
+    { stack: ['block/mossy_cobblestone'], chance: 0.005 },
+  ],
+  newyear: [
+    { stack: ['block/glowstone'], chance: 0.004, glow: true },
+    { stack: ['block/redstone_lamp_on'], chance: 0.003, glow: true },
+  ],
+};
+
 const SCENES = {
   day: { sun: true },
   night: { moon: true, stars: true },
   christmas: { snowy: true, weather: 'snow' },
-  halloween: { weather: 'rain', storm: true, watcher: true, pumpkins: true, trees: 0.03 },
+  halloween: { weather: 'rain', storm: true, watcher: true, pumpkins: true, trees: 0.05 },
   newyear: { moon: true, stars: true, fireworks: true },
 };
 // the festive scenes: each one only in its season (lib/store.jsx's season)
@@ -74,8 +92,6 @@ function heightAt(x, z) {
 }
 const isTree = (x, z, p = 0.014) => Math.abs(x) >= 5 && hash(x, z, 7) < p && hash(x - 1, z, 7) >= p && hash(x, z - 1, 7) >= p;
 // at Halloween, besides: a tree beside the path every few blocks, on both sides (someone always has one to hide behind)
-const mod = (a, n) => ((a % n) + n) % n;
-const isWatchTree = (x, z) => (x === 6 && mod(z, 9) === 0) || (x === -6 && mod(z, 9) === 4);
 
 function gradientTexture(top, horizon) {
   const cv = document.createElement('canvas');
@@ -118,6 +134,26 @@ function pixelTexture(canvas) {
   return tex;
 }
 
+// See the end of SkyScene.build
+function edgeFog(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vEdge;').replace(
+    '#include <fog_vertex>',
+    `#include <fog_vertex>
+  vec4 edgeAt = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  edgeAt = instanceMatrix * edgeAt;
+#endif
+  vEdge = length( ( modelMatrix * edgeAt ).xz );`,
+  );
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEdge;').replace(
+    '#include <fog_fragment>',
+    `#ifdef USE_FOG
+  float fogFactor = max( smoothstep( fogNear, fogFar, vFogDepth ), smoothstep( ${(BLOCK * (R - 9)).toFixed(1)}, ${(BLOCK * (R - 1)).toFixed(1)}, vEdge ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif`,
+  );
+}
+
 export class SkyScene {
   constructor(viewer) {
     this.viewer = viewer;
@@ -128,7 +164,7 @@ export class SkyScene {
     this.cell = null; // the whole block the terrain was last laid out for
     this.cloudDrift = 0;
     this.last = performance.now();
-    this.saved = { far: viewer.camera.far, near: viewer.camera.near, polar: viewer.controls.maxPolarAngle, global: viewer.globalLight.intensity };
+    this.saved = { far: viewer.camera.far, near: viewer.camera.near, polar: viewer.controls.maxPolarAngle, global: viewer.globalLight.intensity, distance: viewer.controls.maxDistance };
     // where the feet are (the model at rest)
     viewer.playerObject.updateMatrixWorld(true);
     this.feet = new THREE.Box3().setFromObject(viewer.playerObject.skin).min.y;
@@ -243,6 +279,33 @@ export class SkyScene {
       m.userData.shade = 1;
       this.lit.push(m);
       this.plants.push(this.instanced(cross, m, 1400));
+    }
+
+    // ---- the scene's decorations (PROPS): only those whose blocks the
+    // game's files have
+    this.props = [];
+    for (const p of PROPS[this.kind] || []) {
+      if (p.cross) {
+        const t = mcTex(p.cross);
+        if (!t) continue;
+        const m = new THREE.MeshBasicMaterial({ map: pixelTexture(t.canvas), alphaTest: 0.5, side: THREE.DoubleSide });
+        m.userData.shade = 1;
+        this.lit.push(m);
+        this.props.push({ ...p, meshes: [this.instanced(cross, m, 200)] });
+        continue;
+      }
+      const names = p.stack.map((n) => n.replace(/^pumpkin:/, ''));
+      if (!names.every((n) => mcTex(n)) || (p.stack.some((n) => n.startsWith('pumpkin:')) && !(mcTex('block/pumpkin_side') && mcTex('block/pumpkin_top')))) continue;
+      const meshes = p.stack.map((n) => {
+        const name = n.replace(/^pumpkin:/, '');
+        const t = this.tex(name);
+        const mats = n.startsWith('pumpkin:')
+          ? this.blockMaterials([this.tex('block/pumpkin_side'), this.tex('block/pumpkin_side'), this.tex('block/pumpkin_top'), this.tex('block/pumpkin_top'), t, this.tex('block/pumpkin_side')])
+          : this.blockMaterials([t, t, t, t, t, t]);
+        if (p.glow) for (const m of mats) m.userData.glow = true;
+        return this.instanced(cube, mats, 200);
+      });
+      this.props.push({ ...p, meshes });
     }
 
     // ---- everything beyond the blocks: the same ground, lost in the distance
@@ -370,31 +433,58 @@ export class SkyScene {
       if (sky.flash) this.skyTex[`${name}:flash`] = gradientTexture(sky.flash.top, sky.flash.horizon);
     }
 
-    // ---- snow or rain, as the game draws its weather: its own picture on
-    // walls around the player that slide down (a few rings, near to far)
-    this.weather = [];
+    // ---- snow or rain, as the game draws its weather: on every column of
+    // blocks around, a strip of its picture standing on the highest block
+    // (the ground or a tree's crown), turned to face the camera, sliding
+    // down at its own pace (snow slowly and swaying, rain fast). The strips
+    // belong to the blocks: walking, they stay where they fall; turning,
+    // only they turn. Far away they fade out, as the game's do.
+    this.weather = null;
     const weatherTex = scene.weather && mcTex(`environment/${scene.weather}`);
     if (weatherTex) {
-      const H = 26; // blocks
-      // (none right in front of the lens: the camera is some 3½ blocks from the player)
-      for (const [r, speed] of [[1.8, 1], [7, 0.9], [12, 0.8]]) {
-        const around = Math.max(8, Math.round(2 * Math.PI * r));
-        const map = pixelTexture(weatherTex.canvas);
-        // one picture is a block wide and four tall
-        map.repeat.set(around, H / 4);
-        const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: scene.weather === 'snow' ? 0.95 : 0.7 });
-        m.userData.shade = scene.weather === 'snow' ? 1.6 : 1.3;
-        this.lit.push(m);
-        const wall = new THREE.Mesh(new THREE.CylinderGeometry(r * BLOCK, r * BLOCK, H * BLOCK, around, 1, true), m);
-        wall.position.y = this.feet + (H / 2 - 2) * BLOCK;
-        wall.userData.speed = speed;
-        wall.userData.phase = r * 0.37;
-        wall.renderOrder = 3;
-        this.group.add(wall);
-        this.weather.push(wall);
-      }
+      const snow = scene.weather === 'snow';
+      const H = 24; // blocks
+      const map = pixelTexture(weatherTex.canvas);
+      // one picture is a block wide and four tall
+      map.repeat.set(1, H / 4);
+      const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: snow ? 0.95 : 0.75 });
+      m.userData.shade = snow ? 1.6 : 1.3;
+      this.lit.push(m);
+      const clock = { value: 0 };
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uClock = clock;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', `#include <common>\nattribute vec4 drop;\nattribute float span;\nuniform float uClock;\nvarying float vFade;`)
+          .replace(
+            '#include <uv_vertex>',
+            `#include <uv_vertex>
+#ifdef USE_MAP
+  vMapUv = ( mapTransform * vec3( uv.x, uv.y * span, 1.0 ) ).xy;
+  vMapUv.y += fract(drop.x + uClock * drop.y);
+  vMapUv.x += drop.z * sin(uClock * 0.45 + drop.x * 6.2831);
+#endif
+  vFade = drop.w * smoothstep(1.0, 0.55, uv.y);`,
+          );
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>\nvarying float vFade;`)
+          .replace('#include <map_fragment>', `#include <map_fragment>\n  diffuseColor.a *= vFade;`);
+      };
+      const geo = new THREE.PlaneGeometry(BLOCK, H * BLOCK);
+      geo.translate(0, (H * BLOCK) / 2, 0);
+      const n = (2 * R + 1) * (2 * R + 1);
+      const drops = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+      drops.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('drop', drops);
+      const spans = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+      spans.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('span', spans);
+      const mesh = new THREE.InstancedMesh(geo, m, n);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 3;
+      this.world.add(mesh);
+      this.weather = { mesh, drops, spans, clock, snow, H };
     }
-    this.weatherKind = weatherTex ? scene.weather : null;
     this.clock = 0;
 
     // ---- the storm: lightning far away, and the flash that lights everything up
@@ -415,7 +505,6 @@ export class SkyScene {
     // blank white eyes (the figure of the old Minecraft legend, as in the
     // Halloween scare)
     this.watcher = null;
-    this.watching = null;
     const blank = scene.watcher && mcTex('entity/steve#blank-eyes');
     if (blank) {
       const w = new PlayerObject();
@@ -424,16 +513,24 @@ export class SkyScene {
       map.minFilter = THREE.NearestFilter;
       w.skin.map = map;
       w.skin.modelType = 'default';
-      // faintly lit by himself, so his white eyes show through the storm
-      w.skin.traverse((o) => {
-        for (const m of [].concat(o.material || [])) {
-          if (!m.emissive) continue;
-          m.emissive.set(0xffffff);
-          m.emissiveMap = map;
-          m.emissiveIntensity = 0.32;
-          m.needsUpdate = true;
-        }
-      });
+      // only his white eyes shine, through the rain and the fog too (the rest
+      // is lit as the night is: hard to make out, until lightning shows him):
+      // the eyes of his own face, on the front of his head
+      const face = blank.canvas.getContext('2d').getImageData(8, 8, 8, 8);
+      const px = face.data;
+      for (let i = 0; i < px.length; i += 4) {
+        if (!(px[i + 3] > 0 && px[i] > 200 && px[i + 1] > 200 && px[i + 2] > 200)) px[i + 3] = 0;
+      }
+      const eyes = document.createElement('canvas');
+      eyes.width = 8;
+      eyes.height = 8;
+      eyes.getContext('2d').putImageData(face, 0, 0);
+      const glow = new THREE.CanvasTexture(eyes);
+      glow.magFilter = THREE.NearestFilter;
+      glow.minFilter = THREE.NearestFilter;
+      const shine = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ map: glow, transparent: true, alphaTest: 0.5, fog: false }));
+      shine.position.set(0, 4, 4.03);
+      w.skin.head.add(shine);
       w.cape.visible = false;
       w.elytra.visible = false;
       w.ears.visible = false;
@@ -444,6 +541,9 @@ export class SkyScene {
       this.world.add(w);
       this.watcher = w;
     }
+    // he shows up now and then (a while after the scene opens, then every
+    // few minutes), and not for long
+    this.seen = { next: rand(45, 90), left: 0, at: null, stare: 0, force: false };
 
     // ---- fireworks: the game's sparks, in its dye colours
     this.fireworks = null;
@@ -470,6 +570,18 @@ export class SkyScene {
       this.fireworks = { frames, parts: [], rockets: [], next: 0.4 };
     }
 
+    // the world comes out of the mist as the game's does at its view
+    // distance: the further from the player, the more of the fog's colour,
+    // all of it at the edge of what is laid out (so nothing shows up there
+    // all at once, walking or turning)
+    this.world.traverse((o) => {
+      if (!o.isMesh || o === this.weather?.mesh) return;
+      for (const m of [].concat(o.material || [])) {
+        if (m.fog === false || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) continue;
+        m.onBeforeCompile = edgeFog;
+      }
+    });
+
     this.cell = null;
     this.setMode(this.mode, this.noneColor);
   }
@@ -485,7 +597,13 @@ export class SkyScene {
     let sl = 0;
     const pk = [0, 0];
     const trees = [];
+    const roof = new Map(); // the highest block of each column with something on the ground (where the weather stops)
+    const lift = (x, z, y) => {
+      const k = x * 1000 + z;
+      if (!(roof.get(k) >= y)) roof.set(k, y);
+    };
     const counts = this.plants.map(() => 0);
+    for (const p of this.props) p.count = 0;
     const put = (mesh, i, x, y, z) => mesh.setMatrixAt(i, m.makeTranslation(x * BLOCK, base + y * BLOCK, z * BLOCK));
     for (let iz = -R; iz <= R; iz++) {
       const wz = iz + cell;
@@ -495,15 +613,15 @@ export class SkyScene {
         // no holes on a slope: earth down to the lowest neighbour
         const low = Math.min(heightAt(ix - 1, wz), heightAt(ix + 1, wz), heightAt(ix, wz - 1), heightAt(ix, wz + 1));
         for (let y = top - 1; y >= low && dn < this.dirt.instanceMatrix.count; y--) put(this.dirt, dn++, ix, y, iz);
-        const watch = Boolean(this.watcher) && isWatchTree(ix, wz);
-        if (watch || isTree(ix, wz, this.treeChance)) {
-          // (the ones someone hides behind are tall oaks: their crown is above his head)
-          const tall = watch ? 7 : this.snowy ? 6 + Math.floor(hash(ix, wz, 11) * 2) : 4 + Math.floor(hash(ix, wz, 11) * 2);
-          if (watch) trees.push({ x: ix, z: wz, top, side: hash(ix, wz, 17) < 0.5 ? -1 : 1 });
+        if (isTree(ix, wz, this.treeChance)) {
+          // (in the storm, tall oaks: someone may stand behind one, under its crown)
+          const tall = this.snowy || this.watcher ? 6 + Math.floor(hash(ix, wz, 11) * 2) : 4 + Math.floor(hash(ix, wz, 11) * 2);
+          trees.push({ x: ix, z: wz, top });
           for (let y = 1; y <= tall && lg < 800; y++) put(this.logs, lg++, ix, top + y, iz);
           const leaf = (dx, dz, ly) => {
             if (lv >= 9000) return;
             put(this.leaves, lv++, ix + dx, top + ly, iz + dz);
+            lift(ix + dx, iz + dz, top + ly);
             // the topmost leaf of each column gets the snow
             const k = `${dx},${dz}`;
             if (this.snowLayers && !capped.has(k) && sl < 4000) {
@@ -539,9 +657,21 @@ export class SkyScene {
               }
             }
           }
+        } else if (Math.abs(ix) > 2 && this.props.some((p, k) => hash(ix, wz, 40 + k) < p.chance)) {
+          const p = this.props.find((q, k) => hash(ix, wz, 40 + k) < q.chance);
+          if (p.cross) {
+            if (p.count < 200) p.meshes[0].setMatrixAt(p.count++, m.makeTranslation(ix * BLOCK, base + top * BLOCK + BLOCK / 2, iz * BLOCK));
+          } else if (p.count < 200) {
+            p.meshes.forEach((mesh, y) => put(mesh, p.count, ix, top + 1 + y, iz));
+            p.count++;
+            lift(ix, iz, top + p.meshes.length);
+          }
         } else if (this.pumpkins && this.pumpkins.length && Math.abs(ix) > 2 && hash(ix, wz, 13) < 0.006) {
           const which = this.pumpkins.length > 1 && hash(ix, wz, 14) < 0.55 ? 1 : 0;
-          if (pk[which] < 300) put(this.pumpkins[which], pk[which]++, ix, top + 1, iz);
+          if (pk[which] < 300) {
+            put(this.pumpkins[which], pk[which]++, ix, top + 1, iz);
+            lift(ix, iz, top + 1);
+          }
         } else if (this.plants.length && Math.abs(ix) > 1) {
           const p = hash(ix, wz, 1);
           const kind = p < 0.2 ? 0 : p < 0.235 && this.plants.length > 1 ? 1 + Math.floor(hash(ix, wz, 2) * (this.plants.length - 1)) : -1;
@@ -562,7 +692,9 @@ export class SkyScene {
     if (this.snowLayers) done(this.snowLayers, sl);
     if (this.pumpkins) this.pumpkins.forEach((mesh, i) => done(mesh, pk[i]));
     this.plants.forEach((mesh, i) => done(mesh, counts[i]));
+    for (const p of this.props) for (const mesh of p.meshes) done(mesh, p.count);
     this.trees = trees;
+    this.roof = roof;
   }
 
   step(dt) {
@@ -579,23 +711,89 @@ export class SkyScene {
     this.world.rotation.y = yaw;
     this.world.position.set(-Math.sin(yaw) * back, this.motion === 'fly' ? -BLOCK * 7 : 0, -Math.cos(yaw) * back);
     this.shadow.position.z = back;
+    // the camera never goes into the ground (a hill behind it, far out)
+    this.world.updateMatrixWorld(true);
+    const lens = this.world.worldToLocal(this.viewer.camera.position.clone());
+    const cx = Math.round(lens.x / BLOCK);
+    const cz = Math.round(lens.z / BLOCK);
+    let ground = -Infinity;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) ground = Math.max(ground, heightAt(cx + dx, cz + dz + cell));
+    const floor = this.feet + ground * BLOCK + BLOCK;
+    if (lens.y < floor) {
+      lens.y = floor;
+      this.viewer.camera.position.copy(this.world.localToWorld(lens));
+      this.viewer.camera.lookAt(this.viewer.controls.target);
+    }
     this.shadow.visible = this.motion !== 'fly';
     // clouds drift west, slowly (0.6 blocks per second in the game)
     const span = this.clouds.userData.span;
     this.cloudDrift = (this.cloudDrift + dt * BLOCK * 0.6) % span;
     this.clouds.position.x = -this.cloudDrift;
     this.clock += dt;
-    // the weather falls (snow slowly and swaying, rain straight and fast)
-    for (const wall of this.weather) {
-      const map = wall.material.map;
-      const snow = this.weatherKind === 'snow';
-      map.offset.y += dt * (snow ? 0.32 : 2.4) * wall.userData.speed;
-      if (snow) map.offset.x = Math.sin(this.clock * 0.45 + wall.userData.phase) * 0.18;
-      map.offset.y %= 1;
-    }
+    if (this.weather) this.stepWeather();
     if (this.storm) this.stepStorm(dt);
-    if (this.watcher) this.placeWatcher();
+    if (this.watcher) this.stepWatcher(dt);
     if (this.fireworks) this.stepFireworks(dt);
+  }
+
+  // The weather's strips, as the game lays them: on each column of blocks
+  // around the camera, standing on its highest block, all turned the same
+  // way (to where the camera looks), fading with the distance as the game's
+  // do, so there is no edge to see from anywhere. A strip near the camera
+  // ends below it (none goes through the lens).
+  stepWeather() {
+    const wt = this.weather;
+    wt.clock.value = this.clock % 1000;
+    this.world.updateMatrixWorld(true);
+    const cam = this.world.worldToLocal(this.viewer.camera.position.clone());
+    const yaw = Math.atan2(cam.x, cam.z); // the camera looks at the player
+    // looking down from above, the strips would be seen edge on, as lines: they fade
+    const look = this.viewer.camera.getWorldDirection(new THREE.Vector3());
+    const level = THREE.MathUtils.smoothstep(Math.hypot(look.x, look.z), 0.25, 0.7);
+    const reach = 13; // blocks
+    const m = new THREE.Matrix4();
+    const one = new THREE.Vector3();
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const roof = this.roof || new Map();
+    const base = this.feet - BLOCK / 2;
+    const d = wt.drops.array;
+    const sp = wt.spans.array;
+    const cx = Math.round(cam.x / BLOCK);
+    const cz = Math.round(cam.z / BLOCK);
+    let i = 0;
+    for (let iz = Math.max(-R, cz - reach); iz <= Math.min(R, cz + reach); iz++) {
+      const wz = iz + this.cell;
+      for (let ix = Math.max(-R, cx - reach); ix <= Math.min(R, cx + reach); ix++) {
+        const x = ix * BLOCK;
+        const z = iz * BLOCK;
+        const across = Math.hypot(x - cam.x, z - cam.z) / BLOCK;
+        if (across > reach) continue;
+        const top = roof.get(ix * 1000 + iz) ?? heightAt(ix, wz);
+        const y0 = base + top * BLOCK + BLOCK / 2;
+        let h = wt.H;
+        if (across < 3) h = Math.min(h, (cam.y - y0) / BLOCK - 2);
+        if (h < 1) continue;
+        const gap = Math.max(0, y0 - cam.y, cam.y - (y0 + h * BLOCK)) / BLOCK;
+        const dist = Math.hypot(across, gap);
+        const fade = level * Math.max(0, 1 - (dist / reach) ** 2) * THREE.MathUtils.smoothstep(dist, 0.8, 2);
+        if (fade <= 0.01) continue;
+        one.set(1, h / wt.H, 1);
+        m.compose(new THREE.Vector3(x, y0, z), q, one);
+        wt.mesh.setMatrixAt(i, m);
+        // each column its own start and pace (as the game's), from where it is
+        const k = i * 4;
+        d[k] = hash(ix, wz, 21);
+        d[k + 1] = wt.snow ? 0.22 + hash(ix, wz, 22) * 0.16 : 1.9 + hash(ix, wz, 22) * 1.2;
+        d[k + 2] = wt.snow ? 0.08 + hash(ix, wz, 23) * 0.12 : 0;
+        d[k + 3] = fade;
+        sp[i] = h / wt.H;
+        i++;
+      }
+    }
+    wt.mesh.count = i;
+    wt.mesh.instanceMatrix.needsUpdate = true;
+    wt.drops.needsUpdate = true;
+    wt.spans.needsUpdate = true;
   }
 
   // Lightning now and then: one to three flashes close together, and the
@@ -637,65 +835,116 @@ export class SkyScene {
     this.bolt.instanceMatrix.needsUpdate = true;
   }
 
-  // Someone behind a tree, in the distance beyond the player: half hidden by
-  // the trunk, looking at whoever looks at the screen. When that tree is too
-  // far behind (walking) or out of sight (turning the view), the next one.
-  placeWatcher() {
+  // Someone behind a tree, now and then: he picks a tree in sight, not too
+  // near, not in the middle of the view and not behind another tree or the
+  // player, and stands behind it, leaning out, turned to where the camera was.
+  // He stays by that tree (walking or turning the view, it is his tree),
+  // only his head follows the camera. He is gone after half a minute, or
+  // when the camera comes close, or when he is looked at for too long.
+  stepWatcher(dt) {
     const w = this.watcher;
-    const trees = this.trees || [];
+    const st = this.seen;
     this.world.updateMatrixWorld(true);
     const cam = this.world.worldToLocal(this.viewer.camera.position.clone());
-    const view = new THREE.Vector2(-cam.x, -cam.z);
-    if (view.lengthSq() < 1) {
+    if (!st.at) {
       w.visible = false;
-      return;
-    }
-    view.normalize();
-    const spot = (t) => {
-      const x = t.x * BLOCK;
-      const z = (t.z - this.cell) * BLOCK;
-      const ahead = x * view.x + z * view.y; // past the player, along the view
-      const d = Math.hypot(x, z) / BLOCK;
-      const to = new THREE.Vector2(x - cam.x, z - cam.z);
-      const dist = to.length();
-      to.divideScalar(dist || 1);
-      const across = Math.abs(to.x * view.y - to.y * view.x); // how far from the middle of the view
-      return { x, z, to, ok: ahead > BLOCK * 2 && d >= 3 && d <= 10 && across > 0.1 && across < 0.55, near: d <= 12 }; // to one side of the player (not hidden by them), and not lost in the fog
-    };
-    let pick = null;
-    let kept = null; // the tree it is behind now: kept until another one is in sight
-    if (this.watching) {
-      const t = trees.find((k) => k.x === this.watching.x && k.z === this.watching.z);
-      const sp = t && spot(t);
-      if (sp && sp.ok) pick = { t, sp };
-      else if (sp && sp.near) kept = { t, sp };
-    }
-    if (!pick) {
-      let best = Infinity;
-      for (const t of trees) {
-        const sp = spot(t);
-        if (!sp.ok) continue;
-        const d = Math.hypot(sp.x, sp.z);
-        if (d < best) {
-          best = d;
-          pick = { t, sp };
-        }
+      if (dt <= 0) return;
+      st.next -= dt;
+      if (st.next > 0) return;
+      if (!this.appear(cam, st.force)) {
+        st.next = st.force ? 0.5 : rand(3, 6); // no tree that will do from here: soon again
+        return;
       }
-      if (!pick) pick = kept;
-      this.watching = pick ? pick.t : null;
+      st.force = false;
     }
-    if (!pick) {
+    const at = st.at;
+    const x = at.x * BLOCK;
+    const z = (at.z - this.cell) * BLOCK;
+    const gone = () => {
+      st.at = null;
+      st.next = rand(150, 300);
       w.visible = false;
-      return;
-    }
-    const { t, sp } = pick;
-    // just behind the trunk (seen from here), leaning out on one side
-    const px = sp.x + sp.to.x * BLOCK * 0.9 - sp.to.y * t.side * BLOCK * 0.64;
-    const pz = sp.z + sp.to.y * BLOCK * 0.9 + sp.to.x * t.side * BLOCK * 0.64;
-    w.position.set(px, this.feet + t.top * BLOCK - w.userData.feet, pz);
-    w.rotation.set(0, Math.atan2(cam.x - px, cam.z - pz), t.side * -0.06);
-    w.skin.head.rotation.set(0.08, 0, t.side * -0.12);
+    };
+    st.left -= dt;
+    const far = Math.abs(at.z - this.cell) > R - 3 || Math.hypot(x - cam.x, z - cam.z) > BLOCK * 22;
+    const close = Math.hypot(x - cam.x, z - cam.z) < BLOCK * 4;
+    // looked at right in the middle, for a while
+    const ndc = this.world.localToWorld(new THREE.Vector3(x, this.feet + at.y * BLOCK + BLOCK * 1.5, z)).project(this.viewer.camera);
+    if (ndc.z < 1 && Math.abs(ndc.x) < 0.12 && Math.abs(ndc.y) < 0.35) st.stare += dt;
+    if (st.left <= 0 || far || close || st.stare > 2.5) return gone();
+    w.position.set(x, this.feet + at.y * BLOCK - w.userData.feet, z);
+    w.rotation.set(0, at.yaw, at.side * -0.05);
+    // the head turns to the camera, as far as a neck turns
+    const want = THREE.MathUtils.clamp(Math.atan2(cam.x - x, cam.z - z) - at.yaw, -Math.PI, Math.PI);
+    const turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(want), Math.cos(want)), -0.9, 0.9);
+    at.head += (turn - at.head) * Math.min(1, dt * 1.5);
+    w.skin.head.rotation.set(0.08, at.head, at.side * -0.1);
     w.visible = true;
+  }
+
+  // Where he shows up: a tree that will do, at random (false if none)
+  appear(cam, anyTree) {
+    const trees = this.trees || [];
+    const camera = this.viewer.camera;
+    const spots = [];
+    const moving = !this.paused && this.motion !== 'idle' && (SPEED[this.motion] || 0) > 0;
+    const local = (t) => ({ x: t.x * BLOCK, z: (t.z - this.cell) * BLOCK });
+    // where the player is on the screen (he would hide behind them)
+    const box = new THREE.Box3().setFromObject(this.viewer.playerObject);
+    const shown = new THREE.Box2();
+    for (let c = 0; c < 8; c++) {
+      const p = new THREE.Vector3(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, c & 4 ? box.max.z : box.min.z).project(camera);
+      shown.expandByPoint(new THREE.Vector2(p.x, p.y));
+    }
+    shown.expandByScalar(0.08);
+    for (const t of trees) {
+      const { x, z } = local(t);
+      const dx = x - cam.x;
+      const dz = z - cam.z;
+      const dist = Math.hypot(dx, dz) / BLOCK;
+      // (farther, only his eyes would show; walking, the trees go away from
+      // the camera: a near one, so he is seen for a moment at least)
+      if (dist < (anyTree || moving ? 4 : 6) || dist > (anyTree ? 19 : moving ? 10 : 13)) continue;
+      // behind the trunk, seen from here, and to one side
+      const ux = dx / (dist * BLOCK);
+      const uz = dz / (dist * BLOCK);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const sx = t.x + ux * 0.9 - uz * side * 0.55;
+      const sz = t.z + uz * 0.9 + ux * side * 0.55;
+      const ndc = this.world.localToWorld(new THREE.Vector3(sx * BLOCK, this.feet + t.top * BLOCK + BLOCK * 1.5, (sz - this.cell) * BLOCK)).project(camera);
+      if (ndc.z >= 1 || Math.abs(ndc.x) > (anyTree ? 0.95 : 0.8) || Math.abs(ndc.y) > 0.9) continue; // out of sight
+      if (!anyTree && Math.abs(ndc.x) < 0.25) continue; // right in the middle: too easy
+      if (shown.containsPoint(new THREE.Vector2(ndc.x, ndc.y))) continue;
+      // nothing in the way (another tree, the player), nothing where he stands
+      const blocked = (px, pz, r) => {
+        const ax = px - cam.x;
+        const az = pz - cam.z;
+        const k = THREE.MathUtils.clamp((ax * dx + az * dz) / (dx * dx + dz * dz), 0, 0.92);
+        return Math.hypot(ax - k * dx, az - k * dz) < r * BLOCK;
+      };
+      if (blocked(0, 0, 1.2)) continue;
+      if (trees.some((o) => o !== t && (blocked(local(o).x, local(o).z, anyTree ? 0.8 : 1.1) || Math.hypot(o.x - sx, o.z - sz) < 1.4))) continue;
+      // standing on the ground where he is (no higher or lower than a block from the tree)
+      const ground = heightAt(Math.round(sx), Math.round(sz));
+      if (Math.abs(ground - t.top) > (anyTree ? 1 : 0)) continue;
+      spots.push({ x: sx, z: sz, y: ground, side });
+    }
+    if (!spots.length) return false;
+    const at = spots[Math.floor(Math.random() * spots.length)];
+    const px = at.x * BLOCK;
+    const pz = (at.z - this.cell) * BLOCK;
+    at.yaw = Math.atan2(cam.x - px, cam.z - pz);
+    at.head = 0;
+    Object.assign(this.seen, { at, left: rand(25, 40), stare: 0 });
+    return true;
+  }
+
+  // the hidden way to call him (Skins page): he shows up at once
+  summon() {
+    if (!this.watcher || !this.seen || this.seen.at) return false;
+    this.seen.next = 0;
+    this.seen.force = true;
+    return true;
   }
 
   // New Year: rockets from far behind, one after another, bursting into the
@@ -816,6 +1065,7 @@ export class SkyScene {
       v.camera.far = this.saved.far;
       v.camera.near = this.saved.near;
       v.controls.maxPolarAngle = this.saved.polar;
+      v.controls.maxDistance = this.saved.distance;
       v.globalLight.intensity = this.saved.global;
       v.camera.updateProjectionMatrix();
       return;
@@ -827,6 +1077,8 @@ export class SkyScene {
     v.camera.near = 1;
     v.camera.updateProjectionMatrix();
     v.controls.maxPolarAngle = Math.PI / 2 + 0.06;
+    // not so far out that the edge of the world shows
+    v.controls.maxDistance = Math.min(this.saved.distance, BLOCK * 14);
     this.paint();
     this.sun.visible = Boolean(scene.sun);
     this.moon.visible = Boolean(scene.moon);
@@ -868,6 +1120,7 @@ export class SkyScene {
         if (o.geometry) o.geometry.dispose();
         for (const m of [].concat(o.material || [])) {
           if (m.map) m.map.dispose();
+          if (m.emissiveMap) m.emissiveMap.dispose();
           m.dispose();
         }
       });

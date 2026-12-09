@@ -16,6 +16,8 @@ export const SCENE_TEXTURES = [
   // the festive scenes: snow and spruces at Christmas, rain and pumpkins at Halloween
   'block/snow', 'block/grass_block_snow', 'block/spruce_log', 'block/spruce_log_top', 'block/spruce_leaves', 'environment/rain',
   'block/pumpkin_side', 'block/pumpkin_top',
+  // and what decorates them: snowmen, cobwebs, dead bushes, mossy graves, lamps
+  'block/cobweb', 'block/dead_bush', 'block/mossy_cobblestone', 'block/glowstone', 'block/redstone_lamp_on',
 ];
 
 // the festive themes (components/Seasonal.jsx): pumpkins, the snow that falls,
