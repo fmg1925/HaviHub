@@ -2435,11 +2435,6 @@
 .create-icon-actions .btn {
   width: 100%;
 }
-.create-icon-note {
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--text-muted);
-}
 /* "Create group": the picture itself is the button */
 .group-pic {
   display: flex;
@@ -3348,12 +3343,47 @@
 }
 
 /* ---------------------------------------------------------------- skins */
+/* the viewer, the edge that changes its width (ViewerResizer) and "Mis
+   skins", which never gets narrower than two cards */
 .skins-page {
   display: grid;
-  grid-template-columns: minmax(380px, 475px) 1fr;
-  gap: 22px;
+  grid-template-columns: minmax(380px, var(--skin-viewer-w, 475px)) 22px minmax(340px, 1fr);
   padding-top: 16px;
   align-items: start;
+}
+.skin-resizer {
+  position: sticky;
+  top: 0;
+  align-self: stretch;
+  max-height: calc(100vh / var(--zoom) - 245px);
+  min-height: 560px;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.skin-resizer span {
+  width: 4px;
+  height: 56px;
+  border-radius: 2px;
+  background: var(--surface3);
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, height 0.15s ease;
+}
+.skins-page:hover .skin-resizer span {
+  opacity: 1;
+}
+.skin-resizer:hover span,
+.skin-resizer:focus-visible span,
+body.col-resizing .skin-resizer span {
+  opacity: 1;
+  height: 96px;
+  background: var(--accent);
+}
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
 }
 .skin-viewer-panel {
   background: var(--surface);
@@ -3605,9 +3635,6 @@
   background: var(--surface3);
   display: grid;
   place-items: center;
-}
-.skins-note {
-  margin-top: 22px;
 }
 
 /* ---------------------------------------------------------------- settings */

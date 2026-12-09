@@ -142,7 +142,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
       className="profile-options"
       footer={
         <>
-          <span className="muted small grow">{t('Estos ajustes se guardan en el instance.cfg del perfil.')}</span>
+          <span className="grow" />
           <Button variant="ghost" onClick={() => onResolve(false)}>
             {t('Cancelar')}
           </Button>
@@ -173,7 +173,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 <Input value={val('name')} maxLength={LIMITS.instanceName} counter onChange={(e) => set('name', e.target.value)} />
                 <label className="label">{t('Notas')}</label>
                 <TextArea value={val('notes')} onChange={(e) => set('notes', e.target.value)} placeholder={t('Escribe lo que quieras recordar de este perfil…')} />
-                <Field label={t('Registrar tiempo de juego')} hint={t('Havi Hub cuenta las horas jugadas en este perfil')}>
+                <Field label={t('Registrar tiempo de juego')}>
                   <Toggle checked={bool('OverrideGameTime') ? bool('RecordGameTime', true) : truthy(gval('RecordGameTime', 'true'))} onChange={(v) => (set('OverrideGameTime', true), set('RecordGameTime', v))} />
                 </Field>
                 {instance.managed ? (

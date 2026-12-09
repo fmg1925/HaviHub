@@ -1622,6 +1622,8 @@ img.brand-logo {
   pointer-events: none;
   overflow: hidden;
   opacity: var(--snow-opacity, 1);
+  /* not over the skin viewer and other things being looked at (useSnowShield) */
+  clip-path: var(--snow-clip, none);
 }
 /* the game's snow sheet, tiled: it falls by one tile and starts over, swaying a little */
 .snow-sway {

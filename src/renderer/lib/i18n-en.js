@@ -1590,5 +1590,10 @@ export default {
  "Opacidad de la nieve": "Snow opacity",
  "Sin nieve": "No snow",
  "Usar las generales": "Use the general ones",
- "{name} ahora usa las variables generales.": "{name} now uses the general variables."
+ "{name} ahora usa las variables generales.": "{name} now uses the general variables.",
+ "Presiona F2 dentro del juego para sacar una.": "Press F2 in the game to take one.",
+ "El log está vacío.": "The log is empty.",
+ "Cada uno se pone solo en sus fechas y después vuelve tu tema.": "Each one turns on by itself on its dates, then your theme comes back.",
+ "Ancho de la vista de la skin": "Skin view width",
+ "Arrastra para cambiar el ancho": "Drag to change the width"
 };

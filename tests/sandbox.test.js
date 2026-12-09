@@ -135,3 +135,16 @@ test("the Linux sandbox gives the graphics card whole, and every place a driver 
   for (const d of ['/home/ana', '/home/ana/.config', '/home/ana/HaviHub']) assert.ok(!pairs('--ro-bind-try').includes(d), d);
   assert.ok(!args.includes('libgamemodeauto.so.0'));
 });
+
+test("links and folders the game asks to open go through the wrapper, outside the sandbox", () => {
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], shims: '/u/sandbox/bin', open: ['/home/a/Downloads'] });
+  // the game's xdg-open is the shim, and the pipe is the only way out
+  assert.match(script, /--ro-bind "\$shims" \/run\/havihub\/bin --bind "\$ipc" \/run\/havihub\/ipc --setenv PATH "\/run\/havihub\/bin:/);
+  // only web pages, the folders it may use and pictures or text in its game folder
+  assert.match(script, /http:\/\/\*\|https:\/\/\*\)/);
+  assert.match(script, /for d in "\$mreal" "\$ireal" '\/home\/a\/Downloads'; do/);
+  assert.match(script, /\*\.png\|[^\n]*\*\.txt\|\*\.log\) ;;/);
+  // the game's exit code comes back, and the pipe closes with it
+  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\nexit \$code/);
+  assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);
+});

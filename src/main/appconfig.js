@@ -50,6 +50,7 @@ const DEFAULTS = {
   // hidden Halloween scare
   seasons: { halloween: true, christmas: true, newyear: true, scares: true },
   snowOpacity: 100, // the Christmas snow, in percent (its slider shows only during Christmas)
+  skinViewerWidth: 0, // the skin viewer's width in Skins (0: the usual)
   scareNotice: '', // the year whose Halloween-week notice about the scare was answered
   seasonNotices: {}, // "halloween-2026": true once its notice was shown
   lastScare: '', // day of the last scare (one per day at most)

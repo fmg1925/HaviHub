@@ -33,7 +33,7 @@ const cc = (args) => execFileSync(cmd, [...pre, 'cc', '-target', 'x86_64-windows
 
 cc(['-Os', '-s', '-Wall', 'havihub-windows.c', 'havihub-windows.rc', '-o', 'havihub-windows.exe', '-luser32', '-lshell32', '-lole32', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-windows.exe'), fs.statSync(path.join(dir, 'havihub-windows.exe')).size, 'bytes');
-cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', 'havihub-sandbox.rc', '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-Wl,--subsystem,windows']);
+cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', 'havihub-sandbox.rc', '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-sandbox.exe'), fs.statSync(path.join(dir, 'havihub-sandbox.exe')).size, 'bytes');
 
 if (process.argv.includes('--test')) {

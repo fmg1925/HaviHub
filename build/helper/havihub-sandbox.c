@@ -26,10 +26,13 @@
 //
 // The engine's standard input and output go to Java as they are, and the
 // game ends with this program (job object). If the sandbox can't be made,
-// the game is not started.
+// the game is not started. From outside, this program also does for the game
+// what Windows doesn't let it do inside: keep the mouse pointer in its window
+// while playing (keepPointer) and open the links and folders it asks for
+// (checkChild).
 //
 // Build (from Linux or Windows): python -m ziglang cc -target x86_64-windows-gnu -Os -s
-//   havihub-sandbox.c havihub-sandbox.rc -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32
+//   havihub-sandbox.c havihub-sandbox.rc -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32 -luser32 -lole32
 //   -Wl,--subsystem,windows        (see scripts/build-helper.mjs)
 #define WIN32_LEAN_AND_MEAN
 #ifndef _WIN32_WINNT
@@ -39,6 +42,7 @@
 #include <aclapi.h>
 #include <sddl.h>
 #include <shellapi.h>
+#include <objbase.h>
 #include <userenv.h>
 #include <wchar.h>
 #include <wctype.h>
@@ -685,6 +689,237 @@ static wchar_t *envCopy(const wchar_t *name) {
   return v;
 }
 
+// ---------------------------------------------------------------- the mouse
+// Windows doesn't let an AppContainer confine or move the mouse pointer
+// (ClipCursor and SetCursorPos answer "access denied" inside it). While
+// playing, the game hides the pointer and keeps it in the middle of its
+// window: without that, the pointer wanders off the window (to another
+// screen, to a corner) while the camera turns, and in a menu it is not on the
+// game, or clicks reach whatever is under it. So this program, outside the
+// sandbox, does it for the game: while a window of the game is in front and
+// the game hides the pointer, the pointer stays inside that window, in its
+// middle; as soon as it shows it again (menus, inventory) it is let go.
+static DWORD g_gamePid;
+static volatile LONG g_gameDone;
+
+static BOOL gameWindowInFront(HWND *out) {
+  HWND fg = GetForegroundWindow();
+  DWORD pid = 0;
+  if (!fg || !GetWindowThreadProcessId(fg, &pid) || pid != g_gamePid || IsIconic(fg)) return FALSE;
+  *out = fg;
+  return TRUE;
+}
+
+typedef BOOL(WINAPI *SetThreadDpiFn)(void *);
+static DWORD WINAPI keepPointer(LPVOID unused) {
+  (void)unused;
+  // the same pixels as the game's window, on every screen
+  HMODULE u = GetModuleHandleW(L"user32.dll");
+  SetThreadDpiFn setDpi = u ? (SetThreadDpiFn)(void *)GetProcAddress(u, "SetThreadDpiAwarenessContext") : NULL;
+  if (setDpi) setDpi((void *)(INT_PTR)-4);  // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+  HANDLE timer = CreateWaitableTimerExW(NULL, NULL, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+  BOOL clipped = FALSE;
+  while (!g_gameDone) {
+    HWND w;
+    BOOL hold = FALSE;
+    RECT r;
+    if (gameWindowInFront(&w)) {
+      CURSORINFO ci;
+      ZeroMemory(&ci, sizeof(ci));
+      ci.cbSize = sizeof(ci);
+      POINT tl = {0, 0};
+      if (GetCursorInfo(&ci) && (!(ci.flags & CURSOR_SHOWING) || !ci.hCursor) && GetClientRect(w, &r) && r.right > r.left && r.bottom > r.top && ClientToScreen(w, &tl)) {
+        OffsetRect(&r, tl.x, tl.y);
+        hold = PtInRect(&r, ci.ptScreenPos) || clipped;
+      }
+    }
+    if (hold) {
+      ClipCursor(&r);
+      clipped = TRUE;
+      POINT mid = {r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2};
+      POINT now;
+      if (GetCursorPos(&now) && (now.x != mid.x || now.y != mid.y)) SetCursorPos(mid.x, mid.y);
+    } else if (clipped) {
+      ClipCursor(NULL);
+      clipped = FALSE;
+    }
+    if (timer) {
+      LARGE_INTEGER due;
+      due.QuadPart = hold ? -20000 : -100000;  // 2 ms while playing, 10 ms otherwise
+      if (SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, INFINITE);
+      else Sleep(hold ? 1 : 10);
+    } else {
+      Sleep(hold ? 1 : 10);
+    }
+  }
+  if (clipped) ClipCursor(NULL);
+  if (timer) CloseHandle(timer);
+  return 0;
+}
+
+// ---------------------------------------------------------------- opening
+// Minecraft opens links and folders ("Abrir carpeta de paquetes de recursos",
+// a link in the chat, a screenshot) with "rundll32 url.dll,FileProtocolHandler
+// <uri>"; started inside the sandbox, it can't reach the browser or the file
+// explorer. Each program the game starts is announced to this program (the
+// job's messages): one of those is ended at once and what it asked for is
+// opened from here, only if it is a web page (http, https), a folder the
+// game may use, or a picture or text file in its game folder. Nothing else
+// is opened, so a mod can't use it to run a program outside the sandbox.
+static const wchar_t *g_instDir, *g_mcDir;
+
+static BOOL startsWithI(const wchar_t *s, const wchar_t *p) { return !_wcsnicmp(s, p, wcslen(p)); }
+
+static BOOL insideDir(const wchar_t *full, const wchar_t *dir) {
+  if (!dir || !*dir) return FALSE;
+  wchar_t d[MAX_PATH * 4];
+  if (!GetFullPathNameW(dir, MAX_PATH * 4, d, NULL)) return FALSE;
+  size_t n = wcslen(d);
+  while (n && (d[n - 1] == L'\\' || d[n - 1] == L'/')) d[--n] = 0;
+  return !_wcsnicmp(full, d, n) && (full[n] == 0 || full[n] == L'\\');
+}
+
+static BOOL mayOpenFolder(const wchar_t *full) {
+  if (insideDir(full, g_mcDir) || insideDir(full, g_instDir)) return TRUE;
+  for (int i = 0; i < g_grantCount; i++)
+    if (insideDir(full, g_grants[i].path)) return TRUE;
+  return FALSE;
+}
+
+static BOOL safeFileType(const wchar_t *full) {
+  const wchar_t *dot = wcsrchr(full, L'.');
+  const wchar_t *slash = wcsrchr(full, L'\\');
+  if (!dot || (slash && dot < slash)) return FALSE;
+  const wchar_t *ok[] = {L".png", L".jpg", L".jpeg", L".gif", L".txt", L".log"};
+  for (int i = 0; i < 6; i++)
+    if (!_wcsicmp(dot, ok[i])) return TRUE;
+  return FALSE;
+}
+
+static int hexv(wchar_t c) {
+  if (c >= L'0' && c <= L'9') return c - L'0';
+  if (c >= L'a' && c <= L'f') return c - L'a' + 10;
+  if (c >= L'A' && c <= L'F') return c - L'A' + 10;
+  return -1;
+}
+
+// a file: URI or a path, as a full Windows path ('' if it isn't one)
+static BOOL uriToPath(const wchar_t *uri, wchar_t *out, size_t cap) {
+  const wchar_t *p = uri;
+  if (startsWithI(p, L"file:")) {
+    p += 5;
+    if (p[0] == L'/' && p[1] == L'/') {
+      p += 2;
+      if (*p != L'/') return FALSE;  // file://server/…: not a folder on this computer
+    }
+    while (*p == L'/') p++;
+  }
+  // percent-decoding, as UTF-8
+  char bytes[MAX_PATH * 6];
+  size_t n = 0;
+  for (; *p && n + 4 < sizeof(bytes); p++) {
+    if (*p == L'%' && hexv(p[1]) >= 0 && hexv(p[2]) >= 0) {
+      bytes[n++] = (char)(hexv(p[1]) * 16 + hexv(p[2]));
+      p += 2;
+    } else {
+      n += WideCharToMultiByte(CP_UTF8, 0, p, 1, bytes + n, (int)(sizeof(bytes) - n - 1), NULL, NULL);
+    }
+  }
+  bytes[n] = 0;
+  wchar_t path[MAX_PATH * 4];
+  if (!MultiByteToWideChar(CP_UTF8, 0, bytes, -1, path, MAX_PATH * 4)) return FALSE;
+  for (wchar_t *c = path; *c; c++) {
+    if (*c == L'/') *c = L'\\';
+    if (*c < 32 || *c == L'"' || *c == L'*' || *c == L'?' || *c == L'<' || *c == L'>' || *c == L'|') return FALSE;
+  }
+  if (!(iswalpha(path[0]) && path[1] == L':' && path[2] == L'\\')) return FALSE;
+  return GetFullPathNameW(path, (DWORD)cap, out, NULL) > 0;
+}
+
+static void openForGame(const wchar_t *uri) {
+  while (*uri == L' ' || *uri == L'"') uri++;
+  wchar_t v[4096];
+  _snwprintf(v, 4095, L"%ls", uri);
+  v[4095] = 0;
+  size_t n = wcslen(v);
+  while (n && (v[n - 1] == L' ' || v[n - 1] == L'"')) v[--n] = 0;
+  if (startsWithI(v, L"http://") || startsWithI(v, L"https://")) {
+    for (wchar_t *c = v; *c; c++)
+      if (*c <= 32 || *c == L'"' || *c == 127) return;
+    ShellExecuteW(NULL, L"open", v, NULL, NULL, SW_SHOWNORMAL);
+    say(L"Havi Hub sandbox: opened a link for the game.");
+    return;
+  }
+  wchar_t full[MAX_PATH * 4];
+  if (!uriToPath(v, full, MAX_PATH * 4)) return;
+  DWORD attrs = GetFileAttributesW(full);
+  if (attrs == INVALID_FILE_ATTRIBUTES) return;
+  if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+    if (!mayOpenFolder(full)) return;
+    ShellExecuteW(NULL, L"explore", full, NULL, NULL, SW_SHOWNORMAL);
+  } else {
+    if (!insideDir(full, g_mcDir) || !safeFileType(full)) return;
+    ShellExecuteW(NULL, L"open", full, NULL, NULL, SW_SHOWNORMAL);
+  }
+  say(L"Havi Hub sandbox: opened %ls for the game.", full);
+}
+
+typedef LONG(NTAPI *QueryProcFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+typedef struct {
+  USHORT Length, MaximumLength;
+  PWSTR Buffer;
+} UStr;
+
+// A program the game started: what it asked to open, if it is one of those
+static void checkChild(DWORD pid) {
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid);
+  if (!h) return;
+  wchar_t image[MAX_PATH * 2];
+  DWORD len = MAX_PATH * 2;
+  if (!QueryFullProcessImageNameW(h, 0, image, &len)) {
+    CloseHandle(h);
+    return;
+  }
+  const wchar_t *base = wcsrchr(image, L'\\');
+  base = base ? base + 1 : image;
+  BOOL rundll = !_wcsicmp(base, L"rundll32.exe"), explorer = !_wcsicmp(base, L"explorer.exe");
+  if (!rundll && !explorer) {
+    CloseHandle(h);
+    return;
+  }
+  static QueryProcFn query;
+  if (!query) query = (QueryProcFn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+  BYTE buf[16384];
+  ULONG got = 0;
+  wchar_t *cmd = NULL;
+  if (query && query(h, 60 /* ProcessCommandLineInformation */, buf, sizeof(buf) - 2, &got) == 0) {
+    UStr *s = (UStr *)buf;
+    if (s->Buffer && s->Length < sizeof(buf) - sizeof(UStr)) {
+      cmd = (wchar_t *)calloc(s->Length / 2 + 1, sizeof(wchar_t));
+      if (cmd) memcpy(cmd, s->Buffer, s->Length);
+    }
+  }
+  wchar_t *what = NULL;
+  LPWSTR *argv = NULL;
+  if (cmd && rundll) {
+    wchar_t *at = NULL;
+    for (wchar_t *c = cmd; *c && !at; c++)
+      if (startsWithI(c, L"FileProtocolHandler")) at = c + 19;
+    if (at) what = at;
+  } else if (cmd && explorer) {
+    int argc = 0;
+    argv = CommandLineToArgvW(cmd, &argc);
+    if (argv && argc == 2) what = argv[1];
+  }
+  if (what) {
+    TerminateProcess(h, 0);
+    openForGame(what);
+  }
+  if (argv) LocalFree(argv);
+  free(cmd);
+  CloseHandle(h);
+}
+
 // ---------------------------------------------------------------- main
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   (void)inst;
@@ -737,6 +972,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       say(L"Havi Hub sandbox: the profile's folders (INST_DIR, INST_MC_DIR) are missing; the game was not started.");
       return 124;
     }
+    g_instDir = instDir;
+    g_mcDir = mcDir;
     wchar_t name[64];
     containerName(instDir, name, 64);
     wchar_t sharedName[64];
@@ -914,11 +1151,23 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
 
   // the game ends with this program: the engine stops the game by ending it
   HANDLE job = CreateJobObjectW(NULL, NULL);
+  HANDLE port = NULL;
   if (job) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
     ZeroMemory(&lim, sizeof(lim));
     lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof(lim));
+    // the programs the game starts are announced here (see checkChild)
+    if (isolate) {
+      port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+      JOBOBJECT_ASSOCIATE_COMPLETION_PORT acp;
+      acp.CompletionKey = job;
+      acp.CompletionPort = port;
+      if (port && !SetInformationJobObject(job, JobObjectAssociateCompletionPortInformation, &acp, sizeof(acp))) {
+        CloseHandle(port);
+        port = NULL;
+      }
+    }
   }
 
   PROCESS_INFORMATION pi;
@@ -932,7 +1181,31 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   if (isolate) say(L"Havi Hub: the game runs in a sandbox (AppContainer).");
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
-  WaitForSingleObject(pi.hProcess, INFINITE);
+  HANDLE keeper = NULL;
+  if (isolate) {
+    g_gamePid = pi.dwProcessId;
+    keeper = CreateThread(NULL, 0, keepPointer, NULL, 0, NULL);
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+  }
+  if (port) {
+    for (;;) {
+      DWORD msg = 0;
+      ULONG_PTR key = 0;
+      LPOVERLAPPED ov = NULL;
+      if (GetQueuedCompletionStatus(port, &msg, &key, &ov, 500)) {
+        DWORD pid = (DWORD)(ULONG_PTR)ov;
+        if (msg == JOB_OBJECT_MSG_NEW_PROCESS && pid != pi.dwProcessId) checkChild(pid);
+      }
+      if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0) break;
+    }
+  } else {
+    WaitForSingleObject(pi.hProcess, INFINITE);
+  }
+  InterlockedExchange(&g_gameDone, 1);
+  if (keeper) {
+    WaitForSingleObject(keeper, 1000);
+    CloseHandle(keeper);
+  }
   DWORD code = 1;
   GetExitCodeProcess(pi.hProcess, &code);
   CloseHandle(pi.hProcess);

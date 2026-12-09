@@ -558,7 +558,6 @@ function SavedServers() {
           {t('Agregar servidor')}
         </Button>
         <span className="spacer" />
-        <span className="muted small">{t('Servidores guardados en la lista multijugador de tus perfiles')}</span>
         <IconButton icon="refresh" title={t('Recargar')} onClick={load} />
       </div>
       {rows === null ? (

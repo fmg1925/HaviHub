@@ -162,9 +162,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
                 <button className="link-btn create-icon-reset" onClick={() => setImage(null)}>
                   {t('Quitar imagen')}
                 </button>
-              ) : (
-                <span className="create-icon-note">{t('Puedes subir tu propia imagen en su resolución original.')}</span>
-              )}
+              ) : null}
             </div>
           </div>
           <label className="label">{t('Nombre')}</label>

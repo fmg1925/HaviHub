@@ -15,6 +15,9 @@
 //   - optionally: the network (on by default), the Downloads folder
 //     (read-only, on by default) and folders the person adds;
 //   - nothing else of the person's home folder, nor other profiles.
+// What the game can't do from inside, the part outside does for it: open the
+// links and folders it asks for (only web pages, its folders, its pictures)
+// and, on Windows, keep the mouse pointer in its window while playing.
 // Each start that the sandbox can't make safe fails with an error instead of
 // running the game without it.
 const fs = require('node:fs');
@@ -212,10 +215,12 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   if (pulse) add('--ro-bind-try', pulse[1], pulse[1]);
   if (env.PIPEWIRE_REMOTE && px.isAbsolute(env.PIPEWIRE_REMOTE)) add('--ro-bind-try', env.PIPEWIRE_REMOTE, env.PIPEWIRE_REMOTE);
   if (home) {
-    // read-only, the person's settings for sound, graphics drivers, fonts and
-    // mouse pointers (not their data): the sound server's cookie, OpenAL and
-    // ALSA, Mesa (.drirc), Vulkan layers (MangoHud…), fonts and cursors
-    for (const f of ['.config/pulse/cookie', '.asoundrc', '.alsoftrc', '.config/alsoft.conf', '.drirc', '.config/vulkan', '.local/share/vulkan', '.config/MangoHud', '.config/fontconfig', '.local/share/fonts', '.fonts', '.icons', '.local/share/icons']) add('--ro-bind-try', px.join(home, f), px.join(home, f));
+    // read-only, the person's settings for sound, graphics drivers, fonts,
+    // the mouse pointer and the keyboard (not their data): the sound server's
+    // cookie, OpenAL and ALSA, Mesa (.drirc), Vulkan layers (MangoHud…),
+    // fonts, pointer themes (without them the pointer can't be drawn) and
+    // compose-key sequences
+    for (const f of ['.config/pulse/cookie', '.asoundrc', '.alsoftrc', '.config/alsoft.conf', '.drirc', '.config/vulkan', '.local/share/vulkan', '.config/MangoHud', '.config/fontconfig', '.local/share/fonts', '.fonts', '.icons', '.local/share/icons', '.XCompose']) add('--ro-bind-try', px.join(home, f), px.join(home, f));
   }
   // drivers, Vulkan layers and libraries that the person's environment
   // points to (a Mesa of their own, an ICD file…), read-only
@@ -291,9 +296,12 @@ function safeReaddir(p) {
 // The wrapper the engine runs: adds the profile (read-only), its game folder
 // (read-write) and the Java it starts, then runs everything after "--" in
 // the sandbox. Profiles the person took out of the sandbox run as they are.
-function linuxScript({ bwrap = 'bwrap', args, off = [] }) {
+// shims: a folder with the programs put first on the game's PATH (xdg-open,
+// see OPEN_SHIM); open: the folders the game may ask to open besides its own.
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [] }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
+  const openDirs = open.map(shq).join(' ');
   return `#!/bin/sh
 # Havi Hub: runs the game in a sandbox (bubblewrap). Written by Havi Hub at
 # every start; changes made here are lost.
@@ -330,8 +338,65 @@ mkdir -p -- "$INST_MC_DIR" 2>/dev/null
 # the profile's folders where they really are, behind links (/home → /var/home…)
 ireal=$(readlink -f -- "$INST_DIR" 2>/dev/null) || ireal="$INST_DIR"
 mreal=$(readlink -f -- "$INST_MC_DIR" 2>/dev/null) || mreal="$INST_MC_DIR"
+
+# Links and folders the game asks to open ("Abrir carpeta de paquetes de
+# recursos", a link in the chat, a screenshot): its xdg-open hands them over
+# through a pipe, and they are opened from here, outside the sandbox, only if
+# they are a web page, a folder the game may use, or a picture or text file
+# in its game folder: never a program.
+inside() {
+  case "$1/" in "$2"/*) return 0 ;; esac
+  return 1
+}
+open_for_game() {
+  u=$1
+  case "$u" in
+    *[[:cntrl:]]*) return ;;
+    http://*|https://*)
+      case "$u" in *[[:space:]\\"\\'\\\`\\\\\\<\\>]*) return ;; esac
+      xdg-open "$u" >/dev/null 2>&1 &
+      return ;;
+    file://*) p=\${u#file://} ;;
+    file:*) p=\${u#file:} ;;
+    /*) p=$u ;;
+    *) return ;;
+  esac
+  case "$p" in /*) ;; *) return ;; esac
+  p=$(printf '%s' "$p" | LC_ALL=C awk 'BEGIN { for (i = 0; i < 256; i++) h[sprintf("%02x", i)] = i }
+    { s = $0; o = ""; while (match(s, /%[0-9A-Fa-f][0-9A-Fa-f]/)) { o = o substr(s, 1, RSTART - 1) sprintf("%c", h[tolower(substr(s, RSTART + 1, 2))]); s = substr(s, RSTART + 3) } printf "%s", o s }')
+  r=$(readlink -f -- "$p" 2>/dev/null) || return
+  if [ -d "$r" ]; then
+    ok=""
+    for d in "$mreal" "$ireal" ${openDirs}; do
+      inside "$r" "$d" && ok=1
+    done
+    [ -n "$ok" ] || return
+  elif [ -f "$r" ]; then
+    inside "$r" "$mreal" || return
+    case "$r" in *.png|*.PNG|*.jpg|*.JPG|*.jpeg|*.JPEG|*.gif|*.GIF|*.txt|*.log) ;; *) return ;; esac
+  else
+    return
+  fi
+  xdg-open "$r" >/dev/null 2>&1 &
+}
+ipc=""
+shims=${shq(shims)}
+if [ -n "$shims" ] && [ -d "$shims" ] && command -v xdg-open >/dev/null 2>&1; then
+  ipc=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-open.XXXXXX" 2>/dev/null) && mkfifo -m 600 "$ipc/open" 2>/dev/null || ipc=""
+fi
+if [ -n "$ipc" ]; then
+  # this script keeps the pipe open while the game runs: when both end, the
+  # reader gets to its end and cleans up
+  exec 9<>"$ipc/open"
+  (
+    exec 9>&-
+    while IFS= read -r uri; do open_for_game "$uri"; done <"$ipc/open"
+    rm -rf -- "$ipc"
+  ) </dev/null >/dev/null 2>&1 &
+  set -- --ro-bind "$shims" /run/havihub/bin --bind "$ipc" /run/havihub/ipc --setenv PATH "/run/havihub/bin:\${PATH:-/usr/bin:/bin}" "$@"
+fi
 echo "Havi Hub: the game runs in a sandbox (bubblewrap)." >&2
-exec ${shq(bwrap)} \\
+${shq(bwrap)} \\
   ${fixed} \\
   --ro-bind "$ireal" "$ireal" \\
   --ro-bind "$INST_DIR" "$INST_DIR" \\
@@ -340,9 +405,23 @@ exec ${shq(bwrap)} \\
   --ro-bind-try "$jreal" "$jreal" \\
   --ro-bind-try "$jhreal" "$jhreal" \\
   --chdir "$INST_MC_DIR" \\
-  "$@"
+  "$@" 9>&-
+code=$?
+exec 9>&-
+exit $code
 `;
 }
+
+// The game's xdg-open: hands what it is given to the wrapper, outside the
+// sandbox (see linuxScript)
+const OPEN_SHIM = `#!/bin/sh
+# Havi Hub: links and folders are opened from outside the sandbox
+[ -p /run/havihub/ipc/open ] || exit 1
+for a in "$@"; do
+  case "$a" in -*) ;; *) printf '%s\\n' "$a" >/run/havihub/ipc/open; exit 0 ;; esac
+done
+exit 1
+`;
 
 // bwrap on PATH (or next to the usual places), or ''
 function findBwrap(env = process.env) {
@@ -395,7 +474,11 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
   if (platform === 'linux') {
     const script = path.join(dir, `${SANDBOX_NAME}.sh`);
     const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home, protect: [...protect, path.dirname(dir)] });
-    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off }), 0o755);
+    const shims = path.join(dir, 'bin');
+    await fsp.mkdir(shims, { recursive: true });
+    await writeIfChanged(path.join(shims, 'xdg-open'), OPEN_SHIM, 0o755);
+    const open = [...paths.ro, ...paths.rw].filter((p) => !(assetsDir && (p === path.dirname(assetsDir) || isInside(p, path.dirname(assetsDir)) || isInside(assetsDir, p))) || settings.folders.some((f) => f.path === p));
+    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off, shims, open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i) }), 0o755);
     return wrapperPrefix({ launcher: script, platform });
   }
   if (platform === 'win32') {
@@ -432,6 +515,7 @@ module.exports = {
   isInside,
   linuxArgs,
   linuxScript,
+  OPEN_SHIM,
   findBwrap,
   checkLinux,
   windowsPolicy,

@@ -183,7 +183,7 @@ export default function Gallery() {
           <Spinner />
         </div>
       ) : shots.length === 0 ? (
-        <Empty icon="camera" title={t('Todavía no tienes capturas')} text={t('Presiona F2 dentro del juego para sacar una. Aquí verás las de todas tus instancias.')} />
+        <Empty icon="camera" title={t('Todavía no tienes capturas')} text={t('Presiona F2 dentro del juego para sacar una.')} />
       ) : filtered.length === 0 ? (
         <Empty icon="filter" title={t('Ninguna captura coincide con estos filtros')} text={t('Prueba con otra fecha o instancia.')}>
           <Button onClick={clear}>{t('Quitar filtros')}</Button>

@@ -218,7 +218,7 @@ export default function LogsTab({ instance, file }) {
             <Spinner />
           </div>
         ) : !text ? (
-          <div className="log-empty muted">{t('El log está vacío. Inicia el juego para ver su registro aquí en tiempo real.')}</div>
+          <div className="log-empty muted">{t('El log está vacío.')}</div>
         ) : (
           <>
             {truncated ? <div className="log-note">{t('Mostrando solo el final del archivo (es muy grande).')}</div> : null}

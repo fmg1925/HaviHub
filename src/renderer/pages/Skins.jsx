@@ -167,12 +167,73 @@ function CapePreview({ src }) {
   return <span className="cape-thumb">{url ? <img src={url} alt="" /> : null}</span>;
 }
 
+// The edge between the skin viewer and "Mis skins": dragged (or with the
+// arrow keys) the viewer gets wider and the list makes room; a double click
+// puts it back as it was.
+const VIEWER_MIN = 380;
+const LIBRARY_MIN = 340;
+function ViewerResizer({ pageRef, panelRef, width, onDrag, onCommit }) {
+  const maxWidth = () => Math.max(VIEWER_MIN, (pageRef.current ? pageRef.current.clientWidth : 1200) - 22 - LIBRARY_MIN);
+  const clamp = (w) => Math.round(Math.min(maxWidth(), Math.max(VIEWER_MIN, w)));
+  const start = (e) => {
+    if (e.button !== 0 || !panelRef.current) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const from = panelRef.current.offsetWidth;
+    const x0 = e.clientX;
+    let w = from;
+    const move = (ev) => {
+      w = clamp(from + ev.clientX - x0);
+      onDrag(w);
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      document.body.classList.remove('col-resizing');
+      onCommit(w);
+    };
+    document.body.classList.add('col-resizing');
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+  const key = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const now = width || (panelRef.current ? panelRef.current.offsetWidth : VIEWER_MIN);
+    onCommit(clamp(now + (e.key === 'ArrowRight' ? 40 : -40)));
+  };
+  return (
+    <div
+      className="skin-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('Ancho de la vista de la skin')}
+      data-tip={t('Arrastra para cambiar el ancho')}
+      tabIndex={0}
+      onPointerDown={start}
+      onDoubleClick={() => onCommit(0)}
+      onKeyDown={key}
+    >
+      <span />
+    </div>
+  );
+}
+
 export default function Skins() {
   const app = useApp();
   const { activeAccount, accounts } = app;
   const cfg = (app.config && app.config.skins) || {};
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  const pageRef = useRef(null);
+  const panelRef = useRef(null);
+  // the viewer's width: dragged at its edge, kept for next time (0: the usual)
+  const savedWidth = Number(app.config && app.config.skinViewerWidth) || 0;
+  const [dragWidth, setDragWidth] = useState(null);
+  const viewerWidth = dragWidth === null ? savedWidth : dragWidth;
   const viewerRef = useRef(null);
   const skyRef = useRef(null);
   const [skins, setSkins] = useState(null);
@@ -487,14 +548,14 @@ export default function Skins() {
   ];
 
   return (
-    <div className="page skins-page">
-      <div className="skin-viewer-panel">
+    <div className="page skins-page" ref={pageRef} style={viewerWidth ? { '--skin-viewer-w': `${viewerWidth}px` } : undefined}>
+      <div className="skin-viewer-panel" ref={panelRef}>
         <div className="skin-hint">
           <Icon name="drag" size={16} /> {t('Arrastra para rotar')}
           <span className="hint-sep" />
           <Icon name="sort" size={16} /> {t('Rueda para hacer zoom')}
         </div>
-        <div className="skin-canvas-wrap" ref={wrapRef}>
+        <div className="skin-canvas-wrap" ref={wrapRef} data-snow-shield="">
           <canvas ref={canvasRef} style={webglError ? { display: 'none' } : undefined} />
           {webglError ? (
             <div className="skin-fallback">
@@ -554,6 +615,7 @@ export default function Skins() {
         </Popover>
       </div>
 
+      <ViewerResizer pageRef={pageRef} panelRef={panelRef} width={viewerWidth} onDrag={setDragWidth} onCommit={(w) => (setDragWidth(null), app.updateConfig({ skinViewerWidth: w }).catch(() => {}))} />
       <div className="skin-library">
         <div className="skin-lib-head">
           <h2>{t('Mis skins')}</h2>
@@ -600,7 +662,6 @@ export default function Skins() {
             <SkinCard key={d.key} skin={d} selected={shownKey === d.key} inUse={inUse === d.key} onSelect={() => choose(d.key)} />
           ))}
         </div>
-        <p className="muted small skins-note">{t('Las skins se guardan en la carpeta de skins de Havi Hub.')}</p>
       </div>
       {cardMenu.data ? (
         <Popover point={cardMenu.point} open={cardMenu.open} onClose={cardMenu.close} className="menu">

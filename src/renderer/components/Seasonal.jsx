@@ -1161,6 +1161,44 @@ function SeasonNotice({ season, onClose }) {
 }
 
 // ------------------------------------------------------------------ layer
+// The snow falls around what is marked data-snow-shield (the skin viewer,
+// pictures being looked at): a hole for each, kept where they are.
+function useSnowShield(on) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!on) {
+      root.style.removeProperty("--snow-clip");
+      return undefined;
+    }
+    let last = "";
+    const update = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      let holes = "";
+      for (const el of document.querySelectorAll("[data-snow-shield]")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.right < 0 || r.top > h || r.left > w) continue;
+        holes += ` M${Math.round(r.left)} ${Math.round(r.top)}h${Math.round(r.width)}v${Math.round(r.height)}h${-Math.round(r.width)}Z`;
+      }
+      const clip = holes ? `path(evenodd, "M0 0H${w}V${h}H0Z${holes}")` : "none";
+      if (clip !== last) {
+        last = clip;
+        root.style.setProperty("--snow-clip", clip);
+      }
+    };
+    update();
+    const id = setInterval(update, 250);
+    window.addEventListener("resize", update);
+    document.addEventListener("scroll", update, true);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("resize", update);
+      document.removeEventListener("scroll", update, true);
+      root.style.removeProperty("--snow-clip");
+    };
+  }, [on]);
+}
+
 export default function SeasonLayer() {
   const app = useApp();
   const { season, seasonPreview, config } = app;
@@ -1172,6 +1210,7 @@ export default function SeasonLayer() {
   useEffect(() => {
     document.documentElement.style.setProperty("--snow-opacity", String(snowOpacity / 100));
   }, [snowOpacity]);
+  useSnowShield(season === "christmas" && !reduce);
 
   useEffect(() => {
     if (!season || seasonPreview || !config) return;

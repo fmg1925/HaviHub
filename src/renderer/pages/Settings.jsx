@@ -801,7 +801,7 @@ export default function Settings() {
                   </div>
                 ) : null}
               </Section>
-              <Section title={t('Argumentos adicionales por defecto')} desc={t('Argumentos de la JVM para todos los perfiles.')}>
+              <Section title={t('Argumentos adicionales por defecto')}>
                 <CommitInput mono area value={pget('JvmArgs', '')} placeholder={t('Ejemplo: -XX:+UseG1GC')} onCommit={(v) => pset('JvmArgs', v)} />
               </Section>
               <Section title={t('Comandos personalizados')} desc={t('Variables disponibles: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
@@ -963,7 +963,7 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
   return (
     <>
       <h1>{t('Launcher')}</h1>
-      <Section title={t('Havi Hub')} desc={t('Havi Hub es un launcher completo: tiene su propia carpeta de perfiles y su propio motor de juego, que se actualiza solo en segundo plano. No necesitas instalar nada más.')}>
+      <Section title={t('Havi Hub')}>
         <EngineStatus app={app} />
         <span className="label">{t('Carpeta de datos de Havi Hub')}</span>
         <div className="row">
@@ -1030,7 +1030,7 @@ function LinuxMenuSection({ app }) {
     }
   };
   return (
-    <Section title={t('Menú de aplicaciones')} desc={t('Para abrir Havi Hub desde el lanzador de tu escritorio, como cualquier otra aplicación.')}>
+    <Section title={t('Menú de aplicaciones')}>
       <Field label={t('Mostrar Havi Hub en mi menú de aplicaciones')} hint={st.userFile}>
         <Toggle checked={st.user} disabled={Boolean(busy)} onChange={(v) => run('user', v ? 'linux.menuInstall' : 'linux.menuRemove')} />
       </Field>
@@ -1065,7 +1065,7 @@ function ThemeSection({ app, config, cset }) {
           <LayoutChoice value={config.layout || 'curseforge'} onChange={(v) => v !== (config.layout || 'curseforge') && app.setLayout(v)} />
         </div>
       </Section>
-      <Section title={t('Temas predefinidos')} desc={t('Elige una base y cambia cualquier color abajo: todos los colores de la app son personalizables.')}>
+      <Section title={t('Temas predefinidos')}>
         <div className="preset-grid">
           {PRESET_ORDER.filter((key) => PRESETS[key]).map((key) => [key, PRESETS[key]]).map(([key, p]) => (
             <button key={key} className={`preset ${config.themePreset === key ? 'active' : ''}`} onClick={() => app.setConfigKey('palette', {}).then(() => cset({ themePreset: key }))}>
@@ -1168,7 +1168,7 @@ function SeasonsSection({ app, config, cset }) {
   const set = (patch) => cset({ seasons: patch });
   return (
     <div ref={ref}>
-      <Section title={t('Temas de temporada')} desc={t('Cada uno se pone solo durante su semana y después vuelve tu tema. Puedes apagarlos aquí.')}>
+      <Section title={t('Temas de temporada')} desc={t('Cada uno se pone solo en sus fechas y después vuelve tu tema.')}>
         <div className="season-list">
           {rows.map((r) => {
             const on = seasons[r.id] !== false;
@@ -1225,7 +1225,6 @@ function SnowOpacity({ value, onCommit }) {
     <div className="season-sub snow-opacity">
       <div className="season-text">
         <strong>{t('Opacidad de la nieve')}</strong>
-        <span className="muted">{t('Cuánto se ve la nieve que cae. Solo aparece mientras dura la Navidad de Havi Hub.')}</span>
       </div>
       <Slider
         value={shown}
