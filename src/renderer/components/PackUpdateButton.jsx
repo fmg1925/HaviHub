@@ -3,7 +3,6 @@
 // presses it and picks a version (dialogs/UpdateModpackDialog.jsx).
 import { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
-import { Button } from './ui.jsx';
 import { useApp } from '../lib/store.jsx';
 import { t } from '../lib/i18n.js';
 import * as actions from '../lib/actions.js';
@@ -22,17 +21,16 @@ export default function PackUpdateButton({ instance, layout }) {
   }, [instance && instance.id, managed && managed.versionId]);
   if (!latest) return null;
   const tip = t('Hay una versión nueva del modpack: {v}', { v: latest.name });
-  if (layout === 'modrinth') {
-    return (
-      <button className="mr-btn lg pack-update-btn" onClick={() => actions.updateModpack(app, instance)} data-tip={tip}>
-        <Icon name="download" size={20} />
-        {t('Actualizar modpack')}
-      </button>
-    );
-  }
+  // smaller than Jugar, next to it: Jugar stays the main button
   return (
-    <Button variant="secondary" size="lg" icon="download" className="pack-update-btn" onClick={() => actions.updateModpack(app, instance)} data-tip={tip}>
-      {t('Actualizar modpack')}
-    </Button>
+    <button className={`pack-update-btn ${layout === 'modrinth' ? 'mr' : 'cf'}`} onClick={() => actions.updateModpack(app, instance)} data-tip={tip} aria-label={tip}>
+      <span className="puc-icon">
+        <Icon name="download" size={18} />
+      </span>
+      <span className="puc-text">
+        <span className="puc-label">{t('Actualizar')}</span>
+        <span className="puc-ver">{String(latest.name).split('+')[0]}</span>
+      </span>
+    </button>
   );
 }

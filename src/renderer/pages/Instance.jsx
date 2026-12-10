@@ -114,10 +114,10 @@ export default function InstancePage() {
               <h1 title={instance.name}>{instance.name}</h1>
               <span className="inst-header-sub">{instanceSubtitle(instance)}</span>
             </div>
-            <PackUpdateButton instance={instance} />
             <button ref={kebab.anchor} className={`icon-btn kebab ${kebab.open ? 'active' : ''}`} onClick={kebab.toggle} data-tip={t('Más opciones')} aria-label={t('Más opciones')}>
               <Icon name="more" size={32} />
             </button>
+            <PackUpdateButton instance={instance} />
             <div className="play-split">
               <button
                 className={`play-btn ${running && !launching ? 'running' : ''} ${launching ? 'launching' : ''}`}

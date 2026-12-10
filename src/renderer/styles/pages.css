@@ -6228,10 +6228,84 @@ body.col-resizing * {
 }
 
 /* modpack update (both layouts) and deleting profiles */
+/* "Actualizar" a modpack (both layouts): grey, next to Jugar, as tall as
+   the buttons beside it but never as big as Jugar; the version it goes to in
+   small. When the header gets narrow only its icon is left, the size of the
+   buttons next to it, so nothing is covered. */
 .pack-update-btn {
-  flex-shrink: 0;
-  white-space: nowrap;
+  flex: none;
   align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  min-width: 46px;
+  max-width: 220px;
+  padding: 0 16px 0 14px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 9%, var(--surface2, #23262c));
+  color: var(--text);
+  font-size: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.pack-update-btn.cf {
+  align-self: flex-start;
+}
+.pack-update-btn.mr {
+  height: 2.75rem;
+  min-width: 2.75rem;
+  border-radius: var(--mr-r-md, 12px);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.pack-update-btn:hover {
+  background: color-mix(in srgb, var(--text) 15%, var(--surface2, #23262c));
+  border-color: color-mix(in srgb, var(--text) 20%, transparent);
+}
+.pack-update-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--text) 50%, transparent);
+  outline-offset: 2px;
+}
+.puc-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text2);
+}
+.puc-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.puc-ver {
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mr-inst-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+}
+.inst-header-top,
+.mr-inst-head {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .pack-update-btn {
+    padding: 0;
+  }
+  .puc-text {
+    display: none;
+  }
 }
 .delete-profiles-body p {
   margin: 0;

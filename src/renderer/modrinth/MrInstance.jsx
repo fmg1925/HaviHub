@@ -110,22 +110,24 @@ export default function MrInstance() {
           </div>
         </div>
         <span className="spacer" />
-        <PackUpdateButton instance={instance} layout="modrinth" />
-        <div className="mr-play-group">
-          <button className={`mr-btn lg ${running ? 'danger' : 'brand'}`} onClick={() => (running ? call('instances.stop', instance.id) : app.launch(instance.id))}>
-            {launching ? <Spinner size={18} /> : <Icon name={running ? 'stop' : 'play'} size={20} />}
-            {launching ? t('Iniciando…') : running ? t('Detener') : t('Jugar')}
+        <div className="mr-inst-actions">
+          <PackUpdateButton instance={instance} layout="modrinth" />
+          <div className="mr-play-group">
+            <button className={`mr-btn lg ${running ? 'danger' : 'brand'}`} onClick={() => (running ? call('instances.stop', instance.id) : app.launch(instance.id))}>
+              {launching ? <Spinner size={18} /> : <Icon name={running ? 'stop' : 'play'} size={20} />}
+              {launching ? t('Iniciando…') : running ? t('Detener') : t('Jugar')}
+            </button>
+            <button ref={play.anchor} className={`mr-btn lg ${running ? 'danger' : 'brand'} mr-play-more`} onClick={play.toggle} aria-label={t('Elegir mundo o servidor')} data-tip={t('Elegir mundo o servidor')}>
+              <Icon name={play.open ? 'chevronUp' : 'chevronDown'} size={18} />
+            </button>
+          </div>
+          <button className="mr-icon-btn round lg" onClick={() => actions.profileOptions(app, instance)} aria-label={t('Opciones del perfil')} data-tip={t('Opciones del perfil')}>
+            <Icon name="settings" size={22} />
           </button>
-          <button ref={play.anchor} className={`mr-btn lg ${running ? 'danger' : 'brand'} mr-play-more`} onClick={play.toggle} aria-label={t('Elegir mundo o servidor')} data-tip={t('Elegir mundo o servidor')}>
-            <Icon name={play.open ? 'chevronUp' : 'chevronDown'} size={18} />
+          <button ref={kebab.anchor} className="mr-icon-btn round lg quiet" onClick={kebab.toggle} aria-label={t('Más opciones')}>
+            <Icon name="more" size={22} />
           </button>
         </div>
-        <button className="mr-icon-btn round lg" onClick={() => actions.profileOptions(app, instance)} aria-label={t('Opciones del perfil')} data-tip={t('Opciones del perfil')}>
-          <Icon name="settings" size={22} />
-        </button>
-        <button ref={kebab.anchor} className="mr-icon-btn round lg quiet" onClick={kebab.toggle} aria-label={t('Más opciones')}>
-          <Icon name="more" size={22} />
-        </button>
         <InstanceKebab instance={instance} anchor={kebab.anchor} open={kebab.open} onClose={kebab.close} />
         <Popover anchor={play.anchor} open={play.open} onClose={play.close} align="right" className="menu play-pop mr-pop">
           <PlayDropdown instance={instance} worlds={worlds} servers={servers} onClose={play.close} />
