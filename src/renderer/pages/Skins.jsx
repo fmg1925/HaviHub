@@ -2,7 +2,7 @@
 // pause, classic / slim arms) + skin library shared with Prism Launcher.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as skinview3d from 'skinview3d';
-import { isQuiet, capFrameRate } from '../lib/quiet.js';
+import { isQuiet } from '../lib/quiet.js';
 import { mcIdle, mcWalk, mcSprint } from '../lib/mc-animations.js';
 import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Spinner, ExpandingSearch } from '../components/ui.jsx';
@@ -235,7 +235,6 @@ let keptViewer = null;
 function makeViewer() {
   const canvas = document.createElement('canvas');
   const viewer = new skinview3d.SkinViewer({ canvas, width: 400, height: 600, zoom: 0.66, fov: 50, renderPaused: true });
-  capFrameRate(viewer);
   viewer.controls.enablePan = false;
   viewer.playerWrapper.rotation.y = 0.45;
   return { canvas, viewer, sky: new SkyScene(viewer) };

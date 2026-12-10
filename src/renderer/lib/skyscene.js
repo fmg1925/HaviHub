@@ -81,6 +81,28 @@ function smooth(x, z) {
   const d = hash(xi + 1, zi + 1, 3);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+// Two upright strips crossed at a column's middle, w wide and h tall, standing
+// on y = 0: from any side, and from above, one of them shows its face
+function crossedStrips(w, h) {
+  const a = new THREE.PlaneGeometry(w, h);
+  a.translate(0, h / 2, 0);
+  const b = a.clone().rotateY(Math.PI / 2);
+  const geo = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const x = a.getAttribute(name);
+    const y = b.getAttribute(name);
+    const arr = new Float32Array(x.array.length + y.array.length);
+    arr.set(x.array, 0);
+    arr.set(y.array, x.array.length);
+    geo.setAttribute(name, new THREE.BufferAttribute(arr, x.itemSize));
+  }
+  const n = a.getAttribute('position').count;
+  geo.setIndex([...a.index.array, ...b.index.array].map((v, i) => (i < a.index.count ? v : v + n)));
+  a.dispose();
+  b.dispose();
+  return geo;
+}
+
 // ground height (in blocks) at a place of the world; flat along the path
 function heightAt(x, z) {
   const ax = Math.abs(x);
@@ -199,9 +221,9 @@ export class SkyScene {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       if (this.mode !== 'none' && !isQuiet() && !viewer.renderPaused) this.step(this.paused ? 0 : dt);
-      this.raf = requestFrame(this.tick);
+      this.raf = requestFrame(this.tick, false);
     };
-    this.raf = requestFrame(this.tick);
+    this.raf = requestFrame(this.tick, false);
   }
 
   // put away (the 3D view kept while its page is closed): no frames at all
@@ -213,7 +235,7 @@ export class SkyScene {
   wake() {
     if (this.raf || this.disposed) return;
     this.last = performance.now();
-    this.raf = requestFrame(this.tick);
+    this.raf = requestFrame(this.tick, false);
   }
 
   tex(name, fallback) {
@@ -472,10 +494,11 @@ export class SkyScene {
 
     // ---- snow or rain, as the game draws its weather: on every column of
     // blocks around, a strip of its picture standing on the highest block
-    // (the ground or a tree's crown), turned to face the camera, sliding
-    // down at its own pace (snow slowly and swaying, rain fast). The strips
-    // belong to the blocks: walking, they stay where they fall; turning,
-    // only they turn. Far away they fade out, as the game's do.
+    // (the ground or a tree's crown), two of them crossed, sliding down at
+    // its own pace (snow slowly, drifting aside, rain fast). The strips belong to
+    // the blocks: they only fall; moving the camera or the skin, they stay
+    // where they are, and they show from any side, from above too. Far away
+    // they fade out, as the game's do.
     this.weather = null;
     const weatherTex = scene.weather && mcTex(`environment/${scene.weather}`);
     if (weatherTex) {
@@ -498,7 +521,7 @@ export class SkyScene {
 #ifdef USE_MAP
   vMapUv = ( mapTransform * vec3( uv.x, uv.y * span, 1.0 ) ).xy;
   vMapUv.y += fract(drop.x + uClock * drop.y);
-  vMapUv.x += drop.z * sin(uClock * 0.45 + drop.x * 6.2831);
+  vMapUv.x += uClock * drop.z;
 #endif
   vFade = drop.w * smoothstep(1.0, 0.55, uv.y);`,
           );
@@ -506,8 +529,7 @@ export class SkyScene {
           .replace('#include <common>', `#include <common>\nvarying float vFade;`)
           .replace('#include <map_fragment>', `#include <map_fragment>\n  diffuseColor.a *= vFade;`);
       };
-      const geo = new THREE.PlaneGeometry(BLOCK, H * BLOCK);
-      geo.translate(0, (H * BLOCK) / 2, 0);
+      const geo = crossedStrips(BLOCK, H * BLOCK);
       const n = (2 * R + 1) * (2 * R + 1);
       const drops = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
       drops.setUsage(THREE.DynamicDrawUsage);
@@ -791,55 +813,52 @@ export class SkyScene {
     if (this.fireworks) this.stepFireworks(dt);
   }
 
-  // The weather's strips, as the game lays them: on each column of blocks
-  // around the camera, standing on its highest block, all turned the same
-  // way (to where the camera looks), fading with the distance as the game's
-  // do, so there is no edge to see from anywhere. A strip near the camera
-  // ends below it (none goes through the lens).
+  // The weather's strips, as the game lays them: on every column of blocks
+  // of the ground, standing on its highest block, still: they only fall,
+  // straight down, wherever the camera looks from. They fade out with the
+  // ground at its far edge (into the mist), nowhere else. A strip right at
+  // the camera ends below it (none goes through the lens).
   stepWeather() {
     const wt = this.weather;
     wt.clock.value = this.clock % 1000;
     this.world.updateMatrixWorld(true);
     const cam = this.world.worldToLocal(this.viewer.camera.position.clone());
-    const yaw = Math.atan2(cam.x, cam.z); // the camera looks at the player
-    // looking down from above, the strips would be seen edge on, as lines: they fade
-    const look = this.viewer.camera.getWorldDirection(new THREE.Vector3());
-    const level = THREE.MathUtils.smoothstep(Math.hypot(look.x, look.z), 0.25, 0.7);
-    const reach = 13; // blocks
+    const roof = this.roof || new Map();
+    const camX = Math.round(cam.x / BLOCK);
+    const camZ = Math.round(cam.z / BLOCK);
+    const camY = Math.floor(cam.y / BLOCK);
+    // laid out again only when something they stand on or by has moved
+    const key = `${this.cell}|${camX}|${camZ}|${camY}`;
+    if (wt.key === key && wt.roof === roof) return;
+    wt.key = key;
+    wt.roof = roof;
     const m = new THREE.Matrix4();
     const one = new THREE.Vector3();
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-    const roof = this.roof || new Map();
+    const q = new THREE.Quaternion(); // they never turn
+    const at = new THREE.Vector3();
     const base = this.feet - BLOCK / 2;
     const d = wt.drops.array;
     const sp = wt.spans.array;
-    const cx = Math.round(cam.x / BLOCK);
-    const cz = Math.round(cam.z / BLOCK);
     let i = 0;
-    for (let iz = Math.max(-R, cz - reach); iz <= Math.min(R, cz + reach); iz++) {
+    for (let iz = -R; iz <= R; iz++) {
       const wz = iz + this.cell;
-      for (let ix = Math.max(-R, cx - reach); ix <= Math.min(R, cx + reach); ix++) {
-        const x = ix * BLOCK;
-        const z = iz * BLOCK;
-        const across = Math.hypot(x - cam.x, z - cam.z) / BLOCK;
-        if (across > reach) continue;
+      for (let ix = -R; ix <= R; ix++) {
+        const fade = 1 - THREE.MathUtils.smoothstep(Math.hypot(ix, iz), R - 9, R - 1);
+        if (fade <= 0.01) continue;
         const top = roof.get(ix * 1000 + iz) ?? heightAt(ix, wz);
         const y0 = base + top * BLOCK + BLOCK / 2;
         let h = wt.H;
-        if (across < 3) h = Math.min(h, (cam.y - y0) / BLOCK - 2);
+        if (Math.abs(ix - camX) <= 1 && Math.abs(iz - camZ) <= 1 && cam.y > y0) h = Math.min(h, (cam.y - y0) / BLOCK - 1);
         if (h < 1) continue;
-        const gap = Math.max(0, y0 - cam.y, cam.y - (y0 + h * BLOCK)) / BLOCK;
-        const dist = Math.hypot(across, gap);
-        const fade = level * Math.max(0, 1 - (dist / reach) ** 2) * THREE.MathUtils.smoothstep(dist, 0.8, 2);
-        if (fade <= 0.01) continue;
         one.set(1, h / wt.H, 1);
-        m.compose(new THREE.Vector3(x, y0, z), q, one);
+        m.compose(at.set(ix * BLOCK, y0, iz * BLOCK), q, one);
         wt.mesh.setMatrixAt(i, m);
         // each column its own start and pace (as the game's), from where it is
         const k = i * 4;
         d[k] = hash(ix, wz, 21);
         d[k + 1] = wt.snow ? 0.22 + hash(ix, wz, 22) * 0.16 : 1.9 + hash(ix, wz, 22) * 1.2;
-        d[k + 2] = wt.snow ? 0.08 + hash(ix, wz, 23) * 0.12 : 0;
+        // snow drifts sideways, steadily, each column its own way (as the game's)
+        d[k + 2] = wt.snow ? (hash(ix, wz, 23) - 0.5) * 0.3 : 0;
         d[k + 3] = fade;
         sp[i] = h / wt.H;
         i++;

@@ -22,12 +22,14 @@ export const MIN_FRAME_MS = 12.5;
 const lastRun = new WeakMap();
 
 // requestAnimationFrame that only idles (twice a second) while quiet, and
-// never runs `fn` faster than about 60 times a second
-export function requestFrame(fn) {
+// (capped, the default) never runs `fn` faster than about 60 times a second.
+// The skin view's scene is not capped: it moves the camera with the mouse,
+// so it keeps the screen's own pace, frame for frame with the 3D view.
+export function requestFrame(fn, capped = true) {
   const handle = { raf: 0, timer: 0 };
   const run = (ts) => {
     const last = lastRun.get(fn);
-    if (last !== undefined && ts - last < MIN_FRAME_MS && ts >= last) {
+    if (capped && last !== undefined && ts - last < MIN_FRAME_MS && ts >= last) {
       handle.raf = requestAnimationFrame(run);
       return;
     }
@@ -37,21 +39,6 @@ export function requestFrame(fn) {
   if (isQuiet()) handle.timer = setTimeout(() => (handle.raf = requestAnimationFrame(run)), 500);
   else handle.raf = requestAnimationFrame(run);
   return handle;
-}
-
-// the same limit for a 3D view (skinview3d draws on every screen refresh)
-export function capFrameRate(viewer) {
-  const draw = viewer.draw.bind(viewer);
-  let last = -Infinity;
-  viewer.draw = function cappedDraw() {
-    const now = performance.now();
-    if (now - last < MIN_FRAME_MS && now >= last) {
-      this.animationID = requestAnimationFrame(() => this.draw());
-      return;
-    }
-    last = now;
-    draw();
-  };
 }
 
 export function cancelFrame(handle) {

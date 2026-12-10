@@ -8,8 +8,8 @@
 const CF_BUILD_KEY = typeof __CF_BUILD_KEY__ !== 'undefined' ? __CF_BUILD_KEY__ : '';
 
 // Havi Hub's application on Discord (Rich Presence). An application id is
-// public, not a secret. Empty: Ajustes → Privacidad asks for one.
-const DISCORD_DEFAULT_ID = '';
+// public, not a secret. A build can still override it.
+const DISCORD_DEFAULT_ID = '1580438638322262099';
 const DISCORD_APP_ID = (typeof __DISCORD_APP_ID__ !== 'undefined' && __DISCORD_APP_ID__) || DISCORD_DEFAULT_ID;
 
 module.exports = { CF_BUILD_KEY, DISCORD_APP_ID };
