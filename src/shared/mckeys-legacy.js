@@ -139,4 +139,18 @@ function keyForOptions(key, mcVersion) {
   return null;
 }
 
-module.exports = { usesLegacyKeys, keyForOptions, LWJGL2 };
+// "42" (an options.txt of 1.12 and older) -> "key.keyboard.left.shift"; a
+// value it does not know is given back as it is
+function keyFromOptions(value) {
+  const v = String(value == null ? '' : value);
+  if (!/^-?\d+$/.test(v)) return v;
+  const n = Number(v);
+  if (n < 0) {
+    const b = n + 101;
+    return { 1: 'key.mouse.left', 2: 'key.mouse.right', 3: 'key.mouse.middle' }[b] || `key.mouse.${b}`;
+  }
+  for (const [name, code] of Object.entries(LWJGL2)) if (code === n) return `key.keyboard.${name}`;
+  return v;
+}
+
+module.exports = { usesLegacyKeys, keyForOptions, keyFromOptions, LWJGL2 };

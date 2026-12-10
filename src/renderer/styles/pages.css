@@ -6118,3 +6118,111 @@ body.col-resizing * {
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* Opciones del perfil → Opciones del juego (options.txt) */
+.gopt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gopt-tabs {
+  flex-wrap: wrap;
+}
+.gopt-body {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gopt.locked .gopt-body {
+  opacity: 0.55;
+}
+.gopt-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg, 10px);
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 14px;
+}
+.gopt-note.warn {
+  color: var(--warning, #f5b041);
+}
+.gopt-search {
+  margin-bottom: 6px;
+}
+.gopt-row .field-control,
+.gopt-key .field-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.gopt-row .slider {
+  width: 300px;
+}
+.gopt-row .select {
+  min-width: 220px;
+}
+.gopt-row.changed .field-label,
+.gopt-key.changed .field-label,
+.gopt-line.changed .gopt-line-key {
+  color: var(--accent);
+}
+.gopt-undo:disabled {
+  visibility: hidden;
+}
+.gopt-sub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 0;
+  font-size: 17px;
+}
+.gopt-clashes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ff6b6b;
+}
+.gopt-mod {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text2);
+  white-space: nowrap;
+}
+.gopt-all {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gopt-line {
+  display: grid;
+  grid-template-columns: minmax(160px, 38%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.gopt-line-key {
+  font-size: 13px;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gopt-line .input {
+  height: 36px;
+}
+.gopt-line .input input {
+  font-size: 13px;
+}
+.gopt-tabs .pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}

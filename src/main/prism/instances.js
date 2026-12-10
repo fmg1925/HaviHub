@@ -9,7 +9,7 @@ const { readJson, writeJson, exists, listDir, statSafe, safeName, uniqueDirName,
 const { cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const groups = require('./groups');
-const { keyForOptions } = require('../../shared/mckeys-legacy');
+const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/mckeys-legacy');
 const { UserError } = require('../../shared/usertext');
 const { DEFAULTS: APP_DEFAULTS } = require('../appconfig');
 
@@ -503,6 +503,51 @@ class Instances {
     await fsp.mkdir(gameDir, { recursive: true });
     await writeOptions(file, lines);
     return true;
+  }
+
+  // ---- the game's own options (options.txt), for Opciones del perfil → Opciones del juego ----
+  // Every line as it is, but key bindings always by name ("key.keyboard.g"),
+  // also in versions that keep numbers. Forge's ":SHIFT" after a key stays.
+  async gameOptions(id) {
+    const inst = await this.get(id);
+    const lines = await readOptions(path.join(gameDirOf(inst.root), 'options.txt'));
+    const legacy = usesLegacyKeys(inst.mcVersion);
+    const options = [];
+    for (const [k, v] of lines) {
+      if (legacy && k.startsWith('key_')) {
+        const [key, ...mod] = v.split(':');
+        options.push([k, [keyFromOptions(key), ...mod].join(':')]);
+      } else options.push([k, v]);
+    }
+    return { exists: lines.size > 0, mcVersion: inst.mcVersion, options };
+  }
+
+  // patch: option -> new value, or null to take the line out. The others stay
+  // as they are, in their order.
+  async setGameOptions(id, patch) {
+    const inst = await this.get(id);
+    const file = path.join(gameDirOf(inst.root), 'options.txt');
+    const lines = await readOptions(file);
+    let n = 0;
+    for (const [k, raw] of Object.entries(patch || {})) {
+      if (!/^[^:\r\n]{1,200}$/.test(k) || k === 'version') continue;
+      if (raw === null) {
+        n += lines.delete(k) ? 1 : 0;
+        continue;
+      }
+      let v = String(raw).replace(/[\r\n]+/g, ' ').slice(0, 8192);
+      if (k === 'mouseSensitivity') v = sensitivityOption(Number(v) * 200);
+      else if (k.startsWith('key_')) {
+        const [key, ...mod] = v.split(':');
+        const named = keyForOptions(key, inst.mcVersion);
+        if (named === null) continue; // a key this version has no number for
+        v = [named, ...mod].join(':');
+      }
+      lines.set(k, v);
+      n++;
+    }
+    if (n) await writeOptions(file, lines);
+    return { changed: n };
   }
 
   // Whether the person has key bindings of their own (Ajustes → Minecraft → Teclas)

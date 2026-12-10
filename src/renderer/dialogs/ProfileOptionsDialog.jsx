@@ -14,6 +14,7 @@ import BrandLogo from '../components/BrandLogo.jsx';
 import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
 import MemoryFields from '../components/MemoryFields.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
+import GameOptions from './GameOptions.jsx';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -22,6 +23,7 @@ const SECTIONS = [
   { id: 'version', icon: 'cube', label: () => t('Versión y cargador') },
   { id: 'java', icon: 'java', label: () => t('Java y memoria') },
   { id: 'window', icon: 'window', label: () => t('Ventana del juego') },
+  { id: 'game', icon: 'gamepad', label: () => t('Opciones del juego') },
   { id: 'launch', icon: 'play', label: () => t('Al iniciar') },
   { id: 'console', icon: 'terminal', label: () => t('Consola') },
   { id: 'advanced', icon: 'sliders', label: () => t('Avanzado') },
@@ -85,11 +87,24 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const [loaderVersion, setLoaderVersion] = useState(instance.loader ? instance.loader.version : '');
   const [versions, setVersions] = useState([]);
   const [loaderVersions, setLoaderVersions] = useState([]);
+  // the game's own options (options.txt): read when first opened, written on Guardar
+  const [gameData, setGameData] = useState(null);
+  const [gamePatch, setGamePatch] = useState({});
 
   useEffect(() => {
     call('instances.getSettings', instance.id).then(setOrig).catch(app.showError);
     call('prism.getSettings').then(setGlobal).catch(() => {});
   }, [instance.id]);
+
+  useEffect(() => {
+    if (section !== 'game' || gameData) return;
+    call('instances.gameOptions', instance.id)
+      .then(setGameData)
+      .catch((e) => {
+        app.showError(e);
+        setGameData({ exists: false, options: [], failed: true });
+      });
+  }, [section]);
 
   useEffect(() => {
     if (section !== 'version' || versions.length) return;
@@ -115,11 +130,13 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const bool = (k, def = false) => (val(k, def) === '' ? def : truthy(val(k, def)));
 
   const versionChanged = mc !== instance.mcVersion || loader !== (instance.loader ? instance.loader.id : 'vanilla') || (loader !== 'vanilla' && loaderVersion !== (instance.loader ? instance.loader.version : ''));
-  const dirty = Object.keys(patch).length > 0 || versionChanged;
+  const gameDirty = Object.keys(gamePatch).length > 0;
+  const dirty = Object.keys(patch).length > 0 || versionChanged || gameDirty;
 
   const save = async () => {
     setBusy(true);
     try {
+      if (gameDirty) await call('instances.setGameOptions', instance.id, gamePatch);
       if (Object.keys(patch).length) await call('instances.setSettings', instance.id, patch);
       if (versionChanged) await call('instances.setVersion', instance.id, { mcVersion: mc, loader, loaderVersion });
       app.toast(t('Opciones guardadas'), { type: 'success' });
@@ -263,6 +280,16 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   <Input type="number" value={val('MinecraftWinHeight', gval('MinecraftWinHeight', '480'))} onChange={(e) => set('MinecraftWinHeight', Number(e.target.value))} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
                 </div>
               </OverrideBlock>
+            ) : null}
+
+            {section === 'game' ? (
+              gameData ? (
+                <GameOptions instance={instance} data={gameData} patch={gamePatch} setPatch={setGamePatch} running={app.running.has(instance.id)} />
+              ) : (
+                <div className="center-spinner">
+                  <Spinner />
+                </div>
+              )
             ) : null}
 
             {section === 'launch' ? (
