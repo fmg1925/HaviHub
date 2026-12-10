@@ -14,7 +14,7 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
-const { GameConsole } = require('../prism/gameconsole');
+const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
@@ -122,6 +122,17 @@ async function initPrism() {
       const mb = Number((config.get().contentStore || {}).cacheLimitMB);
       return (Number.isFinite(mb) ? Math.max(0, mb) : 2048) * 1024 * 1024;
     },
+    // a file of a profile whose game is starting or running (its sandbox is
+    // already made: a file shared now would not be read-only in there)
+    busy: (file) => {
+      const l = state.services && state.services.launcher;
+      if (!l || !state.ctx) return false;
+      const ids = [...l.running.keys(), ...l.starting];
+      if (!ids.length) return false;
+      const dirs = state.instanceDirs && state.instanceDirs.length ? state.instanceDirs : [path.join(state.ctx.dataDir, 'instances')];
+      const rel = (d, id) => path.relative(path.join(d, id), file);
+      return ids.some((id) => dirs.some((d) => !rel(d, id).startsWith('..') && !path.isAbsolute(rel(d, id))));
+    },
   });
   // what no profile uses any more, trimmed to the limit a while after starting
   setTimeout(() => store.prune().catch((e) => console.error('store prune', e.message)), 90 * 1000).unref();
@@ -130,13 +141,15 @@ async function initPrism() {
   const content = new Content(instances, path.join(app.getPath('userData'), 'cache'));
   const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit });
   let lastWrapper = ''; // the sandbox's, for the game's console
+  // the games' consoles: in Havi Hub's folder, not in the game folders (see gameconsole.js)
+  const consolesDir = () => path.join(app.getPath('userData'), 'consoles');
   state.services = {
     tasks,
     instances,
     content,
     platforms,
     worlds: new Worlds(instances),
-    logs: new Logs(instances, events.emit),
+    logs: new Logs(instances, events.emit, async (id) => consoleFile(consolesDir(), id)),
     screenshots: new Screenshots(instances),
     accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow }),
     skins: new Skins(state.ctx),
@@ -153,6 +166,7 @@ async function initPrism() {
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
           onEngineStart: watchEngineWindows,
           console: new GameConsole({
+            dir: consolesDir,
             instances: { locate: (id) => need('instances').locate(id), get: (id) => need('instances').get(id) },
             dataDir: () => state.ctx && state.ctx.dataDir,
             about: () => ({ app: env.APP_VERSION, engine: state.engine ? state.engine.status().version : '' }),
@@ -217,6 +231,7 @@ async function refreshPrismCfgCache() {
     state.prismCfgKey = engineKey && keyMark(engineKey) !== (state.config.get().engineCfKeyMark || '') ? engineKey : '';
     state.metaUrl = cfg.get('MetaURLOverride', '') || '';
     const d = await state.ctx.dirs();
+    state.instanceDirs = d.instanceDirs;
     state.allowedRoots = [state.ctx.dataDir, ...d.instanceDirs, d.iconsDir, d.skinsDir, path.join(app.getPath('userData'), 'cache'), env.RENDERER_DIR];
   } catch {
     state.allowedRoots = [state.ctx.dataDir, path.join(app.getPath('userData'), 'cache'), env.RENDERER_DIR];

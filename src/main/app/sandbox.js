@@ -106,9 +106,12 @@ async function applyToInstance(root, prefix) {
 // (accounts, settings) or the engine.
 function checkFolder(dir) {
   if (!dir || !path.isAbsolute(dir)) throw new UserError('Elige una carpeta.');
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   const own = [app.getPath('userData'), state.ctx && state.ctx.dataDir, engineDir()].filter(Boolean);
-  for (const o of own) {
-    if (path.resolve(o) === path.resolve(dir) || sandbox.isInside(o, dir)) throw new UserError('Esa carpeta contiene los datos de Havi Hub (tus cuentas y ajustes): el juego no puede tener acceso a ella.');
+  // Compared both as written and through links, so a link to them is no way in.
+  const pairs = own.flatMap((o) => [[path.resolve(o), path.resolve(dir)], [real(o), real(dir)]]);
+  for (const [o, d] of pairs) {
+    if (o === d || sandbox.isInside(o, d)) throw new UserError('Esa carpeta contiene los datos de Havi Hub (tus cuentas y ajustes): el juego no puede tener acceso a ella.');
   }
   return path.resolve(dir);
 }

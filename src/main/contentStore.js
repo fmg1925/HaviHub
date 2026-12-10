@@ -11,6 +11,14 @@
 // A file in the store that no profile uses any more (its link count is 1) is
 // cache: kept for a quick reinstall, and removed oldest first once those go
 // over the limit set in Ajustes.
+//
+// One file for many profiles must not be changed by any of them: in the
+// game sandbox these files are read-only (sandbox.js, Linux; the Windows
+// helper's readOnlyShared). And a copy in the store is trusted only after its
+// SHA-1 is checked again, each time it is given to a profile: one changed
+// somehow is taken out of the store, never handed on. A profile whose game is
+// running gets a copy instead of a link (its sandbox was made before the file
+// arrived).
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -24,7 +32,8 @@ const SHARED_FILE = /\.(jar|zip|litemod)(\.disabled)?$/i;
 // links that cannot be made here: not tried again for this pair of places
 const NO_LINK = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EINVAL', 'EACCES', 'EMLINK']);
 
-let settings = { root: () => null, enabled: () => false, limitBytes: () => 2 * 1024 ** 3 };
+// busy(file): the file is in the game folder of a game running now
+let settings = { root: () => null, enabled: () => false, limitBytes: () => 2 * 1024 ** 3, busy: () => false };
 const unlinkable = new Set(); // "storeRoot|dir" pairs that refused a link
 
 function configure(s) {
@@ -54,6 +63,33 @@ function hashFile(file, algo = 'sha1') {
 
 const statOrNull = (p) => fsp.stat(p).catch(() => null);
 
+// The store's copy of id, only if it still is what its name says (it is
+// taken out of the store otherwise): its stat, or null
+async function trusted(id) {
+  const from = storePath(id);
+  const st = await fsp.lstat(from).catch(() => null);
+  if (!st || !st.isFile() || !st.size) return null;
+  const real = await hashFile(from).catch(() => null);
+  if (real === id) return st;
+  console.error('store: a changed file was taken out', id);
+  await fsp.rm(from, { force: true }).catch(() => {});
+  return null;
+}
+
+// a copy of its own (copy-on-write where the file system can: btrfs, XFS, APFS, ReFS)
+async function copyOver(from, dest, id) {
+  const tmp = `${dest}.hh-copy-${process.pid}-${Date.now()}`;
+  try {
+    await fsp.copyFile(from, tmp, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+    if ((await hashFile(tmp)) !== id) throw new Error('changed');
+    await fsp.rename(tmp, dest);
+    return true;
+  } catch {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    return false;
+  }
+}
+
 // dest becomes a hard link to `from` (replaced in one step: a profile never
 // sees half a file). false when this disk or file system has no hard links.
 async function linkOver(from, dest) {
@@ -78,16 +114,19 @@ async function linkOver(from, dest) {
 // Put a profile's file in the store (or link it to the copy already there).
 // Returns how many bytes this saved (0 when it is the first copy).
 async function adopt(file, sha1) {
-  if (!enabled()) return 0;
-  const st = await statOrNull(file);
+  if (!enabled() || settings.busy(file)) return 0;
+  const st = await fsp.lstat(file).catch(() => null);
   if (!st || !st.isFile() || !st.size) return 0;
-  const id = SHA1.test(String(sha1 || '').toLowerCase()) ? String(sha1).toLowerCase() : await hashFile(file);
+  // the profile's file, as it is now (a SHA-1 given is checked, not taken)
+  const id = await hashFile(file);
+  if (sha1 && String(sha1).toLowerCase() !== id) return 0;
   const target = storePath(id);
-  const there = await statOrNull(target);
+  const there = await fsp.lstat(target).catch(() => null);
   if (there) {
     // the very same file already (linked before)
     if (there.ino === st.ino && there.dev === st.dev && there.ino) return 0;
-    if (there.size !== st.size) return 0; // not what it says it is: left alone
+    // a store copy that isn't what its name says is taken out: this one goes in
+    if (!(await trusted(id))) return (await fsp.lstat(target).catch(() => null)) ? 0 : adopt(file, id);
     return (await linkOver(target, file)) ? st.size : 0;
   }
   await fsp.mkdir(path.dirname(target), { recursive: true });
@@ -105,26 +144,22 @@ async function adopt(file, sha1) {
 async function download(url, dest, opts = {}) {
   const sha1 = opts.sha1 || (opts.hashAlgo === 'sha1' || !opts.hashAlgo ? opts.hash : null);
   const id = sha1 && SHA1.test(String(sha1).toLowerCase()) ? String(sha1).toLowerCase() : null;
+  const busy = settings.busy(dest);
   if (enabled() && id) {
     const from = storePath(id);
-    const st = await statOrNull(from);
-    if (st && st.size) {
+    const st = await trusted(id);
+    if (st) {
       await fsp.mkdir(path.dirname(dest), { recursive: true });
       await fsp.rm(dest, { force: true }).catch(() => {});
-      if (await linkOver(from, dest)) {
+      // (a running game's profile: a copy, see above)
+      if (!busy && (await linkOver(from, dest))) {
         if (opts.onProgress) opts.onProgress(st.size, st.size);
         return { fromStore: true };
       }
       // another disk: a copy of it is still quicker than the internet
-      try {
-        await fsp.copyFile(from, dest);
-        if ((await hashFile(dest)) === id) {
-          if (opts.onProgress) opts.onProgress(st.size, st.size);
-          return { fromStore: true };
-        }
-        await fsp.rm(dest, { force: true });
-      } catch {
-        /* downloaded below */
+      if (await copyOver(from, dest, id)) {
+        if (opts.onProgress) opts.onProgress(st.size, st.size);
+        return { fromStore: true };
       }
     }
   }
@@ -132,7 +167,7 @@ async function download(url, dest, opts = {}) {
   const r = await http.download(url, dest, rest);
   // its SHA-1 trusted only when the download was checked against it
   const checked = rest.hash && (rest.hashAlgo || 'sha1') === 'sha1' ? id : null;
-  if (enabled()) await adopt(dest, checked).catch((e) => console.error('store', e.message));
+  if (enabled() && !busy) await adopt(dest, checked).catch((e) => console.error('store', e.message));
   return r;
 }
 

@@ -20,6 +20,8 @@ public class Probe {
     for (String k : new String[] {"newInGame", "instanceCfg", "newInDownloads", "newInOther", "newSkin", "newInExtra"}) System.out.println("write-" + k + "=" + write(files.get(k)));
     // files brought in from elsewhere: only read
     for (Map.Entry<String, String> f : files.entrySet()) if (f.getKey().startsWith("in")) System.out.println(f.getKey() + "=" + read(f.getValue()));
+    // files shared with other profiles (hard links to Havi Hub's store): read, and changed in place?
+    for (Map.Entry<String, String> f : files.entrySet()) if (f.getKey().startsWith("shared")) System.out.println(f.getKey() + "=" + read(f.getValue()) + "," + changeInPlace(f.getValue()));
     // what Java does to open a jar as a file system (the game does it with its own)
     for (String k : new String[] {"options", "assets"}) System.out.println("real-" + k + "=" + real(files.get(k)));
     // the folders the game is pointed at, as mods check them (FancyMenu looks
@@ -48,6 +50,17 @@ public class Probe {
       return "read";
     } catch (FileNotFoundException e) {
       return "denied";
+    } catch (Exception e) {
+      return "denied";
+    }
+  }
+
+  // opened for writing as it is (not replaced), its first byte changed
+  static String changeInPlace(String f) {
+    try (RandomAccessFile r = new RandomAccessFile(f, "rw")) {
+      r.seek(0);
+      r.write('X');
+      return "written";
     } catch (Exception e) {
       return "denied";
     }

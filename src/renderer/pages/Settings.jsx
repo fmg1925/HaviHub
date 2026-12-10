@@ -1347,7 +1347,7 @@ function SandboxSection({ app, config, cset }) {
             <Toggle checked={sb.network !== false} onChange={(v) => set({ network: v })} />
           </Field>
           <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, paquetes de recursos o schematics desde ahí.')}>
-            <Toggle checked={sb.downloads !== false} onChange={(v) => set({ downloads: v })} />
+            <Toggle checked={sb.downloads === true} onChange={(v) => set({ downloads: v })} />
           </Field>
           <span className="label">{t('Otras carpetas permitidas')}</span>
           {folders.length ? (

@@ -1,15 +1,20 @@
 // Content folders of an instance: mods, resource packs, shader packs and data
 // packs. Reads Prism's .pw.toml metadata and the metadata inside jars/zips.
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const TOML = require('smol-toml');
 const { listDir, statSafe, exists, parseLenientJson, readJson, writeJson } = require('../util/fsx');
 const zip = require('../util/zip');
+// the game folder is the game's: Havi Hub's own files there are read and
+// written without following links (see util/gamefs.js)
+const gamefs = require('../util/gamefs');
 const { fileUrl } = require('../urls');
 const { gameDirOf } = require('./instances');
 const { IniFile } = require('../util/ini');
 const { isPlainFileName, resolveInside, UnsafePathError } = require('../util/safepath');
+const { UserError } = require('../../shared/usertext');
 
 const KINDS = {
   mods: { dir: 'mods', index: '.index', exts: /\.(jar|litemod|zip)$/i, folders: false },
@@ -25,7 +30,7 @@ async function readMetadata(indexDir) {
     if (!ent.isFile() || !ent.name.endsWith('.pw.toml')) continue;
     const file = path.join(indexDir, ent.name);
     try {
-      const data = TOML.parse(await fsp.readFile(file, 'utf8'));
+      const data = TOML.parse((await gamefs.readText(indexDir, file, { max: 1024 * 1024 })) || '');
       // a filename like "../../x" would point outside the folder: ignore it
       if (!isPlainFileName(data.filename)) continue;
       const upd = data.update || {};
@@ -56,7 +61,7 @@ async function readMetadata(indexDir) {
 const LOCKS_FILE = 'havihub-locked.json';
 async function readLocks(indexDir) {
   try {
-    const list = JSON.parse(await fsp.readFile(path.join(indexDir, LOCKS_FILE), 'utf8'));
+    const list = JSON.parse((await gamefs.readText(indexDir, path.join(indexDir, LOCKS_FILE), { max: 1024 * 1024 })) || '[]');
     return new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').map((x) => x.toLowerCase()));
   } catch {
     return new Set();
@@ -66,7 +71,7 @@ async function writeLocks(indexDir, set) {
   const file = path.join(indexDir, LOCKS_FILE);
   if (!set.size) return fsp.rm(file, { force: true });
   await fsp.mkdir(indexDir, { recursive: true });
-  await fsp.writeFile(file, JSON.stringify([...set].sort(), null, 2));
+  await gamefs.writeFile(indexDir, file, JSON.stringify([...set].sort(), null, 2));
 }
 
 function tomlString(s) {
@@ -119,7 +124,7 @@ async function writeMetadata(indexDir, m) {
   }
   const slug = (m.slug || m.name || m.filename).toString().toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '') || 'resource';
   const file = path.join(indexDir, `${slug}.pw.toml`);
-  await fsp.writeFile(file, lines.join('\n') + '\n');
+  await gamefs.writeFile(indexDir, file, lines.join('\n') + '\n');
   return file;
 }
 
@@ -421,7 +426,9 @@ class Content {
     const added = [];
     for (const f of files) {
       const dest = await resolveInside(folder, path.basename(f));
-      await fsp.copyFile(f, dest);
+      // never through a link at that name (the game's folder is the game's)
+      await fsp.rm(dest, { force: true }).catch(() => {});
+      await fsp.copyFile(f, dest, fs.constants.COPYFILE_EXCL);
       added.push(path.basename(f));
     }
     return added;
@@ -438,10 +445,11 @@ class Content {
     const m = (await readMetadata(indexDir)).get(baseName);
     const pinned = await readLocks(indexDir);
     if (m) {
-      const text = await fsp.readFile(m.metaFile, 'utf8');
+      const text = await gamefs.readText(path.dirname(m.metaFile), m.metaFile, { max: 1024 * 1024 });
+      if (text === null) throw new UserError('No se pudo leer la información de este archivo');
       const line = `x-prismlauncher-lock-update = ${locked ? 'true' : 'false'}`;
       const next = /^x-prismlauncher-lock-update\s*=.*$/m.test(text) ? text.replace(/^x-prismlauncher-lock-update\s*=.*$/m, line) : text.replace(/^(filename\s*=.*)$/m, `$1\n${line}`);
-      await fsp.writeFile(m.metaFile, next);
+      await gamefs.writeFile(path.dirname(m.metaFile), m.metaFile, next);
       pinned.delete(baseName);
     } else if (locked) pinned.add(baseName);
     else pinned.delete(baseName);

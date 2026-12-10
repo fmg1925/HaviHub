@@ -162,15 +162,20 @@ Viene activado en todos los perfiles; no tienes que hacer nada. Para ver o cambi
 1. Abre **Ajustes → Privacidad → Aislamiento del juego**.
 2. Cambia lo que necesites:
    - **Permitir la conexión a internet** (activado): sin internet no puedes entrar a servidores ni cargar skins.
-   - **Permitir leer la carpeta Descargas** (activado, solo lectura): para instalar mapas, paquetes de recursos o schematics desde ahí.
-   - **Otras carpetas permitidas**: si un mod necesita leer (o escribir) archivos fuera de su perfil. Las carpetas de Havi Hub, con tus cuentas y ajustes, no se pueden agregar.
+   - **Permitir leer la carpeta Descargas** (desactivado, solo lectura): actívalo si quieres instalar mapas, paquetes de recursos o schematics desde ahí. Viene apagado porque en Descargas suele haber documentos personales.
+   - **Otras carpetas permitidas**: si un mod necesita leer (o escribir) archivos fuera de su perfil. Las carpetas de Havi Hub, con tus cuentas y ajustes, no se pueden agregar (tampoco con un acceso directo o enlace que lleve a ellas).
 3. Si un mod no funciona aislado y confías en él, abre solo ese perfil sin aislamiento: **Opciones del perfil → Al iniciar → Aislar el juego del resto del PC**.
 
 Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo que podría hacer un mod malicioso: robar tus cuentas y contraseñas, vaciar billeteras de criptomonedas, cifrar tus archivos o instalar programas que se abren solos. Lo mejor es dejarlo activado y, si hace falta, quitarlo solo al perfil que lo necesita.
 
-> **Linux**: hace falta **bubblewrap** (`sudo apt install bubblewrap`; el paquete `.deb` lo instala solo). En escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.
+> **Linux**: hace falta **bubblewrap** (`sudo apt install bubblewrap`; el paquete `.deb` lo instala solo). Lo que el aislamiento de Linux no alcanza a cerrar:
+> - **Pantalla (X11 y Xwayland)**: Minecraft necesita la pantalla, y con X11 un programa con acceso a ella puede ver lo que escribes en otras ventanas y también escribir en ellas (por ejemplo, en una terminal abierta). En Wayland, Minecraft suele usar Xwayland, así que lo mismo vale para las demás apps que corren con Xwayland. Si te preocupa, no dejes terminales abiertas mientras juegas con mods que no conoces.
+> - **Red**: con internet permitido, el juego comparte la red de tu PC, así que también llega a servicios abiertos en tu mismo PC (localhost) y, en algunas distribuciones, al bus de sesión (D-Bus). Si un perfil no necesita internet, desactívalo en **Permitir la conexión a internet**: así queda cerrado todo eso.
+> - **Sonido**: el juego usa el servidor de sonido de tu escritorio (PipeWire o PulseAudio).
 
-> **Windows**: un juego aislado no puede conectarse a un servidor abierto en tu mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro). Cada perfil tiene su propio aislamiento: un perfil no alcanza a los demás.
+> **Windows**: un juego aislado no puede conectarse a un servidor abierto en tu mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro).
+
+> **Entre perfiles** (Windows y Linux): cada perfil tiene su propio aislamiento. Los mods que comparten varios perfiles (ver **Archivos compartidos entre perfiles**, más abajo) el juego los puede leer pero no cambiar, así que un perfil no alcanza a los demás. La consola del juego y lo que Havi Hub lee de la carpeta del perfil (registros, `options.txt`, mundos) se tratan como no confiables: un enlace o acceso directo puesto por un mod no lleva a Havi Hub a leer ni escribir fuera del perfil.
 
 > Como en cualquier launcher, el juego recibe la sesión de la cuenta con la que juegas, porque la necesita para entrar a los servidores; tus cuentas guardadas no las ve.
 
@@ -179,6 +184,16 @@ Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo 
 ### Si el juego se cierra por un error
 
 Si el juego se cae o no logra iniciar, Havi Hub vuelve al frente, te avisa y abre el registro del perfil (la pestaña **Logs**; en el diseño de Modrinth, **Registros**) con el archivo que explica el error (el informe de error del juego, si lo hay). Ahí puedes subirlo con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
+
+### Exportar información de diagnóstico
+
+Si algo falla y quieres reportarlo: **Ajustes → Avanzado → Información de diagnóstico → Exportar diagnóstico (.zip)**. Guarda en un ZIP:
+
+- Los registros de Havi Hub y del motor, y los de los perfiles que jugaste hace poco (la consola del juego, `latest.log`, informes de error).
+- Los ajustes de esos perfiles (`instance.cfg`), sin los comandos personalizados ni los valores de tus variables de entorno.
+- Datos de tu PC: sistema, CPU, RAM y GPU.
+
+Antes de guardarlo se tapan las contraseñas, tokens, claves, nombres de cuenta, tu usuario del PC, correos e IPs. Igual, **revísalo antes de publicarlo** en un sitio público: un mod puede escribir cualquier cosa en sus registros.
 
 ### Acceso directo a un perfil
 
@@ -241,6 +256,15 @@ Haz clic en el **nombre** de cualquier mod, resource pack, shader o data pack de
 2. Se abre **Actualizar proyectos** con la lista de lo que tiene versión nueva: **todos vienen marcados**.
 3. Desmarca los que **no** quieras actualizar (o vuelve a marcarlos). Con **Ver** lees las notas de cambios de cada uno.
 4. Presiona **Actualizar N proyectos**.
+
+### Archivos compartidos entre perfiles
+
+Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hub lo guarda **una sola vez** en el disco, y si otro perfil ya lo tiene, instalarlo no lo vuelve a descargar. Viene activado.
+
+- Está en **Ajustes → Launcher → Archivos compartidos entre perfiles**. Ahí ves cuánto espacio ahorras, puedes **Juntar archivos repetidos** de perfiles que ya tenías, elegir el tamaño de la **Caché de archivos sin usar** (lo que quitas de un perfil se guarda por si lo vuelves a instalar) y **Vaciar caché**.
+- Para dejar de usarlo, desactiva **Compartir archivos entre perfiles**. Tus perfiles siguen igual.
+- Solo funciona si los perfiles están en el mismo disco. Si no (otro disco, una memoria USB), cada perfil guarda su copia, como siempre.
+- Antes de compartir un archivo, Havi Hub comprueba que sea exactamente el mismo (por su huella SHA-1). Con el aislamiento activado, el juego puede leer los archivos compartidos, pero no cambiarlos. Mientras un perfil está abierto, lo que instales en él se guarda como copia propia.
 
 ## 7. Agregar mods, resource packs, shaders, data packs y mapas a un perfil
 

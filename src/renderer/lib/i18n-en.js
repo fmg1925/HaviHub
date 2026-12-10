@@ -1808,5 +1808,9 @@ export default {
  "La nieve no cae sobre la vista — hacer que caiga": "The snow doesn't fall over the view — let it fall",
  "Se aplican a tus perfiles al jugar. Lo que cambies dentro del juego se mantiene mientras no cambies ese ajuste aquí.": "Applied to your profiles when you play. What you change in the game stays as long as you don't change that setting here.",
  "Si está desactivado, Havi Hub no toca los ajustes del juego": "When off, Havi Hub leaves the game's settings alone",
- "Opacidad del fondo de abajo": "Opacity of the scene at the bottom"
+ "Opacidad del fondo de abajo": "Opacity of the scene at the bottom",
+ "La carpeta de copias del perfil no es válida": "The profile's backups folder is not valid",
+ "El options.txt de este perfil es un enlace a otro archivo: Havi Hub no lo cambia": "This profile's options.txt is a link to another file: Havi Hub leaves it alone",
+ "No se pudo leer la información de este archivo": "The information of this file could not be read",
+ "Ajuste no válido": "Setting not valid"
 };

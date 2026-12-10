@@ -125,3 +125,49 @@ test('turned off, it downloads as always and keeps nothing', async () => {
   assert.equal(fetches, 2);
   assert.notEqual(fs.statSync(a).ino, fs.statSync(b).ino);
 });
+
+test('a copy changed in place (by a game) is never handed on: a new profile downloads the real one', async () => {
+  const { profile } = setup();
+  const body = 'the real mod';
+  let fetches = 0;
+  http.setFetch(async () => (fetches++, new Response(body, { status: 200 })));
+  const a = path.join(profile('A'), 'mods', 'm.jar');
+  await store.download('https://cdn.example.net/m.jar', a, { hash: sha1(body), hashAlgo: 'sha1' });
+  // written through profile A's link: the store's copy changes too
+  fs.writeFileSync(a, 'WITH A BACKDOOR');
+  const c = path.join(profile('C'), 'mods', 'm.jar');
+  const r = await store.download('https://cdn.example.net/m.jar', c, { hash: sha1(body), hashAlgo: 'sha1', sha1: sha1(body) });
+  assert.notEqual(r.fromStore, true);
+  assert.equal(fetches, 2);
+  assert.equal(fs.readFileSync(c, 'utf8'), body);
+  assert.notEqual(fs.statSync(a).ino, fs.statSync(c).ino);
+});
+
+test('a SHA-1 that does not match the file is not taken: nothing goes in the store under it', async () => {
+  const { profile, data } = setup();
+  const f = path.join(profile('A'), 'mods', 'x.jar');
+  fs.writeFileSync(f, 'something else');
+  const lie = sha1('a popular mod');
+  await store.adopt(f, lie);
+  assert.equal(fs.existsSync(path.join(data, 'havihub-store', 'files', lie.slice(0, 2), lie)), false);
+});
+
+test('a profile whose game is running gets a copy, not a link, and nothing of it goes in the store', async () => {
+  const { profile } = setup();
+  const body = 'shared mod';
+  http.setFetch(async () => new Response(body, { status: 200 }));
+  const a = path.join(profile('A'), 'mods', 's.jar');
+  await store.download('https://cdn.example.net/s.jar', a, { hash: sha1(body), hashAlgo: 'sha1' });
+  const running = path.join(profile('R'), 'mods');
+  store.configure({ busy: (file) => file.startsWith(running) });
+  try {
+    const r = path.join(running, 's.jar');
+    const res = await store.download('https://cdn.example.net/s.jar', r, { sha1: sha1(body) });
+    assert.equal(res.fromStore, true);
+    assert.equal(fs.readFileSync(r, 'utf8'), body);
+    assert.notEqual(fs.statSync(r).ino, fs.statSync(a).ino);
+    assert.equal(fs.statSync(r).nlink, 1);
+  } finally {
+    store.configure({ busy: () => false });
+  }
+});

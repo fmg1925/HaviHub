@@ -7,6 +7,7 @@ const env = require('../env');
 const sandbox = require('../sandbox');
 const applog = require('../../applog');
 const { writeDiagnostics } = require('../../diagnostics');
+const { consoleFile } = require('../../prism/gameconsole');
 const { installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { CF_BUILD_KEY } = require('../curseforge-key');
 const { need } = require('../services');
@@ -37,7 +38,7 @@ async function exportDiagnostics() {
   const insts = (list.instances || []).filter((i) => i && i.id);
   const scr = screen.getAllDisplays();
   const info = [
-    `Havi Hub ${env.APP_VERSION} · ${installChannel() || installKind()} · ${cfg.layout || '?'} · ${cfg.language || `auto (${systemLocale()})`}`,
+    `Havi Hub ${env.APP_VERSION}${env.BUILD_COMMIT ? ` (${env.BUILD_COMMIT})` : ''} · ${installChannel() || installKind()} · ${cfg.layout || '?'} · ${cfg.language || `auto (${systemLocale()})`}`,
     `Fecha: ${d.toISOString()}`,
     `Sistema: ${osLabel()} · ${process.platform} ${os.release()} · ${process.arch}`,
     `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
@@ -61,7 +62,7 @@ async function exportDiagnostics() {
     engineLogDir: state.ctx ? path.join(state.ctx.dataDir, 'logs') : '',
     accountsFile: state.ctx ? state.ctx.accountsFile() : '',
     secrets: [{ value: cfg.curseforgeApiKey, label: '{CURSEFORGE_KEY}' }, { value: CF_BUILD_KEY, label: '{CURSEFORGE_KEY}' }, { value: cfg.msaClientId, label: '{MSA_CLIENT_ID}' }],
-    profiles: insts.map((i) => ({ id: i.id, root: i.root, gameDir: i.gameDir, lastPlayed: i.lastLaunch || 0 })),
+    profiles: insts.map((i) => ({ id: i.id, root: i.root, gameDir: i.gameDir, lastPlayed: i.lastLaunch || 0, console: consoleFile(path.join(app.getPath('userData'), 'consoles'), i.id) })),
   });
   shell.showItemInFolder(r.file);
   return r.file;

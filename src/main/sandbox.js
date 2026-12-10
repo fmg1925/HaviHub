@@ -78,7 +78,7 @@ function withSandbox(userCmd, prefix) {
 }
 
 // ------------------------------------------------------------ settings
-const DEFAULTS = { enabled: true, network: true, downloads: true, folders: [], off: [] };
+const DEFAULTS = { enabled: true, network: true, downloads: false, folders: [], off: [] };
 
 function settingsOf(config) {
   const s = (config && config.sandbox) || {};
@@ -87,7 +87,7 @@ function settingsOf(config) {
   // on unless the person turned it off, past the warning (optedOut): a
   // setting saved as off by an earlier version doesn't count
   const enabled = !(s.enabled === false && s.optedOut === true);
-  return { ...DEFAULTS, ...s, enabled, network: s.network !== false, downloads: s.downloads !== false, folders, off };
+  return { ...DEFAULTS, ...s, enabled, network: s.network !== false, downloads: s.downloads === true, folders, off };
 }
 
 // What every sandboxed game may read (ro) or change (rw), besides its own
@@ -394,22 +394,28 @@ open_for_game() {
     return
   fi
   [ -f "$r" ] || return
-  inside "$r" "$mreal" || return
+  # Opened once, then checked and copied from
+  # what was opened: the game can't put a link in the way between the check
+  # and the copy
+  exec 8<"$r" 2>/dev/null || return
+  r=$(readlink -- /proc/self/fd/8 2>/dev/null) || { exec 8<&-; return; }
+  if [ "$(stat -L -c %F -- /proc/self/fd/8 2>/dev/null)" != "regular file" ] || ! inside "$r" "$mreal"; then exec 8<&-; return; fi
   case "$r" in
     *.png|*.PNG) kind=png ;;
     *.jpg|*.JPG|*.jpeg|*.JPEG) kind=jpg ;;
     *.gif|*.GIF) kind=gif ;;
     *.txt|*.log) kind=text ;;
-    *) return ;;
+    *) exec 8<&-; return ;;
   esac
   # A copy out of the game's reach, of what is checked and opened: the game
   # can't change it or turn it into a link afterwards, and it can't be run
   # (no execute permission). It must really be what its name says: a picture
   # by its first bytes; a text that is not a script nor a desktop launcher
   # (some file managers go by the contents, not by the name).
-  view=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-view.XXXXXX" 2>/dev/null) || return
+  view=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-view.XXXXXX" 2>/dev/null) || { exec 8<&-; return; }
   f="$view/\${r##*/}"
-  if ! cp -P -- "$r" "$f" 2>/dev/null || [ -L "$f" ] || [ ! -f "$f" ]; then rm -rf -- "$view"; return; fi
+  if ! head -c 67108864 <&8 >"$f" 2>/dev/null || [ -L "$f" ] || [ ! -f "$f" ]; then exec 8<&-; rm -rf -- "$view"; return; fi
+  exec 8<&-
   chmod 600 -- "$f"
   head=$(head -c 8 -- "$f" | od -An -tx1 | tr -d ' \\n')
   case "$kind:$head" in
@@ -456,6 +462,20 @@ if [ -n "$ipc" ]; then
 fi
 # copies opened for an earlier game (see open_for_game), after a while
 find "\${XDG_RUNTIME_DIR:-/tmp}" -maxdepth 1 -name 'havihub-view.*' -mmin +720 -exec rm -rf -- {} + 2>/dev/null
+# Files shared with other profiles (hard links to Havi Hub's store of mods,
+# see contentStore.js): read-only in here, at both of the game folder's
+# paths. Written to, they would change every profile's copy. (A mount can't
+# be renamed, removed or linked again from inside.)
+for d in mods resourcepacks shaderpacks; do
+  for f in "$mreal/$d"/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n=$(stat -c %h -- "$f" 2>/dev/null) || continue
+    [ "$n" -gt 1 ] 2>/dev/null || continue
+    set -- --ro-bind "$f" "$f" "$@"
+    g="$INST_MC_DIR/$d/\${f##*/}"
+    [ "$g" = "$f" ] || set -- --ro-bind "$g" "$g" "$@"
+  done
+done
 echo "Havi Hub: the game runs in a sandbox (bubblewrap)." >&2
 ${shq(bwrap)} \\
   ${fixed} \\

@@ -5,11 +5,24 @@ const { shell, dialog } = require('electron');
 const { findJavas } = require('../../java');
 const { cleanEnv } = require('../../../shared/envvars');
 const { UserError } = require('../../../shared/usertext');
+const { LIMITS } = require('../../../shared/limits.js');
 const state = require('../state');
 const { initPrism, need, refreshPrismCfgCache, setupWatchers } = require('../services');
 const { emit } = require('../events');
 const sandbox = require('../sandbox');
 const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
+
+// The engine settings the page may change (Settings.jsx). Anything else in
+// prismlauncher.cfg stays as it is.
+const PRISM_KEYS = new Set([
+  'AutoCloseConsole', 'AutomaticJavaDownload', 'AutomaticJavaSwitch', 'ConsoleMaxLines', 'ConsoleOverflowStop', 'CustomGLFWPath', 'CustomOpenALPath',
+  'EnableFeralGamemode', 'EnableMangoHud', 'Env', 'FallbackMRBlockedMods', 'IgnoreJavaCompatibility', 'InstRenamingMode', 'JavaPath', 'JvmArgs',
+  'LaunchMaximized', 'LowMemWarning', 'MetaURLOverride', 'MinecraftWinHeight', 'MinecraftWinWidth', 'ModDependenciesDisabled', 'ModMetadataDisabled',
+  'ModrinthToken', 'MoveModsFromDownloadsDir', 'NumberOfConcurrentDownloads', 'OnlineFixes', 'PostExitCommand', 'PreLaunchCommand', 'ProxyAddr',
+  'ProxyPort', 'ProxyType', 'ProxyUser', 'RecordGameTime', 'RequestTimeout', 'ResourceURLOverride', 'ShowConsole', 'ShowGameTime', 'UseDiscreteGpu',
+  'UseNativeGLFW', 'UseNativeOpenAL', 'UseZink', 'WrapperCommand', 'MaxMemAlloc', 'MinMemAlloc',
+  'InstanceDir', 'IconsDir', 'SkinsDir', 'CentralModsDir', 'JavaDir', 'DownloadsDir',
+]);
 
 const handlers = {
   // ---- profiles shared with Prism Launcher ----
@@ -81,11 +94,18 @@ const handlers = {
   },
   'prism.setSettings': async (patch) => {
     if (!state.ctx) throw Object.assign(new UserError('Prism no configurado'), { code: 'NO_PRISM' });
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new UserError('Ajuste no válido');
     const cfg = await state.ctx.loadCfg();
     const sandboxPrefix = prefixOf(cfg.get('WrapperCommand', ''));
     for (const [k, v] of Object.entries(patch)) {
+      // only the settings the page offers, and plain values
+      if (!PRISM_KEYS.has(k)) throw new UserError('Ajuste no válido');
+      if (v !== undefined && v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw new UserError('Ajuste no válido');
+    }
+    for (const [k, raw] of Object.entries(patch)) {
+      const v = typeof raw === 'string' && raw.length > LIMITS.textarea ? raw.slice(0, LIMITS.textarea) : raw;
       if (k === 'WrapperCommand' && sandboxPrefix) cfg.set(k, withSandbox(v || '', sandboxPrefix));
-      else if (v === undefined) cfg.remove(k);
+      else if (v === undefined || v === null) cfg.remove(k);
       else cfg.set(k, k === 'Env' ? cleanEnv(v) : v); // environment variables: always a clean JSON object
     }
     await cfg.save();

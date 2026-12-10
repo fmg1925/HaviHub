@@ -1,5 +1,7 @@
 # Auditoría de Havi Hub 1.0.0
 
+> **Documento histórico.** Describe el estado de noviembre de 2026; la revisión siguiente está en [auditoria-2026-12.md](auditoria-2026-12.md).
+
 Fecha: 20 de noviembre de 2026. Revisado: todo el repositorio en `b7ddee8` (Havi Hub 1.0.0, versión del 19/11 a las 23:38 UTC), comparado con Prism Launcher. Una primera pasada se hizo sobre la versión anterior (`f9aad59`); lo que esa versión nueva ya corrigió está marcado.
 
 **Resumen.** Para un proyecto de una sola persona, Havi Hub está por encima del promedio: el proceso principal está bien separado en módulos y tiene buenas pruebas. La versión `b7ddee8` ya corrige el fallo más grave que encontró la auditoría (`safepath.js`) y suma un instalador de Java y la vuelta atrás del motor. Esta rama trae otros arreglos (de seguridad, de funciones que fallaban en Windows y de las pruebas) y este documento, con lo que queda pendiente por prioridad.

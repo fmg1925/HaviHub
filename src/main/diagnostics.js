@@ -6,15 +6,19 @@
 //   engine/         the engine's logs (PrismLauncher-0.log…)
 //   profiles/<id>/  for the profiles played lately: the game's console
 //                   (havihub-console.log), latest.log, the newest crash
-//                   reports and Java's hs_err files, instance.cfg and
-//                   mmc-pack.json
-// Every text goes through redact() first: account tokens and keys, the
-// Minecraft accounts' names and UUIDs, the computer's user name in paths,
-// e-mail and IP addresses are covered with {PLACEHOLDERS}.
+//                   reports and Java's hs_err files, instance.cfg (without
+//                   its variables' values, commands and Java options with
+//                   values) and mmc-pack.json
+// Every text goes through redact() first: account tokens and keys (JWTs and
+// private keys too), the Minecraft accounts' names and UUIDs, the computer's
+// user name in paths, e-mail and IP addresses are covered with {PLACEHOLDERS}.
+// The game folder is the game's: its files are read through util/gamefs.js
+// (no link is followed: a link a mod left there can't bring another file in).
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const gamefs = require('./util/gamefs');
 
 const FILE_MAX = 5 * 1024 * 1024; // the end of a bigger log is what matters
 const TOTAL_MAX = 60 * 1024 * 1024;
@@ -49,6 +53,13 @@ const PATTERNS = [
   [/("(?:accessToken|access_token|authToken|refreshToken|refresh_token|token|id_token|clientToken|client_token|apiKey|api_key|x-api-key)"\s*:\s*)"[^"]*"/gi, '$1"{TOKEN}"'],
   [/\b(Bearer|XBL3\.0 x=)\s*[A-Za-z0-9._~+/=;-]{12,}/g, '$1 {TOKEN}'],
   [/\b(access_token|refresh_token|code|key)=[A-Za-z0-9._~+/%-]{16,}/gi, '$1={TOKEN}'],
+  // private keys (PEM, OpenSSH) and JSON Web Tokens (an old log can hold
+  // a token that accounts.json no longer has)
+  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g, '{PRIVATE_KEY}'],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '{TOKEN}'],
+  // Java options and variables named like a secret: -Dsome.token=…, API_KEY=…
+  [/(-D[\w.-]*(?:token|secret|password|passwd|apikey|api[._-]key|auth|credential)[\w.-]*=)\S+/gi, '$1{HIDDEN}'],
+  [/\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|APIKEY|API_KEY|CREDENTIAL)[A-Z0-9_]*=)[^\s"';]+/g, '$1{HIDDEN}'],
   // e-mail addresses
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '{EMAIL}'],
 ];
@@ -106,40 +117,57 @@ function cleanSettings(cfg) {
   return walk(cfg || {});
 }
 
-// a text file, the end of it if it is big (and unpacked if .gz)
-async function readText(file) {
-  const st = await fsp.stat(file).catch(() => null);
+// a text file, the end of it if it is big (and unpacked if .gz). root: the
+// game folder it is in, if it is in one (then only a plain file, through gamefs)
+async function readText(file, root = null) {
+  const st = root ? await gamefs.stat(root, file) : await fsp.lstat(file).catch(() => null);
   if (!st || !st.isFile()) return null;
+  const read = (opts) => (root ? gamefs.readFile(root, file, opts) : readOwn(file, st, opts));
   let buf;
   if (/\.gz$/i.test(file)) {
     if (st.size > FILE_MAX) return null;
-    buf = zlib.gunzipSync(await fsp.readFile(file));
-  } else if (st.size > FILE_MAX) {
-    const fh = await fsp.open(file, 'r');
-    try {
-      buf = Buffer.alloc(FILE_MAX);
-      await fh.read(buf, 0, FILE_MAX, st.size - FILE_MAX);
-    } finally {
-      await fh.close();
-    }
-    return `(…only the last ${Math.round(FILE_MAX / 1048576)} MB of ${Math.round(st.size / 1048576)} MB)\n${buf.toString('utf8')}`;
-  } else buf = await fsp.readFile(file);
+    const packed = await read({ max: FILE_MAX });
+    if (!packed) return null;
+    buf = zlib.gunzipSync(packed, { maxOutputLength: 8 * FILE_MAX });
+  } else {
+    buf = await read({ max: FILE_MAX, tail: true });
+    if (!buf) return null;
+    if (st.size > FILE_MAX) return `(…only the last ${Math.round(FILE_MAX / 1048576)} MB of ${Math.round(st.size / 1048576)} MB)\n${buf.toString('utf8')}`;
+  }
   return buf.toString('utf8');
 }
 
-// the newest files of a folder whose name matches, changed in the last days
-async function newest(dir, re, count, days = RECENT_DAYS) {
-  let names = [];
+// Havi Hub's own files (its logs, the engine's)
+async function readOwn(file, st, { max, tail }) {
+  const len = Math.min(st.size, max);
+  const fh = await fsp.open(file, 'r');
   try {
-    names = await fsp.readdir(dir);
-  } catch {
-    return [];
+    const buf = Buffer.alloc(len);
+    const { bytesRead } = await fh.read(buf, 0, len, tail ? st.size - len : 0);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    await fh.close();
+  }
+}
+
+// the newest files of a folder whose name matches, changed in the last days
+// (root: the game folder the folder is in, if it is in one)
+async function newest(dir, re, count, days = RECENT_DAYS, root = null) {
+  let names = [];
+  if (root) names = (await gamefs.readdir(root, dir)).filter((e) => e.isFile()).map((e) => e.name);
+  else {
+    try {
+      names = await fsp.readdir(dir);
+    } catch {
+      return [];
+    }
   }
   const since = Date.now() - days * 86400000;
   const found = [];
   for (const name of names) {
     if (!re.test(name)) continue;
-    const st = await fsp.stat(path.join(dir, name)).catch(() => null);
+    const full = path.join(dir, name);
+    const st = root ? await gamefs.stat(root, full) : await fsp.lstat(full).catch(() => null);
     if (st && st.isFile() && st.mtimeMs >= since) found.push({ name, t: st.mtimeMs });
   }
   return found
@@ -148,10 +176,34 @@ async function newest(dir, re, count, days = RECENT_DAYS) {
     .map((f) => f.name);
 }
 
+// A profile's instance.cfg as it can be shown: the values of what may be
+// private (its variables, its commands, Java options with a value) hidden;
+// the names stay, they tell what is set
+const PRIVATE_CFG = /^(PreLaunchCommand|WrapperCommand|PostExitCommand)$/;
+function cleanInstanceCfg(text) {
+  return String(text)
+    .split(/\r?\n/)
+    .map((ln) => {
+      const m = /^([^=;#[\s][^=]*)=(.*)$/.exec(ln);
+      if (!m) return ln;
+      const [, key, value] = m;
+      if (!value.trim()) return ln;
+      if (PRIVATE_CFG.test(key.trim())) return `${key}={HIDDEN}`;
+      if (key.trim() === 'Env') {
+        // only the names of the variables
+        const names = [...value.matchAll(/\\?"([^"\\]+)\\?"\s*:/g)].map((x) => x[1]);
+        return `${key}={HIDDEN: ${names.join(', ') || '?'}}`;
+      }
+      if (key.trim() === 'JvmArgs') return `${key}=${value.replace(/(-D[^=\s]+=)\S+/g, '$1{HIDDEN}').replace(/(-(?:javaagent|agentpath|agentlib)[:=])\S+/gi, '$1{HIDDEN}')}`;
+      return ln;
+    })
+    .join('\n');
+}
+
 // The ZIP. src: {
 //   info: text lines for info.txt, settings: Havi Hub's settings,
 //   appLogDir, engineLogDir, accountsFile,
-//   profiles: [{ id, name, gameDir, root, lastPlayed }]
+//   profiles: [{ id, name, gameDir, root, lastPlayed, console }] (console: its game console's file)
 // } -> { file, files, bytes }
 async function writeDiagnostics(dest, src) {
   const { writeZip } = require('./util/zip');
@@ -187,17 +239,25 @@ async function writeDiagnostics(dest, src) {
   let shown = 0;
   for (const p of profiles) {
     if (shown >= MAX_PROFILES) break;
-    const logs = path.join(p.gameDir, 'logs');
-    const recent = await newest(logs, /^(latest\.log|havihub-console\.log)$/, 2);
-    const crashes = await newest(path.join(p.gameDir, 'crash-reports'), /\.txt$/i, 3);
-    const hsErr = await newest(p.gameDir, /^hs_err_pid\d+\.log$/i, 2);
-    if (!recent.length && !crashes.length && !hsErr.length) continue;
+    const game = p.gameDir;
+    const logs = path.join(game, 'logs');
+    const recent = await newest(logs, /^latest\.log$/, 1, RECENT_DAYS, game);
+    const own = p.console ? await fsp.lstat(p.console).catch(() => null) : null;
+    const hasConsole = Boolean(own && own.isFile() && own.mtimeMs >= Date.now() - RECENT_DAYS * 86400000);
+    const crashes = await newest(path.join(game, 'crash-reports'), /\.txt$/i, 3, RECENT_DAYS, game);
+    const hsErr = await newest(game, /^hs_err_pid\d+\.log$/i, 2, RECENT_DAYS, game);
+    if (!recent.length && !hasConsole && !crashes.length && !hsErr.length) continue;
     shown++;
     const dir = `profiles/${String(p.id).replace(/[^\w .()[\]-]/g, '_')}`;
-    for (const n of recent) add(`${dir}/logs/${n}`, await readText(path.join(logs, n)));
-    for (const n of crashes) add(`${dir}/crash-reports/${n}`, await readText(path.join(p.gameDir, 'crash-reports', n)));
-    for (const n of hsErr) add(`${dir}/${n}`, await readText(path.join(p.gameDir, n)));
-    if (p.root) for (const n of ['instance.cfg', 'mmc-pack.json']) add(`${dir}/${n}`, await readText(path.join(p.root, n)));
+    if (hasConsole) add(`${dir}/logs/havihub-console.log`, await readText(p.console));
+    for (const n of recent) add(`${dir}/logs/${n}`, await readText(path.join(logs, n), game));
+    for (const n of crashes) add(`${dir}/crash-reports/${n}`, await readText(path.join(game, 'crash-reports', n), game));
+    for (const n of hsErr) add(`${dir}/${n}`, await readText(path.join(game, n), game));
+    if (p.root) {
+      const cfg = await readText(path.join(p.root, 'instance.cfg'));
+      add(`${dir}/instance.cfg`, cfg === null ? null : cleanInstanceCfg(cfg));
+      add(`${dir}/mmc-pack.json`, await readText(path.join(p.root, 'mmc-pack.json')));
+    }
   }
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.part`;
@@ -206,4 +266,4 @@ async function writeDiagnostics(dest, src) {
   return { file: dest, files: items.length, bytes: fs.statSync(dest).size };
 }
 
-module.exports = { writeDiagnostics, makeRedactor, cleanSettings, secretsIn };
+module.exports = { writeDiagnostics, makeRedactor, cleanSettings, cleanInstanceCfg, secretsIn };

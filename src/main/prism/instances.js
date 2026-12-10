@@ -11,6 +11,7 @@ const { fileUrl } = require('../urls');
 const groups = require('./groups');
 const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/mckeys-legacy');
 const { UserError } = require('../../shared/usertext');
+const gamefs = require('../util/gamefs');
 const { DEFAULTS: APP_DEFAULTS } = require('../appconfig');
 
 const ICON_EXTS = ['png', 'svg', 'jpg', 'jpeg', 'webp', 'gif', 'ico'];
@@ -76,11 +77,14 @@ async function resolveIcon(iconsDir, key) {
   return null;
 }
 
-// options.txt as an ordered map (key -> value)
+// options.txt as an ordered map (key -> value). It is in the game folder,
+// the game's: read through gamefs (a link there is not followed, and reads
+// as no options at all; writeOptions then leaves it alone).
 async function readOptions(file) {
   const lines = new Map();
-  if (await exists(file)) {
-    for (const line of (await fsp.readFile(file, 'utf8')).split(/\r?\n/)) {
+  const text = await gamefs.readText(path.dirname(file), file, { max: 4 * 1024 * 1024 });
+  if (text) {
+    for (const line of text.split(/\r?\n/)) {
       const i = line.indexOf(':');
       if (i > 0) lines.set(line.slice(0, i), line.slice(i + 1));
     }
@@ -99,10 +103,15 @@ async function readOptions(file) {
 // upgraded. The game writes its own version the next time it saves the file.
 const OPTIONS_VERSION = '999999';
 
+// Written as a new file renamed over the old one (gamefs): never through a
+// link. An options.txt that is a link (someone's own setup, or a mod's
+// doing) is left as it is: false.
 async function writeOptions(file, lines) {
-  await fsp.mkdir(path.dirname(file), { recursive: true });
+  const st = await fsp.lstat(file).catch(() => null);
+  if (st && !st.isFile()) return false;
   const out = lines.has('version') ? lines : new Map([['version', OPTIONS_VERSION], ...lines]);
-  await fsp.writeFile(file, [...out].map(([k, v]) => `${k}:${v}`).join('\n') + '\n');
+  await gamefs.writeFile(path.dirname(file), file, [...out].map(([k, v]) => `${k}:${v}`).join('\n') + '\n');
+  return true;
 }
 
 // key bindings the user changed ('' = keep Minecraft's) in this version's format
@@ -501,8 +510,7 @@ class Instances {
     const lines = await readOptions(file);
     if (!setKeyLines(lines, keys, inst.mcVersion)) return false;
     await fsp.mkdir(gameDir, { recursive: true });
-    await writeOptions(file, lines);
-    return true;
+    return writeOptions(file, lines);
   }
 
   // ---- the game's own options (options.txt), for Opciones del perfil → Opciones del juego ----
@@ -546,7 +554,7 @@ class Instances {
       lines.set(k, v);
       n++;
     }
-    if (n) await writeOptions(file, lines);
+    if (n && !(await writeOptions(file, lines))) throw new UserError('El options.txt de este perfil es un enlace a otro archivo: Havi Hub no lo cambia');
     return { changed: n };
   }
 

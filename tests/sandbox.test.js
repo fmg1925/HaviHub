@@ -56,7 +56,7 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
 });
 
 test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: true, folders: [], off: [] });
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: false, folders: [], off: [] });
   // off only when turned off past the warning, not as saved by an earlier version
   assert.equal(sb.settingsOf({ sandbox: { enabled: false } }).enabled, true);
   assert.equal(sb.settingsOf({ sandbox: { enabled: false, optedOut: true } }).enabled, false);
@@ -70,13 +70,16 @@ test('the settings: on by default, network and Downloads on, and only absolute f
 test("a game reaches the engine's version folder, the shared libraries and assets, never the engine's copies of the accounts", () => {
   const engine = path.resolve('/hh/engine');
   const data = path.resolve('/hh/launcher');
-  const settings = sb.settingsOf({ sandbox: { enabled: true, folders: [{ path: path.resolve('/srv/w'), write: true }] } });
+  const settings = sb.settingsOf({ sandbox: { enabled: true, downloads: true, folders: [{ path: path.resolve('/srv/w'), write: true }] } });
   const p = sb.allowedPaths({ dataDir: data, engineExe: path.join(engine, 'versions', '11.1.1', 'PrismLauncher'), ownEngineDir: engine, downloadsDir: path.resolve('/home/a/Downloads'), settings });
   assert.deepEqual(p.ro, [path.join(engine, 'versions', '11.1.1'), path.join(data, 'libraries'), path.join(data, 'assets'), path.resolve('/home/a/Downloads')]);
   assert.deepEqual(p.rw, [path.resolve('/srv/w')]);
   assert.ok(!p.ro.some((d) => d === engine || d === data), 'not the engine folder (snapshot) nor the data folder (accounts.json)');
   const noDownloads = sb.allowedPaths({ dataDir: data, engineExe: '', downloadsDir: '/x', settings: sb.settingsOf({ sandbox: { downloads: false } }) });
   assert.ok(!noDownloads.ro.includes(path.resolve('/x')));
+  // off unless the person turns it on
+  const byDefault = sb.allowedPaths({ dataDir: data, engineExe: '', downloadsDir: '/x', settings: sb.settingsOf({ sandbox: {} }) });
+  assert.ok(!byDefault.ro.includes(path.resolve('/x')));
 });
 
 test('the Linux sandbox: an empty home and /tmp, no session bus, network only when allowed', () => {
@@ -157,9 +160,19 @@ test("links and folders the game asks to open go through the wrapper, outside th
   assert.match(script, /\*\.png\|\*\.PNG\) kind=png ;;/);
   assert.match(script, /\*\.txt\|\*\.log\) kind=text ;;/);
   // a private copy is what gets checked and opened
-  assert.match(script, /cp -P -- "\$r" "\$f"/);
+  // (from the file as it was opened once and checked: no link can be put in the way)
+  assert.match(script, /exec 8<"\$r"/);
+  assert.match(script, /r=\$\(readlink -- \/proc\/self\/fd\/8/);
+  assert.match(script, /head -c 67108864 <&8 >"\$f"/);
   assert.match(script, /xdg-open "\$f"/);
   // the game's exit code comes back, and the pipe closes with it
   assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\nexit \$code/);
   assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);
+});
+
+test('files shared with other profiles (store hard links) are mounted read-only in the sandbox', () => {
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [] });
+  assert.match(script, /for d in mods resourcepacks shaderpacks; do/);
+  assert.match(script, /n=\$\(stat -c %h -- "\$f"/);
+  assert.match(script, /set -- --ro-bind "\$f" "\$f" "\$@"/);
 });

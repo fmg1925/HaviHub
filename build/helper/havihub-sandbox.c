@@ -18,11 +18,15 @@
 // all of them hold ("<name>.Shared"). Access is an entry in each folder's
 // permissions, inherited by everything inside; at every start, whatever was
 // brought into them since the last one without inheriting it (moved in, a
-// hard link, inheritance off) is made to inherit it (checked.txt keeps when
-// each folder was last checked). Folders that were given
+// hard link, inheritance off) is made to inherit it (checked-2.txt keeps when
+// each folder was last checked). A file of the game folder with more than one
+// name (a hard link to Havi Hub's store of mods, shared with other profiles)
+// is the exception: the game may read it, never change it, or it would change
+// every profile's copy (see readOnlyShared). Folders that were given
 // before and are no longer in the policy are taken back at the next start
 // (listed in shared.txt, next to the policy); the AppContainers made are
-// listed in containers.txt, for the uninstaller to remove.
+// listed in containers.txt, for the uninstaller to remove (which also runs
+// "havihub-sandbox.exe --forget --policy <file>": see forget()).
 //
 // The engine's standard input and output go to Java as they are, and the
 // game ends with this program (job object). If the sandbox can't be made,
@@ -418,6 +422,86 @@ static int inheritAgain(const wchar_t *p, PSID sid, DWORD need) {
   return r;
 }
 
+// An AppContainer's or a capability's SID (S-1-15-2-…, S-1-15-3-…)
+static BOOL isAppSid(PSID s) {
+  static const BYTE app[6] = {0, 0, 0, 0, 0, 15};  // SECURITY_APP_PACKAGE_AUTHORITY
+  if (!s || !IsValidSid(s)) return FALSE;
+  PSID_IDENTIFIER_AUTHORITY a = GetSidIdentifierAuthority(s);
+  return a && memcmp(a->Value, app, 6) == 0;
+}
+
+// How many names (hard links) a file has; 1 when it can't be told
+static DWORD linkCount(const wchar_t *p) {
+  HANDLE h = CreateFileW(p, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE) return 1;
+  BY_HANDLE_FILE_INFORMATION fi;
+  DWORD n = GetFileInformationByHandle(h, &fi) ? fi.nNumberOfLinks : 1;
+  CloseHandle(h);
+  return n;
+}
+
+#define SHARED_RO (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)
+#define ANY_WRITE (FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE | GENERIC_ALL)
+
+// A file shared with other profiles (a hard link to Havi Hub's store): the
+// game reads it and can't change it. Its permissions become its own (not
+// inherited from the folder, which lets the game write), the same entries
+// as now, without the writing of any AppContainer or capability, and with
+// sid's reading. 1: it was so already, 2: it is so now, 0: it couldn't be.
+static int readOnlyShared(const wchar_t *p, PSID sid) {
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  if (GetNamedSecurityInfoW(p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) != ERROR_SUCCESS) return 0;
+  SECURITY_DESCRIPTOR_CONTROL ctl = 0;
+  DWORD rev = 0;
+  BOOL done = GetSecurityDescriptorControl(sd, &ctl, &rev) && (ctl & SE_DACL_PROTECTED);
+  BOOL reads = FALSE;
+  for (DWORD i = 0; dacl && i < dacl->AceCount; i++) {
+    ACE_HEADER *ace;
+    if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
+    ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
+    PSID who = (PSID)&a->SidStart;
+    if (isAppSid(who) && (a->Mask & ANY_WRITE)) done = FALSE;
+    if (EqualSid(who, sid) && (a->Mask & SHARED_RO) == SHARED_RO) reads = TRUE;
+  }
+  if (done && reads) {
+    LocalFree(sd);
+    return 1;
+  }
+  DWORD size = sizeof(ACL) + (dacl ? dacl->AclSize : 0) + sizeof(ACCESS_ALLOWED_ACE) + GetLengthSid(sid);
+  PACL own = (PACL)LocalAlloc(LPTR, size);
+  BOOL ok = own && InitializeAcl(own, size, ACL_REVISION);
+  for (DWORD i = 0; ok && dacl && i < dacl->AceCount; i++) {
+    ACE_HEADER *ace;
+    if (!GetAce(dacl, i, (LPVOID *)&ace)) continue;
+    BYTE *copy = (BYTE *)malloc(ace->AceSize);
+    if (!copy) {
+      ok = FALSE;
+      break;
+    }
+    memcpy(copy, ace, ace->AceSize);
+    ACE_HEADER *h = (ACE_HEADER *)copy;
+    h->AceFlags &= (BYTE)~INHERITED_ACE;
+    BOOL keep = TRUE;
+    if (h->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+      ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)copy;
+      PSID who = (PSID)&a->SidStart;
+      if (EqualSid(who, sid)) keep = FALSE;  // added again below, reading only
+      else if (isAppSid(who)) {
+        a->Mask &= SHARED_RO;
+        keep = a->Mask != 0;
+      }
+    }
+    if (keep) ok = AddAce(own, ACL_REVISION, MAXDWORD, copy, h->AceSize);
+    free(copy);
+  }
+  if (ok) ok = AddAccessAllowedAce(own, ACL_REVISION, SHARED_RO, sid);
+  LocalFree(sd);
+  if (ok) ok = SetNamedSecurityInfoW((LPWSTR)p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, NULL, NULL, own, NULL) == ERROR_SUCCESS;
+  if (own) LocalFree(own);
+  return ok ? 2 : 0;
+}
+
 typedef struct {
   PSID sid;
   DWORD need;
@@ -453,7 +537,9 @@ static void sweepDir(const wchar_t *dir, Sweep *w, BOOL all, int depth) {
           BOOL skipped = w->skip && !_wcsicmp(full, w->skip);
           BOOL fresh = all || (ULONGLONG)e->ChangeTime.QuadPart > w->since || (ULONGLONG)e->CreationTime.QuadPart > w->since;
           if (!skipped && fresh) {
-            int r = inheritAgain(full, w->sid, w->need);
+            // a file with other names (shared with other profiles): read-only
+            BOOL shared = !isDir && !link && (w->need & FILE_WRITE_DATA) && linkCount(full) > 1;
+            int r = shared ? readOnlyShared(full, w->sid) : inheritAgain(full, w->sid, w->need);
             if (r == 2) w->fixed++;
             else if (r == 0) w->missing++;
           }
@@ -485,8 +571,10 @@ static void sweepDir(const wchar_t *dir, Sweep *w, BOOL all, int depth) {
   free(subAll);
 }
 
-// checked.txt, next to the policy: "<time>\t<who>\t<ro|rw>\t<folder>", when
-// each folder was last walked for whom (a container, or the shared capability)
+// checked-2.txt, next to the policy: "<time>\t<who>\t<ro|rw>\t<folder>", when
+// each folder was last walked for whom (a container, or the shared capability).
+// (A new name: the old checked.txt is from before shared files were made
+// read-only, so every folder is walked whole once more.)
 static wchar_t *g_checked[MAX_LINES + 1];
 static int g_checkedCount;
 static wchar_t g_checkedFile[MAX_PATH * 4];
@@ -1064,6 +1152,28 @@ static void checkChild(DWORD pid) {
   CloseHandle(h);
 }
 
+// The uninstaller's (--forget): the folders given to every game (listed in
+// shared.txt: Downloads, the ones the person added) lose the games' entry in
+// their permissions. (The AppContainers themselves are deleted by the
+// uninstaller; their entries in Havi Hub's own folders go with those.)
+static int forget(const wchar_t *policy) {
+  if (!readPolicy(policy)) return 0;  // never used: nothing given
+  wchar_t sharedName[64];
+  _snwprintf(sharedName, 63, L"%ls.Shared", g_name);
+  sharedName[63] = 0;
+  PSID shared = sharedCapability(sharedName);
+  if (!shared) return 0;
+  wchar_t listFile[MAX_PATH * 4];
+  besidePolicy(policy, L"shared.txt", listFile, MAX_PATH * 4);
+  wchar_t *lines[MAX_LINES + 1];
+  int n = readLines(listFile, lines, MAX_LINES);
+  int left = 0;
+  for (int i = 0; i < n; i++)
+    if (!revoke(lines[i], shared)) left++;
+  if (!left) DeleteFileW(listFile);
+  return left ? 1 : 0;
+}
+
 // ---------------------------------------------------------------- main
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   (void)inst;
@@ -1075,13 +1185,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   if (!argv) return 120;
   const wchar_t *policy = NULL;
   int first = -1;
+  BOOL forgetting = FALSE;
   for (int i = 1; i < argc; i++) {
-    if (!wcscmp(argv[i], L"--policy") && i + 1 < argc) policy = argv[++i];
+    if (!wcscmp(argv[i], L"--forget")) forgetting = TRUE;
+    else if (!wcscmp(argv[i], L"--policy") && i + 1 < argc) policy = argv[++i];
     else if (!wcscmp(argv[i], L"--")) {
       first = i + 1;
       break;
     }
   }
+  if (forgetting && policy) return forget(policy);
   if (!policy || first < 0 || first >= argc) {
     say(L"Usage: havihub-sandbox.exe --policy <file> -- <program> [arguments...]");
     return 121;
@@ -1148,7 +1261,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       }
     }
     // when each folder was last checked for files brought in from elsewhere
-    besidePolicy(policy, L"checked.txt", g_checkedFile, MAX_PATH * 4);
+    besidePolicy(policy, L"checked-2.txt", g_checkedFile, MAX_PATH * 4);
     g_checkedCount = readLines(g_checkedFile, g_checked, MAX_LINES);
     // the profile read-only, its game folder read-write: this profile only
     BOOL ok = grant(instDir, sid, FALSE);

@@ -1,6 +1,9 @@
 // The game's console, as complete as the engine's own console window (which
-// keeps it only in memory): written to logs/havihub-console.log in the game
-// folder for each start from Havi Hub, and followed live by the Console tab.
+// keeps it only in memory): written for each start from Havi Hub to
+// <userData>/consoles/<profile>.log, and followed live by the Console tab.
+// Not in the game folder: the game can change anything there (links
+// included), and this file is written from outside its sandbox. What it
+// reads from there (latest.log) goes through util/gamefs.js.
 //   - first, what is being started and how: the engine, the profile, its
 //     Minecraft and loader, the Java and its memory and arguments, the mods,
 //     resource packs and shaders, where it joins;
@@ -14,9 +17,18 @@ const path = require('node:path');
 const os = require('node:os');
 const { gameDirOf } = require('./instances');
 const { IniFile } = require('../util/ini');
-const { listDir, statSafe } = require('../util/fsx');
+const crypto = require('node:crypto');
+const gamefs = require('../util/gamefs');
+const { statSafe } = require('../util/fsx');
 
+// the name the interface knows the console by (as if it were one of the game's logs)
 const FILE = 'havihub-console.log';
+
+// the console's file of a profile, in Havi Hub's own folder
+function consoleFile(dir, id) {
+  const tag = crypto.createHash('sha1').update(String(id)).digest('hex').slice(0, 8);
+  return path.join(dir, `${String(id).replace(/[^\w.-]/g, '_').slice(0, 80)}-${tag}.log`);
+}
 const POLL_MS = 700;
 const MAX_CHUNK = 2 * 1024 * 1024;
 
@@ -104,10 +116,14 @@ function engineLine(raw) {
 
 // the first bytes of a file, to know it from another made at the same path
 const HEAD = 64;
-async function headOf(file) {
+async function headOf(file, root = null) {
   let fh;
   try {
-    fh = await fsp.open(file, 'r');
+    if (root) {
+      const o = await gamefs.openRead(root, file);
+      if (!o) return '';
+      fh = o.fh;
+    } else fh = await fsp.open(file, 'r');
     const buf = Buffer.alloc(HEAD);
     const { bytesRead } = await fh.read(buf, 0, HEAD, 0);
     return buf.subarray(0, bytesRead).toString('latin1');
@@ -136,8 +152,10 @@ function systemName() {
 class GameConsole {
   // instances: prism/instances.js; dataDir(): the engine's data folder;
   // about(): { app, engine } versions; language(): 'es' | 'en'; sandboxed(id)
-  constructor({ instances, dataDir, about, language, sandboxed } = {}) {
+  // dir(): the folder of the consoles' files
+  constructor({ instances, dataDir, about, language, sandboxed, dir } = {}) {
     this.instances = instances;
+    this.dir = dir || (() => path.join(os.tmpdir(), 'havihub-consoles'));
     this.dataDir = dataDir || (() => null);
     this.about = about || (() => ({}));
     this.language = language || (() => 'es');
@@ -188,7 +206,7 @@ class GameConsole {
       ['resourcepacks', T.resourcepacks, /\.zip$|^[^.]+$/i],
       ['shaderpacks', T.shaderpacks, /\.zip$|^[^.]+$/i],
     ]) {
-      const ents = (await listDir(path.join(game, dir))).filter((e) => !e.name.startsWith('.'));
+      const ents = (await gamefs.readdir(game, path.join(game, dir))).filter((e) => !e.name.startsWith('.'));
       const on = ents.filter((e) => ext.test(e.name)).map((e) => e.name);
       const off = ents.filter((e) => /\.disabled$/i.test(e.name)).length;
       if (!on.length && !off) continue;
@@ -204,7 +222,7 @@ class GameConsole {
     this.end(id, null, { quiet: true });
     const root = await this.instances.locate(id);
     const game = gameDirOf(root);
-    const file = path.join(game, 'logs', FILE);
+    const file = consoleFile(this.dir(), id);
     await fsp.mkdir(path.dirname(file), { recursive: true });
     let head;
     try {
@@ -217,11 +235,12 @@ class GameConsole {
     const latestFile = path.join(game, 'logs', 'latest.log');
     const dataDir = this.dataDir();
     const engineFile = dataDir ? path.join(dataDir, 'logs', 'PrismLauncher-0.log') : null;
-    const mark = async (f) => {
-      const st = f ? await statSafe(f) : null;
-      return { file: f, ino: st ? st.ino : null, offset: st ? st.size : 0, rest: '', head: st ? await headOf(f) : '' };
+    // the game's log is the game's: read without following links (gamefs)
+    const mark = async (f, root = null) => {
+      const st = !f ? null : root ? await gamefs.stat(root, f) : await statSafe(f);
+      return { file: f, root, ino: st ? st.ino : null, offset: st ? st.size : 0, rest: '', head: st ? await headOf(f, root) : '' };
     };
-    const s = { id, file, startedAt: Date.now(), latest: await mark(latestFile), engine: await mark(engineFile), busy: false };
+    const s = { id, file, startedAt: Date.now(), latest: await mark(latestFile, game), engine: await mark(engineFile), busy: false };
     s.timer = setInterval(() => this.poll(s).catch(() => {}), POLL_MS);
     this.sessions.set(id, s);
   }
@@ -229,10 +248,10 @@ class GameConsole {
   // the new lines of a file (a file made anew, as each start of the game does, is read from its start)
   async fresh(src) {
     if (!src.file) return [];
-    const st = await statSafe(src.file);
+    const st = src.root ? await gamefs.stat(src.root, src.file) : await statSafe(src.file);
     if (!st) return [];
     // a file made anew can get the old one's inode back: its first bytes tell
-    const head = await headOf(src.file);
+    const head = await headOf(src.file, src.root);
     const renewed = (src.ino !== null && st.ino !== src.ino) || st.size < src.offset || (src.head && !sameStart(head, src.head));
     if (renewed) {
       src.offset = 0;
@@ -242,7 +261,12 @@ class GameConsole {
     if (!src.head || src.head.length < HEAD) src.head = head;
     if (st.size <= src.offset) return [];
     const len = Math.min(st.size - src.offset, MAX_CHUNK);
-    const fh = await fsp.open(src.file, 'r');
+    let fh;
+    if (src.root) {
+      const o = await gamefs.openRead(src.root, src.file);
+      if (!o) return [];
+      fh = o.fh;
+    } else fh = await fsp.open(src.file, 'r');
     const buf = Buffer.alloc(len);
     try {
       await fh.read(buf, 0, len, src.offset);
@@ -289,8 +313,8 @@ class GameConsole {
 
   // the console's file, for a profile (whether there is one or not)
   async fileFor(id) {
-    return path.join(gameDirOf(await this.instances.locate(id)), 'logs', FILE);
+    return consoleFile(this.dir(), id);
   }
 }
 
-module.exports = { GameConsole, CONSOLE_FILE: FILE, headOf, engineLineForTests: engineLine };
+module.exports = { GameConsole, CONSOLE_FILE: FILE, consoleFile, headOf, engineLineForTests: engineLine };

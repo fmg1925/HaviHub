@@ -55,7 +55,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   // Havi Hub's own log (only the copy that stays open writes it)
-  applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.APP_VERSION });
+  applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
   app.on('second-instance', (event, argv) => {
     if (launchFromArgs(argv) || openPackFromArgs(argv)) return;
     showWindow();

@@ -4,6 +4,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const yauzl = require('yauzl');
 const yazl = require('yazl');
+const { Readable } = require('node:stream');
+const gamefs = require('./gamefs');
 const { safeRelPath, assertInside, isPlainFileName, tomlFileName } = require('./safepath');
 
 function openZip(file) {
@@ -141,17 +143,28 @@ async function extractPrefix(file, prefix, destDir, { onFile } = {}) {
   return count;
 }
 
-// Create a zip from items: { abs, name } (file on disk), { name, buffer }, { name, dir: true }
+// Create a zip from items: { abs, name } (file on disk), { name, buffer }, { name, dir: true }.
+// A file with `root` (the game folder it comes from) is read through
+// util/gamefs.js: if it became a link (or anything but a plain file inside
+// the game folder) in the meantime, it goes in empty.
 function writeZip(dest, items) {
   return new Promise((resolve, reject) => {
     const zip = new yazl.ZipFile();
     for (const it of items) {
       if (it.buffer) zip.addBuffer(it.buffer, it.name);
       else if (it.dir) zip.addEmptyDirectory(it.name);
-      else zip.addFile(it.abs, it.name);
+      else if (it.root) {
+        zip.addReadStreamLazy(it.name, {}, (cb) => {
+          gamefs
+            .openRead(it.root, it.abs)
+            .then((o) => cb(null, o ? o.fh.createReadStream() : Readable.from([])))
+            .catch((e) => cb(e));
+        });
+      } else zip.addFile(it.abs, it.name);
     }
     zip.end();
-    const ws = fs.createWriteStream(dest);
+    // never written through a link left where the zip goes
+    const ws = fs.createWriteStream(dest, { flags: fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW || 0) });
     zip.outputStream.pipe(ws);
     ws.on('close', resolve);
     ws.on('error', reject);
@@ -160,8 +173,15 @@ function writeZip(dest, items) {
 }
 
 // Recursively collect files under dir as zip items (names relative to dir).
-async function collectFiles(dir, prefix = '', exclude = () => false) {
+// Links are left out (they are not followed). root: the game folder `dir`
+// is in, when it is in one: then `dir` itself must be a real folder inside
+// it, and the files are read through gamefs (see writeZip).
+async function collectFiles(dir, prefix = '', exclude = () => false, root = null) {
   const items = [];
+  if (root) {
+    const st = await fsp.lstat(dir).catch(() => null);
+    if (!st || !st.isDirectory() || !(await gamefs.safeDir(root, dir))) return items;
+  }
   const stack = [dir];
   while (stack.length) {
     const cur = stack.pop();
@@ -176,7 +196,7 @@ async function collectFiles(dir, prefix = '', exclude = () => false) {
       const rel = path.relative(dir, abs).split(path.sep).join('/');
       if (exclude(rel, e)) continue;
       if (e.isDirectory()) stack.push(abs);
-      else if (e.isFile()) items.push({ abs, name: prefix + rel });
+      else if (e.isFile()) items.push(root ? { abs, name: prefix + rel, root } : { abs, name: prefix + rel });
     }
   }
   return items;

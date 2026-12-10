@@ -233,7 +233,7 @@ class ServerPack {
           const full = `${folder}/${rel}`;
           return CLIENT_PATHS.some((c) => full === c || full.startsWith(`${c}/`)) || rel.endsWith('.part') || rel.split('/').includes('.cache');
         };
-        items.push(...(await zip.collectFiles(path.join(game, folder), `${folder}/`, skip)));
+        items.push(...(await zip.collectFiles(path.join(game, folder), `${folder}/`, skip, game)));
       }
       items.push({ name: 'LEEME-SERVIDOR.txt', buffer: Buffer.from(readme({ name: inst.name, mcVersion: pv.mcVersion, loader: pv.loader, included, left }), 'utf8') });
       await fsp.mkdir(path.dirname(dest), { recursive: true });

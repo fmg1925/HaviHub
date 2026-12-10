@@ -27,7 +27,7 @@ async function fixture() {
     locate: async () => root,
     get: async () => ({ name: 'Mi pack', mcVersion: '1.21.1', loader: { name: 'Fabric', uid: 'net.fabricmc.fabric-loader', version: '0.16.9' } }),
   };
-  const gc = new GameConsole({ instances, dataDir: () => data, about: () => ({ app: '1.2.3', engine: '12.0.0' }), language: () => 'es' });
+  const gc = new GameConsole({ instances, dir: () => path.join(base, 'consoles'), dataDir: () => data, about: () => ({ app: '1.2.3', engine: '12.0.0' }), language: () => 'es' });
   return { base, data, game, gc };
 }
 
@@ -42,7 +42,10 @@ test('a start: header, engine errors and the game log as they come, and the end'
   const { base, data, game, gc } = await fixture();
   try {
     await gc.start('pack', { server: 'play.example.net' });
-    const file = path.join(game, 'logs', 'havihub-console.log');
+    const file = await gc.fileFor('pack');
+    // in Havi Hub's folder, not in the game's
+    assert.ok(file.startsWith(path.join(base, 'consoles')));
+    assert.ok(!fs.existsSync(path.join(game, 'logs', 'havihub-console.log')));
     const head = fs.readFileSync(file, 'utf8');
     assert.match(head, /\[Havi Hub\/INFO\]: Havi Hub 1\.2\.3 · motor 12\.0\.0/);
     assert.match(head, /Perfil: Mi pack \(pack\)/);
@@ -74,8 +77,29 @@ test('a start that failed says so', async () => {
   try {
     await gc.start('pack', {});
     await gc.end('pack', { kind: 'crash', file: 'crash-reports/crash-1.txt' });
-    const all = fs.readFileSync(path.join(game, 'logs', 'havihub-console.log'), 'utf8');
+    const all = fs.readFileSync(await gc.fileFor('pack'), 'utf8');
     assert.match(all, /\[Havi Hub\/ERROR\]: El juego se cerró por un error\. Detalles en: crash-reports\/crash-1\.txt/);
+  } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
+test('the game can not make it write or read elsewhere through links', { skip: process.platform === 'win32' }, async () => {
+  const { base, game, gc } = await fixture();
+  try {
+    // a mod leaves links where the console used to be and as its log
+    const victim = path.join(base, 'bashrc');
+    const secret = path.join(base, 'id_ed25519');
+    await fsp.writeFile(victim, '# bashrc\n');
+    await fsp.writeFile(secret, 'PRIVATE KEY\n');
+    await fsp.symlink(victim, path.join(game, 'logs', 'havihub-console.log'));
+    await gc.start('pack', {});
+    await fsp.rm(path.join(game, 'logs', 'latest.log'));
+    await fsp.symlink(secret, path.join(game, 'logs', 'latest.log'));
+    await wait(1000);
+    await gc.end('pack', { kind: 'closed', code: 0 });
+    assert.strictEqual(fs.readFileSync(victim, 'utf8'), '# bashrc\n');
+    assert.doesNotMatch(fs.readFileSync(await gc.fileFor('pack'), 'utf8'), /PRIVATE KEY/);
   } finally {
     await fsp.rm(base, { recursive: true, force: true });
   }

@@ -12,6 +12,9 @@ const APP_REFERER = 'https://havihub.github.io/'; // the app's identifier (build
 const APP_ID = 'io.github.havihub';
 // eslint-disable-next-line no-undef
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : app.getVersion();
+// the commit the build comes from (scripts/build.mjs), shown next to the version in reports
+// eslint-disable-next-line no-undef
+const BUILD_COMMIT = typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : '';
 // The page's files. The main process is bundled into a single dist/main.js
 // (scripts/build.mjs), so __dirname is dist/ for every part of it.
 const RENDERER_DIR = path.join(__dirname, 'renderer');
@@ -26,6 +29,7 @@ const env = {
   APP_REFERER,
   APP_ID,
   APP_VERSION,
+  BUILD_COMMIT,
   RENDERER_DIR,
   BASE_ZOOM,
   CLOCK_OFFSET,

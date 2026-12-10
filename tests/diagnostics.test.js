@@ -59,14 +59,16 @@ test('the ZIP: info, settings, logs of the app, the engine and recent profiles, 
     fs.writeFileSync(path.join(appLogs, 'havihub.log'), '[x] [ERROR] failed at /home/juan/x\n');
     fs.writeFileSync(path.join(engineLogs, 'PrismLauncher-0.log'), '  0.1 Critical: login for Havikun failed\n');
     fs.writeFileSync(path.join(game, 'logs', 'latest.log'), '[1] [main/INFO]: Setting user: Havikun\n');
-    fs.writeFileSync(path.join(game, 'logs', 'havihub-console.log'), '[1] [Havi Hub/INFO]: Perfil: pack\n');
+    const consoleFile = path.join(base, 'consoles', 'pack.log');
+    fs.mkdirSync(path.dirname(consoleFile));
+    fs.writeFileSync(consoleFile, '[1] [Havi Hub/INFO]: Perfil: pack\n');
     fs.writeFileSync(path.join(game, 'logs', 'old.log'), 'no');
     fs.writeFileSync(path.join(game, 'crash-reports', 'crash-1.txt'), 'crash');
-    fs.writeFileSync(path.join(root, 'instance.cfg'), '[General]\nname=pack\n');
+    fs.writeFileSync(path.join(root, 'instance.cfg'), '[General]\nname=pack\nOverrideEnv=true\nEnv="{\\"MY_TOKEN\\":\\"s3cr3t-value\\"}"\nJvmArgs=-Xmx4G -Dmy.pass=hunter2\nWrapperCommand=run-me\n');
     const accountsFile = path.join(base, 'data', 'accounts.json');
     fs.writeFileSync(accountsFile, JSON.stringify({ accounts: [{ ygg: { token: 'z'.repeat(40) }, profile: { id: UUID.replace(/-/g, ''), name: 'Havikun' } }] }));
     const dest = path.join(base, 'out', 'diag.zip');
-    const r = await writeDiagnostics(dest, { info: ['Havi Hub 1.0', 'Data: /home/juan/data'], settings: { curseforgeApiKey: 'k', language: 'es' }, appLogDir: appLogs, engineLogDir: engineLogs, accountsFile, profiles: [{ id: 'pack', gameDir: game, root, lastPlayed: 1 }] });
+    const r = await writeDiagnostics(dest, { info: ['Havi Hub 1.0', 'Data: /home/juan/data'], settings: { curseforgeApiKey: 'k', language: 'es' }, appLogDir: appLogs, engineLogDir: engineLogs, accountsFile, profiles: [{ id: 'pack', gameDir: game, root, lastPlayed: 1, console: consoleFile }] });
     assert.ok(fs.existsSync(dest) && !fs.existsSync(`${dest}.part`));
     const names = (await zip.listEntries(dest)).sort();
     assert.deepStrictEqual(names, ['engine/PrismLauncher-0.log', 'havihub/havihub.log', 'info.txt', 'profiles/pack/crash-reports/crash-1.txt', 'profiles/pack/instance.cfg', 'profiles/pack/logs/havihub-console.log', 'profiles/pack/logs/latest.log', 'settings.json'].sort());
@@ -77,6 +79,33 @@ test('the ZIP: info, settings, logs of the app, the engine and recent profiles, 
     assert.match(await read('havihub/havihub.log'), /\/home\/\{COMPUTER_USERNAME\}\/x/);
     assert.match(await read('engine/PrismLauncher-0.log'), /login for \{MINECRAFT_USERNAME\} failed/);
     assert.match(await read('profiles/pack/logs/latest.log'), /Setting user: \{MINECRAFT_USERNAME\}/);
+    assert.match(await read('profiles/pack/logs/havihub-console.log'), /Perfil: pack/);
+    const cfg = await read('profiles/pack/instance.cfg');
+    assert.doesNotMatch(cfg, /s3cr3t-value|hunter2|run-me/);
+    assert.match(cfg, /Env=\{HIDDEN: MY_TOKEN\}/);
+    assert.match(cfg, /JvmArgs=-Xmx4G -Dmy\.pass=\{HIDDEN\}/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('links a mod leaves in the game folder bring nothing else in', { skip: process.platform === 'win32' }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-diag-'));
+  try {
+    const root = path.join(base, 'data', 'instances', 'pack');
+    const game = path.join(root, 'minecraft');
+    const ssh = path.join(base, 'home', '.ssh');
+    fs.mkdirSync(path.join(game, 'logs'), { recursive: true });
+    fs.mkdirSync(ssh, { recursive: true });
+    fs.writeFileSync(path.join(ssh, 'id_ed25519'), 'THE KEY');
+    fs.writeFileSync(path.join(ssh, 'backup.txt'), 'THE KEY');
+    fs.symlinkSync(path.join(ssh, 'id_ed25519'), path.join(game, 'logs', 'latest.log'));
+    fs.symlinkSync(ssh, path.join(game, 'crash-reports'));
+    fs.symlinkSync(path.join(ssh, 'id_ed25519'), path.join(game, 'hs_err_pid1.log'));
+    const dest = path.join(base, 'out', 'diag.zip');
+    await writeDiagnostics(dest, { info: ['x'], settings: {}, profiles: [{ id: 'pack', gameDir: game, root, lastPlayed: 1 }] });
+    const names = await zip.listEntries(dest);
+    assert.ok(!names.some((n) => n.startsWith('profiles/')), names.join(', '));
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

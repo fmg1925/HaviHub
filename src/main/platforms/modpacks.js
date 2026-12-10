@@ -483,7 +483,7 @@ class Modpacks {
     if (!includeWorlds) skip.push(`${gameRel}/saves`);
     if (!includeScreenshots) skip.push(`${gameRel}/screenshots`);
     return this.tasks.run(tr('Exportando {name}', { name: id }), { kind: 'export', instanceId: id }, async () => {
-      const items = await zip.collectFiles(root, '', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part'));
+      const items = await zip.collectFiles(root, '', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part'), root);
       const at = items.findIndex((it) => it.name === 'instance.cfg' && it.abs);
       if (at >= 0) {
         const cfg = await IniFile.load(items[at].abs);
@@ -586,7 +586,7 @@ class Modpacks {
       task.progress(0.45, tr('Empaquetando…'));
       const skip = ['logs', 'crash-reports', 'screenshots', 'backups', '.cache', 'options.txt.bak', '.havihub'];
       if (!includeWorlds) skip.push('saves');
-      const all = await zip.collectFiles(game, 'overrides/', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel.includes('/.index/') || rel.endsWith('.pw.toml'));
+      const all = await zip.collectFiles(game, 'overrides/', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel.includes('/.index/') || rel.endsWith('.pw.toml'), game);
       const overrides = all.filter((it) => it.dir || !handled.has(path.resolve(it.abs)));
       const loaderId = inst.loader ? `${inst.loader.id}-${inst.loader.version}` : null;
       const manifest = {
@@ -640,7 +640,7 @@ class Modpacks {
       }
       task.progress(0.4, tr('Empaquetando…'));
       const skip = ['logs', 'crash-reports', 'saves', 'screenshots', 'backups', '.cache', 'options.txt.bak'];
-      const all = await zip.collectFiles(game, 'overrides/', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'));
+      const all = await zip.collectFiles(game, 'overrides/', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
       for (const it of all) if (!handled.has(path.resolve(it.abs))) overrideItems.push(it);
       const deps = { minecraft: inst.mcVersion };
       if (inst.loader) {

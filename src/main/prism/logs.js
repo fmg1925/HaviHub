@@ -1,10 +1,14 @@
 // Game logs (logs/*.log, *.log.gz, crash-reports, Java's hs_err_pid reports)
-// with live tail of latest.log.
+// with live tail of latest.log. The game folder is the game's: everything
+// here is read through util/gamefs.js (no link is followed), since what is
+// read can be shown, zipped or uploaded to mclo.gs. The game's console
+// (rel CONSOLE) lives in Havi Hub's own folder (see gameconsole.js).
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { listDir, statSafe } = require('../util/fsx');
+const { listDir, statSafe, isInside } = require('../util/fsx');
+const gamefs = require('../util/gamefs');
 const { gameDirOf } = require('./instances');
 const zip = require('../util/zip');
 const http = require('../util/http');
@@ -14,11 +18,14 @@ const { UserError } = require('../../shared/usertext');
 const MAX_BYTES = 6 * 1024 * 1024;
 
 const { CONSOLE_FILE, headOf } = require('./gameconsole');
+const CONSOLE = `logs/${CONSOLE_FILE}`;
 
 class Logs {
-  constructor(instances, emit) {
+  // consoleFile(id): the game's console of a profile (gameconsole.js)
+  constructor(instances, emit, consoleFile = null) {
     this.instances = instances;
     this.emit = emit;
+    this.consoleFile = consoleFile;
     this.watchers = new Map(); // id -> { watcher, offset, file }
   }
 
@@ -29,19 +36,19 @@ class Logs {
       ['logs', 'log'],
       ['crash-reports', 'crash'],
     ]) {
-      for (const ent of await listDir(path.join(game, dir))) {
+      for (const ent of await gamefs.readdir(game, path.join(game, dir))) {
         if (!ent.isFile() || !/\.(log|log\.gz|txt)$/i.test(ent.name)) continue;
-        if (ent.name === CONSOLE_FILE) continue; // shown in the Console tab
+        if (ent.name === CONSOLE_FILE) continue; // an old console (now in the Console tab)
         const full = path.join(game, dir, ent.name);
-        const st = await statSafe(full);
+        const st = await gamefs.stat(game, full);
         out.push({ name: ent.name, path: full, kind, size: st ? st.size : 0, mtime: st ? st.mtimeMs : 0, rel: `${dir}/${ent.name}` });
       }
     }
     // Java's own report when the game itself crashes (in the game folder)
-    for (const ent of await listDir(game)) {
+    for (const ent of await gamefs.readdir(game, game)) {
       if (!ent.isFile() || !/^hs_err_pid\d+\.log$/i.test(ent.name)) continue;
       const full = path.join(game, ent.name);
-      const st = await statSafe(full);
+      const st = await gamefs.stat(game, full);
       out.push({ name: ent.name, path: full, kind: 'crash', size: st ? st.size : 0, mtime: st ? st.mtimeMs : 0, rel: ent.name });
     }
     out.sort((a, b) => {
@@ -53,25 +60,39 @@ class Logs {
   }
 
   async read(id, rel) {
+    if (rel === CONSOLE && this.consoleFile) return this.readConsole(id);
     const game = gameDirOf(await this.instances.locate(id));
     const file = path.resolve(game, rel || 'logs/latest.log');
-    if (!file.startsWith(path.resolve(game))) throw new UserError('Ruta inválida');
-    const st = await statSafe(file);
+    if (!isInside(file, game) || file === path.resolve(game)) throw new UserError('Ruta inválida');
+    const st = await gamefs.stat(game, file);
     if (!st) return { text: '', truncated: false, size: 0, path: file };
     let buf;
     if (file.endsWith('.gz')) {
-      buf = zlib.gunzipSync(await fsp.readFile(file));
-    } else if (st.size > MAX_BYTES) {
-      const fh = await fsp.open(file, 'r');
-      buf = Buffer.alloc(MAX_BYTES);
-      await fh.read(buf, 0, MAX_BYTES, st.size - MAX_BYTES);
-      await fh.close();
+      // at most 6 MB packed (a log packs about ten to one)
+      const packed = await gamefs.readFile(game, file, { max: MAX_BYTES });
+      buf = packed ? zlib.gunzipSync(packed, { maxOutputLength: 8 * MAX_BYTES }) : Buffer.alloc(0);
     } else {
-      buf = await fsp.readFile(file);
+      buf = (await gamefs.readFile(game, file, { max: MAX_BYTES, tail: true })) || Buffer.alloc(0);
     }
     const truncated = buf.length > MAX_BYTES || st.size > MAX_BYTES;
     if (buf.length > MAX_BYTES) buf = buf.subarray(buf.length - MAX_BYTES);
     return { text: buf.toString('utf8'), truncated, size: st.size, path: file };
+  }
+
+  // the game's console: Havi Hub's own file
+  async readConsole(id) {
+    const file = await this.consoleFile(id);
+    const st = await statSafe(file);
+    if (!st || !st.isFile()) return { text: '', truncated: false, size: 0, path: file };
+    const fh = await fsp.open(file, 'r');
+    const len = Math.min(st.size, MAX_BYTES);
+    const buf = Buffer.alloc(len);
+    try {
+      await fh.read(buf, 0, len, st.size - len);
+    } finally {
+      await fh.close();
+    }
+    return { text: buf.toString('utf8'), truncated: st.size > MAX_BYTES, size: st.size, path: file };
   }
 
   // Live tail of latest.log (or of the game's console, rel
@@ -79,16 +100,19 @@ class Logs {
   async watch(id, rel) {
     this.unwatch(id);
     const game = gameDirOf(await this.instances.locate(id));
-    const name = rel === `logs/${CONSOLE_FILE}` ? CONSOLE_FILE : 'latest.log';
-    const file = path.join(game, 'logs', name);
-    rel = `logs/${name}`;
-    const st = await statSafe(file);
-    const state = { offset: st ? st.size : 0, file, timer: null, head: st ? await headOf(file) : '' };
+    const own = rel === CONSOLE && this.consoleFile;
+    const file = own ? await this.consoleFile(id) : path.join(game, 'logs', 'latest.log');
+    rel = own ? CONSOLE : 'logs/latest.log';
+    // the game's log, through gamefs; the console is Havi Hub's
+    const root = own ? null : game;
+    const statOf = (f) => (root ? gamefs.stat(root, f) : statSafe(f));
+    const st = await statOf(file);
+    const state = { offset: st ? st.size : 0, file, timer: null, head: st ? await headOf(file, root) : '' };
     const poll = async () => {
-      const s = await statSafe(file);
+      const s = await statOf(file);
       if (!s) return;
       // a file made anew (a new start of the game) can be longer than the old one: its first bytes tell
-      const head = await headOf(file);
+      const head = await headOf(file, root);
       const renewed = state.head && head && head.slice(0, state.head.length) !== state.head.slice(0, head.length);
       if (!state.head || state.head.length < 64) state.head = head;
       if (renewed) state.head = head;
@@ -98,10 +122,18 @@ class Logs {
       }
       if (s.size > state.offset) {
         const len = Math.min(s.size - state.offset, MAX_BYTES);
-        const fh = await fsp.open(file, 'r');
+        let fh;
+        if (root) {
+          const o = await gamefs.openRead(root, file);
+          if (!o) return;
+          fh = o.fh;
+        } else fh = await fsp.open(file, 'r');
         const buf = Buffer.alloc(len);
-        await fh.read(buf, 0, len, s.size - len);
-        await fh.close();
+        try {
+          await fh.read(buf, 0, len, s.size - len);
+        } finally {
+          await fh.close();
+        }
         state.offset = s.size;
         this.emit('logs:append', { id, rel, text: buf.toString('utf8') });
       }
@@ -121,7 +153,7 @@ class Logs {
     const game = gameDirOf(root);
     const items = [];
     for (const dir of ['logs', 'crash-reports']) {
-      items.push(...(await zip.collectFiles(path.join(game, dir), `${dir}/`)));
+      items.push(...(await zip.collectFiles(path.join(game, dir), `${dir}/`, () => false, game)));
     }
     const dest = path.join(root, 'logs.zip');
     await zip.writeZip(dest, items);

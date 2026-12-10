@@ -25,7 +25,8 @@ This policy covers the code in this repository and the files published in its re
 - a modpack, profile or world that, when installed or imported, can write files outside the folders Havi Hub uses;
 - account data, such as a sign-in token, stored or sent where it should not be;
 - a way to make Havi Hub download and run something other than the official Prism Launcher build;
-- a way for a game started with the game sandbox on (Settings → Privacy) to read or change files it was not given, other than the limitations listed in that section.
+- a way for a game started with the game sandbox on (Settings → Privacy) to read or change files it was not given, other than the limitations listed in the user guide (LEEME.md, "Aislar el juego del resto del PC"): on Linux, the display (X11/Xwayland), the computer's network (localhost, and abstract sockets such as D-Bus on some systems) and the sound server;
+- a way for a game to get Havi Hub itself (which runs outside the sandbox) to read, write or upload a file outside the profile's folder, for example through a link placed in `.minecraft`, or to change a mod shared with another profile.
 
 Problems in Prism Launcher itself, which Havi Hub uses as its game engine, should be reported to the [Prism Launcher project](https://github.com/PrismLauncher/PrismLauncher/security). Malicious mods or modpacks should be reported to their authors and to the site that publishes them; both CurseForge and Modrinth let you report a project from its page.
 
@@ -60,7 +61,8 @@ Esta política cubre el código de este repositorio y los archivos publicados en
 - un modpack, perfil o mundo que, al instalarse o importarse, pueda escribir archivos fuera de las carpetas que usa Havi Hub;
 - datos de una cuenta, como un token de inicio de sesión, guardados o enviados donde no corresponde;
 - una forma de hacer que Havi Hub descargue y ejecute algo distinto de la versión oficial de Prism Launcher;
-- una forma de que un juego abierto con el aislamiento activado (Ajustes → Privacidad) lea o cambie archivos a los que no tiene acceso, fuera de las limitaciones que indica esa sección.
+- una forma de que un juego abierto con el aislamiento activado (Ajustes → Privacidad) lea o cambie archivos a los que no tiene acceso, fuera de las limitaciones que indica la guía de uso (LEEME.md, «Aislar el juego del resto del PC»): en Linux, la pantalla (X11/Xwayland), la red del PC (localhost, y sockets abstractos como D-Bus en algunos sistemas) y el servidor de sonido;
+- una forma de que un juego consiga que Havi Hub (que corre fuera del aislamiento) lea, escriba o suba un archivo fuera de la carpeta del perfil, por ejemplo con un enlace puesto en `.minecraft`, o que cambie un mod compartido con otro perfil.
 
 Los problemas del propio Prism Launcher, que Havi Hub usa como motor de juego, se reportan al [proyecto Prism Launcher](https://github.com/PrismLauncher/PrismLauncher/security). Los mods o modpacks maliciosos se reportan a sus autores y al sitio que los publica; tanto CurseForge como Modrinth permiten reportar un proyecto desde su página.
 

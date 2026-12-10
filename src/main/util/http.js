@@ -267,6 +267,7 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
   if (!res.ok) throw hostRules.explain(res.status, url) || new HttpError(res.status, url);
   const total = Number(res.headers.get('content-length')) || 0;
   const tmp = `${dest}.part`;
+  await fsp.rm(tmp, { force: true });
   const hasher = hash ? crypto.createHash(hashAlgo) : null;
   let received = 0;
   const body = Readable.fromWeb(res.body);
@@ -290,7 +291,9 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
   });
   if (signal) signal.addEventListener('abort', () => body.destroy(cancelledError()), { once: true });
   try {
-    await pipeline(body, fs.createWriteStream(tmp));
+    // a new file: never written through something left at its name (a
+    // link a game put in its mods folder; removed before the body flows)
+    await pipeline(body, fs.createWriteStream(tmp, { flags: fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0) }));
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
     if (signal && signal.aborted) throw cancelledError();

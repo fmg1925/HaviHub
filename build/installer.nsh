@@ -142,6 +142,23 @@
   ${endif}
 !macroend
 
+; Before the files go: the folders given to the games (Downloads, the ones
+; the person added) lose the games' entry in their permissions
+; (havihub-sandbox.exe --forget). Not on an update.
+!macro customUnInit
+  ${ifNot} ${isUpdated}
+    SetShellVarContext current
+    ${if} ${FileExists} "$APPDATA\havihub\sandbox\havihub-sandbox.txt"
+    ${andIf} ${FileExists} "$INSTDIR\resources\havihub-sandbox.exe"
+      nsExec::Exec `"$INSTDIR\resources\havihub-sandbox.exe" --forget --policy "$APPDATA\havihub\sandbox\havihub-sandbox.txt"`
+      Pop $0
+    ${endIf}
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endif}
+  ${endIf}
+!macroend
+
 !macro customUnInstall
   !insertmacro havihubStopHelper
   ${ifNot} ${isUpdated}

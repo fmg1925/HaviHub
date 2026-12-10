@@ -7,6 +7,15 @@ const { fileUrl } = require('../urls');
 const { gameDirOf } = require('./instances');
 const zip = require('../util/zip');
 const { UserError } = require('../../shared/usertext');
+const gamefs = require('../util/gamefs');
+
+// the profile's backups folder (in the game folder: a real folder inside it)
+async function backupsDir(game) {
+  const dir = path.join(game, 'backups');
+  await fsp.mkdir(dir, { recursive: true });
+  if (!(await gamefs.safeDir(game, dir))) throw new UserError('La carpeta de copias del perfil no es válida');
+  return dir;
+}
 
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
@@ -78,11 +87,10 @@ class Worlds {
   async backup(id, folder) {
     const root = await this.instances.locate(id);
     const saves = await this.savesDir(id);
-    const backups = path.join(gameDirOf(root), 'backups');
-    await fsp.mkdir(backups, { recursive: true });
+    const backups = await backupsDir(gameDirOf(root));
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
     const dest = path.join(backups, `${safeName(folder)}_${stamp}.zip`);
-    const items = await zip.collectFiles(path.join(saves, folder), `${folder}/`, (rel) => rel === 'session.lock');
+    const items = await zip.collectFiles(path.join(saves, folder), `${folder}/`, (rel) => rel === 'session.lock', path.dirname(saves));
     await zip.writeZip(dest, items);
     return dest;
   }
@@ -92,10 +100,9 @@ class Worlds {
   async backupAll(id, { keep = 3 } = {}) {
     const root = await this.instances.locate(id);
     const saves = await this.savesDir(id);
-    const items = await zip.collectFiles(saves, 'saves/', (rel) => rel === 'session.lock' || rel.endsWith('/session.lock')).catch(() => []);
+    const items = await zip.collectFiles(saves, 'saves/', (rel) => rel === 'session.lock' || rel.endsWith('/session.lock'), path.dirname(saves)).catch(() => []);
     if (!items.some((it) => !it.dir)) return null;
-    const backups = path.join(gameDirOf(root), 'backups');
-    await fsp.mkdir(backups, { recursive: true });
+    const backups = await backupsDir(gameDirOf(root));
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').replace(/\..*$/, '');
     const dest = path.join(backups, `havihub-saves_${stamp}.zip`);
     await zip.writeZip(`${dest}.part`, items);
@@ -155,7 +162,8 @@ class Worlds {
   async writeServers(id, typed) {
     const file = await this.serversFile(id);
     await fsp.mkdir(path.dirname(file), { recursive: true });
-    await fsp.writeFile(file, nbt.serialize(typed));
+    // a new file renamed over it: never written through a link the game left there
+    await gamefs.writeFile(path.dirname(file), file, nbt.serialize(typed));
   }
 
   async addServer(id, { name, ip }) {

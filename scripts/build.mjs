@@ -2,6 +2,7 @@
 // React renderer with esbuild into ./dist
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +17,18 @@ fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(path.join(dist, 'renderer'), { recursive: true });
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const common = { bundle: true, sourcemap: watch ? 'inline' : false, logLevel: 'info', minify: !watch && !process.env.HAVIHUB_NO_MINIFY, define: { __APP_VERSION__: JSON.stringify(pkg.version) } };
+// The commit a build comes from: tells apart builds that share a version
+// number in reports and diagnostics
+let commit = String(process.env.GITHUB_SHA || '').slice(0, 7);
+if (!commit) {
+  try {
+    commit = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    commit = '';
+  }
+}
+commit = commit.replace(/[^0-9a-f]/gi, '');
+const common = { bundle: true, sourcemap: watch ? 'inline' : false, logLevel: 'info', minify: !watch && !process.env.HAVIHUB_NO_MINIFY, define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILD_COMMIT__: JSON.stringify(commit) } };
 
 // CurseForge's API key for this build (src/main/buildinfo.js). Release builds
 // get it from a secret of the repository; it is never written in the code.

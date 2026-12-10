@@ -242,6 +242,26 @@ try {
   await run({ network: true, downloadsOn: false, also: arrived });
   console.log(`(a start with nothing new: ${Date.now() - t0} ms)`);
 
+  // a mod shared with another profile through Havi Hub's store (one file,
+  // hard links): the game reads it, and can't change it in place (it would
+  // change it for every profile, and for the next ones that install it)
+  const storeCopy = path.join(dataDir, 'havihub-store', 'files', 'ab', 'abcdef');
+  write(storeCopy, 'THE REAL MOD');
+  const sharedJar = path.join(mc, 'mods', 'shared.jar');
+  const theirJar = path.join(other, 'mods', 'shared.jar');
+  fs.mkdirSync(path.dirname(sharedJar), { recursive: true });
+  fs.mkdirSync(path.dirname(theirJar), { recursive: true });
+  fs.linkSync(storeCopy, sharedJar);
+  fs.linkSync(storeCopy, theirJar);
+  const s = await run({ network: true, downloadsOn: true, also: { sharedJar } });
+  if (s.code !== 7) console.log('--- stdout\n' + s.out + '\n--- stderr\n' + s.err);
+  expect(s.res.sharedJar === 'read,denied', `a mod shared with another profile can be read, not changed (${s.res.sharedJar})`);
+  expect(fs.readFileSync(theirJar, 'utf8') === 'THE REAL MOD' && fs.readFileSync(storeCopy, 'utf8') === 'THE REAL MOD', 'the other profile and the store keep the real one');
+  // a file of its own stays the game's to change
+  write(path.join(mc, 'mods', 'own.jar'), 'mine');
+  const s2 = await run({ network: true, downloadsOn: true, also: { sharedOwn: path.join(mc, 'mods', 'own.jar') } });
+  expect(s2.res.sharedOwn === 'read,written', `a file of its own only can still be changed by the game (${s2.res.sharedOwn})`);
+
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);
 } finally {
