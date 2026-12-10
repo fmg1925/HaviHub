@@ -28,7 +28,7 @@ function socketPaths(platform = process.platform, env = process.env) {
   const bases = [env.XDG_RUNTIME_DIR, env.TMPDIR, env.TMP, env.TEMP, uid != null ? `/run/user/${uid}` : null, '/tmp'].filter(Boolean);
   // the Flatpak and Snap builds of Discord (and Vesktop) keep theirs one folder deeper
   const subs = ['', 'app/com.discordapp.Discord', 'app/com.discordapp.DiscordCanary', 'app/dev.vencord.Vesktop', '.flatpak/dev.vencord.Vesktop/xdg-run', 'snap.discord', 'snap.discord-canary'];
-  for (const b of [...new Set(bases)]) for (const s of subs) for (let i = 0; i < 10; i++) out.push(path.join(b, s, `discord-ipc-${i}`));
+  for (const b of [...new Set(bases)]) for (const s of subs) for (let i = 0; i < 10; i++) out.push(path.posix.join(b, s, `discord-ipc-${i}`));
   return out;
 }
 

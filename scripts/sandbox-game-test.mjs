@@ -169,6 +169,7 @@ if (failed) {
     console.log('--- logs/latest.log (warnings and errors)\n' + keep.join('\n').slice(0, 12000));
   }
 }
-fs.rmSync(work, { recursive: true, force: true });
+// on Windows the game's Java can hold its jars a moment after it exits
+try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`note: could not remove ${work}: ${e.code || e.message}`); }
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
