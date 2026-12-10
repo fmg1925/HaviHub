@@ -34,7 +34,7 @@ export function SidebarPortal({ children }) {
 }
 
 // pages with the right sidebar
-const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse', 'discover']);
+const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse']);
 
 // ---------------------------------------------------------------- title bar
 function crumbsFor(route, app) {
@@ -44,12 +44,13 @@ function crumbsFor(route, app) {
   switch (route.page) {
     case 'instance':
       return [{ label: t('Biblioteca'), to: { page: 'library' } }, { label: inst ? inst.name : route.id, to: { page: 'instance', id: route.id } }, ...(route.tab && TAB[route.tab] ? [{ label: TAB[route.tab] }] : [])];
-    case 'browse':
     case 'discover':
+      return [{ label: t('Descubrir') }, { label: TYPE[route.type || 'modpack'] || '' }];
+    case 'browse':
       if (inst) return [{ label: t('Biblioteca'), to: { page: 'library' } }, { label: inst.name, to: { page: 'instance', id: inst.id } }, { label: t('Agregar contenido') }];
-      return [{ label: t('Descubrir contenido') }, { label: TYPE[route.type || 'modpack'] || '' }];
+      return [{ label: t('Explorar') }, { label: TYPE[route.type || 'modpack'] || '' }];
     case 'project':
-      return inst ? [{ label: inst.name, to: { page: 'instance', id: inst.id } }, { label: t('Proyecto') }] : [{ label: t('Descubrir contenido'), to: { page: 'browse', type: 'modpack' } }, { label: t('Proyecto') }];
+      return inst ? [{ label: inst.name, to: { page: 'instance', id: inst.id } }, { label: t('Proyecto') }] : [{ label: t('Explorar'), to: { page: 'browse', type: 'modpack' } }, { label: t('Proyecto') }];
     case 'servers':
       return [{ label: t('Servidores') }];
     case 'skins':
@@ -212,7 +213,7 @@ function NavBar() {
   const shownRecent = recent.slice(0, fit);
   const page = route.page;
   const inInstance = route.page === 'instance' || ((route.page === 'browse' || route.page === 'project') && route.instanceId);
-  const browsing = (page === 'browse' || page === 'discover' || page === 'project') && !route.instanceId;
+  const browsing = (page === 'browse' || page === 'project') && !route.instanceId;
   // dropping a profile on Inicio takes it out of its group
   const [libProps, libOver] = useDropTarget(async (id) => {
     const inst = instances.find((i) => i.id === id);
@@ -229,7 +230,8 @@ function NavBar() {
       <div className={`mr-navbtn-wrap ${libOver ? 'drop' : ''}`} {...libProps}>
         <NavButton icon="play" label={t('Inicio')} active={page === 'home' || page === 'library'} sub={inInstance} onClick={() => navigate({ page: 'library' })} />
       </div>
-      <NavButton icon="compass" tour="browse" label={t('Descubrir contenido')} active={browsing} onClick={() => navigate({ page: 'browse', type: route.type && browsing ? route.type : 'modpack' })} />
+      <NavButton icon="compass" label={t('Descubrir')} active={page === 'discover'} onClick={() => navigate({ page: 'discover' })} />
+      <NavButton icon="search" tour="browse" label={t('Explorar')} active={browsing} onClick={() => navigate({ page: 'browse', type: route.type && browsing ? route.type : 'modpack' })} />
       <NavButton icon="shirt" label={t('Skins')} active={page === 'skins'} onClick={() => navigate({ page: 'skins' })} />
       <NavButton icon="image" label={t('Capturas')} active={page === 'screenshots'} onClick={() => navigate({ page: 'screenshots' })} />
       <NavButton icon="server" label={t('Servidores')} active={page === 'servers'} onClick={() => navigate({ page: 'servers' })} />

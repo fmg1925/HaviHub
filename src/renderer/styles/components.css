@@ -2653,3 +2653,55 @@ html[data-quiet] .sleigh-run {
 .report-bug-btn .icon {
   color: var(--danger);
 }
+
+/* a .mrpack opened from the file manager (OpenPackDialog) */
+.open-pack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.open-pack-card {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-raised, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+.open-pack-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+.open-pack-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.open-pack-name {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.open-pack-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.open-pack-summary {
+  margin: 0;
+  line-height: 1.5;
+}
+.open-pack-file {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

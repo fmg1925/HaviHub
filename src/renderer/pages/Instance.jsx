@@ -169,6 +169,7 @@ export default function InstancePage() {
           onChange={(v) => app.patchRoute({ tab: v })}
           tabs={[
             { value: 'content', label: t('Contenido'), count: totalContent === null ? undefined : totalContent },
+            { value: 'console', label: t('Consola') },
             { value: 'logs', label: t('Logs') },
             { value: 'screenshots', label: t('Capturas') },
           ]}
@@ -204,7 +205,8 @@ export default function InstancePage() {
           </div>
         </>
       ) : null}
-      {tab === 'logs' ? <LogsTab instance={instance} file={route.logFile} /> : null}
+      {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
+      {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
       {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
     </div>
   );

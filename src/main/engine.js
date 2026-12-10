@@ -57,7 +57,7 @@ const THEME_ID = 'havihub';
 // newer release is not installed until it has been checked: run
 // scripts/engine-smoke.mjs with it, then raise this. Releases up to this one
 // are still installed as they come out.
-const TESTED_VERSION = '11.1.1';
+const TESTED_VERSION = '12.0.0';
 
 // Windows antivirus scanners briefly lock freshly extracted files
 async function renameRetry(from, to) {

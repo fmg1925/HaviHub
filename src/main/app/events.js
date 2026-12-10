@@ -17,7 +17,7 @@ function emit(channel, payloadIn) {
   if (!rendererReady) {
     // the window is asleep (or just waking up): keep what its page must still
     // hear about (a game that closed or crashed, a request to open something)
-    const keep = channel === 'app:launch-request' || (channel === 'instance:running' && payload && payload.running === false);
+    const keep = channel === 'app:launch-request' || channel === 'app:open-pack' || (channel === 'instance:running' && payload && payload.running === false);
     if (keep) {
       heldEvents.push([channel, payload]);
       if (heldEvents.length > 50) heldEvents.shift();

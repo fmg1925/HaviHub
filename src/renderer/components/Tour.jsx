@@ -13,7 +13,7 @@ import { t } from '../lib/i18n.js';
 const STEPS = (layout) => [
   {
     id: 'browse',
-    // CurseForge layout: its "Descubrir" tab; Modrinth layout: "Descubrir contenido"
+    // CurseForge layout: its "Descubrir" tab; Modrinth layout: "Explorar"
     route: layout === 'modrinth' ? { page: 'browse', type: 'modpack' } : { page: 'discover' },
     targets: ['sources', 'types', layout === 'modrinth' ? 'browse' : 'discover'],
     icon: 'compass',

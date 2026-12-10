@@ -169,6 +169,7 @@ const P = {
   terminal: <path d="M4 5h16v14H4zM7.5 9.5 10.5 12l-3 2.5M12.5 15h4" />,
   keyboard: <path d="M3.5 6.5h17v11h-17zM7 10h.01M10 10h.01M13 10h.01M16.5 10h.01M7.5 14h9" />,
   volume: <path d="M4.5 9.5h3.2L12 6v12l-4.3-3.5H4.5zM15.5 9.3a4 4 0 0 1 0 5.4M18 7a7.3 7.3 0 0 1 0 10" />,
+  'volume-off': <path d="M4.5 9.5h3.2L12 6v12l-4.3-3.5H4.5zM15.5 9.5l5 5M20.5 9.5l-5 5" />,
   video: <path d="M3.5 6.5h12v11h-12zM15.5 10.5l5-3v9l-5-3" />,
   window: <path d="M3.5 5h17v14h-17zM3.5 9h17" />,
   minimize: <path d="M5 12h14" />,

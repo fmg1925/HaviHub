@@ -10,7 +10,9 @@ const { killTree } = require('../engine');
 const { UserError } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, console: gameConsole } = {}) {
+    // the game's console (gameconsole.js): what the engine and the game say, for the Console tab
+    this.console = gameConsole || null;
     this.ensureJava = ensureJava || (async () => null);
     this.gameDir = gameDir || (async () => null);
     this.onEngineStart = onEngineStart || (() => {});
@@ -42,8 +44,10 @@ class Launcher {
     } catch (e) {
       this.starting.delete(id);
       this.emit('instance:running', { id, running: false, error: String(e.message || e) });
+      this.note(id, { server, world, offline, offlineName }, { kind: 'failed', error: String(e.message || e) });
       throw e;
     }
+    await this.openConsole(id, { server, world, offline, offlineName });
     const args = ['--dir', ctx.dataDir, '--launch', id];
     if (server) args.push('--server', server);
     else if (world) args.push('--world', world);
@@ -72,6 +76,7 @@ class Launcher {
     child.on('error', (err) => {
       this.running.delete(id);
       this.emit('instance:running', { id, running: false, error: String(err.message || err) });
+      this.closeConsole(id, { kind: 'failed', error: String(err.message || err) });
     });
     child.on('exit', (code) => {
       const quick = Date.now() - startedAt < 5000;
@@ -84,13 +89,16 @@ class Launcher {
           other[1].child.once('exit', () => {
             this.running.delete(id);
             this.emit('instance:running', { id, running: false, code: 0 });
+            this.closeConsole(id, { kind: 'closed', code: 0 });
           });
           return;
         }
       }
       this.running.delete(id);
-      const done = (end) =>
+      const done = (end) => {
+        this.closeConsole(id, { ...end, code });
         this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', startedAt, endedAt: Date.now() });
+      };
       if (entry.stopped) done({ kind: 'stopped' });
       else this.howItEnded(id, entry, code).then(done, () => done({ kind: 'closed' }));
     });
@@ -138,6 +146,25 @@ class Launcher {
       return undefined;
     };
     timer = setInterval(check, 1500);
+  }
+
+  // the console never stands in the way of a game
+  async openConsole(id, opts) {
+    if (!this.console) return;
+    await this.console.start(id, opts).catch(() => {});
+  }
+
+  closeConsole(id, end) {
+    if (this.console) this.console.end(id, end).catch(() => {});
+  }
+
+  // a start that ended before the engine ran: its console says why
+  note(id, opts, end) {
+    if (!this.console) return;
+    this.console
+      .start(id, opts)
+      .then(() => this.console.end(id, end))
+      .catch(() => {});
   }
 
   isRunning(id) {

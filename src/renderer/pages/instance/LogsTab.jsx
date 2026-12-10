@@ -1,5 +1,8 @@
 // Log viewer: colored levels, line numbers, wrap, search, level filter,
 // recent logs picker, live tail of latest.log, upload to mclo.gs.
+// consoleMode: the game's console instead (logs/havihub-console.log, see
+// main/prism/gameconsole.js): how the game was started, the engine's warnings
+// and errors and the game's own lines, live, for the last start.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { IconButton, Spinner, Checkbox, Button } from '../../components/ui.jsx';
@@ -12,6 +15,8 @@ import { diagnoseLog } from '../../../shared/logdiag.js';
 
 const LINE_RE = /^(\[[^\]]*\])\s*(\[[^\]]*?\/(INFO|WARN|WARNING|ERROR|FATAL|DEBUG|TRACE)\])(:?)(.*)$/;
 const CHUNK = 250;
+const CONSOLE = 'logs/havihub-console.log';
+const LATEST = 'logs/latest.log';
 
 function parse(text) {
   const out = [];
@@ -48,10 +53,11 @@ function highlight(text, q) {
 }
 
 // file: the log to show first (a crash report after a crash)
-export default function LogsTab({ instance, file }) {
+export default function LogsTab({ instance, file, consoleMode = false }) {
   const app = useApp();
   const [files, setFiles] = useState([]);
-  const [current, setCurrent] = useState(file || 'logs/latest.log');
+  const [picked, setCurrent] = useState(file || LATEST);
+  const current = consoleMode ? CONSOLE : picked;
   useEffect(() => {
     if (file) setCurrent(file);
   }, [file]);
@@ -69,8 +75,9 @@ export default function LogsTab({ instance, file }) {
   const areaRef = useRef(null);
 
   useEffect(() => {
+    if (consoleMode) return;
     call('logs.list', instance.id).then(setFiles).catch(() => setFiles([]));
-  }, [instance.id, file]);
+  }, [instance.id, file, consoleMode]);
 
   useEffect(() => {
     let alive = true;
@@ -84,10 +91,11 @@ export default function LogsTab({ instance, file }) {
       .catch((e) => alive && setText(`${t('No se pudo leer el log')}: ${e.message}`));
     let offA;
     let offR;
-    if (current === 'logs/latest.log') {
-      call('logs.watch', instance.id).catch(() => {});
-      offA = on('logs:append', ({ id, text: chunk }) => id === instance.id && setText((tx) => (tx || '') + chunk));
-      offR = on('logs:reset', ({ id }) => id === instance.id && setText(''));
+    if (current === LATEST || current === CONSOLE) {
+      call('logs.watch', instance.id, current).catch(() => {});
+      const mine = (e) => e.id === instance.id && (e.rel || LATEST) === current;
+      offA = on('logs:append', (e) => mine(e) && setText((tx) => (tx || '') + e.text));
+      offR = on('logs:reset', (e) => mine(e) && setText(''));
     }
     return () => {
       alive = false;
@@ -147,12 +155,15 @@ export default function LogsTab({ instance, file }) {
           disabled={uploading || !text}
           onClick={upload}
         />
+        {consoleMode ? (
+          <IconButton icon="trash" size={22} title={t('Limpiar la consola')} disabled={!text} onClick={() => setText('')} />
+        ) : null}
         <IconButton icon="folder" size={22} title={t('Abrir carpeta de logs')} onClick={() => call('instances.openFolder', instance.id, 'logs')} />
         {uploading ? <Spinner size={18} /> : null}
         <span className="spacer" />
         <div className="log-search">
           <Icon name="search" size={20} />
-          <input value={query} maxLength={200} placeholder={t('Buscar en el log')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && matches.length && setMatchIdx((i) => (e.shiftKey ? (i - 1 + matches.length) % matches.length : (i + 1) % matches.length))} />
+          <input value={query} maxLength={200} placeholder={consoleMode ? t('Buscar en la consola') : t('Buscar en el log')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && matches.length && setMatchIdx((i) => (e.shiftKey ? (i - 1 + matches.length) % matches.length : (i + 1) % matches.length))} />
           {query ? (
             <>
               <span className="muted small">{matches.length ? `${Math.min(matchIdx + 1, matches.length)}/${matches.length}` : '0'}</span>
@@ -217,6 +228,12 @@ export default function LogsTab({ instance, file }) {
           <div className="center-spinner">
             <Spinner />
           </div>
+        ) : !text && consoleMode ? (
+          <div className="log-empty console-empty muted">
+            <Icon name="terminal" size={36} />
+            <strong>{t('La consola está vacía')}</strong>
+            <span>{t('Inicia el juego desde Havi Hub y aquí verás en vivo todo lo que pasa: cómo se inicia, los avisos y errores del motor y cada línea del juego.')}</span>
+          </div>
         ) : !text ? (
           <div className="log-empty muted">{t('El log está vacío.')}</div>
         ) : (
@@ -246,6 +263,8 @@ export default function LogsTab({ instance, file }) {
           </>
         )}
       </div>
+      {consoleMode ? null : (
+        <>
       <button ref={recent.anchor} className="recent-logs" onClick={recent.toggle}>
         {currentFile && currentFile.name !== 'latest.log' ? currentFile.name : t('Ver logs recientes')}
         <Icon name={recent.open ? 'chevronUp' : 'chevronDown'} size={18} />
@@ -256,11 +275,13 @@ export default function LogsTab({ instance, file }) {
           <MenuItem key={f.rel} icon={f.kind === 'crash' ? 'alert' : 'logs'} label={f.name} hint={`${timeAgo(f.mtime)} · ${formatSize(f.size)}`} checked={f.rel === current} onClick={() => (recent.close(), setCurrent(f.rel), setFollow(f.name === 'latest.log'))} />
         ))}
       </Popover>
-      {current !== 'logs/latest.log' ? (
-        <Button className="back-latest" size="sm" variant="secondary" icon="arrowLeft" onClick={() => setCurrent('logs/latest.log')}>
+      {current !== LATEST ? (
+        <Button className="back-latest" size="sm" variant="secondary" icon="arrowLeft" onClick={() => setCurrent(LATEST)}>
           latest.log
         </Button>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

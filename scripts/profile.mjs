@@ -71,7 +71,7 @@ try {
       }
       await page.waitForSelector('.skin-stage canvas, .skins canvas', { timeout: 15000 }).catch(() => {});
     } else if (what === 'browse') {
-      if (LAYOUT === 'modrinth') await page.locator('.mr-navbtn[aria-label="Descubrir contenido"], .mr-navbtn[aria-label="Descubrir"]').first().click();
+      if (LAYOUT === 'modrinth') await page.locator('.mr-navbtn[aria-label="Explorar"]').first().click();
       else {
         await page.locator('.side-game').click();
         await page.locator('.top-tab', { hasText: 'Descubrir' }).click();

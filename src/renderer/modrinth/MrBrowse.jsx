@@ -12,7 +12,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -21,7 +21,6 @@ import { loaderText } from './MrHome.jsx';
 
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'];
 const LOADER_NAME = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' };
-const TYPE_ICON = { modpack: 'package', mod: 'puzzle', resourcepack: 'layers', shader: 'sun', datapack: 'globe', world: 'map' };
 
 function FilterSection({ title, children, open: initial = true }) {
   const [open, setOpen] = useState(initial);

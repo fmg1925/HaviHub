@@ -2148,6 +2148,23 @@
 .log-note {
   color: var(--warning);
 }
+.log-empty.console-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 60%;
+  text-align: center;
+}
+.log-empty.console-empty strong {
+  color: var(--text);
+  font-size: 16px;
+}
+.log-empty.console-empty span {
+  max-width: 460px;
+  line-height: 1.5;
+}
 .recent-logs {
   position: absolute;
   bottom: 12px;
@@ -3015,6 +3032,17 @@
   border: 0;
   border-radius: 6px;
 }
+/* the videos at a size to watch them: the width of the text (up to a
+   usual player's), 16:9 */
+.markdown iframe.video-player {
+  display: block;
+  width: 100%;
+  max-width: 880px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  margin: 16px 0;
+  background: #000;
+}
 .versions {
   display: flex;
   flex-direction: column;
@@ -3110,6 +3138,120 @@
 }
 .carousel-peek {
   opacity: 0.45;
+  animation: car-peek 0.5s ease backwards;
+  transition: opacity 0.2s ease;
+}
+.carousel-peek:hover {
+  opacity: 0.6;
+}
+/* the big picture: the one going glides off to its side and fades as the new
+   one comes in from the other, its words a moment after */
+.carousel-main {
+  position: relative;
+  min-width: 0;
+}
+.carousel-main > .carousel-card {
+  position: absolute;
+  inset: 0;
+}
+.carousel-card.enter.next {
+  animation: car-in-next 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.carousel-card.enter.prev {
+  animation: car-in-prev 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.carousel-card.leave {
+  pointer-events: none;
+  z-index: 0;
+}
+.carousel-card.enter {
+  z-index: 1;
+}
+.carousel-card.leave.next {
+  animation: car-out-next 0.6s cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+.carousel-card.leave.prev {
+  animation: car-out-prev 0.6s cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+.carousel-card.enter .carousel-head,
+.carousel-card.enter .carousel-foot {
+  animation: car-words 0.55s 0.15s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes car-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(7%) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes car-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-7%) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes car-out-next {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-7%) scale(0.985);
+  }
+}
+@keyframes car-out-prev {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(7%) scale(0.985);
+  }
+}
+@keyframes car-words {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes car-peek {
+  from {
+    opacity: 0;
+  }
+}
+.carousel-arrow {
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
+}
+.carousel-arrow:hover {
+  background: rgba(50, 50, 50, 0.95);
+  transform: translateY(-50%) scale(1.08);
+}
+.carousel-arrow:active {
+  transform: translateY(-50%) scale(0.96);
+}
+.carousel-dots button {
+  transition:
+    width 0.3s ease,
+    background 0.3s ease;
+}
+.carousel-dots button.active {
+  width: 24px;
+  border-radius: 5px;
 }
 .carousel-shade {
   position: absolute;

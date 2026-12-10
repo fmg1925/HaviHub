@@ -6,6 +6,8 @@ import { t } from './lib/i18n.js';
 import CloseBehaviorDialog from './dialogs/CloseBehaviorDialog.jsx';
 import SocialsDialog from './dialogs/SocialsDialog.jsx';
 import CloseTasksDialog from './dialogs/CloseTasksDialog.jsx';
+import OpenPackDialog from './dialogs/OpenPackDialog.jsx';
+import { importArchive } from './lib/actions.js';
 import { on } from './lib/api.js';
 import { Titlebar, Sidebar, GameHeader, TopTabs } from './components/Shell.jsx';
 import Icon from './components/Icon.jsx';
@@ -186,6 +188,48 @@ function LaunchRequests() {
   return null;
 }
 
+// A .mrpack opened with Havi Hub (double click in the file manager): ask
+// whether to import it, then import it as the Import button does
+function PackRequests() {
+  const app = useApp();
+  const ref = useRef(app);
+  ref.current = app;
+  const asking = useRef(false);
+  const ready = Boolean(app.appState && app.instancesLoaded);
+  const take = async () => {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      const a = ref.current;
+      const info = await call('app.takePendingPack').catch(() => null);
+      if (!info) return;
+      if (!info.valid) {
+        a.toast(t('{file} no es un modpack de Modrinth válido.', { file: info.file }), { type: 'error', duration: 9000 });
+        return;
+      }
+      if (!(await a.openDialog(OpenPackDialog, { info }))) return;
+      const r = await importArchive(a, { path: info.path });
+      if (r && r.id) a.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
+    } catch (e) {
+      ref.current.showError(e);
+    } finally {
+      asking.current = false;
+    }
+  };
+  useEffect(() => {
+    if (ready) take();
+  }, [ready]);
+  useEffect(
+    () =>
+      on('app:open-pack', () => {
+        const a = ref.current;
+        if (a.appState && a.instancesLoaded) take();
+      }),
+    [],
+  );
+  return null;
+}
+
 // The window's X: main asks, this answers. While tasks are running, whether to
 // stop them (CloseTasksDialog); the first time it's used, what it should do
 // from now on (CloseBehaviorDialog).
@@ -220,8 +264,9 @@ const MR_PAGES = {
     switch (route.page) {
       case 'instance':
         return MrInstance;
-      case 'browse':
       case 'discover':
+        return Discover;
+      case 'browse':
         return MrBrowse;
       case 'project':
         return Project;
@@ -253,6 +298,7 @@ function Shell() {
         <FirstRun />
         <CloseGuard />
         <LaunchRequests />
+        <PackRequests />
         <TooltipLayer />
         <ErrorBoundary resetKey="season" fallback={() => null}>
           <SeasonLayer />
@@ -270,6 +316,7 @@ function Shell() {
         <FirstRun />
         <CloseGuard />
         <LaunchRequests />
+        <PackRequests />
         <TooltipLayer />
         <ErrorBoundary resetKey="season" fallback={() => null}>
           <SeasonLayer />

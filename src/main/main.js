@@ -34,12 +34,13 @@ const curseforgeKey = require('./app/curseforge-key');
 const { initPrism } = require('./app/services');
 const events = require('./app/events');
 const { createWindow } = require('./app/window');
-const { showWindow } = require('./app/tray');
+const { showWindow, ensureTray } = require('./app/tray');
 const sleep = require('./app/sleep');
 const { registerProtocol } = require('./app/protocol');
 const { registerIpc } = require('./app/ipc');
 const { api } = require('./app/api');
 const { launchFromArgs } = require('./app/launch-args');
+const { openPack, openPackFromArgs } = require('./app/open-pack');
 const { syncLinuxMenu } = require('./app/linux-menu');
 const { socialAutoload, guardGuestPages } = require('./app/social-windows');
 
@@ -53,8 +54,15 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (event, argv) => {
-    if (launchFromArgs(argv)) return;
+    if (launchFromArgs(argv) || openPackFromArgs(argv)) return;
     showWindow();
+  });
+  // macOS: a .mrpack opened with Havi Hub (also before the window exists)
+  app.on('open-file', (event, file) => {
+    if (!/\.mrpack$/i.test(file || '')) return;
+    event.preventDefault();
+    if (app.isReady()) openPack(file);
+    else app.whenReady().then(() => setTimeout(() => openPack(file), 0));
   });
   app.whenReady().then(async () => {
     state.config = new AppConfig(app.getPath('userData'));
@@ -72,10 +80,12 @@ if (!app.requestSingleInstanceLock()) {
       done({ requestHeaders: { ...details.requestHeaders, Referer: env.APP_REFERER } });
     });
     createWindow();
+    // the icon next to the clock, for as long as Havi Hub is open
+    ensureTray();
     // Havikun's channels: what was fetched is kept on disk, and fetched again shortly after start
     social.configure({ file: path.join(app.getPath('userData'), 'cache', 'social.json'), emit: events.emit });
     if (!process.env.HAVIHUB_MOCK_NET) setTimeout(() => socialAutoload() && social.warm(), 6000);
-    launchFromArgs(process.argv);
+    if (!launchFromArgs(process.argv)) openPackFromArgs(process.argv);
     // tests: the social networks' pages are served by a stand-in on this computer
     if (process.env.HAVIHUB_SOCIAL_TEST) {
       session.fromPartition('persist:social').webRequest.onBeforeRequest({ urls: ['https://*/*'] }, (d, cb) => cb({ redirectURL: `${process.env.HAVIHUB_SOCIAL_TEST}/embed?u=${encodeURIComponent(d.url)}` }));

@@ -1,9 +1,14 @@
 // Minecraft's own sounds, read from the game assets already on this computer
-// (the folders the launchers download them to). Nothing is bundled: if the
-// game was never started, the app falls back to its own synthesized sounds.
+// (the folders the launchers download them to). Nothing is bundled: a sound
+// that is not there is fetched once from Mojang's servers (the same file the
+// game downloads), and kept; offline, the app falls back to its own
+// synthesized sounds where it has them.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
+
+const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
+const RESOURCES = 'https://resources.download.minecraft.net';
 
 const SOUNDS = {
   launch: 'minecraft/sounds/fireworks/launch1.ogg',
@@ -21,6 +26,13 @@ const SOUNDS = {
   cave14: 'minecraft/sounds/ambient/cave/cave14.ogg',
   cave19: 'minecraft/sounds/ambient/cave/cave19.ogg',
 };
+// the skin stage's sounds (lib/skysound.js): rain, thunder, the caves,
+// footsteps on grass and on snow
+for (let i = 1; i <= 8; i++) SOUNDS[`rain${i}`] = `minecraft/sounds/ambient/weather/rain${i}.ogg`;
+for (let i = 1; i <= 3; i++) SOUNDS[`thunder${i}`] = `minecraft/sounds/ambient/weather/thunder${i}.ogg`;
+for (let i = 1; i <= 19; i++) SOUNDS[`cave${i}`] = `minecraft/sounds/ambient/cave/cave${i}.ogg`;
+for (let i = 1; i <= 6; i++) SOUNDS[`grass${i}`] = `minecraft/sounds/step/grass${i}.ogg`;
+for (let i = 1; i <= 4; i++) SOUNDS[`snow${i}`] = `minecraft/sounds/step/snow${i}.ogg`;
 
 function assetRoots(dataDirs) {
   const home = os.homedir();
@@ -37,9 +49,75 @@ function assetRoots(dataDirs) {
 }
 
 class McSounds {
-  constructor(getDataDirs) {
+  // fetch: { http, cacheDir } to get from Mojang what is not on this computer
+  constructor(getDataDirs, fetch = null) {
     this.getDataDirs = getDataDirs;
+    this.fetch = fetch;
     this.found = null; // name -> file
+    this.index = null; // the latest release's asset index (objects), when fetched
+    this.fetching = new Map(); // name -> promise of a file
+  }
+
+  async latestIndex() {
+    if (!this.index) {
+      this.index = (async () => {
+        const { http, cacheDir } = this.fetch;
+        const kept = path.join(cacheDir, 'index.json');
+        try {
+          const d = JSON.parse(await fsp.readFile(kept, 'utf8'));
+          if (d && d.objects && Date.now() - (d.at || 0) < 30 * 24 * 3600 * 1000) return d.objects;
+        } catch {
+          // none kept yet
+        }
+        const manifest = await http.getJson(MANIFEST, { timeout: 20000 });
+        const id = manifest.latest && manifest.latest.release;
+        const entry = (manifest.versions || []).find((v) => v.id === id);
+        if (!entry) throw new Error('no latest release');
+        const meta = await http.getJson(entry.url, { timeout: 20000 });
+        if (!meta.assetIndex || !meta.assetIndex.url) throw new Error('no asset index');
+        const index = await http.getJson(meta.assetIndex.url, { timeout: 30000 });
+        const objects = {};
+        for (const key of Object.values(SOUNDS)) if (index.objects && index.objects[key]) objects[key] = index.objects[key];
+        await fsp.mkdir(cacheDir, { recursive: true });
+        await fsp.writeFile(kept, JSON.stringify({ at: Date.now(), objects }));
+        return objects;
+      })().catch((e) => {
+        this.index = null;
+        throw e;
+      });
+    }
+    return this.index;
+  }
+
+  // a sound not on this computer, from Mojang (checked against its hash)
+  async download(name) {
+    if (!this.fetch || !this.fetch.http) return null;
+    if (!this.fetching.has(name)) {
+      this.fetching.set(
+        name,
+        (async () => {
+          const objects = await this.latestIndex();
+          const o = objects[SOUNDS[name]];
+          if (!o || !/^[0-9a-f]{40}$/.test(o.hash)) return null;
+          const file = path.join(this.fetch.cacheDir, 'objects', o.hash);
+          try {
+            await fsp.access(file);
+            return file;
+          } catch {
+            // to fetch
+          }
+          await fsp.mkdir(path.dirname(file), { recursive: true });
+          const tmp = `${file}.part`;
+          await this.fetch.http.download(`${RESOURCES}/${o.hash.slice(0, 2)}/${o.hash}`, tmp, { hash: o.hash });
+          await fsp.rename(tmp, file);
+          return file;
+        })().catch(() => {
+          this.fetching.delete(name); // offline: tried again another time
+          return null;
+        }),
+      );
+    }
+    return this.fetching.get(name);
   }
 
   async locate() {
@@ -81,7 +159,8 @@ class McSounds {
   async get(name) {
     if (!SOUNDS[name]) return null;
     if (!this.found) this.found = await this.locate().catch(() => ({}));
-    const file = this.found[name];
+    let file = this.found[name];
+    if (!file) file = await this.download(name);
     if (!file) return null;
     try {
       return await fsp.readFile(file);

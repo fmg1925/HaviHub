@@ -18,6 +18,17 @@ const APP_ICON = 'havihub';
 const LEGACY_ICON = 'havi-hub';
 const APP_DESKTOP = `${APP_ICON}.desktop`;
 const LEGACY_DESKTOP = `${LEGACY_ICON}.desktop`;
+// .mrpack files open with Havi Hub (it asks before importing them)
+const MRPACK_MIME = 'application/x-modrinth-modpack+zip';
+const MRPACK_MIME_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="${MRPACK_MIME}">
+    <comment>Modrinth modpack</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mrpack"/>
+  </mime-type>
+</mime-info>
+`;
 
 // Build a .ico that embeds a PNG image (supported since Windows Vista).
 function pngToIco(png) {
@@ -185,7 +196,7 @@ function appDesktopEntry(exe, preArgs = []) {
     comment: 'Launcher de Minecraft',
     exec: `${exec} %U`,
     icon: APP_ICON,
-    extra: ['StartupNotify=true', `StartupWMClass=${APP_ICON}`, 'Keywords=minecraft;mods;modpack;launcher;curseforge;modrinth;', 'X-HaviHub=1'],
+    extra: ['StartupNotify=true', `StartupWMClass=${APP_ICON}`, 'Keywords=minecraft;mods;modpack;launcher;curseforge;modrinth;', `MimeType=${MRPACK_MIME};`, 'X-HaviHub=1'],
   });
 }
 
@@ -226,7 +237,28 @@ async function installUserMenuEntry({ exe, preArgs = [], iconPng }) {
     refreshMenus(apps);
     execFile('gtk-update-icon-cache', ['-f', '-t', linuxIconsDir()], () => {});
   }
+  await registerMrpackType().catch(() => {});
   return { file, icon: iconFile, changed };
+}
+
+// The .mrpack file type in ~/.local/share/mime, and Havi Hub as the program
+// that opens it unless the person already chose another one
+async function registerMrpackType() {
+  const base = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  const mimeDir = path.join(base, 'mime');
+  const file = path.join(mimeDir, 'packages', 'havihub-mrpack.xml');
+  const current = await fsp.readFile(file, 'utf8').catch(() => '');
+  if (current !== MRPACK_MIME_XML) {
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(file, MRPACK_MIME_XML);
+    execFile('update-mime-database', [mimeDir], () => {});
+  }
+  await new Promise((resolve) => {
+    execFile('xdg-mime', ['query', 'default', MRPACK_MIME], { timeout: 5000 }, (err, out) => {
+      if (err || String(out || '').trim()) return resolve();
+      execFile('xdg-mime', ['default', APP_DESKTOP, MRPACK_MIME], { timeout: 5000 }, () => resolve());
+    });
+  });
 }
 
 async function removeUserMenuEntry() {

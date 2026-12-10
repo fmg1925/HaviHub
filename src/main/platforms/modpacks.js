@@ -103,6 +103,36 @@ class Modpacks {
     return id;
   }
 
+  // What a .mrpack says it is, for the question before importing it (a pack
+  // opened from the file manager): its name and version, Minecraft and loader,
+  // how many files it brings. Text from the pack is cut to a sane length.
+  async packInfo(file) {
+    const st = await fsp.stat(file).catch(() => null);
+    const base = { path: file, file: path.basename(file), size: st ? st.size : 0, valid: false };
+    let index = null;
+    try {
+      const buf = await zip.readEntry(file, 'modrinth.index.json');
+      index = buf ? JSON.parse(buf.toString('utf8')) : null;
+    } catch {
+      index = null;
+    }
+    if (!index || typeof index !== 'object') return base;
+    const cut = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : '');
+    const deps = index.dependencies && typeof index.dependencies === 'object' ? index.dependencies : {};
+    let loader = null;
+    for (const [k, l] of Object.entries(MR_DEP_TO_LOADER)) if (deps[k]) loader = { id: l, version: cut(deps[k], 40) };
+    return {
+      ...base,
+      valid: true,
+      name: cut(index.name, 128) || path.basename(file, path.extname(file)),
+      version: cut(index.versionId, 64),
+      summary: cut(index.summary, 300),
+      mcVersion: cut(deps.minecraft, 40),
+      loader,
+      files: Array.isArray(index.files) ? index.files.length : 0,
+    };
+  }
+
   async installMrpack(file, { task, name, group, icon, managed } = {}) {
     const idxBuf = await zip.readEntry(file, 'modrinth.index.json');
     if (!idxBuf) throw new UserError('El archivo no es un modpack de Modrinth válido');

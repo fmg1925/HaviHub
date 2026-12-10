@@ -1,0 +1,296 @@
+// The game's console, as complete as the engine's own console window (which
+// keeps it only in memory): written to logs/havihub-console.log in the game
+// folder for each start from Havi Hub, and followed live by the Console tab.
+//   - first, what is being started and how: the engine, the profile, its
+//     Minecraft and loader, the Java and its memory and arguments, the mods,
+//     resource packs and shaders, where it joins;
+//   - then, as they come, the engine's warnings and errors while it prepares
+//     and starts the game (downloads that fail, a Java that won't run…) and
+//     every line the game writes to its log;
+//   - and how it ended.
+// Nothing secret goes in it: no account tokens, no variables' values.
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { gameDirOf } = require('./instances');
+const { IniFile } = require('../util/ini');
+const { listDir, statSafe } = require('../util/fsx');
+
+const FILE = 'havihub-console.log';
+const POLL_MS = 700;
+const MAX_CHUNK = 2 * 1024 * 1024;
+
+const TEXT = {
+  es: {
+    engine: 'motor',
+    system: 'Sistema',
+    free: 'libre',
+    profile: 'Perfil',
+    folder: 'Carpeta del juego',
+    java: 'Java',
+    javaAuto: 'la que pide esta versión de Minecraft (elegida por Havi Hub)',
+    memory: 'Memoria',
+    min: 'mín.',
+    max: 'máx.',
+    args: 'Argumentos de Java',
+    none: 'ninguno',
+    server: 'Entrar al servidor',
+    world: 'Abrir el mundo',
+    offline: 'Sin conexión, como',
+    mods: 'Mods',
+    resourcepacks: 'Resource packs',
+    shaderpacks: 'Shaders',
+    disabled: 'desactivados',
+    sandbox: 'Juego aislado (sandbox)',
+    yes: 'sí',
+    no: 'no',
+    starting: 'Iniciando el juego…',
+    closed: 'El juego se cerró (código {code}).',
+    stopped: 'El juego se detuvo desde Havi Hub.',
+    crashed: 'El juego se cerró por un error. Detalles en: {file}',
+    failed: 'El juego no llegó a iniciar.',
+  },
+  en: {
+    engine: 'engine',
+    system: 'System',
+    free: 'free',
+    profile: 'Profile',
+    folder: 'Game folder',
+    java: 'Java',
+    javaAuto: 'the one this Minecraft version needs (chosen by Havi Hub)',
+    memory: 'Memory',
+    min: 'min.',
+    max: 'max.',
+    args: 'Java arguments',
+    none: 'none',
+    server: 'Joining the server',
+    world: 'Opening the world',
+    offline: 'Offline, as',
+    mods: 'Mods',
+    resourcepacks: 'Resource packs',
+    shaderpacks: 'Shaders',
+    disabled: 'disabled',
+    sandbox: 'Isolated game (sandbox)',
+    yes: 'yes',
+    no: 'no',
+    starting: 'Starting the game…',
+    closed: 'The game closed (code {code}).',
+    stopped: 'The game was stopped from Havi Hub.',
+    crashed: 'The game closed because of an error. Details in: {file}',
+    failed: 'The game did not get to start.',
+  },
+};
+
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+// a line as the game's own log writes them, so the viewer colours it the same
+const line = (msg, level = 'INFO', who = 'Havi Hub') => `[${clock()}] [${who}/${level}]: ${msg}`;
+
+// a setting of the profile, or the launcher-wide one when it does not override it
+function effective(inst, global, key, override) {
+  const on = (v) => v === true || v === 'true';
+  if (override && on(inst.get(override, false))) return inst.get(key, '');
+  return global.get(key, '');
+}
+
+// the engine's own log lines worth showing: its warnings and errors
+//   "    12.345 Critical: [launcher.task.net.download] … (unknown:0)"
+const ENGINE_LINE = /^\s*[\d.]+\s+(Warning|Critical|Fatal):\s?(.*?)(?:\s+\([^()]*:\d+\))?\s*$/;
+function engineLine(raw) {
+  const m = ENGINE_LINE.exec(raw);
+  if (!m) return null;
+  return line(m[2], m[1] === 'Warning' ? 'WARN' : 'ERROR', 'Motor');
+}
+
+// the first bytes of a file, to know it from another made at the same path
+const HEAD = 64;
+async function headOf(file) {
+  let fh;
+  try {
+    fh = await fsp.open(file, 'r');
+    const buf = Buffer.alloc(HEAD);
+    const { bytesRead } = await fh.read(buf, 0, HEAD, 0);
+    return buf.subarray(0, bytesRead).toString('latin1');
+  } catch {
+    return '';
+  } finally {
+    if (fh) await fh.close().catch(() => {});
+  }
+}
+const sameStart = (a, b) => a.slice(0, Math.min(a.length, b.length)) === b.slice(0, Math.min(a.length, b.length));
+
+function systemName() {
+  if (process.platform === 'linux') {
+    try {
+      const rel = require('node:fs').readFileSync('/etc/os-release', 'utf8');
+      const m = /^PRETTY_NAME="?([^"\n]*)"?/m.exec(rel);
+      if (m) return `${m[1]} (Linux ${os.release()})`;
+    } catch {
+      /* no os-release */
+    }
+  }
+  if (typeof os.version === 'function') return `${os.version()} (${os.release()})`;
+  return `${os.type()} ${os.release()}`;
+}
+
+class GameConsole {
+  // instances: prism/instances.js; dataDir(): the engine's data folder;
+  // about(): { app, engine } versions; language(): 'es' | 'en'; sandboxed(id)
+  constructor({ instances, dataDir, about, language, sandboxed } = {}) {
+    this.instances = instances;
+    this.dataDir = dataDir || (() => null);
+    this.about = about || (() => ({}));
+    this.language = language || (() => 'es');
+    this.sandboxed = sandboxed || (async () => false);
+    this.sessions = new Map(); // id -> { file, timer, latest, engine, startedAt }
+  }
+
+  static fileName() {
+    return FILE;
+  }
+
+  text() {
+    return TEXT[this.language() === 'en' ? 'en' : 'es'];
+  }
+
+  async header(id, game, root, { server, world, offline, offlineName } = {}) {
+    const T = this.text();
+    const inst = await this.instances.get(id);
+    const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
+    const dataDir = this.dataDir();
+    const gcfg = await IniFile.load(dataDir ? path.join(dataDir, 'prismlauncher.cfg') : path.join(root, '__none__'));
+    const { app = '', engine = '' } = this.about() || {};
+    const out = [];
+    out.push(line(`Havi Hub ${app}${engine ? ` · ${T.engine} ${engine}` : ''}`));
+    // the machine, as the engine's console starts with it
+    const cpus = os.cpus();
+    out.push(line(`${T.system}: ${systemName()} · ${os.arch()}`));
+    if (cpus.length) out.push(line(`CPU: ${cpus[0].model.trim()} (${cpus.length})`));
+    out.push(line(`RAM: ${Math.round(os.totalmem() / 1048576)} MiB (${T.free}: ${Math.round(os.freemem() / 1048576)} MiB)`));
+    out.push(line(`${T.profile}: ${inst.name || id} (${id})`));
+    out.push(line(`Minecraft ${inst.mcVersion || '?'}${inst.loader ? ` · ${inst.loader.name || inst.loader.uid} ${inst.loader.version || ''}`.trimEnd() : ''}`));
+    out.push(line(`${T.folder}: ${game}`));
+    const javaPath = effective(icfg, gcfg, 'JavaPath', 'OverrideJavaLocation');
+    const autoJava = String(icfg.get('AutomaticJava', gcfg.get('AutomaticJava', ''))) === 'true' || !javaPath;
+    out.push(line(`${T.java}: ${autoJava ? T.javaAuto : javaPath}`));
+    const min = effective(icfg, gcfg, 'MinMemAlloc', 'OverrideMemory');
+    const max = effective(icfg, gcfg, 'MaxMemAlloc', 'OverrideMemory');
+    if (min || max) out.push(line(`${T.memory}: ${min ? `${T.min} ${min} MB` : ''}${min && max ? ' · ' : ''}${max ? `${T.max} ${max} MB` : ''}`));
+    const args = String(effective(icfg, gcfg, 'JvmArgs', 'OverrideJavaArgs') || '').trim();
+    out.push(line(`${T.args}: ${args || T.none}`));
+    out.push(line(`${T.sandbox}: ${(await this.sandboxed(id).catch(() => false)) ? T.yes : T.no}`));
+    if (server) out.push(line(`${T.server}: ${server}`));
+    else if (world) out.push(line(`${T.world}: ${world}`));
+    if (offline) out.push(line(`${T.offline} ${offlineName || 'Player'}`));
+    // what the game folder holds, as the engine's console lists it
+    for (const [dir, label, ext] of [
+      ['mods', T.mods, /\.(jar|zip|litemod)$/i],
+      ['resourcepacks', T.resourcepacks, /\.zip$|^[^.]+$/i],
+      ['shaderpacks', T.shaderpacks, /\.zip$|^[^.]+$/i],
+    ]) {
+      const ents = (await listDir(path.join(game, dir))).filter((e) => !e.name.startsWith('.'));
+      const on = ents.filter((e) => ext.test(e.name)).map((e) => e.name);
+      const off = ents.filter((e) => /\.disabled$/i.test(e.name)).length;
+      if (!on.length && !off) continue;
+      out.push(line(`${label} (${on.length}${off ? `, ${off} ${T.disabled}` : ''}):`));
+      for (const n of on.sort((a, b) => a.localeCompare(b))) out.push(line(`  ${n}`));
+    }
+    out.push(line(T.starting));
+    return out;
+  }
+
+  // A start from Havi Hub: a new console for it
+  async start(id, opts = {}) {
+    this.end(id, null, { quiet: true });
+    const root = await this.instances.locate(id);
+    const game = gameDirOf(root);
+    const file = path.join(game, 'logs', FILE);
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    let head;
+    try {
+      head = await this.header(id, game, root, opts);
+    } catch (e) {
+      head = [line(String(e.message || e), 'WARN')];
+    }
+    await fsp.writeFile(file, `${head.join('\n')}\n`);
+    // where the game's log and the engine's are now: only what comes after counts
+    const latestFile = path.join(game, 'logs', 'latest.log');
+    const dataDir = this.dataDir();
+    const engineFile = dataDir ? path.join(dataDir, 'logs', 'PrismLauncher-0.log') : null;
+    const mark = async (f) => {
+      const st = f ? await statSafe(f) : null;
+      return { file: f, ino: st ? st.ino : null, offset: st ? st.size : 0, rest: '', head: st ? await headOf(f) : '' };
+    };
+    const s = { id, file, startedAt: Date.now(), latest: await mark(latestFile), engine: await mark(engineFile), busy: false };
+    s.timer = setInterval(() => this.poll(s).catch(() => {}), POLL_MS);
+    this.sessions.set(id, s);
+  }
+
+  // the new lines of a file (a file made anew, as each start of the game does, is read from its start)
+  async fresh(src) {
+    if (!src.file) return [];
+    const st = await statSafe(src.file);
+    if (!st) return [];
+    // a file made anew can get the old one's inode back: its first bytes tell
+    const head = await headOf(src.file);
+    const renewed = (src.ino !== null && st.ino !== src.ino) || st.size < src.offset || (src.head && !sameStart(head, src.head));
+    if (renewed) {
+      src.offset = 0;
+      src.rest = '';
+    }
+    src.ino = st.ino;
+    if (!src.head || src.head.length < HEAD) src.head = head;
+    if (st.size <= src.offset) return [];
+    const len = Math.min(st.size - src.offset, MAX_CHUNK);
+    const fh = await fsp.open(src.file, 'r');
+    const buf = Buffer.alloc(len);
+    try {
+      await fh.read(buf, 0, len, src.offset);
+    } finally {
+      await fh.close();
+    }
+    src.offset += len;
+    const text = src.rest + buf.toString('utf8');
+    const parts = text.split(/\r?\n/);
+    src.rest = parts.pop();
+    return parts;
+  }
+
+  async poll(s) {
+    if (s.busy) return;
+    s.busy = true;
+    try {
+      const engine = (await this.fresh(s.engine)).map(engineLine).filter(Boolean);
+      const game = await this.fresh(s.latest);
+      const add = [...engine, ...game];
+      if (add.length) await fsp.appendFile(s.file, `${add.join('\n')}\n`);
+    } finally {
+      s.busy = false;
+    }
+  }
+
+  // How it ended: { kind: 'closed' | 'stopped' | 'crash' | 'failed', code, file }
+  async end(id, result, { quiet = false } = {}) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    this.sessions.delete(id);
+    clearInterval(s.timer);
+    if (quiet) return;
+    // the last lines written before it ended
+    for (let i = 0; i < 20 && s.busy; i++) await new Promise((r) => setTimeout(r, 50));
+    await this.poll(s).catch(() => {});
+    for (const src of [s.latest]) if (src.rest) await fsp.appendFile(s.file, `${src.rest}\n`).catch(() => {});
+    const T = this.text();
+    const r = result || {};
+    const msg =
+      r.kind === 'crash' ? line(T.crashed.replace('{file}', r.file || ''), 'ERROR') : r.kind === 'failed' ? line(T.failed, 'ERROR') : r.kind === 'stopped' ? line(T.stopped) : line(T.closed.replace('{code}', r.code ?? 0));
+    await fsp.appendFile(s.file, `${msg}\n`).catch(() => {});
+  }
+
+  // the console's file, for a profile (whether there is one or not)
+  async fileFor(id) {
+    return path.join(gameDirOf(await this.instances.locate(id)), 'logs', FILE);
+  }
+}
+
+module.exports = { GameConsole, CONSOLE_FILE: FILE, headOf, engineLineForTests: engineLine };

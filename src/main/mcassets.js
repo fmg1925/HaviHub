@@ -165,6 +165,21 @@ class McAssets {
     return old;
   }
 
+  // The latest release's .jar fetched from Mojang (fetchLatest), when it is
+  // not the source itself: what the game at hand lacks is taken from it
+  async fallback(src) {
+    try {
+      for (const f of await fsp.readdir(this.cacheDir)) {
+        if (!/^client-.+\.jar$/.test(f)) continue;
+        const s = await this.jarSource(path.join(this.cacheDir, f));
+        if (s && (!src || s.key !== src.key)) return s;
+      }
+    } catch {
+      // nothing fetched
+    }
+    return null;
+  }
+
   async readFrom(src, names) {
     const out = new Map();
     if (src.kind === 'dir') {
@@ -196,24 +211,31 @@ class McAssets {
     }
     this.lastKey = src.key;
     if (!this.current) this.fetchLatest(); // what this game has is shown meanwhile
-    let known = this.cache.get(src.key);
+    // what the game at hand lacks (an older version: no snow golem, no
+    // cobweb by that name…) comes from the latest release, fetched once
+    const fb = src.kind === 'jar' ? await this.fallback(src) : null;
+    const key = fb ? `${src.key}+${fb.key}` : src.key;
+    let known = this.cache.get(key);
     if (!known) {
       this.cache.clear();
-      known = (src.kind === 'jar' && (await this.loadKept(src.key))) || new Map();
-      this.cache.set(src.key, known);
+      known = (src.kind === 'jar' && (await this.loadKept(key))) || new Map();
+      this.cache.set(key, known);
     }
     const missing = list.filter((n) => !known.has(n));
     if (missing.length) {
       const read = await this.readFrom(src, missing);
+      const lacking = missing.filter((n) => !read.get(n));
+      const more = fb && lacking.length ? await this.readFrom(fb, lacking) : new Map();
       for (const n of missing) {
-        const buf = read.get(n);
+        const buf = read.get(n) || more.get(n);
         known.set(n, buf ? `data:image/png;base64,${Buffer.from(buf).toString('base64')}` : null);
       }
-      if (src.kind === 'jar') this.keep(src.key, known);
+      if (src.kind === 'jar') this.keep(key, known);
     }
     const textures = {};
     for (const n of list) if (known.get(n)) textures[n] = known.get(n);
-    return { source: src.key, textures };
+    if (src.kind === 'jar' && !fb && path.dirname(src.path) !== this.cacheDir && list.some((n) => !known.get(n))) this.fetchLatest({ gaps: true });
+    return { source: key, textures };
   }
 
   // A source appeared since the last look (a game was installed, or the download ended)?
@@ -230,8 +252,11 @@ class McAssets {
   // No game on this computer yet: the latest release's client .jar, once.
   // After a failed try the next automatic one waits ten minutes; force tries
   // again at once (the welcome's "Reintentar"). Progress goes out as 'mc:fetch'.
-  fetchLatest({ force = false } = {}) {
+  // gaps: only to fill what the game at hand lacks (textures): once in a
+  // session, and not if that game already is the latest release
+  fetchLatest({ force = false, gaps = false } = {}) {
     if (!this.allowDownload || !this.http) return this.downloading;
+    if (gaps && this.gapsDone) return this.downloading;
     if (this.downloading && (!force || this.fetching.active)) return this.downloading;
     clearTimeout(this.retryTimer);
     const report = (patch) => {
@@ -245,6 +270,14 @@ class McAssets {
         const id = manifest.latest && manifest.latest.release;
         const entry = (manifest.versions || []).find((v) => v.id === id);
         if (!entry) throw new UserError('Mojang no indicó cuál es la última versión del juego.');
+        if (gaps) {
+          this.gapsDone = true;
+          const installed = path.join(await this.dataDir(), 'libraries', 'com', 'mojang', 'minecraft', id, `minecraft-${id}-client.jar`);
+          if (await this.jarSource(installed)) {
+            report({ active: false, error: null });
+            return;
+          }
+        }
         const meta = await this.http.getJson(entry.url, { timeout: 20000 });
         const client = meta.downloads && meta.downloads.client;
         if (!client || !client.url) throw new UserError('Mojang no indicó dónde descargar el juego.');
@@ -266,7 +299,7 @@ class McAssets {
         for (const f of await fsp.readdir(this.cacheDir)) {
           if (/^client-.+\.jar$/.test(f) && f !== path.basename(dest)) await fsp.rm(path.join(this.cacheDir, f), { force: true });
         }
-        await this.recheck();
+        if (!(await this.recheck()) || gaps) this.emit('mc:assets', { source: this.lastKey });
         report({ active: false, error: null });
       } catch (e) {
         // offline, or Mojang's servers out of reach: the built-in drawings stay

@@ -12,6 +12,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { defaultSkinUrl, defaultCapeUrl, detectSlim, readFileAsDataUrl, dataUrlToBytes } from '../lib/skin.js';
 import { SkyScene, FESTIVE_SCENES } from '../lib/skyscene.js';
+import { SkySound } from '../lib/skysound.js';
 import { SeasonIcon } from '../components/Seasonal.jsx';
 import { seasonYear } from '../../shared/seasons.js';
 import { now } from '../lib/clock.js';
@@ -239,6 +240,7 @@ export default function Skins() {
   const viewerWidth = dragWidth === null ? savedWidth : dragWidth;
   const viewerRef = useRef(null);
   const skyRef = useRef(null);
+  const soundRef = useRef(null);
   const [skins, setSkins] = useState(null);
   const [defaults, setDefaults] = useState(null);
   // the skin the account wears (a library skin's name or "default:<id>") and the one being looked at
@@ -266,6 +268,8 @@ export default function Skins() {
   // the Christmas snow over the 3D view: it falls over it unless chosen otherwise (only while it snows)
   const snowing = app.season === 'christmas' && !(app.config && app.config.reduceMotion);
   const snowShield = Boolean(cfg.snowShield);
+  // the scene's sounds, the game's own: off unless turned on
+  const sound = Boolean(cfg.sound);
   const [paused, setPaused] = useState(Boolean(cfg.paused));
   const [anim, setAnim] = useState(cfg.animation || 'walk');
   const [capeTextures, setCapeTextures] = useState({});
@@ -385,6 +389,8 @@ export default function Skins() {
     viewer.playerWrapper.rotation.y = 0.45;
     viewerRef.current = viewer;
     skyRef.current = new SkyScene(viewer);
+    soundRef.current = new SkySound();
+    skyRef.current.onSound = (kind, o) => soundRef.current && soundRef.current.play(kind, o);
     // no drawing while nobody is looking (window hidden, Havi Hub not the window
     // in use, or the 3D view scrolled out of sight)
     let inView = true;
@@ -427,6 +433,9 @@ export default function Skins() {
       ro.disconnect();
       io.disconnect();
       skyRef.current.dispose();
+      // leaving the page: not one sound more
+      soundRef.current.dispose();
+      soundRef.current = null;
       window.removeEventListener('havihub:quiet', onQuiet);
       document.removeEventListener('visibilitychange', onQuiet);
       viewer.dispose();
@@ -479,6 +488,7 @@ export default function Skins() {
   useEffect(() => {
     const surface = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#101010';
     if (skyRef.current) skyRef.current.setMode(bg, surface);
+    if (soundRef.current) soundRef.current.setMode(bg);
   }, [bg, app.config && app.config.themePreset, app.config && JSON.stringify(app.config.palette)]);
 
   // animation
@@ -492,6 +502,10 @@ export default function Skins() {
     if (skyRef.current) skyRef.current.setMotion(anim);
     v.animation = a;
   }, [anim]);
+
+  useEffect(() => {
+    if (soundRef.current) soundRef.current.setEnabled(sound);
+  }, [sound]);
 
   useEffect(() => {
     const v = viewerRef.current;
@@ -621,6 +635,11 @@ export default function Skins() {
               <Icon name="snowflake" size={20} />
             </button>
           ) : null}
+          {bg !== 'none' ? (
+            <button className={`skin-tool ${sound ? 'active' : ''}`} onClick={() => app.updateConfig({ skins: { sound: !sound } }).catch(() => {})} title={sound ? t('Sonidos del fondo: activados — silenciar') : t('Sonidos del fondo: desactivados — activar')} aria-pressed={sound}>
+              <Icon name={sound ? 'volume' : 'volume-off'} size={20} />
+            </button>
+          ) : null}
           <button className={`skin-tool ${paused ? 'active' : ''}`} onClick={() => setPaused((p) => !p)} title={paused ? t('Reanudar animación') : t('Pausar animación')}>
             <Icon name={paused ? 'play' : 'pause'} size={paused ? 18 : 20} />
           </button>
@@ -650,7 +669,7 @@ export default function Skins() {
         </Popover>
         <Popover anchor={bgMenu.anchor} open={bgMenu.open} onClose={bgMenu.close} className="menu">
           {festive ? (
-            <MenuItem icon={<SeasonIcon season={festive} size={20} />} label={{ christmas: t('Navidad nevada'), halloween: t('Noche de tormenta'), newyear: t('Fuegos artificiales') }[festive]} checked={bg === festive} onClick={() => pickBg(festive)} />
+            <MenuItem icon={<SeasonIcon season={festive} size={20} />} label={{ christmas: t('Navidad'), halloween: t('Halloween'), newyear: t('Año Nuevo') }[festive]} checked={bg === festive} onClick={() => pickBg(festive)} />
           ) : null}
           <MenuItem icon="noBg" label={t('Sin fondo')} checked={bg === 'none'} onClick={() => pickBg('none')} />
           <MenuItem icon="sun" label={t('Cielo de día')} checked={bg === 'day'} onClick={() => pickBg('day')} />

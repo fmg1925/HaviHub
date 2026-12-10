@@ -211,3 +211,54 @@ test('what was read from the game is kept on disk: the next start does not open 
   const fourth = new McAssets({ dataDir: () => data, cacheDir, allowDownload: false });
   assert.ok((await fourth.textures(['block/dirt'])).textures['block/dirt']);
 });
+
+test("what the installed game lacks comes from the latest release, fetched once from Mojang", async () => {
+  const data = tmp();
+  const cache = path.join(data, 'cache');
+  const lib = path.join(data, 'libraries', 'com', 'mojang', 'minecraft');
+  await makeJar(path.join(lib, '1.16.5', 'minecraft-1.16.5-client.jar'), ['block/dirt', 'block/grass']);
+  const jar = path.join(tmp(), 'served.jar');
+  await makeJar(jar, ['block/dirt', 'entity/snow_golem', 'block/short_grass']);
+  let downloads = 0;
+  const events = [];
+  const http = {
+    getJson: async (url) => (/version_manifest/.test(url) ? { latest: { release: '26.2' }, versions: [{ id: '26.2', url: 'https://meta.example/26.2.json' }] } : { downloads: { client: { url: 'https://data.example/client.jar' } } }),
+    download: async (url, dest) => {
+      downloads++;
+      fs.copyFileSync(jar, dest);
+    },
+  };
+  const mc = new McAssets({ dataDir: () => data, cacheDir: cache, http, emit: (c) => events.push(c) });
+  const names = ['block/dirt', 'block/grass', 'entity/snow_golem', 'block/short_grass'];
+  const first = await mc.textures(names);
+  assert.match(first.source, /1\.16\.5/);
+  assert.deepEqual(Object.keys(first.textures).sort(), ['block/dirt', 'block/grass']);
+  await mc.downloading;
+  assert.equal(downloads, 1);
+  assert.ok(events.includes('mc:assets'), 'announced, so the pictures are asked for again');
+  // the latest release is now the newest game at hand: it is the one used
+  const second = await mc.textures(names);
+  assert.match(second.source, /client-26\.2\.jar/);
+  assert.deepEqual(Object.keys(second.textures).sort(), ['block/dirt', 'block/short_grass', 'entity/snow_golem']);
+  // still lacking something (a name only older versions have): not fetched again
+  await mc.textures([...names, 'item/nope']);
+  await mc.downloading;
+  assert.equal(downloads, 1);
+  await mc.saving;
+});
+
+test("the installed game is the latest release: nothing is fetched for what it lacks", async () => {
+  const data = tmp();
+  const lib = path.join(data, 'libraries', 'com', 'mojang', 'minecraft');
+  await makeJar(path.join(lib, '26.2', 'minecraft-26.2-client.jar'), ['block/dirt']);
+  let downloads = 0;
+  const http = {
+    getJson: async () => ({ latest: { release: '26.2' }, versions: [{ id: '26.2', url: 'https://meta.example/26.2.json' }] }),
+    download: async () => downloads++,
+  };
+  const mc = new McAssets({ dataDir: () => data, cacheDir: path.join(data, 'cache'), http });
+  await mc.textures(['block/dirt', 'environment/sun']);
+  await mc.downloading;
+  assert.equal(downloads, 0);
+  await mc.saving;
+});

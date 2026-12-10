@@ -32,6 +32,15 @@
       "package.json"
     ],
     "asar": true,
+    "fileAssociations": [
+      {
+        "ext": "mrpack",
+        "name": "Modrinth Modpack",
+        "description": "Modrinth modpack",
+        "mimeType": "application/x-modrinth-modpack+zip",
+        "role": "Viewer"
+      }
+    ],
     "publish": null,
     "win": {
       "icon": "build/icon.ico",

@@ -16,6 +16,9 @@ export const TYPE_TABS = () => [
   { value: 'world', label: t('Mundos') },
 ];
 
+// the icon of each kind (the Modrinth layout's tabs)
+export const TYPE_ICON = { modpack: 'package', mod: 'puzzle', resourcepack: 'layers', shader: 'sun', datapack: 'globe', world: 'map' };
+
 export const KIND_OF = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks' };
 
 // "Ordenar por" for projects, the same in both layouts

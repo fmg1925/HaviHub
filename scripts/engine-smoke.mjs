@@ -25,6 +25,10 @@ const acc = JSON.parse(fs.readFileSync(path.join(data, 'accounts.json'), 'utf8')
 for (const a of acc.accounts) a['msa-client-id'] = '10ba024d-897d-422d-bf41-2f818b9a1468';
 fs.writeFileSync(path.join(data, 'accounts.json'), JSON.stringify(acc, null, 4));
 
+// past the first-run screens (welcome, tour, import)
+fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
+fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, tourDone: true, welcomeDone: true }));
+
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const xshot = (name) => {
   try {

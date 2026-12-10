@@ -31,11 +31,9 @@ const SKY = {
 // what each scene has
 // What decorates each festive scene, all of it the game's own blocks, put
 // here and there on the ground (chance: of a column having one):
-//   a snowman (two snow blocks and a carved pumpkin, as one is built in the
-//   game), cobwebs and dead bushes, mossy cobblestone graves, glowstone and
-//   lit redstone lamps
+//   cobwebs and dead bushes, mossy cobblestone graves, glowstone and lit
+//   redstone lamps (Christmas has its snow golems: see SkyScene.buildGolems)
 const PROPS = {
-  christmas: [{ stack: ['block/snow', 'block/snow', 'pumpkin:block/carved_pumpkin'], chance: 0.004 }],
   halloween: [
     { cross: 'block/cobweb', chance: 0.01 },
     { cross: 'block/dead_bush', chance: 0.018 },
@@ -50,7 +48,7 @@ const PROPS = {
 const SCENES = {
   day: { sun: true },
   night: { moon: true, stars: true },
-  christmas: { snowy: true, weather: 'snow' },
+  christmas: { snowy: true, weather: 'snow', golems: 2 },
   halloween: { weather: 'rain', storm: true, watcher: true, pumpkins: true, trees: 0.05 },
   newyear: { moon: true, stars: true, fireworks: true },
 };
@@ -134,6 +132,29 @@ function pixelTexture(canvas) {
   return tex;
 }
 
+// A box of an entity's model, its faces cut from the texture as the game
+// does (u, v: the corner of its part of the texture; w, h, d in pixels; the
+// front at +z, as skinview3d lays the player out)
+function entityBox(w, h, d, u, v, tw, th, shrink = 0) {
+  const g = new THREE.BoxGeometry(w - 2 * shrink, h - 2 * shrink, d - 2 * shrink);
+  const face = (x1, y1, x2, y2) => [
+    [x1 / tw, 1 - y2 / th],
+    [x2 / tw, 1 - y2 / th],
+    [x2 / tw, 1 - y1 / th],
+    [x1 / tw, 1 - y1 / th],
+  ];
+  const top = face(u + d, v, u + w + d, v + d);
+  const bottom = face(u + w + d, v, u + w * 2 + d, v + d);
+  const left = face(u, v + d, u + d, v + d + h);
+  const front = face(u + d, v + d, u + w + d, v + d + h);
+  const right = face(u + w + d, v + d, u + w + d * 2, v + h + d);
+  const back = face(u + w + d * 2, v + d, u + w * 2 + d * 2, v + h + d);
+  const order = (f, a, b, c, e) => [f[a], f[b], f[c], f[e]];
+  const uv = [order(right, 3, 2, 0, 1), order(left, 3, 2, 0, 1), order(top, 3, 2, 0, 1), order(bottom, 0, 1, 3, 2), order(front, 3, 2, 0, 1), order(back, 3, 2, 0, 1)].flat(2);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
 // See the end of SkyScene.build
 function edgeFog(sh) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vEdge;').replace(
@@ -163,6 +184,10 @@ export class SkyScene {
     this.scroll = 0; // blocks walked
     this.cell = null; // the whole block the terrain was last laid out for
     this.cloudDrift = 0;
+    // what is heard: (kind, { gain, pan, delay }), kinds as lib/skysound.js has them
+    this.onSound = null;
+    this.stride = 0; // to the next footstep (the game: one each 1/0.6 blocks walked)
+    this.rainNext = 0;
     this.last = performance.now();
     this.saved = { far: viewer.camera.far, near: viewer.camera.near, polar: viewer.controls.maxPolarAngle, global: viewer.globalLight.intensity, distance: viewer.controls.maxDistance };
     // where the feet are (the model at rest)
@@ -501,6 +526,9 @@ export class SkyScene {
       this.group.add(this.bolt);
     }
 
+    // ---- Christmas: snow golems wandering about
+    this.buildGolems(scene.golems || 0);
+
     // ---- the one watching from behind a tree: the game's default player with
     // blank white eyes (the figure of the old Minecraft legend, as in the
     // Halloween scare)
@@ -543,7 +571,7 @@ export class SkyScene {
     }
     // he shows up now and then (a while after the scene opens, then every
     // few minutes), and not for long
-    this.seen = { next: rand(45, 90), left: 0, at: null, stare: 0, force: false };
+    this.seen = { next: rand(40, 80), left: 0, at: null, stare: 0, force: false, inView: false, waited: 0 };
 
     // ---- fireworks: the game's sparks, in its dye colours
     this.fireworks = null;
@@ -613,7 +641,7 @@ export class SkyScene {
         // no holes on a slope: earth down to the lowest neighbour
         const low = Math.min(heightAt(ix - 1, wz), heightAt(ix + 1, wz), heightAt(ix, wz - 1), heightAt(ix, wz + 1));
         for (let y = top - 1; y >= low && dn < this.dirt.instanceMatrix.count; y--) put(this.dirt, dn++, ix, y, iz);
-        if (isTree(ix, wz, this.treeChance)) {
+        if (isTree(ix, wz, this.treeChance) || (this.planted && this.planted.x === ix && this.planted.z === wz)) {
           // (in the storm, tall oaks: someone may stand behind one, under its crown)
           const tall = this.snowy || this.watcher ? 6 + Math.floor(hash(ix, wz, 11) * 2) : 4 + Math.floor(hash(ix, wz, 11) * 2);
           trees.push({ x: ix, z: wz, top });
@@ -700,6 +728,14 @@ export class SkyScene {
   step(dt) {
     const speed = SPEED[this.motion] || 0;
     this.scroll += speed * dt;
+    // the player's own steps, on the block underfoot (none flying)
+    if (speed && this.motion !== 'fly' && dt > 0) {
+      this.stride += speed * dt * 0.6;
+      if (this.stride >= 1) {
+        this.stride -= 1;
+        this.onSound?.(this.snowy ? 'snow' : 'grass', { gain: 1, pan: 0 });
+      }
+    }
     const cell = Math.floor(this.scroll);
     if (cell !== this.cell) {
       this.cell = cell;
@@ -731,8 +767,15 @@ export class SkyScene {
     this.clouds.position.x = -this.cloudDrift;
     this.clock += dt;
     if (this.weather) this.stepWeather();
+    // the rain on the ground about the player, a drop here and there, as the game plays it
+    if (this.weather && !this.weather.snow && dt > 0 && (this.rainNext -= dt) <= 0) {
+      this.rainNext = rand(0.15, 0.25);
+      this.hear('rain', new THREE.Vector3(rand(-10, 10) * BLOCK, this.feet, rand(-10, 10) * BLOCK));
+    }
     if (this.storm) this.stepStorm(dt);
     if (this.watcher) this.stepWatcher(dt);
+    if (this.golems.length) this.stepGolems(dt);
+    if (this.planted && this.planted.z - this.cell < -R) this.planted = null;
     if (this.fireworks) this.stepFireworks(dt);
   }
 
@@ -804,7 +847,8 @@ export class SkyScene {
       this.nextStrike = rand(5, 13);
       const n = 1 + Math.floor(Math.random() * 3);
       this.strikes = Array.from({ length: n }, (_, i) => this.clock + i * rand(0.12, 0.22));
-      this.makeBolt();
+      // (heard from anywhere: the game plays it at a volume of 10000)
+      this.hear('thunder', this.makeBolt(), { space: this.group, volume: 10000 });
     }
     let f = 0;
     for (const at of this.strikes) if (this.clock >= at) f = Math.max(f, Math.exp(-(this.clock - at) * 9));
@@ -833,6 +877,22 @@ export class SkyScene {
     }
     this.bolt.count = i;
     this.bolt.instanceMatrix.needsUpdate = true;
+    return new THREE.Vector3(x * BLOCK, ground * BLOCK, z * BLOCK);
+  }
+
+  // A sound from a point of this.world (or of space), as the game lets it be
+  // heard: quieter the farther from the camera, none past 16 blocks times its
+  // volume, from the side it comes from
+  hear(kind, point, { space = this.world, volume = 1, delay = 0 } = {}) {
+    if (!this.onSound) return;
+    const camera = this.viewer.camera;
+    space.updateMatrixWorld(true);
+    const v = space.localToWorld(point.clone()).applyMatrix4(camera.matrixWorldInverse);
+    const d = v.length() / BLOCK;
+    const gain = Math.min(1, volume) * Math.max(0, 1 - d / (16 * Math.max(1, volume)));
+    if (gain < 0.02) return;
+    const pan = THREE.MathUtils.clamp(v.x / Math.max(1e-3, Math.hypot(v.x, v.z)), -1, 1) * 0.7;
+    this.onSound(kind, { gain, pan, delay });
   }
 
   // Someone behind a tree, now and then: he picks a tree in sight, not too
@@ -852,26 +912,43 @@ export class SkyScene {
       st.next -= dt;
       if (st.next > 0) return;
       if (!this.appear(cam, st.force)) {
-        st.next = st.force ? 0.5 : rand(3, 6); // no tree that will do from here: soon again
+        st.next = st.force ? 0.5 : rand(2, 4); // no tree that will do from here: soon again
         return;
       }
       st.force = false;
+      st.inView = false;
+      st.waited = 0;
     }
     const at = st.at;
     const x = at.x * BLOCK;
     const z = (at.z - this.cell) * BLOCK;
     const gone = () => {
       st.at = null;
-      st.next = rand(150, 300);
+      st.next = rand(120, 240); // every two to four minutes
       w.visible = false;
     };
-    st.left -= dt;
-    const far = Math.abs(at.z - this.cell) > R - 3 || Math.hypot(x - cam.x, z - cam.z) > BLOCK * 22;
-    const close = Math.hypot(x - cam.x, z - cam.z) < BLOCK * 4;
-    // looked at right in the middle, for a while
     const ndc = this.world.localToWorld(new THREE.Vector3(x, this.feet + at.y * BLOCK + BLOCK * 1.5, z)).project(this.viewer.camera);
-    if (ndc.z < 1 && Math.abs(ndc.x) < 0.12 && Math.abs(ndc.y) < 0.35) st.stare += dt;
-    if (st.left <= 0 || far || close || st.stare > 2.5) return gone();
+    const inView = ndc.z < 1 && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1;
+    if (!st.inView) {
+      // on the way into the view (his tree still coming): turned to the
+      // camera, and nothing else counts yet
+      at.yaw = Math.atan2(cam.x - x, cam.z - z);
+      st.waited += dt;
+      if (st.waited > 15) return gone();
+      if (inView) {
+        st.inView = true;
+        // and the caves' sound, one of the game's (it is heard as if from anywhere about)
+        this.hear('cave', new THREE.Vector3(x, this.feet, z), { volume: 10000 });
+      }
+    } else {
+      st.left -= dt;
+      const rel = at.z - this.cell;
+      const far = rel < -(R - 3) || Math.hypot(x - cam.x, z - cam.z) > BLOCK * 22;
+      const close = Math.hypot(x - cam.x, z - cam.z) < BLOCK * 4;
+      // looked at right in the middle, for a while
+      if (ndc.z < 1 && Math.abs(ndc.x) < 0.12 && Math.abs(ndc.y) < 0.35) st.stare += dt;
+      if (st.left <= 0 || far || close || st.stare > 2.5) return gone();
+    }
     w.position.set(x, this.feet + at.y * BLOCK - w.userData.feet, z);
     w.rotation.set(0, at.yaw, at.side * -0.05);
     // the head turns to the camera, as far as a neck turns
@@ -882,13 +959,18 @@ export class SkyScene {
     w.visible = true;
   }
 
-  // Where he shows up: a tree that will do, at random (false if none)
+  // Where he shows up: a tree that will do, at random (false if none).
+  // Walking, the trees come past the camera and go off into the view: he
+  // takes one that is about to come into sight (or one more tree, grown at
+  // the edge of the ground behind the camera where the next row is laid
+  // out, when none will do), so he is seen for a while as it goes away.
+  // Standing, a tree in sight now. Always at a side of the view, neither too
+  // near nor too far for the camera as it is (the usual zoom included).
   appear(cam, anyTree) {
     const trees = this.trees || [];
     const camera = this.viewer.camera;
-    const spots = [];
-    const moving = !this.paused && this.motion !== 'idle' && (SPEED[this.motion] || 0) > 0;
-    const local = (t) => ({ x: t.x * BLOCK, z: (t.z - this.cell) * BLOCK });
+    const speed = this.paused ? 0 : SPEED[this.motion] || 0;
+    const moving = speed > 0 && this.motion !== 'fly';
     // where the player is on the screen (he would hide behind them)
     const box = new THREE.Box3().setFromObject(this.viewer.playerObject);
     const shown = new THREE.Box2();
@@ -896,47 +978,243 @@ export class SkyScene {
       const p = new THREE.Vector3(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, c & 4 ? box.max.z : box.min.z).project(camera);
       shown.expandByPoint(new THREE.Vector2(p.x, p.y));
     }
-    shown.expandByScalar(0.08);
-    for (const t of trees) {
-      const { x, z } = local(t);
-      const dx = x - cam.x;
-      const dz = z - cam.z;
-      const dist = Math.hypot(dx, dz) / BLOCK;
-      // (farther, only his eyes would show; walking, the trees go away from
-      // the camera: a near one, so he is seen for a moment at least)
-      if (dist < (anyTree || moving ? 4 : 6) || dist > (anyTree ? 19 : moving ? 10 : 13)) continue;
-      // behind the trunk, seen from here, and to one side
-      const ux = dx / (dist * BLOCK);
-      const uz = dz / (dist * BLOCK);
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const sx = t.x + ux * 0.9 - uz * side * 0.55;
-      const sz = t.z + uz * 0.9 + ux * side * 0.55;
-      const ndc = this.world.localToWorld(new THREE.Vector3(sx * BLOCK, this.feet + t.top * BLOCK + BLOCK * 1.5, (sz - this.cell) * BLOCK)).project(camera);
-      if (ndc.z >= 1 || Math.abs(ndc.x) > (anyTree ? 0.95 : 0.8) || Math.abs(ndc.y) > 0.9) continue; // out of sight
-      if (!anyTree && Math.abs(ndc.x) < 0.25) continue; // right in the middle: too easy
-      if (shown.containsPoint(new THREE.Vector2(ndc.x, ndc.y))) continue;
-      // nothing in the way (another tree, the player), nothing where he stands
-      const blocked = (px, pz, r) => {
-        const ax = px - cam.x;
-        const az = pz - cam.z;
-        const k = THREE.MathUtils.clamp((ax * dx + az * dz) / (dx * dx + dz * dz), 0, 0.92);
-        return Math.hypot(ax - k * dx, az - k * dz) < r * BLOCK;
+    shown.expandByScalar(0.05);
+    const near = anyTree ? 3 : 4;
+    const far = anyTree ? 19 : 15;
+    // a tree's place on the stage after a while (walking, the ground goes back)
+    const local = (x, z, ahead) => new THREE.Vector3(x * BLOCK, 0, (z - this.cell - speed * ahead) * BLOCK);
+    // is he seen well there (his eyes over the ground at y), after a while?
+    const seen = (x, z, y, ahead, self, aside = true) => {
+      const at = local(x, z, ahead);
+      const ax = at.x - cam.x;
+      const az = at.z - cam.z;
+      const d = Math.hypot(ax, az) / BLOCK;
+      if (d < near || d > far) return false;
+      const ndc = this.world.localToWorld(at.clone().setY(this.feet + y * BLOCK + BLOCK * 1.6)).project(camera);
+      if (ndc.z >= 1 || Math.abs(ndc.x) > 0.9 || Math.abs(ndc.y) > 0.9) return false; // out of sight
+      if (aside && !anyTree && Math.abs(ndc.x) < 0.3) return false; // right in the middle: too easy
+      if (aside && shown.containsPoint(new THREE.Vector2(ndc.x, ndc.y))) return false;
+      // nothing in the way: the player (once seen, only the body itself), another tree
+      const blocked = (bx, bz, r) => {
+        const k = THREE.MathUtils.clamp(((bx - cam.x) * ax + (bz - cam.z) * az) / (ax * ax + az * az), 0, 0.92);
+        return Math.hypot(bx - cam.x - k * ax, bz - cam.z - k * az) < r * BLOCK;
       };
-      if (blocked(0, 0, 1.2)) continue;
-      if (trees.some((o) => o !== t && (blocked(local(o).x, local(o).z, anyTree ? 0.8 : 1.1) || Math.hypot(o.x - sx, o.z - sz) < 1.4))) continue;
-      // standing on the ground where he is (no higher or lower than a block from the tree)
-      const ground = heightAt(Math.round(sx), Math.round(sz));
-      if (Math.abs(ground - t.top) > (anyTree ? 1 : 0)) continue;
-      spots.push({ x: sx, z: sz, y: ground, side });
+      if (blocked(0, 0, aside ? 1.2 : 0.45)) return false;
+      return !trees.some((o) => o !== self && blocked(o.x * BLOCK, (o.z - this.cell - speed * ahead) * BLOCK, anyTree ? 0.8 : 1.1));
+    };
+    // when he will be seen: [from, to] seconds from now (null: not soon, or not long enough)
+    const span = (x, z, y, self, within) => {
+      if (!moving) return seen(x, z, y, 0, self) ? [0, Infinity] : null;
+      // (coming into the view at one side; then it may cross it)
+      let from = -1;
+      for (let a = 0; a <= within + 3; a += 0.25) {
+        if (from < 0) {
+          if (a > within) return null;
+          if (seen(x, z, y, a, self)) from = a;
+          continue;
+        }
+        if (!seen(x, z, y, a, self, false) || a >= from + 2.5) return a - from >= 1 ? [from, a] : null;
+      }
+      return null;
+    };
+    // behind the trunk as the camera will see him, to one side; on the ground
+    // where the tree is (a block higher or lower at most), with room to stand
+    const spotBy = (t, when) => {
+      const at = local(t.x, t.z, when);
+      const dx = at.x - cam.x;
+      const dz = at.z - cam.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const sx = t.x + (dx / len) * 0.9 - (dz / len) * side * 0.55;
+      const sz = t.z + (dz / len) * 0.9 + (dx / len) * side * 0.55;
+      const y = heightAt(Math.round(sx), Math.round(sz));
+      if (Math.abs(y - t.top) > 1) return null;
+      if (trees.some((o) => o !== t && Math.hypot(o.x - sx, o.z - sz) < 1.4)) return null;
+      return { x: sx, z: sz, y, side };
+    };
+    const spots = [];
+    for (const t of trees) {
+      const when = span(t.x, t.z, t.top, t, 1.5);
+      if (!when) continue;
+      const spot = spotBy(t, moving ? when[0] + 0.75 : 0);
+      if (spot) spots.push(spot);
     }
-    if (!spots.length) return false;
-    const at = spots[Math.floor(Math.random() * spots.length)];
+    let at = spots.length ? spots[Math.floor(Math.random() * spots.length)] : null;
+    if (!at && moving) {
+      // one more tree where the ground is laid out next, out of sight
+      const z = this.cell + R - 1;
+      const tries = [];
+      for (let x = -14; x <= 14; x++) {
+        if (Math.abs(x) < 3) continue;
+        const top = heightAt(x, z);
+        if ([-1, 0, 1].some((dx) => [-1, 0, 1].some((dz) => (dx || dz) && (heightAt(x + dx, z + dz) !== top || isTree(x + dx, z + dz, this.treeChance))))) continue;
+        const t = { x, z, top };
+        const when = span(x, z, top, t, 9);
+        if (when) tries.push({ t, when });
+      }
+      for (const { t, when } of tries.sort(() => Math.random() - 0.5)) {
+        const spot = spotBy(t, when[0] + 0.75);
+        if (!spot) continue;
+        this.planted = { x: t.x, z: t.z };
+        this.layout(this.cell);
+        at = spot;
+        break;
+      }
+    }
+    if (!at) return false;
     const px = at.x * BLOCK;
     const pz = (at.z - this.cell) * BLOCK;
     at.yaw = Math.atan2(cam.x - px, cam.z - pz);
     at.head = 0;
     Object.assign(this.seen, { at, left: rand(25, 40), stare: 0 });
     return true;
+  }
+
+  // The game's snow golem, as its model is made: two balls of snow, the
+  // stick arms and the head with a carved pumpkin on it (all from the game's
+  // textures; none if they are missing)
+  buildGolems(n) {
+    this.golems = [];
+    const skin = mcTex('entity/snow_golem') || mcTex('entity/snowman');
+    if (!n || !skin || !mcTex('block/carved_pumpkin') || !mcTex('block/pumpkin_side') || !mcTex('block/pumpkin_top')) return;
+    const px = BLOCK / 16;
+    const map = pixelTexture(skin.canvas);
+    map.minFilter = THREE.NearestFilter;
+    const th = skin.canvas.height;
+    const mats = this.blockMaterials([map, map, map, map, map, map], { alphaTest: 0.1 });
+    const side = this.tex('block/pumpkin_side');
+    const pTop = this.tex('block/pumpkin_top');
+    const pumpkinMats = this.blockMaterials([side, side, pTop, pTop, this.tex('block/carved_pumpkin'), side]);
+    for (let i = 0; i < n; i++) {
+      const root = new THREE.Group();
+      const model = new THREE.Group();
+      model.scale.setScalar(px);
+      root.add(model);
+      // (in the model's pixels, the feet at 0; the game's parts with their
+      // pivots: lower body on the ground, upper body at 11, head at 20)
+      const lower = new THREE.Mesh(entityBox(12, 12, 12, 0, 36, 64, th, 0.5), mats);
+      lower.position.y = 6;
+      model.add(lower);
+      const upper = new THREE.Group();
+      upper.position.y = 11;
+      const upperBox = new THREE.Mesh(entityBox(10, 10, 10, 0, 16, 64, th, 0.5), mats);
+      upperBox.position.y = 5;
+      upper.add(upperBox);
+      model.add(upper);
+      const head = new THREE.Group();
+      head.position.y = 20;
+      const headBox = new THREE.Mesh(entityBox(8, 8, 8, 0, 0, 64, th, 0.5), mats);
+      headBox.position.y = 4;
+      head.add(headBox);
+      // the pumpkin: a block at 0.625 of its size, its face to the front
+      const pumpkin = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), pumpkinMats);
+      pumpkin.position.y = 5.5;
+      head.add(pumpkin);
+      model.add(head);
+      const arm = (sideSign) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(5 * sideSign, 18, 0);
+        const stick = new THREE.Mesh(entityBox(12, 2, 2, 32, 0, 64, th, 0.5), mats);
+        stick.position.set(5, -1, 0);
+        const tilt = new THREE.Group();
+        tilt.rotation.z = -1; // out and down, as the game holds them
+        tilt.add(stick);
+        pivot.add(tilt);
+        if (sideSign < 0) pivot.rotation.y = Math.PI;
+        model.add(pivot);
+        return pivot;
+      };
+      const golem = { root, upper, head, arms: [arm(1), arm(-1)], at: null, to: null, wait: rand(0.5, 3), yaw: rand(-Math.PI, Math.PI), look: 0, y: 0 };
+      this.world.add(root);
+      this.golems.push(golem);
+    }
+  }
+
+  // Where a snow golem may stand: on the ground, off the player's way, not in a tree
+  golemFree(x, z) {
+    const ix = Math.round(x);
+    const iz = Math.round(z);
+    if (Math.abs(x) < 2.5) return false;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (isTree(ix + dx, iz + dz, this.treeChance)) return false;
+    return true;
+  }
+
+  // As they do in the game: they stroll here and there at a walk, stop a
+  // while, and turn their head to the player (the body a little with it);
+  // one left behind (walking) comes back from the other side
+  stepGolems(dt) {
+    const near = (z) => z - this.cell;
+    for (const g of this.golems) {
+      if (!g.at || near(g.at.z) < -R + 4 || near(g.at.z) > R - 4) {
+        // a new place: at first anywhere about; later where the stage comes from
+        let tries = 0;
+        do {
+          const x = (Math.random() < 0.5 ? -1 : 1) * rand(3, 10);
+          const z = this.cell + (g.at ? rand(10, 18) : rand(-12, 8));
+          g.at = { x, z };
+          tries++;
+        } while (!this.golemFree(g.at.x, g.at.z) && tries < 20);
+        g.to = null;
+        g.y = heightAt(Math.round(g.at.x), Math.round(g.at.z));
+      }
+      if (dt > 0) {
+        if (!g.to) {
+          g.wait -= dt;
+          if (g.wait <= 0) {
+            const a = rand(-Math.PI, Math.PI);
+            const d = rand(3, 7);
+            const to = { x: g.at.x + Math.sin(a) * d, z: g.at.z + Math.cos(a) * d };
+            if (this.golemFree(to.x, to.z) && Math.abs(to.x) < 12) g.to = to;
+            else g.wait = 0.5;
+          }
+        } else {
+          const dx = g.to.x - g.at.x;
+          const dz = g.to.z - g.at.z;
+          const left = Math.hypot(dx, dz);
+          // the body turns towards where it goes (at most 10° a tick, as the game's)
+          const want = Math.atan2(dx, dz);
+          let turn = Math.atan2(Math.sin(want - g.yaw), Math.cos(want - g.yaw));
+          turn = THREE.MathUtils.clamp(turn, -dt * 3.5, dt * 3.5);
+          g.yaw += turn;
+          const step = Math.min(left, dt * 1.6);
+          const nx = g.at.x + Math.sin(g.yaw) * step;
+          const nz = g.at.z + Math.cos(g.yaw) * step;
+          if (left < 0.15 || !this.golemFree(nx, nz)) {
+            g.to = null;
+            g.wait = rand(1, 5);
+          } else {
+            g.at.x = nx;
+            g.at.z = nz;
+            // its steps on the snow, as anyone's
+            g.stride = (g.stride || 0) + step * 0.6;
+            if (g.stride >= 1) {
+              g.stride -= 1;
+              this.hear(this.snowy ? 'snow' : 'grass', new THREE.Vector3(nx * BLOCK, this.feet + g.y * BLOCK, (nz - this.cell) * BLOCK));
+            }
+          }
+        }
+        // up and down the ground as it goes (a step up is quick)
+        const ground = heightAt(Math.round(g.at.x), Math.round(g.at.z));
+        g.y += THREE.MathUtils.clamp(ground - g.y, -dt * 6, dt * 6);
+      }
+      const x = g.at.x * BLOCK;
+      const z = near(g.at.z) * BLOCK;
+      g.root.position.set(x, this.feet + g.y * BLOCK, z);
+      g.root.rotation.y = g.yaw;
+      // the head turns to the player (who is where the stage is centred)
+      const toPlayer = Math.atan2(-x, -z) - g.yaw;
+      const close = Math.hypot(x, z) < BLOCK * 8;
+      const want = close ? THREE.MathUtils.clamp(Math.atan2(Math.sin(toPlayer), Math.cos(toPlayer)), -1.3, 1.3) : 0;
+      g.look += (want - g.look) * Math.min(1, dt * 4);
+      g.head.rotation.y = g.look;
+      g.upper.rotation.y = g.look * 0.25;
+      const s = Math.sin(g.upper.rotation.y);
+      const c = Math.cos(g.upper.rotation.y);
+      g.arms[0].position.set(c * 5, 18, -s * 5);
+      g.arms[0].rotation.y = g.upper.rotation.y;
+      g.arms[1].position.set(-c * 5, 18, s * 5);
+      g.arms[1].rotation.y = g.upper.rotation.y + Math.PI;
+    }
   }
 
   // the hidden way to call him (Skins page): he shows up at once
@@ -957,7 +1235,9 @@ export class SkyScene {
       const salvo = Math.random() < 0.15 ? 3 : 1;
       for (let i = 0; i < salvo; i++) {
         const T = rand(1, 1.6);
-        fw.rockets.push({ x: rand(-22, 22), y: this.feet / BLOCK, z: -rand(28, 44), vy: rand(7, 12.5) / T, vx: rand(-1, 1), t: T, recipe: randomRecipe() });
+        const k = { x: rand(-22, 22), y: this.feet / BLOCK, z: -rand(28, 44), vy: rand(7, 12.5) / T, vx: rand(-1, 1), t: T, recipe: randomRecipe() };
+        fw.rockets.push(k);
+        this.hear('launch', new THREE.Vector3(k.x * BLOCK, k.y * BLOCK, k.z * BLOCK), { space: this.group, volume: 3, delay: i * 0.05 });
       }
     }
     const parts = fw.parts;
@@ -1008,6 +1288,12 @@ export class SkyScene {
   burst(k) {
     const fw = this.fireworks;
     const r = k.recipe;
+    // the game's: the far ones past 16 blocks, the large for the big ball
+    const at = new THREE.Vector3(k.x * BLOCK, k.y * BLOCK, k.z * BLOCK);
+    this.group.updateMatrixWorld(true);
+    const far = this.group.localToWorld(at.clone()).distanceTo(this.viewer.camera.position) > BLOCK * 16 ? 'Far' : '';
+    this.hear(`${r.shape === 'large' ? 'largeBlast' : 'blast'}${far}`, at, { space: this.group, volume: 20 });
+    if (r.twinkle) this.hear(`twinkle${far}`, at, { space: this.group, volume: 20, delay: 0.85 });
     const colors = r.colors.map((c) => hexRgb(DYE[c] || DYE.white));
     const fade = r.fade && r.fade.length ? hexRgb(DYE[r.fade[0]] || DYE.white) : null;
     const spark = (vx, vy, vz, extra = {}) => {

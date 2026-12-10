@@ -14,6 +14,7 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
+const { GameConsole } = require('../prism/gameconsole');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
@@ -109,6 +110,7 @@ async function initPrism() {
   const instances = new Instances(state.ctx, config);
   const content = new Content(instances, path.join(app.getPath('userData'), 'cache'));
   const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit });
+  let lastWrapper = ''; // the sandbox's, for the game's console
   state.services = {
     tasks,
     instances,
@@ -123,6 +125,7 @@ async function initPrism() {
           engine: state.engine,
           prepare: async (exe, id) => {
             const wrapper = await prepareEngineData(undefined, { exe });
+            lastWrapper = wrapper || '';
             // a profile with its own wrapper command gets the sandbox too
             if (id) await sandbox.applyToInstance(await need('instances').locate(id), wrapper || '');
             // the game settings changed in Havi Hub (mouse sensitivity, FOV, volume…) into its options.txt
@@ -130,6 +133,16 @@ async function initPrism() {
           },
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
           onEngineStart: watchEngineWindows,
+          console: new GameConsole({
+            instances: { locate: (id) => need('instances').locate(id), get: (id) => need('instances').get(id) },
+            dataDir: () => state.ctx && state.ctx.dataDir,
+            about: () => ({ app: app.getVersion(), engine: state.engine ? state.engine.status().version : '' }),
+            language: () => {
+              const l = config.get().language;
+              return String(l && l !== 'auto' ? l : systemLocale() || '').startsWith('en') ? 'en' : 'es';
+            },
+            sandboxed: async () => Boolean(lastWrapper),
+          }),
           ensureJava: async (id) => {
             if (config.get().autoJava === false) return null;
             const inst = await need('instances').get(id);

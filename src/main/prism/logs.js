@@ -13,6 +13,8 @@ const { UserError } = require('../../shared/usertext');
 
 const MAX_BYTES = 6 * 1024 * 1024;
 
+const { CONSOLE_FILE, headOf } = require('./gameconsole');
+
 class Logs {
   constructor(instances, emit) {
     this.instances = instances;
@@ -29,6 +31,7 @@ class Logs {
     ]) {
       for (const ent of await listDir(path.join(game, dir))) {
         if (!ent.isFile() || !/\.(log|log\.gz|txt)$/i.test(ent.name)) continue;
+        if (ent.name === CONSOLE_FILE) continue; // shown in the Console tab
         const full = path.join(game, dir, ent.name);
         const st = await statSafe(full);
         out.push({ name: ent.name, path: full, kind, size: st ? st.size : 0, mtime: st ? st.mtimeMs : 0, rel: `${dir}/${ent.name}` });
@@ -71,19 +74,27 @@ class Logs {
     return { text: buf.toString('utf8'), truncated, size: st.size, path: file };
   }
 
-  // Live tail of latest.log while the game is running
-  async watch(id) {
+  // Live tail of latest.log (or of the game's console, rel
+  // 'logs/havihub-console.log') while the game is running
+  async watch(id, rel) {
     this.unwatch(id);
     const game = gameDirOf(await this.instances.locate(id));
-    const file = path.join(game, 'logs', 'latest.log');
+    const name = rel === `logs/${CONSOLE_FILE}` ? CONSOLE_FILE : 'latest.log';
+    const file = path.join(game, 'logs', name);
+    rel = `logs/${name}`;
     const st = await statSafe(file);
-    const state = { offset: st ? st.size : 0, file, timer: null };
+    const state = { offset: st ? st.size : 0, file, timer: null, head: st ? await headOf(file) : '' };
     const poll = async () => {
       const s = await statSafe(file);
       if (!s) return;
-      if (s.size < state.offset) {
+      // a file made anew (a new start of the game) can be longer than the old one: its first bytes tell
+      const head = await headOf(file);
+      const renewed = state.head && head && head.slice(0, state.head.length) !== state.head.slice(0, head.length);
+      if (!state.head || state.head.length < 64) state.head = head;
+      if (renewed) state.head = head;
+      if (s.size < state.offset || renewed) {
         state.offset = 0;
-        this.emit('logs:reset', { id });
+        this.emit('logs:reset', { id, rel });
       }
       if (s.size > state.offset) {
         const len = Math.min(s.size - state.offset, MAX_BYTES);
@@ -92,7 +103,7 @@ class Logs {
         await fh.read(buf, 0, len, s.size - len);
         await fh.close();
         state.offset = s.size;
-        this.emit('logs:append', { id, text: buf.toString('utf8') });
+        this.emit('logs:append', { id, rel, text: buf.toString('utf8') });
       }
     };
     state.timer = setInterval(() => poll().catch(() => {}), 1000);

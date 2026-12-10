@@ -12,13 +12,14 @@ const state = require('../state');
 const env = require('../env');
 const { defaultDataDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
-const { initPrism } = require('../services');
+const { initPrism, need } = require('../services');
 const { emit, pageReady } = require('../events');
 const { hideToTray, quitApp, closeAnswered, closeBehaviorAnswered } = require('../tray');
 const { rezoom } = require('../window');
 const { gameSound } = require('../game-assets');
 const { syncLinuxMenu } = require('../linux-menu');
 const { takePendingLaunch } = require('../launch-args');
+const { takePendingPack } = require('../open-pack');
 const { pickFiles, saveDialog } = require('../helpers');
 
 // files the interface may open: folders and pictures (see 'app.openPath')
@@ -148,6 +149,12 @@ const handlers = {
   'tasks.cancel': async (id) => (state.services ? state.services.tasks.cancel(Number(id)) : false),
   // the instance a shortcut asked to start (taken once)
   'app.takePendingLaunch': async () => takePendingLaunch(),
+  // a .mrpack opened with Havi Hub, with what it holds, for the question before importing it
+  'app.takePendingPack': async () => {
+    const file = takePendingPack();
+    if (!file) return null;
+    return need('modpacks').packInfo(file);
+  },
   // the page of a window that woke up from the tray is ready (sleep.js)
   'ui.ready': async () => {
     pageReady();

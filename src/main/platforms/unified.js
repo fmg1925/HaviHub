@@ -245,7 +245,14 @@ class Platforms {
       this.search({ source, type, sort: 'newest', limit: 16 }),
     ]);
     const errors = { ...featured.errors, ...popular.errors };
-    return { featured: featured.hits.slice(0, 8), popular: popular.hits, updated: updated.hits, newest: newest.hits, errors };
+    let big = featured.hits.slice(0, 8);
+    // the big pictures in full (Modrinth's search gives them small)
+    const ids = big.filter((h) => h.source === 'modrinth').map((h) => h.id);
+    if (ids.length) {
+      const full = await modrinth.largeImages(ids).catch(() => ({}));
+      big = big.map((h) => (h.source === 'modrinth' && full[h.id] ? { ...h, featuredImage: full[h.id] } : h));
+    }
+    return { featured: big, popular: popular.hits, updated: updated.hits, newest: newest.hits, errors };
   }
 
   async categories(source, type) {

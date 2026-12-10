@@ -37,7 +37,7 @@ export default function MrInstance() {
   const app = useApp();
   const { route, instances, instancesLoaded } = app;
   const instance = instances.find((i) => i.id === route.id);
-  const tab = ['content', 'worlds', 'logs', 'screenshots'].includes(route.tab) ? route.tab : 'content';
+  const tab = ['content', 'worlds', 'console', 'logs', 'screenshots'].includes(route.tab) ? route.tab : 'content';
   const [worlds, setWorlds] = useState(null);
   const [servers, setServers] = useState(null);
   const kebab = useMenu();
@@ -135,14 +135,16 @@ export default function MrInstance() {
         tabs={[
           { value: 'content', label: t('Contenido'), icon: 'puzzle' },
           { value: 'worlds', label: t('Mundos'), icon: 'globe', count: worlds ? worlds.length : undefined },
-          { value: 'logs', label: t('Registros'), icon: 'terminal' },
+          { value: 'console', label: t('Consola'), icon: 'terminal' },
+          { value: 'logs', label: t('Registros'), icon: 'logs' },
           { value: 'screenshots', label: t('Capturas'), icon: 'image' },
         ]}
       />
       <div className="mr-inst-body">
         {tab === 'content' ? <MrContent instance={instance} /> : null}
         {tab === 'worlds' ? <WorldsTab instance={instance} worlds={worlds} reload={loadWorlds} /> : null}
-        {tab === 'logs' ? <LogsTab instance={instance} file={route.logFile} /> : null}
+        {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
+        {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
         {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
       </div>
     </div>

@@ -75,7 +75,7 @@ const DEFAULTS = {
     socialAsked: false,
   },
   // festive: the scene chosen during a season ({ key: 'christmas-2026', mode }); snowShield: the Christmas snow does not fall over the 3D view
-  skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false },
+  skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false, sound: false },
   inGameDefaults: {
     enabled: true,
     fullscreen: true,

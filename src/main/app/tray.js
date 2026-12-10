@@ -1,5 +1,7 @@
-// "Minimize to the tray while the game is open": the window leaves the taskbar
-// and Alt+Tab; an icon next to the clock brings it back. It comes back by
+// The icon next to the clock: there while Havi Hub is open, whether its
+// window is maximized, a window, minimized or put away. "Minimize to the tray
+// while the game is open": the window leaves the taskbar and Alt+Tab; the
+// icon brings it back. It comes back by
 // itself when the last game closes. Also: quitting (asking first while
 // something is downloading) and bringing the window to the front.
 const { app, Tray, Menu, nativeImage } = require('electron');
@@ -17,12 +19,37 @@ function uiSpanish() {
   return engineLanguage(state.config ? state.config.get().language : '', systemLocale()) === 'es';
 }
 
+// the icon, made once and kept until Havi Hub quits
+function ensureTray() {
+  if (state.tray && !state.tray.isDestroyed()) return state.tray;
+  const es = uiSpanish();
+  const file = path.join(env.RENDERER_DIR, 'static', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+  let image = nativeImage.createFromPath(file);
+  // the macOS menu bar wants a small picture
+  if (process.platform === 'darwin' && !image.isEmpty()) image = image.resize({ width: 18, height: 18, quality: 'best' });
+  try {
+    state.tray = new Tray(image);
+  } catch (e) {
+    console.error('tray', e);
+    state.tray = null;
+    return null;
+  }
+  state.tray.on('click', showWindow);
+  state.tray.on('double-click', showWindow);
+  state.tray.setToolTip('Havi Hub');
+  state.tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: es ? 'Abrir Havi Hub' : 'Open Havi Hub', click: showWindow },
+      { type: 'separator' },
+      { label: es ? 'Salir de Havi Hub' : 'Quit Havi Hub', click: () => quitApp() },
+    ]),
+  );
+  return state.tray;
+}
+
 function showWindow() {
   hiddenForGame = false;
-  if (state.tray) {
-    state.tray.destroy();
-    state.tray = null;
-  }
+  if (state.tray && !state.tray.isDestroyed()) state.tray.setToolTip('Havi Hub');
   sleep.cancelSleep();
   if (sleep.wake()) return; // it shows itself as soon as its page is ready
   const win = state.win;
@@ -36,19 +63,7 @@ function showWindow() {
 function hideToTray({ gameName = '', reason = 'game' } = {}) {
   if (!state.win || state.win.isDestroyed()) return;
   const es = uiSpanish();
-  if (!state.tray) {
-    const icon = path.join(env.RENDERER_DIR, 'static', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
-    state.tray = new Tray(nativeImage.createFromPath(icon));
-    state.tray.on('click', showWindow);
-    state.tray.on('double-click', showWindow);
-    state.tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: es ? 'Abrir Havi Hub' : 'Open Havi Hub', click: showWindow },
-        { type: 'separator' },
-        { label: es ? 'Salir de Havi Hub' : 'Quit Havi Hub', click: () => quitApp() },
-      ]),
-    );
-  }
+  if (!ensureTray()) return; // with no icon to come back from, the window stays
   state.tray.setToolTip(gameName ? (es ? `Havi Hub: jugando ${gameName}` : `Havi Hub: playing ${gameName}`) : 'Havi Hub');
   if (reason === 'game') hiddenForGame = true;
   state.win.hide();
@@ -150,4 +165,4 @@ function restoreAfterGame() {
   if (!running.length) showWindow();
 }
 
-Object.assign(module.exports, { showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });
+Object.assign(module.exports, { ensureTray, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });

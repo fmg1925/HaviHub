@@ -499,7 +499,7 @@ async function handleModrinth(u, method, body) {
     return json({
       ...h,
       id: proj[0],
-      body: `## ${proj[2]}\n\n${proj[10]}\n\n### Características\n\n- Compatible con **${proj[9].join(', ')}**\n- Funciona en modo multijugador\n- Configurable desde el menú del juego\n\n> Datos de ejemplo generados para pruebas.\n\n[Sitio del proyecto](https://modrinth.com/project/${proj[1]})`,
+      body: `## ${proj[2]}\n\n${proj[10]}\n\n### Características\n\n- Compatible con **${proj[9].join(', ')}**\n- Funciona en modo multijugador\n- Configurable desde el menú del juego\n\n> Datos de ejemplo generados para pruebas.\n\n<iframe width="240" height="135" src="https://www.youtube-nocookie.com/embed/aaaaaaaaa03"></iframe>\n\n[Sitio del proyecto](https://modrinth.com/project/${proj[1]})`,
       published: h.date_created,
       updated: h.date_modified,
       followers: h.follows,
@@ -576,7 +576,7 @@ async function handleCurse(u, method, body) {
   }
   if ((m = /^\/mods\/(\d+)\/description$/.exec(p))) {
     const x = CF.find((c) => c[0] === Number(m[1]));
-    return json({ data: `<h2>${x ? x[2] : ''}</h2><p>${x ? x[9] : ''}</p><ul><li>Datos de ejemplo</li><li>Generados para pruebas</li></ul><p><a href="https://www.curseforge.com">Ver en CurseForge</a></p><script>alert(1)</script>` });
+    return json({ data: `<h2>${x ? x[2] : ''}</h2><p>${x ? x[9] : ''}</p><ul><li>Datos de ejemplo</li><li>Generados para pruebas</li></ul><p><a href="https://www.curseforge.com">Ver en CurseForge</a></p><p><iframe width="240" height="135" src="//www.youtube.com/embed/aaaaaaaaa01" frameborder="0" allowfullscreen></iframe></p><p><iframe src="https://youtube.com/embed/aaaaaaaaa02?wmode=transparent" width="240" height="135"></iframe></p><iframe src="https://evil.example/embed/x"></iframe><script>alert(1)</script>` });
   }
   if ((m = /^\/mods\/(\d+)\/files\/(\d+)$/.exec(p))) {
     const x = CF.find((c) => c[0] === Number(m[1]));

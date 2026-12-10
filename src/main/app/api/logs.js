@@ -7,7 +7,7 @@ const handlers = {
   // ---- logs & screenshots ----
   'logs.list': async (id) => need('logs').list(id),
   'logs.read': async (id, rel) => need('logs').read(id, rel),
-  'logs.watch': async (id) => need('logs').watch(id),
+  'logs.watch': async (id, rel) => need('logs').watch(id, rel),
   'logs.unwatch': async (id) => need('logs').unwatch(id),
   'logs.zip': async (id) => {
     const dest = await need('logs').createZip(id);

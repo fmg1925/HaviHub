@@ -126,6 +126,20 @@ const client = {
     return list.map((p) => normalizeHit({ ...p, project_id: p.id, versions: p.game_versions, follows: p.followers, date_modified: p.updated, date_created: p.published }, p.project_type));
   },
 
+  // The pictures in full: a search gives each one made small (350 pixels
+  // wide), too blurry for the big ones of Discover. id -> the featured
+  // picture of the project (or its first) as it was uploaded
+  async largeImages(ids) {
+    if (!ids.length) return {};
+    const list = await http.getJson(`${BASE}/projects${q({ ids })}`);
+    const out = {};
+    for (const p of list) {
+      const g = (p.gallery || []).slice().sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || (a.ordering || 0) - (b.ordering || 0))[0];
+      if (g && (g.raw_url || g.url)) out[p.id] = g.raw_url || g.url;
+    }
+    return out;
+  },
+
   async versions(id, { loaders, gameVersions } = {}) {
     const list = await http.getJson(`${BASE}/project/${encodeURIComponent(id)}/version${q({ loaders, game_versions: gameVersions })}`);
     return list.map(normalizeVersion);

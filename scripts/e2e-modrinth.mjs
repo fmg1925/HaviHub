@@ -248,7 +248,7 @@ try {
   }
 
   if (want('browse')) {
-    await page.locator('.mr-navbtn[aria-label="Descubrir contenido"]').click();
+    await page.locator('.mr-navbtn[aria-label="Explorar"]').click();
     await page.waitForSelector('.mr-result', { timeout: 15000 });
     await cap('08-browse-modpacks', 900);
     await page.locator('.mr-tab', { hasText: 'Mods' }).click();

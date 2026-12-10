@@ -30,9 +30,13 @@ function currentMcAssets() {
   return mcAssets;
 }
 
-// a sound of the game (fireworks, the scare), or null if it is not on this computer
+// a sound of the game (fireworks, the scare, the skin stage), or null if it
+// can't be had (not on this computer, and Mojang out of reach)
 function gameSound(name) {
-  if (!mcSounds) mcSounds = new McSounds(() => [state.ctx && state.ctx.dataDir, state.config.get().legacyPrismDir]);
+  if (!mcSounds) {
+    const fetch = !process.env.HAVIHUB_MOCK_NET || process.env.HAVIHUB_MC_FETCH ? { http: require('../util/http'), cacheDir: path.join(app.getPath('userData'), 'cache', 'mc', 'sounds') } : null;
+    mcSounds = new McSounds(() => [state.ctx && state.ctx.dataDir, state.config.get().legacyPrismDir], fetch);
+  }
   return mcSounds.get(name);
 }
 

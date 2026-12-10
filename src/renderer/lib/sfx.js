@@ -26,7 +26,12 @@ export function gameSound(name) {
       name,
       call('season.sound', name)
         .then((bytes) => (bytes && bytes.length ? audio().decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) : null))
-        .catch(() => null),
+        .catch(() => null)
+        .then((buf) => {
+          // not to be had now (offline, say): asked again in a minute
+          if (!buf) setTimeout(() => buffers.delete(name), 60000);
+          return buf;
+        }),
     );
   }
   return buffers.get(name);
