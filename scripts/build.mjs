@@ -21,6 +21,8 @@ const common = { bundle: true, sourcemap: watch ? 'inline' : false, logLevel: 'i
 // CurseForge's API key for this build (src/main/buildinfo.js). Release builds
 // get it from a secret of the repository; it is never written in the code.
 const cfKey = String(process.env.HAVIHUB_CF_KEY || '').trim();
+// Havi Hub's application on Discord, for Rich Presence (public; optional)
+const discordId = String(process.env.HAVIHUB_DISCORD_APP_ID || '').trim().replace(/[^0-9]/g, '');
 
 const builds = [
   {
@@ -31,7 +33,7 @@ const builds = [
     format: 'cjs',
     target: 'node22',
     external: ['electron'],
-    define: { ...common.define, __CF_BUILD_KEY__: JSON.stringify(cfKey) },
+    define: { ...common.define, __CF_BUILD_KEY__: JSON.stringify(cfKey), __DISCORD_APP_ID__: JSON.stringify(discordId) },
   },
   {
     ...common,

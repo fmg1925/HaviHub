@@ -74,7 +74,9 @@ try {
   const p2 = await app2.firstWindow();
   await p2.waitForTimeout(2500);
   await app2.close();
-  check('a first install makes only "havihub"', fs.readdirSync(fresh).join(',') === 'havihub', fs.readdirSync(fresh).join(', '));
+  // "pulse" is the sound server's own folder (seasonal sounds open the audio), not ours
+  const made = fs.readdirSync(fresh).filter((n) => n !== 'pulse');
+  check('a first install makes only "havihub"', made.join(',') === 'havihub', fs.readdirSync(fresh).join(', '));
 } catch (e) {
   console.error('FAILED', e.message.slice(0, 500));
   failed++;

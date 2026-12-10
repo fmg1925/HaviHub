@@ -15,6 +15,7 @@ import { maskIp, formatCount } from '../lib/format.js';
 import { CATEGORY_GROUPS, categoriesOf, categoryLabel, REGION_IDS, regionLabel, LANGUAGES } from '../lib/server-tags.js';
 import { getLanguage } from '../lib/i18n.js';
 import { LIMITS } from '../../shared/limits.js';
+import RefreshButton from '../components/RefreshButton.jsx';
 
 function ServerDialog({ server, instances, onResolve }) {
   const [name, setName] = useState(server ? server.name : '');
@@ -558,7 +559,7 @@ function SavedServers() {
           {t('Agregar servidor')}
         </Button>
         <span className="spacer" />
-        <IconButton icon="refresh" title={t('Recargar')} onClick={load} />
+        <RefreshButton onRefresh={load} describe={() => t('Lista de servidores actualizada')} />
       </div>
       {rows === null ? (
         <div className="center-spinner">

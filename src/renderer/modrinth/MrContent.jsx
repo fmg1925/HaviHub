@@ -14,6 +14,8 @@ import { t } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import { showInstallResult } from '../lib/actions.js';
 import { downServices } from '../pages/browseShared.jsx';
+import RefreshButton from '../components/RefreshButton.jsx';
+import { updatesFound } from '../lib/format.js';
 
 const KINDS = ['mods', 'resourcepacks', 'shaderpacks'];
 const KIND_LABEL = () => ({ mods: t('Mods'), resourcepacks: t('Resource Packs'), shaderpacks: t('Shaders'), datapacks: t('Data Packs') });
@@ -109,6 +111,7 @@ export default function MrContent({ instance }) {
       setUpdates(out);
       if (down.size) app.toast(t('No se pudo consultar {s}: se muestran las actualizaciones disponibles.', { s: [...down].join(' / ') }), { type: 'warning' });
       setChecking(false);
+      return { updates: Object.keys(out).length, partial: down.size > 0 };
     },
     [instance.id],
   );
@@ -162,10 +165,7 @@ export default function MrContent({ instance }) {
 
   const updatable = all.filter((i) => updates[keyOf(i)]);
   const total = lists ? kinds.reduce((n, k) => n + (lists[k] || []).length, 0) : 0;
-  const reload = () => {
-    load();
-    if (filter === 'datapacks') loadDatapacks();
-  };
+  const reload = () => Promise.all([load(), filter === 'datapacks' ? loadDatapacks() : null]);
   const opts = (i) => (i.kind === 'datapacks' && i.world ? { world: i.world } : {});
   const mark = (k, on) =>
     setBusy((s) => {
@@ -199,6 +199,21 @@ export default function MrContent({ instance }) {
       }
     }
     setSelected(new Set());
+    reload();
+  };
+  // a locked file stays on its version: update checks and "Actualizar todo" skip it
+  const setLocked = async (list, locked) => {
+    const files = list.filter((i) => !i.isDir);
+    for (const k of [...new Set(files.map((i) => i.kind))]) {
+      const group = files.filter((i) => i.kind === k);
+      try {
+        await call('content.setLocked', instance.id, k, group.map((i) => i.fileName), locked, opts(group[0]));
+      } catch (e) {
+        app.showError(e);
+      }
+    }
+    if (locked) setUpdates((u) => Object.fromEntries(Object.entries(u).filter(([key]) => !files.some((i) => keyOf(i) === key))));
+    if (files.length) app.toast(locked ? (files.length === 1 ? t('{name} queda en esta versión: no se actualizará.', { name: files[0].name }) : t('{n} elementos quedan en su versión.', { n: files.length })) : t('Se volverá a buscar actualizaciones para {name}.', { name: files.length === 1 ? files[0].name : t('{n} elementos', { n: files.length }) }), { type: 'success' });
     reload();
   };
   const refreshUpdates = async () => {
@@ -306,7 +321,7 @@ export default function MrContent({ instance }) {
           {t('Explorar contenido')}
         </button>
       </div>
-      <div className="mr-ct-bar">
+      <div className="mr-ct-bar" data-tour="content-bar">
         <span className="mr-select-wrap">
           <Icon name="sort" size={16} />
           <Select value={sort} onChange={setSort} options={SORTS()} className="mr-select" />
@@ -345,10 +360,7 @@ export default function MrContent({ instance }) {
           {checking ? <Spinner size={16} /> : <Icon name="download" size={17} />}
           {updatable.length ? t('Actualizar todo ({n})', { n: updatable.length }) : t('Actualizar todo')}
         </button>
-        <button className="mr-textbtn" onClick={() => (reload(), check(true))}>
-          <Icon name="refresh" size={17} />
-          {t('Recargar')}
-        </button>
+        <RefreshButton variant="text" className="mr-textbtn" size={17} label={t('Recargar')} onRefresh={() => Promise.all([reload(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
       </div>
       {filter === 'datapacks' ? (
         <div className="mr-ct-world">
@@ -372,6 +384,12 @@ export default function MrContent({ instance }) {
             <button className="mr-btn" onClick={() => updateAll(sel)}>
               <Icon name="download" size={16} />
               {t('Actualizar')}
+            </button>
+          ) : null}
+          {sel.some((i) => !i.isDir) ? (
+            <button className="mr-btn" onClick={() => setLocked(sel, !sel.every((i) => i.locked || i.isDir))}>
+              <Icon name="lock" size={16} />
+              {sel.every((i) => i.locked || i.isDir) ? t('Dejar de fijar') : t('Fijar versión')}
             </button>
           ) : null}
           <button className="mr-btn danger" onClick={() => remove(sel)}>
@@ -431,7 +449,14 @@ export default function MrContent({ instance }) {
                   {opening === k ? <Spinner size={16} /> : null}
                 </span>
                 <span className="mr-td-version">
-                  <strong title={i.version || ''}>{i.version || (i.meta && i.meta.versionNumber) || '—'}</strong>
+                  <strong title={i.version || ''}>
+                    {i.locked ? (
+                      <span className="mr-pinned" data-tip={t('Fijada: no se actualiza')}>
+                        <Icon name="lock" size={13} />
+                      </span>
+                    ) : null}
+                    {i.version || (i.meta && i.meta.versionNumber) || '—'}
+                  </strong>
                   <small title={i.fileName}>{i.fileName}</small>
                 </span>
                 <span className="mr-td-actions">
@@ -464,6 +489,7 @@ export default function MrContent({ instance }) {
         <Popover point={rowMenu.point} open={rowMenu.open} onClose={rowMenu.close} className="menu mr-pop">
           <MenuItem icon="external" label={t('Abrir su página')} onClick={() => (rowMenu.close(), openProject(rowMenu.data))} />
           {!rowMenu.data.isDir ? <MenuItem icon="swap" label={t('Cambiar versión…')} onClick={() => (rowMenu.close(), switchVersion(rowMenu.data))} /> : null}
+          {!rowMenu.data.isDir ? <MenuItem icon="lock" label={rowMenu.data.locked ? t('Dejar de fijar') : t('Fijar versión (no actualizar)')} onClick={() => (rowMenu.close(), setLocked([rowMenu.data], !rowMenu.data.locked))} /> : null}
           <MenuItem icon={rowMenu.data.enabled ? 'eyeOff' : 'check'} label={rowMenu.data.enabled ? t('Desactivar') : t('Activar')} onClick={() => (rowMenu.close(), toggle(rowMenu.data, !rowMenu.data.enabled))} />
           <MenuItem icon="folder" label={t('Mostrar en la carpeta')} onClick={() => (rowMenu.close(), call('app.showItem', rowMenu.data.path))} />
           <MenuItem icon="copy" label={t('Copiar nombre del archivo')} onClick={() => (rowMenu.close(), call('app.copyText', rowMenu.data.fileName))} />

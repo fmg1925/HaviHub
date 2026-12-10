@@ -120,8 +120,8 @@ export function Sidebar() {
       </div>
       <div className="side-bottom">
         <SideButton icon="download" label={t('Descargas')} anchorRef={dl.anchor} active={dl.open} onClick={dl.toggle} badge={runningTasks || null} />
-        <SideButton icon="bug" danger label={t('Reportar errores / bugs')} onClick={() => openDialog(ReportBugDialog)} />
-        <SideButton icon="help" label={t('Ayuda')} active={route.page === 'help'} onClick={() => navigate({ page: 'help' })} />
+        <SideButton icon="bug" tour="report" danger label={t('Reportar errores / bugs')} onClick={() => openDialog(ReportBugDialog)} />
+        <SideButton icon="help" tour="help" label={t('Ayuda')} active={route.page === 'help'} onClick={() => navigate({ page: 'help' })} />
         <SideButton icon="settings" tour="settings" label={t('Ajustes')} active={route.page === 'settings'} onClick={() => navigate({ page: 'settings', section: 'launcher' })} />
       </div>
       <Popover anchor={dl.anchor} open={dl.open} onClose={dl.close} className="downloads-pop">

@@ -65,8 +65,7 @@ export default function InstancePage() {
 
   const loadWorlds = useCallback(() => {
     if (!route.id) return;
-    call('worlds.list', route.id).then(setWorlds).catch(() => setWorlds([]));
-    call('servers.list', route.id).then(setServers).catch(() => setServers([]));
+    return Promise.all([call('worlds.list', route.id).then(setWorlds).catch(() => setWorlds([])), call('servers.list', route.id).then(setServers).catch(() => setServers([]))]);
   }, [route.id]);
 
   useEffect(() => {
@@ -165,6 +164,7 @@ export default function InstancePage() {
 
       <div className="inst-tabs-row">
         <Tabs
+          tour="instance-tabs"
           value={tab}
           onChange={(v) => app.patchRoute({ tab: v })}
           tabs={[
@@ -196,7 +196,7 @@ export default function InstancePage() {
           />
           <div className="sub-content">
             {sub === 'worlds' ? (
-              <WorldsTab instance={instance} worlds={worlds} reload={() => (loadWorlds(), loadCounts())} />
+              <WorldsTab instance={instance} worlds={worlds} reload={() => Promise.all([loadWorlds(), loadCounts()])} />
             ) : sub === 'datapacks' ? (
               worlds ? <DataPacksTab instance={instance} worlds={worlds} onCount={countHandlers.datapacks} /> : <Spinner />
             ) : (

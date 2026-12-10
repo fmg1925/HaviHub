@@ -1,44 +1,68 @@
-// The guided tour after the first-start welcome: a few steps over the real
-// interface. Each one opens the page it talks about and lights up its parts
-// ([data-tour="…"], or a selector) with a card beside them. It doesn't explain
-// what the welcome already had the person do (create or bring their profiles).
-// Skip it at any time; it isn't shown again.
+// The guided tour after the first-start welcome (and again from Ayuda): one
+// step per part of Havi Hub over the real interface. Each one opens the page it
+// talks about and lights up its parts ([data-tour="…"], or a selector) with a
+// card beside them. Skip it at any time; it isn't shown again by itself.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
 import { useApp } from '../lib/store.jsx';
 import { t } from '../lib/i18n.js';
 
-// layout: 'curseforge' | 'modrinth' (where things are differs, what they do doesn't)
-const STEPS = (layout) => [
-  {
-    id: 'browse',
-    // CurseForge layout: its "Descubrir" tab; Modrinth layout: "Explorar"
-    route: layout === 'modrinth' ? { page: 'browse', type: 'modpack' } : { page: 'discover' },
-    targets: ['sources', 'types', layout === 'modrinth' ? 'browse' : 'discover'],
-    icon: 'compass',
-    title: t('CurseForge y Modrinth juntos'),
-    text: t('Aquí descubres mods, modpacks, shaders y resource packs. Con estos botones buscas en CurseForge, en Modrinth o en los dos a la vez, y los instalas en el perfil que elijas.'),
-  },
-  {
-    id: 'layout',
-    route: { page: 'settings', section: 'themes' },
-    targets: ['layout', 'settings-themes'],
-    icon: 'layout',
-    title: t('¿No te gusta el layout? ¡Puedes cambiarlo!'),
-    text: t('En Ajustes → Temas cambias entre el diseño de CurseForge y el de Modrinth cuando quieras. Los dos tienen las mismas funciones.'),
-  },
-  {
-    id: 'account',
-    route: { page: 'library' },
-    // a click on the skin's face opens the account menu: lit up with it
-    open: 'account',
-    targets: ['account', '.account-menu'],
-    icon: 'users',
-    title: t('Tu cuenta y tu skin'),
-    text: t('Con un clic en tu skin cambias de cuenta, agregas tu cuenta de Microsoft o una offline para jugar en LAN. En Skins puedes ver y cambiar tu skin en 3D.'),
-  },
-];
+// layout: 'curseforge' | 'modrinth' (where things are differs, what they do
+// doesn't); inst: a profile to show the inside of one (left out with none)
+const STEPS = (layout, inst) =>
+  [
+    {
+      id: 'discover',
+      route: { page: 'discover' },
+      targets: ['sources', 'types', 'more'],
+      icon: 'compass',
+      title: t('CurseForge y Modrinth juntos'),
+      text: t('Busca en uno, en otro o en los dos. "Ver más" te lleva a Explorar.'),
+    },
+    {
+      id: 'library',
+      route: { page: 'library' },
+      targets: ['filter', 'create'],
+      icon: 'layers',
+      title: t('Tus perfiles'),
+      text: t('Créalos, fíltralos y arrástralos a grupos. Clic derecho para el resto.'),
+    },
+    inst && {
+      id: 'instance',
+      route: { page: 'instance', id: inst.id, tab: 'content' },
+      targets: ['instance-tabs', 'content-bar'],
+      icon: 'puzzle',
+      title: t('Dentro de un perfil'),
+      text: t('Activa, actualiza o fija tus mods. Sus mundos, logs y capturas, en las pestañas.'),
+    },
+    {
+      id: 'account',
+      route: { page: 'library' },
+      // a click on the skin's face opens the account menu: lit up with it
+      open: 'account',
+      targets: ['account', '.account-menu'],
+      icon: 'users',
+      title: t('Tu cuenta y tu skin'),
+      text: t('Cambia de cuenta o agrega una. Tu skin, en 3D, en Skins.'),
+    },
+    {
+      id: 'layout',
+      route: { page: 'settings', section: 'themes' },
+      targets: ['layout', 'settings-themes'],
+      icon: 'layout',
+      title: t('¿No te gusta el layout? ¡Puedes cambiarlo!'),
+      text: t('CurseForge o Modrinth, cuando quieras: los dos hacen lo mismo.'),
+    },
+    {
+      id: 'help',
+      route: { page: 'help' },
+      targets: ['.help-reach', 'report'],
+      icon: 'help',
+      title: t('Si algo falla'),
+      text: t('El botón rojo me envía el error con tu log. Este tutorial se repite desde aquí.'),
+    },
+  ].filter(Boolean);
 
 const GAP = 14;
 const PAD = 6;
@@ -121,7 +145,11 @@ export default function Tour() {
   const pending = Boolean(app.config && app.config.tourPending);
   const layout = (app.config && app.config.layout) || 'curseforge';
   const [i, setI] = useState(0);
-  const steps = STEPS(layout);
+  // the profile shown: chosen once when the tour starts, so the steps keep still
+  const inst = useRef(null);
+  if (pending && !inst.current) inst.current = (app.instances && app.instances[0]) || false;
+  if (!pending && inst.current !== null) inst.current = null;
+  const steps = STEPS(layout, inst.current || null);
   const step = steps[i] || steps[0];
   const card = useRef(null);
   const [size, setSize] = useState({ w: 380, h: 200 });
@@ -132,6 +160,14 @@ export default function Tour() {
   // where the person was when it started: skipped or finished, back there
   const home = useRef(null);
   if (pending && !home.current) home.current = app.route;
+  // started again later (Ayuda → Ver el tutorial): from the first step
+  useEffect(() => {
+    if (!pending) {
+      home.current = null;
+      setI(0);
+      setEnding(false);
+    }
+  }, [pending]);
   const finish = useCallback(() => {
     setEnding(true);
     const back = home.current;

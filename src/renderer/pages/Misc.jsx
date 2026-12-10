@@ -229,6 +229,15 @@ export function Help() {
             </span>
             <Icon name="external" size={16} className="help-reach-out" />
           </button>
+          <button className="help-reach-card tour" onClick={() => app.updateConfig({ tourPending: true }).catch(app.showError)}>
+            <span className="help-reach-icon">
+              <Icon name="compass" size={24} />
+            </span>
+            <span className="help-reach-text">
+              <strong>{t('Ver el tutorial')}</strong>
+              <span>{t('Un recorrido rápido por cada parte de Havi Hub')}</span>
+            </span>
+          </button>
         </div>
       </header>
 

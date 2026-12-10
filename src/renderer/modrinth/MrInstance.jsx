@@ -47,8 +47,7 @@ export default function MrInstance() {
 
   const loadWorlds = useCallback(() => {
     if (!route.id) return;
-    call('worlds.list', route.id).then(setWorlds).catch(() => setWorlds([]));
-    call('servers.list', route.id).then(setServers).catch(() => setServers([]));
+    return Promise.all([call('worlds.list', route.id).then(setWorlds).catch(() => setWorlds([])), call('servers.list', route.id).then(setServers).catch(() => setServers([]))]);
   }, [route.id]);
   useEffect(() => {
     setWorlds(null);
@@ -130,6 +129,7 @@ export default function MrInstance() {
         </Popover>
       </header>
       <MrTabs
+        tour="instance-tabs"
         value={tab}
         onChange={(v) => app.patchRoute({ tab: v })}
         tabs={[

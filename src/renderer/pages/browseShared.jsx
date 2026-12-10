@@ -1,4 +1,5 @@
 // Shared helpers for Discover / Browse / Project pages.
+import ModpackContentDialog from '../dialogs/ModpackContentDialog.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
@@ -6,6 +7,7 @@ import Icon from '../components/Icon.jsx';
 import { useApp } from '../lib/store.jsx';
 import { InstallTargetDialog } from '../dialogs/InstanceDialogs.jsx';
 import { showInstallResult } from '../lib/actions.js';
+import { cacheGet, cachePut } from '../lib/pageCache.js';
 
 export const TYPE_TABS = () => [
   { value: 'modpack', label: t('Modpacks') },
@@ -64,13 +66,20 @@ export function useInstaller() {
   const app = useApp();
   const [busy, setBusy] = useState(new Set());
   const install = useCallback(
-    async (project, { instanceId, versionId, world, version } = {}) => {
+    async (project, { instanceId, versionId, world, version, customize } = {}) => {
       const key = `${project.source}:${project.id}`;
       if (project.type === 'modpack') {
+        // choose its content first (ModpackContentDialog): what is unchecked is not downloaded
+        let exclude;
+        if (customize) {
+          const r = await app.openDialog(ModpackContentDialog, { project, versionId });
+          if (!r) return;
+          exclude = r.exclude;
+        }
         setBusy((s) => new Set(s).add(key));
         try {
           app.toast(t('Instalando {name}… puedes seguir usando la app.', { name: project.title }));
-          const r = await call('platforms.installModpack', { source: project.source, projectId: project.id, versionId, name: project.title, icon: project.icon && project.icon.startsWith('https') ? project.icon : null });
+          const r = await call('platforms.installModpack', { source: project.source, projectId: project.id, versionId, name: project.title, icon: project.icon && project.icon.startsWith('https') ? project.icon : null, exclude });
           await app.refreshInstances();
           if (r.blocked.length || r.failed.length) await showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked, failed: r.failed }, t('Modpack instalado con avisos'));
           else app.toast(t('Modpack instalado: {name}', { name: project.title }), { type: 'success', action: { label: t('Abrir'), onClick: () => app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' }) } });
@@ -128,6 +137,19 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
   const [errors, setErrors] = useState({});
   const reqId = useRef(0);
   const cats = categories || [];
+  const key = JSON.stringify(['search', type, source, query, sort, version || '', loader || '', cats, limit]);
+
+  const show = (r, more) => {
+    setResults((prev) => {
+      if (!more || !prev) return r.hits;
+      const seen = new Set(prev.map((p) => `${p.source}:${p.id}`));
+      return [...prev, ...r.hits.filter((h) => !seen.has(`${h.source}:${h.id}`))];
+    });
+    setTotal(r.total || 0);
+    setOffset(r.nextOffset);
+    setHasMore(r.hasMore);
+    setErrors(r.errors || {});
+  };
 
   const run = async (more) => {
     const my = ++reqId.current;
@@ -146,15 +168,9 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
         limit,
       });
       if (my !== reqId.current) return;
-      setResults((prev) => {
-        if (!more || !prev) return r.hits;
-        const seen = new Set(prev.map((p) => `${p.source}:${p.id}`));
-        return [...prev, ...r.hits.filter((h) => !seen.has(`${h.source}:${h.id}`))];
-      });
-      setTotal(r.total || 0);
-      setOffset(r.nextOffset);
-      setHasMore(r.hasMore);
-      setErrors(r.errors || {});
+      // the first page, kept for coming back (not when a service failed)
+      if (!more && !Object.keys(r.errors || {}).length) cachePut(key, r);
+      show(r, more);
     } catch (e) {
       if (my === reqId.current) {
         app.showError(e);
@@ -167,9 +183,18 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
   };
 
   useEffect(() => {
+    // seen before in this session: at once, and loaded again only when old
+    const hit = cacheGet(key);
+    if (hit) {
+      reqId.current++;
+      setLoading(false);
+      show(hit.value, false);
+      if (!hit.fresh) run(false);
+      return;
+    }
     setResults(null);
     run(false);
-  }, [query, sort, version, loader, type, source, cats.join(',')]);
+  }, [key]);
 
   return { results, total, hasMore, loading, errors, loadMore: () => run(true) };
 }

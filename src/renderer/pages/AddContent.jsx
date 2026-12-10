@@ -13,6 +13,7 @@ import { formatCount, formatDate, compareVersions } from '../lib/format.js';
 import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
+import { SafeImg } from '../lib/images.jsx';
 
 const SUB_OF = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'worlds' };
 const LOADER_NAMES = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', liteloader: 'LiteLoader', iris: 'Iris', optifine: 'OptiFine', canvas: 'Canvas', vanilla: 'Vanilla' };
@@ -68,13 +69,16 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, issue }) {
   const updated = p.updated ? Date.parse(p.updated) : 0;
   return (
     <div className="ac-row" onClick={onOpen}>
-      {p.icon ? (
-        <img className="ac-thumb" src={p.icon} alt="" loading="lazy" draggable={false} />
-      ) : (
-        <span className="ac-thumb placeholder">
-          <Icon name="box" size={44} />
-        </span>
-      )}
+      <SafeImg
+        className="ac-thumb"
+        src={p.icon}
+        loading="lazy"
+        fallback={
+          <span className="ac-thumb placeholder">
+            <Icon name="box" size={44} />
+          </span>
+        }
+      />
       <div className="ac-main">
         <div className="ac-title">
           <strong>{p.title}</strong>

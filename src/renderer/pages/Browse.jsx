@@ -9,11 +9,12 @@ import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
 import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
+import { SafeImg } from '../lib/images.jsx';
 
 export function ProjectRow({ p, installed, busy, onInstall, onOpen, actionLabel }) {
   return (
     <div className="proj-row" onClick={onOpen}>
-      {p.icon ? <img className="proj-icon" src={p.icon} alt="" loading="lazy" /> : <span className="proj-icon placeholder"><Icon name="box" size={30} /></span>}
+      <SafeImg className="proj-icon" src={p.icon} loading="lazy" fallback={<span className="proj-icon placeholder"><Icon name="box" size={30} /></span>} />
       <div className="proj-main">
         <div className="proj-title-row">
           <strong className="proj-title">{p.title}</strong>
@@ -76,7 +77,11 @@ function Explore() {
   const source = route.source || (config && config.discoverSource) || 'both';
   const [query, setQuery] = useState(route.query || '');
   const dq = useDebounced(query, 400);
-  const [sort, setSort] = useState('relevance');
+  // the order can come with the way here (Discover's "Ver más")
+  const [sort, setSort] = useState(route.sort || 'relevance');
+  useEffect(() => {
+    if (route.sort) setSort(route.sort);
+  }, [route.sort, route.type]);
   const [version, setVersion] = useState('');
   const [loader, setLoader] = useState('');
   const [categories, setCategories] = useState([]);
@@ -123,7 +128,7 @@ function Explore() {
         {type !== 'world' ? <Pills value={source} onChange={setSource} options={SOURCE_OPTIONS()} tour="sources" /> : <span className="muted small">{t('Los mundos solo están en CurseForge')}</span>}
       </div>
       <div className="browse-layout">
-        <aside className="browse-filters">
+        <aside className="browse-filters" data-tour="filters">
           <SearchInput value={query} onChange={setQuery} placeholder={t('Buscar {type}…', { type: types.find((x) => x.value === type) ? types.find((x) => x.value === type).label.toLowerCase() : '' })} />
           <label className="label">{t('Ordenar por')}</label>
           <Select value={sort} onChange={setSort} options={BROWSE_SORTS()} />

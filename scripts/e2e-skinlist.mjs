@@ -29,7 +29,7 @@ const acc = JSON.parse(fs.readFileSync(accFile, 'utf8'));
 acc.accounts[0].profile.skin = { id: 'skin-9', url: 'https://textures.minecraft.net/texture/elsewhere', variant: 'CLASSIC', data: wornPng.toString('base64') };
 fs.writeFileSync(accFile, JSON.stringify(acc, null, 4));
 fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout: 'curseforge' }));
+fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout: 'curseforge' , seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) /* this season's notice, already answered */ }));
 const assets = process.env.HAVIHUB_MC_ASSETS || '';
 const app = await electron.launch({
   executablePath: require('electron'),

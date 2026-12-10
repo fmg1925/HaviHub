@@ -9,6 +9,7 @@ const path = require('node:path');
 const { modrinth } = require('./modrinth');
 const { curseforge, LOADER_TYPES } = require('./curseforge');
 const http = require('../util/http');
+const store = require('../contentStore');
 const { hashFile, hashFileMulti, curseFingerprint } = require('../util/hash');
 const { writeMetadata, readMetadata } = require('../prism/content');
 const { isPlainFileName, resolveInside } = require('../util/safepath');
@@ -154,6 +155,25 @@ const profileKey = (instance) => `${(instance && instance.mcVersion) || ''}|${(i
 
 const serviceError = (e) => ({ code: (e && e.code) || 'ERROR', message: (e && e.message) || String(e) });
 
+
+// The first picture of a project's description (Markdown or HTML) that is a
+// real picture: HTTPS, not a badge, a button or a tiny icon.
+function firstBodyImage(body) {
+  if (!body || typeof body !== 'string') return null;
+  const urls = [];
+  for (const m of body.matchAll(/!\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)/g)) urls.push({ at: m.index, url: m[1] });
+  for (const m of body.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) {
+    const w = /\bwidth\s*=\s*["']?(\d+)/i.exec(m[0]);
+    const h = /\bheight\s*=\s*["']?(\d+)/i.exec(m[0]);
+    if ((w && Number(w[1]) < 200) || (h && Number(h[1]) < 100)) continue;
+    urls.push({ at: m.index, url: m[1] });
+  }
+  urls.sort((a, b) => a.at - b.at);
+  const skip = /shields\.io|badge|\/badges?\/|button|ko-?fi|patreon|paypal|buymeacoffee|discord(app)?\.com\/api|bstats|cf\.way2muchnoise|modrinth\.com\/(badge|api)|github-readme|\.svg(\?|$)|emoji|avatar|icon/i;
+  const hit = urls.find((u) => !skip.test(u.url));
+  return hit ? hit.url : null;
+}
+
 class Platforms {
   constructor({ instances, content, tasks, appConfig, emit }) {
     this.instances = instances;
@@ -252,6 +272,15 @@ class Platforms {
       const full = await modrinth.largeImages(ids).catch(() => ({}));
       big = big.map((h) => (h.source === 'modrinth' && full[h.id] ? { ...h, featuredImage: full[h.id] } : h));
     }
+    // still no picture: the first real one of its description (not a badge or a button)
+    big = await Promise.all(
+      big.map(async (h) => {
+        if (h.featuredImage) return h;
+        const p = await withDeadline(h.source === 'curseforge' ? curseforge.project(h.id) : modrinth.project(h.id), 8000).catch(() => null);
+        const img = p && ((p.gallery && p.gallery[0] && p.gallery[0].url) || firstBodyImage(p.body));
+        return img ? { ...h, featuredImage: img } : h;
+      }),
+    );
     return { featured: big, popular: popular.hits, updated: updated.hits, newest: newest.hits, errors };
   }
 
@@ -477,7 +506,10 @@ class Platforms {
     const dest = await resolveInside(idx.folder, file.filename + (wasDisabled ? '.disabled' : ''));
     task.progress(0, tr('Descargando {file}', { file: file.filename }));
     const hashAlgo = file.hashes.sha512 ? 'sha512' : file.hashes.sha1 ? 'sha1' : null;
-    await http.download(fileUrl, dest, {
+    // mods, resource packs and shaders: from the shared store when another profile has the file
+    const get = kind === 'datapacks' ? http.download : store.download;
+    await get(fileUrl, dest, {
+      sha1: file.hashes.sha1,
       hash: hashAlgo ? file.hashes[hashAlgo] : undefined,
       hashAlgo: hashAlgo || 'sha1',
       onProgress: (r, t) => task.progress(t ? r / t : 0, `${file.filename} (${Math.round(r / 1024)} KB)`),
@@ -541,12 +573,12 @@ class Platforms {
     const identified = {};
     const errors = {}; // service -> { code, message }: what it couldn't check
 
-    const files = items.filter((i) => !i.isDir);
+    // a locked file is never updated
+    const files = items.filter((i) => !i.isDir && !i.locked);
     // 1) Modrinth entries with metadata
     const mrByAlgo = { sha1: [], sha512: [] };
     const hashToItem = new Map();
     for (const it of files) {
-      if (it.meta && it.meta.lockUpdate) continue;
       if (it.meta && it.meta.provider === 'modrinth' && it.meta.hash && mrByAlgo[it.meta.hashFormat]) {
         mrByAlgo[it.meta.hashFormat].push(it.meta.hash);
         hashToItem.set(it.meta.hash, it);
@@ -604,7 +636,7 @@ class Platforms {
 
     // 3) CurseForge entries
     if (curseforge.hasKey()) {
-      const cfItems = files.filter((i) => i.meta && i.meta.provider === 'curseforge' && !i.meta.lockUpdate);
+      const cfItems = files.filter((i) => i.meta && i.meta.provider === 'curseforge');
       // identify still-unknown files by fingerprint
       if (sha1Map.size) {
         try {
@@ -679,7 +711,10 @@ class Platforms {
       const result = { installed: [], skipped: [], blocked: [], failed: [] };
       // keep disabled state: rename back after install if it was disabled
       const wasDisabled = fileName.toLowerCase().endsWith('.disabled');
+      // a locked file changed by hand (another version chosen) stays locked
+      const wasLocked = Boolean(((await this.content.list(instanceId, kind, { world }).catch(() => ({ items: [] }))).items.find((i) => i.fileName === fileName) || {}).locked);
       await this.installOne({ source: upd.source, projectId: upd.projectId, versionId: upd.versionId, instance, kind, world, result, seen: new Set(), task, isDep: false, replaceFile: baseName });
+      if (wasLocked) for (const i of result.installed) if (i.fileName) await this.content.setLocked(instanceId, kind, i.fileName, true, { world }).catch(() => {});
       if (wasDisabled) {
         for (const i of result.installed) {
           const folder = (await this.content.metadataFor(instanceId, kind, { world })).folder;
@@ -853,4 +888,4 @@ function capitalize(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-module.exports = { withDeadline, Platforms, mergeResults, isSameProject, norm, loadersFor, KIND_BY_TYPE, readMetadata, hashFileMulti };
+module.exports = { firstBodyImage, withDeadline, Platforms, mergeResults, isSameProject, norm, loadersFor, KIND_BY_TYPE, readMetadata, hashFileMulti };

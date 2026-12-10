@@ -128,6 +128,36 @@ test('update check and update', async () => {
   assert.ok(!files.some((f) => f.startsWith('appleskin-1.3.0')));
 });
 
+test('a locked mod is never offered an update, with or without metadata, and Prism reads the lock', async () => {
+  const id = await instances.create({ name: 'Lock test', mcVersion: '26.2', loader: 'fabric', loaderVersion: '0.20.1' });
+  const versions = mock.mrVersions(mock.MR.find((x) => x[1] === 'appleskin'), { game_versions: ['26.2'] });
+  await platforms.install({ source: 'modrinth', projectId: 'EsAfCjCV', versionId: versions[versions.length - 1].id, instanceId: id, type: 'mod' });
+  const file = Object.keys((await platforms.checkUpdates(id, 'mods')).updates).find((f) => f.startsWith('appleskin'));
+  assert.ok(file);
+  await content.setLocked(id, 'mods', file, true);
+  const item = (await content.list(id, 'mods')).items.find((i) => i.fileName === file);
+  assert.equal(item.locked, true);
+  // in the metadata, where Prism Launcher looks
+  const idx = path.join(data, 'instances', id, 'minecraft', 'mods', '.index');
+  assert.equal((await readMetadata(idx)).get(file.toLowerCase()).lockUpdate, true);
+  assert.equal(Object.keys((await platforms.checkUpdates(id, 'mods')).updates).length, 0);
+  const all = await platforms.updateAll(id, 'mods');
+  assert.equal(all.installed.length, 0);
+  assert.ok(fs.existsSync(path.join(data, 'instances', id, 'minecraft', 'mods', file)));
+  // a file with no metadata: kept in Havi Hub's own list
+  const mods = path.join(data, 'instances', id, 'minecraft', 'mods');
+  fs.writeFileSync(path.join(mods, 'handmade.jar'), 'x');
+  await content.setLocked(id, 'mods', 'handmade.jar', true);
+  assert.equal((await content.list(id, 'mods')).items.find((i) => i.fileName === 'handmade.jar').locked, true);
+  // unlocked: offered again; removed: forgotten
+  await content.setLocked(id, 'mods', file, false);
+  assert.ok(Object.keys((await platforms.checkUpdates(id, 'mods')).updates).includes(file));
+  await content.remove(id, 'mods', 'handmade.jar');
+  assert.equal(fs.existsSync(path.join(idx, 'havihub-locked.json')), false);
+  // outside the folder: refused
+  await assert.rejects(content.setLocked(id, 'mods', '../../instance.cfg', true));
+});
+
 test('a cloned profile moved to another Minecraft version gets the mods of that version', async () => {
   const src = await instances.create({ name: 'Clone source', mcVersion: '26.2', loader: 'fabric', loaderVersion: '0.20.1' });
   const r = await platforms.install({ source: 'curseforge', projectId: '238222', instanceId: src, type: 'mod' });
@@ -216,6 +246,32 @@ test('install CurseForge modpack resolves files and reports blocked ones', async
   const mods = fs.readdirSync(path.join(inst.gameDir, 'mods')).filter((f) => f.endsWith('.jar'));
   assert.equal(mods.length, 1);
   assert.ok(fs.existsSync(path.join(inst.gameDir, 'config', 'pack.toml')));
+});
+
+test('a modpack\'s content can be chosen before installing it, on both platforms', async () => {
+  const mr = await modpacks.contents({ source: 'modrinth', projectId: '1KVo5zza' });
+  assert.equal(mr.format, 'modrinth');
+  const mods = mr.entries.filter((e) => e.folder === 'mods');
+  assert.equal(mods.length, 3, JSON.stringify(mr.entries));
+  const drop = mods[0];
+  const r = await modpacks.install({ source: 'modrinth', projectId: '1KVo5zza', name: 'FO without one', exclude: [drop.key] });
+  const inst = await instances.get(r.id);
+  const files = fs.readdirSync(path.join(inst.gameDir, 'mods'));
+  assert.equal(files.length, 2);
+  assert.ok(!files.includes(drop.file));
+  assert.ok(fs.existsSync(path.join(inst.root, '.havihub-pack-excluded.json')));
+
+  const cf = await modpacks.contents({ source: 'curseforge', projectId: '925200' });
+  assert.equal(cf.format, 'curseforge');
+  assert.ok(cf.entries.length >= 2, JSON.stringify(cf.entries));
+  assert.ok(cf.entries.every((e) => e.name && e.key));
+  const keep = cf.entries.filter((e) => e.folder === 'mods' && !e.key.startsWith('o:'));
+  const r2 = await modpacks.install({ source: 'curseforge', projectId: '925200', name: 'ATM without mods', exclude: keep.map((e) => e.key) });
+  assert.equal(r2.blocked.length, 0);
+  const inst2 = await instances.get(r2.id);
+  const jars = fs.existsSync(path.join(inst2.gameDir, 'mods')) ? fs.readdirSync(path.join(inst2.gameDir, 'mods')).filter((f) => f.endsWith('.jar')) : [];
+  assert.equal(jars.length, 0);
+  assert.ok(fs.existsSync(path.join(inst2.gameDir, 'config', 'pack.toml')));
 });
 
 test('export mrpack and re-import it', async () => {

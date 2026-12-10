@@ -18,6 +18,7 @@ import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag } fr
 import DropBar from '../components/DropBar.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
+import { LibraryFilterMenu, useLibraryFilters, applyFilters } from '../components/LibraryFilter.jsx';
 
 export const SORTS = [
   { id: 'lastPlayed', label: () => t('Jugado recientemente') },
@@ -312,7 +313,7 @@ export default function Library() {
   const { instances, groups, instancesLoaded, route, config } = app;
   const group = route.group || null;
   const [search, setSearch] = useState('');
-  const [loaderFilter, setLoaderFilter] = useState([]);
+  const lf = useLibraryFilters(app);
   const [selected, setSelected] = useState(new Set());
   const sortMenu = useMenu();
   const filterMenu = useMenu();
@@ -338,12 +339,14 @@ export default function Library() {
 
   const visible = useMemo(() => {
     let l = instances;
+    // a search or a filter looks through every group
+    const across = Boolean(search) || lf.count > 0;
     if (group) l = l.filter((i) => i.group === group);
-    else if (!search) l = l.filter((i) => !i.group);
+    else if (!across) l = l.filter((i) => !i.group);
     if (search) l = l.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()) || (i.mcVersion || '').includes(search));
-    if (loaderFilter.length) l = l.filter((i) => loaderFilter.includes(i.loader ? i.loader.id : 'vanilla'));
+    l = applyFilters(l, lf.filters, lf.shared);
     return sortInstances(l, sort);
-  }, [instances, group, search, sort, loaderFilter]);
+  }, [instances, group, search, sort, lf.filters, lf.shared]);
 
   const groupCounts = useMemo(() => {
     const m = {};
@@ -432,9 +435,9 @@ export default function Library() {
         <button ref={sortMenu.anchor} className={`icon-btn tool-btn ${sortMenu.open ? 'active' : ''}`} data-tip={t('Ordenar')} aria-label={t('Ordenar')} onClick={sortMenu.toggle}>
           <Icon name="sort" size={27} />
         </button>
-        <button ref={filterMenu.anchor} className={`icon-btn tool-btn ${filterMenu.open || loaderFilter.length ? 'active' : ''}`} data-tip={t('Filtrar')} aria-label={t('Filtrar')} onClick={filterMenu.toggle}>
+        <button ref={filterMenu.anchor} className={`icon-btn tool-btn ${filterMenu.open || lf.count ? 'active' : ''}`} data-tip={t('Filtrar')} aria-label={t('Filtrar')} data-tour="filter" onClick={filterMenu.toggle}>
           <Icon name="filter" size={29} />
-          {loaderFilter.length ? <span className="badge-dot">{loaderFilter.length}</span> : null}
+          {lf.count ? <span className="badge-dot">{lf.count}</span> : null}
         </button>
         {view === 'grid' ? <TileSize size={size} /> : null}
         <IconButton className="tool-btn" icon={view === 'grid' ? 'list' : 'grid'} size={view === 'grid' ? 30 : 26} title={view === 'grid' ? t('Vista de lista') : t('Vista de cuadrícula')} onClick={() => app.updateConfig({ libraryView: view === 'grid' ? 'list' : 'grid' })} />
@@ -445,19 +448,7 @@ export default function Library() {
           ))}
         </Popover>
         <Popover anchor={filterMenu.anchor} open={filterMenu.open} onClose={filterMenu.close} align="right" className="menu filter-menu">
-          <MenuHeader>{t('Cargador')}</MenuHeader>
-          {['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'].map((l) => (
-            <div key={l} className="menu-check-row">
-              <Checkbox checked={loaderFilter.includes(l)} onChange={(v) => setLoaderFilter((f) => (v ? [...f, l] : f.filter((x) => x !== l)))} label={l === 'neoforge' ? 'NeoForge' : l[0].toUpperCase() + l.slice(1)} />
-            </div>
-          ))}
-          {loaderFilter.length ? (
-            <div className="menu-pad">
-              <Button size="sm" variant="ghost" onClick={() => setLoaderFilter([])}>
-                {t('Quitar filtros')}
-              </Button>
-            </div>
-          ) : null}
+          <LibraryFilterMenu instances={instances} lf={lf} />
         </Popover>
       </div>
 
@@ -467,7 +458,7 @@ export default function Library() {
         </div>
       ) : (
         <>
-          {!group && !search && groups.length ? (
+          {!group && !search && !lf.count && groups.length ? (
             <div className="group-grid">
               {groups.map((g) => (
                 <GroupCard key={g} name={g} count={groupCounts[g] || 0} image={(app.groupImages || {})[g]} members={groupMembers[g] || []} onOpen={() => app.navigate({ page: 'library', group: g })} onDrop={(id) => dropToGroup(id, g)} />
@@ -495,7 +486,13 @@ export default function Library() {
                 </Button>
               </div>
             </Empty>
-          ) : group || search || loaderFilter.length ? (
+          ) : lf.count && !search ? (
+            <Empty icon="filter" title={t('Ningún perfil coincide con los filtros')}>
+              <Button variant="secondary" icon="x" onClick={lf.clear}>
+                {t('Quitar filtros')}
+              </Button>
+            </Empty>
+          ) : group || search ? (
             <Empty icon="search" title={group && !search ? t('Este grupo está vacío') : t('Sin resultados')} text={group && !search ? t('Arrastra un perfil a la tarjeta del grupo o usa "Mover a grupo…" en su menú.') : ''} />
           ) : null}
         </>

@@ -8,7 +8,7 @@ import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import SyncProfilesDialog from '../dialogs/SyncProfilesDialog.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 import { Modal } from '../components/Modal.jsx';
-import { timeAgo } from '../lib/format.js';
+import { timeAgo, formatSize } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { call, platform } from '../lib/api.js';
 import { t, LANGUAGES, getLanguage } from '../lib/i18n.js';
@@ -595,6 +595,7 @@ export default function Settings() {
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
               </Section>
               <SandboxSection app={app} config={config} cset={cset} />
+              <DiscordSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>
                 <Field label={t('Ocultar las direcciones IP de los servidores')} hint={t('En el menú Jugar se muestra 2*.***.**.151 en vez de la IP completa')}>
                   <Toggle checked={config.privacy.maskServerIps !== false} onChange={(v) => cset({ privacy: { maskServerIps: v } })} />
@@ -1005,8 +1006,119 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
           />
         </Field>
       </Section>
+      <DownloadsSection config={config} cset={cset} />
+      <StoreSection app={app} config={config} cset={cset} />
       {platform === 'linux' ? <LinuxMenuSection app={app} /> : null}
     </>
+  );
+}
+
+// how many files Havi Hub (and the engine) fetch and write at once; slow or
+// unstable connections do better with fewer
+function DownloadsSection({ config, cset }) {
+  const saved = { concurrent: 6, writes: 6, stallSeconds: 45, ...(config.downloads || {}) };
+  const [d, setD] = useState(saved);
+  useEffect(() => setD(saved), [saved.concurrent, saved.writes, saved.stallSeconds]);
+  const commit = (patch) => cset({ downloads: { ...saved, ...patch } });
+  const preset = (concurrent, writes, stallSeconds) => {
+    setD({ concurrent, writes, stallSeconds });
+    cset({ downloads: { concurrent, writes, stallSeconds } });
+  };
+  const is = (c, w, s) => saved.concurrent === c && saved.writes === w && saved.stallSeconds === s;
+  return (
+    <Section title={t('Descargas')} desc={t('Si tu conexión es lenta o se corta seguido, baja las descargas simultáneas: cada archivo llega antes y fallan menos.')}>
+      <div className="row dl-presets">
+        <Button size="sm" variant={is(2, 2, 90) ? 'primary' : 'outline'} onClick={() => preset(2, 2, 90)}>
+          {t('Conexión lenta')}
+        </Button>
+        <Button size="sm" variant={is(6, 6, 45) ? 'primary' : 'outline'} onClick={() => preset(6, 6, 45)}>
+          {t('Normal')}
+        </Button>
+        <Button size="sm" variant={is(12, 8, 30) ? 'primary' : 'outline'} onClick={() => preset(12, 8, 30)}>
+          {t('Conexión rápida')}
+        </Button>
+      </div>
+      <Field label={t('Descargas simultáneas')} hint={t('Cuántos archivos se bajan a la vez al instalar modpacks, mods y versiones.')}>
+        <Slider value={d.concurrent} min={1} max={16} onChange={(v) => setD({ ...d, concurrent: v })} onCommit={(v) => commit({ concurrent: v })} />
+      </Field>
+      <Field label={t('Escrituras simultáneas')} hint={t('Cuántos archivos se guardan en el disco a la vez. Bájalo si usas un disco duro lento o una memoria USB.')}>
+        <Slider value={d.writes} min={1} max={16} onChange={(v) => setD({ ...d, writes: v })} onCommit={(v) => commit({ writes: v })} />
+      </Field>
+      <Field label={t('Reintentar una descarga detenida tras')} hint={t('Si un archivo deja de recibir datos durante este tiempo, se vuelve a pedir.')}>
+        <Slider value={d.stallSeconds} min={10} max={120} step={5} format={(v) => t('{n} s', { n: v })} onChange={(v) => setD({ ...d, stallSeconds: v })} onCommit={(v) => commit({ stallSeconds: v })} />
+      </Field>
+    </Section>
+  );
+}
+
+// Mods, resource packs and shaders kept once for every profile (main/contentStore.js)
+const CACHE_LIMITS = [0, 512, 1024, 2048, 5120, 10240];
+function StoreSection({ app, config, cset }) {
+  const c = { enabled: true, cacheLimitMB: 2048, ...(config.contentStore || {}) };
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState('');
+  const load = () =>
+    call('store.stats')
+      .then(setSt)
+      .catch(() => setSt(null));
+  useEffect(() => {
+    load();
+  }, [c.enabled]);
+  const run = async (key, fn) => {
+    setBusy(key);
+    try {
+      await fn();
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      setBusy('');
+      load();
+    }
+  };
+  const dedupe = () =>
+    run('dedupe', async () => {
+      const r = await call('store.dedupe');
+      app.toast(r && r.savedBytes ? t('Listo: se liberaron {size} en {n} archivos repetidos.', { size: formatSize(r.savedBytes), n: r.linked }) : t('No había archivos repetidos entre tus perfiles.'), { type: 'success' });
+    });
+  const clear = () =>
+    run('clear', async () => {
+      const r = await call('store.prune', true);
+      app.toast(r && r.freedBytes ? t('Se liberaron {size}.', { size: formatSize(r.freedBytes) }) : t('La caché ya estaba vacía.'), { type: 'success' });
+    });
+  const limitLabel = (mb) => (mb ? formatSize(mb * 1024 * 1024) : t('No guardar'));
+  return (
+    <Section title={t('Archivos compartidos entre perfiles')} desc={t('Un mod que tienen varios perfiles se guarda una sola vez en el disco, y si otro perfil ya lo tiene, instalarlo no lo vuelve a descargar.')}>
+      <Field label={t('Compartir archivos entre perfiles')} hint={t('Funciona si tus perfiles están en el mismo disco. Si no se puede (otro disco, una memoria USB), cada perfil guarda su copia, como siempre.')}>
+        <Toggle checked={c.enabled} onChange={(v) => cset({ contentStore: { ...c, enabled: v } })} />
+      </Field>
+      {st && c.enabled ? (
+        <div className="store-stats">
+          <div>
+            <strong>{formatSize(st.savedBytes)}</strong>
+            <span>{t('ahorrados')}</span>
+          </div>
+          <div>
+            <strong>{st.shared}</strong>
+            <span>{t('archivos compartidos')}</span>
+          </div>
+          <div>
+            <strong>{formatSize(st.cacheBytes)}</strong>
+            <span>{t('en caché')}</span>
+          </div>
+        </div>
+      ) : null}
+      <Field label={t('Caché de archivos sin usar')} hint={t('Lo que quitaste de tus perfiles se guarda hasta este tamaño, por si lo vuelves a instalar.')}>
+        <Select value={String(c.cacheLimitMB)} disabled={!c.enabled} onChange={(v) => cset({ contentStore: { ...c, cacheLimitMB: Number(v) } })} options={CACHE_LIMITS.map((mb) => ({ value: String(mb), label: limitLabel(mb) }))} />
+      </Field>
+      <div className="row">
+        <Button variant="outline" icon="layers" loading={busy === 'dedupe'} disabled={!c.enabled || Boolean(busy)} onClick={dedupe}>
+          {t('Juntar archivos repetidos')}
+        </Button>
+        <Button variant="flat" icon="trash" loading={busy === 'clear'} disabled={!c.enabled || Boolean(busy) || !(st && st.cacheBytes)} onClick={clear}>
+          {t('Vaciar caché')}
+        </Button>
+      </div>
+    </Section>
   );
 }
 
@@ -1342,6 +1454,38 @@ function SandboxSection({ app, config, cset }) {
 }
 
 // A ZIP to attach to a bug report (main/diagnostics.js)
+// Discord Rich Presence: "Jugando X en Havi Hub" in the person's Discord
+// profile while a game is open (main/app/discord-presence.js)
+function DiscordSection({ app, config, cset }) {
+  const d = { enabled: true, showProfile: true, appId: '', ...(config.discord || {}) };
+  const builtin = Boolean(app.appState && app.appState.discordBuiltin);
+  const [id, setId] = useState(d.appId || '');
+  useEffect(() => setId(d.appId || ''), [d.appId]);
+  const set = (patch) => cset({ discord: { ...d, ...patch } });
+  return (
+    <Section title={t('Discord Rich Presence')} desc={t('Mientras juegas, tu perfil de Discord muestra qué estás jugando en Havi Hub. Usa la app de Discord de este equipo: si no está abierta, no pasa nada.')}>
+      <Field label={t('Mostrar en Discord lo que juegas')} hint={t('Desactívalo para que Discord no muestre nada de Havi Hub.')}>
+        <Toggle checked={d.enabled} onChange={(v) => set({ enabled: v })} />
+      </Field>
+      <Field label={t('Mostrar el nombre del perfil y la versión')} hint={t('Si lo desactivas, solo se ve "Minecraft en Havi Hub".')}>
+        <Toggle checked={d.showProfile} disabled={!d.enabled} onChange={(v) => set({ showProfile: v })} />
+      </Field>
+      {!builtin ? (
+        <Field label={t('ID de la aplicación de Discord')} hint={t('Esta versión de Havi Hub no trae uno. Crea una aplicación en el portal de desarrolladores de Discord y pega aquí su Application ID.')}>
+          <Input
+            value={id}
+            maxLength={24}
+            placeholder="123456789012345678"
+            disabled={!d.enabled}
+            onChange={(e) => setId(e.target.value.replace(/[^0-9]/g, ''))}
+            onBlur={() => id !== (d.appId || '') && set({ appId: id })}
+          />
+        </Field>
+      ) : null}
+    </Section>
+  );
+}
+
 function DiagnosticsSection({ app }) {
   const [busy, setBusy] = useState(false);
   return (

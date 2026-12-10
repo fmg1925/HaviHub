@@ -2726,3 +2726,197 @@ html[data-quiet] .sleigh-run {
 .report-bug .report-diag .btn {
   flex: none;
 }
+/* a menu has the checkboxes' own color: give them an edge there */
+.popover .checkbox-box:not(.checked):not(.indeterminate) {
+  background: var(--surface3);
+  box-shadow: inset 0 0 0 1px var(--border, rgba(255, 255, 255, 0.12));
+}
+.popover .checkbox:hover .checkbox-box:not(.checked) {
+  filter: brightness(1.2);
+}
+/* choosing a modpack's content before installing it (both layouts) */
+.mp-content-state {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 220px;
+  text-align: center;
+}
+.mp-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mp-content-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mp-content-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--text2);
+}
+.mp-content-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font: inherit;
+}
+.mp-content-list {
+  max-height: min(52vh, 520px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.mp-group + .mp-group {
+  margin-top: 10px;
+}
+.mp-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface2);
+}
+.mp-count {
+  margin-left: auto;
+  color: var(--text2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.mp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mp-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.mp-row.off .mp-text,
+.mp-row.off .mp-icon {
+  opacity: 0.45;
+}
+.mp-row.off .mp-text strong {
+  text-decoration: line-through;
+}
+.mp-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.mp-icon.ph {
+  display: grid;
+  place-items: center;
+  background: var(--surface2);
+  color: var(--text2);
+}
+.mp-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mp-text strong,
+.mp-text small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mp-text small {
+  color: var(--text2);
+}
+.mp-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mp-content-modal .modal-foot,
+.mp-content-modal .modal-footer {
+  align-items: center;
+}
+.mp-content-warn {
+  flex: 1;
+  margin-right: auto;
+}
+
+/* "Recargar" (RefreshButton): the arrows turn while it loads, a tick pops when done */
+.refresh-btn .refresh-ico {
+  display: inline-grid;
+  place-items: center;
+  line-height: 0;
+}
+.refresh-btn.busy .refresh-ico {
+  animation: refresh-turn 0.7s cubic-bezier(0.45, 0.05, 0.4, 0.95) infinite;
+}
+.refresh-btn.busy {
+  cursor: progress;
+}
+.refresh-btn.done .refresh-ico {
+  color: var(--success, #3fb950);
+  animation: refresh-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.refresh-btn.failed .refresh-ico {
+  color: var(--danger, #e5534b);
+  animation: refresh-shake 0.35s ease;
+}
+.refresh-btn.refresh-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.refresh-btn.mr-textbtn:disabled {
+  opacity: 1;
+}
+@keyframes refresh-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes refresh-pop {
+  0% {
+    transform: scale(0.4) rotate(-20deg);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes refresh-shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn.busy .refresh-ico {
+    animation-duration: 1.6s;
+  }
+  .refresh-btn.done .refresh-ico,
+  .refresh-btn.failed .refresh-ico {
+    animation: none;
+  }
+}

@@ -18,6 +18,7 @@ import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
 import { MrTabs } from './MrInstance.jsx';
 import { loaderText } from './MrHome.jsx';
+import { SafeImg } from '../lib/images.jsx';
 
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'];
 const LOADER_NAME = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' };
@@ -45,7 +46,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, issue }) 
   const tags = { shown: all.slice(0, max), more: Math.max(0, all.length - max), hidden: all.slice(max).map((x) => (x.loader ? LOADER_NAME[x.loader] : x.category)).join(', ') };
   return (
     <div className="mr-card mr-result" role="link" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
-      {p.icon ? <img className="mr-result-icon" src={p.icon} alt="" loading="lazy" draggable={false} /> : <span className="mr-result-icon ph"><Icon name={TYPE_ICON[p.type] || 'box'} size={36} /></span>}
+      <SafeImg className="mr-result-icon" src={p.icon} loading="lazy" fallback={<span className="mr-result-icon ph"><Icon name={TYPE_ICON[p.type] || 'box'} size={36} /></span>} />
       <div className="mr-result-info">
         <div className="mr-result-title">
           <strong>{p.title}</strong>
@@ -173,7 +174,11 @@ export default function MrBrowse() {
   const source = type === 'world' ? 'curseforge' : route.source || (config && config.discoverSource) || 'both';
   const [query, setQuery] = useState(route.query || '');
   const dq = useDebounced(query, 400);
-  const [sort, setSort] = useState('relevance');
+  // the order can come with the way here (Discover's "Ver más")
+  const [sort, setSort] = useState(route.sort || 'relevance');
+  useEffect(() => {
+    if (route.sort) setSort(route.sort);
+  }, [route.sort, route.type]);
   const [picks, setPicks] = useState({}); // per content type: { version, loader } chosen by the person
   const pick = picks[type] || {};
   const setPick = (patch) => setPicks((all) => ({ ...all, [type]: { ...(all[type] || {}), ...patch } }));
@@ -285,7 +290,7 @@ export default function MrBrowse() {
           </button>
         ) : null}
       </div>
-      <div className="mr-browse-bar">
+      <div className="mr-browse-bar" data-tour="filters">
         <button ref={sortMenu.anchor} className="mr-combo" onClick={sortMenu.toggle}>
           <span className="mr-combo-prefix">{t('Ordenar por:')}</span>
           {(BROWSE_SORTS().find((s) => s.value === sort) || BROWSE_SORTS()[0]).label}

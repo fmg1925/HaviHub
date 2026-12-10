@@ -2,7 +2,7 @@
 // pause, classic / slim arms) + skin library shared with Prism Launcher.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as skinview3d from 'skinview3d';
-import { isQuiet } from '../lib/quiet.js';
+import { isQuiet, capFrameRate } from '../lib/quiet.js';
 import { mcIdle, mcWalk, mcSprint } from '../lib/mc-animations.js';
 import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Spinner, ExpandingSearch } from '../components/ui.jsx';
@@ -226,11 +226,51 @@ function ViewerResizer({ pageRef, panelRef, width, onDrag, onCommit }) {
   );
 }
 
+// The 3D view outlives the page for a few minutes: coming back to Skins shows
+// it at once and leaving does not wait for the graphics card to let go of it.
+// Not back in time: its graphics memory is given back.
+const KEEP_VIEWER_MS = 3 * 60 * 1000;
+let keptViewer = null;
+
+function makeViewer() {
+  const canvas = document.createElement('canvas');
+  const viewer = new skinview3d.SkinViewer({ canvas, width: 400, height: 600, zoom: 0.66, fov: 50, renderPaused: true });
+  capFrameRate(viewer);
+  viewer.controls.enablePan = false;
+  viewer.playerWrapper.rotation.y = 0.45;
+  return { canvas, viewer, sky: new SkyScene(viewer) };
+}
+
+function destroyViewer(k) {
+  k.sky.dispose();
+  k.viewer.dispose();
+  // the graphics memory of the 3D view goes back now, not whenever the page gets tidied up
+  k.viewer.renderer.forceContextLoss();
+}
+
+function keepViewer(k) {
+  if (keptViewer) destroyViewer(keptViewer);
+  keptViewer = k;
+  k.timer = setTimeout(() => {
+    if (keptViewer === k) keptViewer = null;
+    destroyViewer(k);
+  }, KEEP_VIEWER_MS);
+}
+
+const hasKeptViewer = () => Boolean(keptViewer);
+
+function takeKeptViewer() {
+  const k = keptViewer;
+  if (!k) return null;
+  clearTimeout(k.timer);
+  keptViewer = null;
+  return k;
+}
+
 export default function Skins() {
   const app = useApp();
   const { activeAccount, accounts } = app;
   const cfg = (app.config && app.config.skins) || {};
-  const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const pageRef = useRef(null);
   const panelRef = useRef(null);
@@ -241,6 +281,7 @@ export default function Skins() {
   const viewerRef = useRef(null);
   const skyRef = useRef(null);
   const soundRef = useRef(null);
+  const [viewerGen, setViewerGen] = useState(0); // a 3D view was put in place
   const [skins, setSkins] = useState(null);
   const [defaults, setDefaults] = useState(null);
   // the skin the account wears (a library skin's name or "default:<id>") and the one being looked at
@@ -376,71 +417,102 @@ export default function Skins() {
     return { name: t('Skin por defecto'), url: defaultSkinUrl(), model: 'CLASSIC' };
   }, [shownKey, skins, defaults, model, activeAccount]);
 
-  // create viewer once (WebGL can be unavailable on very old drivers)
+  // The 3D view: one kept from the last visit is shown at once; a new one is
+  // made right after this page is on screen, so the page never waits for it
+  // (WebGL can be unavailable on very old drivers)
   useEffect(() => {
-    let viewer;
-    try {
-      viewer = new skinview3d.SkinViewer({ canvas: canvasRef.current, width: 400, height: 600, zoom: 0.66, fov: 50 });
-    } catch (e) {
-      setWebglError(String((e && e.message) || e));
-      return undefined;
-    }
-    viewer.controls.enablePan = false;
-    viewer.playerWrapper.rotation.y = 0.45;
-    viewerRef.current = viewer;
-    skyRef.current = new SkyScene(viewer);
-    soundRef.current = new SkySound();
-    skyRef.current.onSound = (kind, o) => soundRef.current && soundRef.current.play(kind, o);
-    // no drawing while nobody is looking (window hidden, Havi Hub not the window
-    // in use, or the 3D view scrolled out of sight)
-    let inView = true;
-    const onQuiet = () => {
-      viewer.renderPaused = isQuiet() || !inView;
+    let live = null;
+    let detach = null;
+    let cancelled = false;
+    let raf = 0;
+    let timer = 0;
+    const start = () => {
+      if (cancelled) return;
+      live = takeKeptViewer();
+      if (!live) {
+        try {
+          live = makeViewer();
+        } catch (e) {
+          setWebglError(String((e && e.message) || e));
+          return;
+        }
+      }
+      detach = attachViewer(live);
+      setViewerGen((g) => g + 1);
     };
-    const io = new IntersectionObserver((entries) => {
-      inView = entries.some((e) => e.isIntersecting);
+    const attachViewer = (k) => {
+      const { viewer, canvas, sky } = k;
+      wrapRef.current.insertBefore(canvas, wrapRef.current.firstChild);
+      viewerRef.current = viewer;
+      skyRef.current = sky;
+      soundRef.current = new SkySound();
+      sky.onSound = (kind, o) => soundRef.current && soundRef.current.play(kind, o);
+      sky.wake();
+      // as a new one would be: facing the same way, the camera where it starts
+      viewer.resetCameraPose();
+      viewer.playerWrapper.rotation.y = 0.45;
+      // no drawing while nobody is looking (window hidden, Havi Hub not the window
+      // in use, or the 3D view scrolled out of sight)
+      let inView = true;
+      const onQuiet = () => {
+        viewer.renderPaused = isQuiet() || !inView;
+      };
+      const io = new IntersectionObserver((entries) => {
+        inView = entries.some((e) => e.isIntersecting);
+        onQuiet();
+      });
+      io.observe(canvas);
+      window.addEventListener('havihub:quiet', onQuiet);
+      document.addEventListener('visibilitychange', onQuiet);
       onQuiet();
-    });
-    io.observe(canvasRef.current);
-    window.addEventListener('havihub:quiet', onQuiet);
-    document.addEventListener('visibilitychange', onQuiet);
-    onQuiet();
-    // A new size empties the canvas until the next picture: drawn at once,
-    // before the window shows it, so dragging the edge does not flicker
-    let size = '';
-    const ro = new ResizeObserver(() => {
-      const el = wrapRef.current;
-      if (!el || !el.clientWidth || !el.clientHeight) return;
-      const now = `${el.clientWidth}x${el.clientHeight}`;
-      if (now === size) return;
-      size = now;
-      viewer.setSize(el.clientWidth, el.clientHeight);
-      viewer.render();
-    });
-    ro.observe(wrapRef.current);
-    let typed = '';
-    const onKey = (e) => {
-      const el = e.target;
-      if (e.ctrlKey || e.metaKey || e.altKey || !/^[a-z]$/i.test(e.key) || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
-      typed = (typed + e.key.toLowerCase()).slice(-9);
-      let h = 2166136261;
-      for (const c of typed) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-      if (h === 3242111069 && skyRef.current) skyRef.current.summon();
+      // A new size empties the canvas until the next picture: drawn at once,
+      // before the window shows it, so dragging the edge does not flicker
+      let size = '';
+      const ro = new ResizeObserver(() => {
+        const el = wrapRef.current;
+        if (!el || !el.clientWidth || !el.clientHeight) return;
+        const now = `${el.clientWidth}x${el.clientHeight}`;
+        if (now === size) return;
+        size = now;
+        viewer.setSize(el.clientWidth, el.clientHeight);
+        viewer.render();
+      });
+      ro.observe(wrapRef.current);
+      let typed = '';
+      const onKey = (e) => {
+        const el = e.target;
+        if (e.ctrlKey || e.metaKey || e.altKey || !/^[a-z]$/i.test(e.key) || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+        typed = (typed + e.key.toLowerCase()).slice(-9);
+        let h = 2166136261;
+        for (const c of typed) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+        if (h === 3242111069 && skyRef.current) skyRef.current.summon();
+      };
+      window.addEventListener('keydown', onKey);
+      return () => {
+        window.removeEventListener('keydown', onKey);
+        ro.disconnect();
+        io.disconnect();
+        window.removeEventListener('havihub:quiet', onQuiet);
+        document.removeEventListener('visibilitychange', onQuiet);
+        // leaving the page: not one sound more
+        sky.onSound = null;
+        soundRef.current.dispose();
+        soundRef.current = null;
+        viewer.renderPaused = true;
+        sky.sleep();
+        canvas.remove();
+      };
     };
-    window.addEventListener('keydown', onKey);
+    if (hasKeptViewer()) start();
+    else raf = requestAnimationFrame(() => (timer = setTimeout(start, 0)));
     return () => {
-      window.removeEventListener('keydown', onKey);
-      ro.disconnect();
-      io.disconnect();
-      skyRef.current.dispose();
-      // leaving the page: not one sound more
-      soundRef.current.dispose();
-      soundRef.current = null;
-      window.removeEventListener('havihub:quiet', onQuiet);
-      document.removeEventListener('visibilitychange', onQuiet);
-      viewer.dispose();
-      // the graphics memory of the 3D view goes back now, not whenever the page gets tidied up
-      viewer.renderer.forceContextLoss();
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      if (detach) detach();
+      viewerRef.current = null;
+      skyRef.current = null;
+      if (live) keepViewer(live);
     };
   }, []);
 
@@ -449,11 +521,11 @@ export default function Skins() {
     const v = viewerRef.current;
     if (!currentSkin) return;
     if (!v) {
-      renderFront(currentSkin.url, model === 'SLIM').then(setFallbackFront);
+      if (webglError) renderFront(currentSkin.url, model === 'SLIM').then(setFallbackFront);
       return;
     }
     v.loadSkin(currentSkin.url, { model: model === 'SLIM' ? 'slim' : 'default' });
-  }, [currentSkin && currentSkin.url, model, webglError]);
+  }, [currentSkin && currentSkin.url, model, webglError, viewerGen]);
 
   // when choosing a skin: the arms and cape it was saved with (the ones worn, for the skin in use)
   useEffect(() => {
@@ -482,14 +554,14 @@ export default function Skins() {
     if (tex) v.loadCape(tex, { backEquipment: elytra ? 'elytra' : 'cape' });
     else if (elytra) v.loadCape(defaultCapeUrl(), { backEquipment: 'elytra' });
     else v.loadCape(null);
-  }, [capeId, elytra, capeTextures]);
+  }, [capeId, elytra, capeTextures, viewerGen]);
 
   // background
   useEffect(() => {
     const surface = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#101010';
     if (skyRef.current) skyRef.current.setMode(bg, surface);
     if (soundRef.current) soundRef.current.setMode(bg);
-  }, [bg, app.config && app.config.themePreset, app.config && JSON.stringify(app.config.palette)]);
+  }, [bg, app.config && app.config.themePreset, app.config && JSON.stringify(app.config.palette), viewerGen]);
 
   // animation
   useEffect(() => {
@@ -501,17 +573,17 @@ export default function Skins() {
     a.paused = paused;
     if (skyRef.current) skyRef.current.setMotion(anim);
     v.animation = a;
-  }, [anim]);
+  }, [anim, viewerGen]);
 
   useEffect(() => {
     if (soundRef.current) soundRef.current.setEnabled(sound);
-  }, [sound]);
+  }, [sound, viewerGen]);
 
   useEffect(() => {
     const v = viewerRef.current;
     if (v && v.animation) v.animation.paused = paused;
     if (skyRef.current) skyRef.current.paused = paused;
-  }, [paused]);
+  }, [paused, viewerGen]);
 
   // remember viewer preferences
   useEffect(() => {
@@ -611,7 +683,6 @@ export default function Skins() {
           <Icon name="sort" size={16} /> {t('Rueda para hacer zoom')}
         </div>
         <div className="skin-canvas-wrap" ref={wrapRef} data-snow-shield={snowing && snowShield ? '' : undefined}>
-          <canvas ref={canvasRef} style={webglError ? { display: 'none' } : undefined} />
           {webglError ? (
             <div className="skin-fallback">
               {fallbackFront ? <img src={fallbackFront} alt="" /> : null}

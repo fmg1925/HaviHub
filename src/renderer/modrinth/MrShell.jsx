@@ -228,13 +228,13 @@ function NavBar() {
   return (
     <nav className="mr-navbar" ref={navRef}>
       <div className={`mr-navbtn-wrap ${libOver ? 'drop' : ''}`} {...libProps}>
-        <NavButton icon="play" label={t('Inicio')} active={page === 'home' || page === 'library'} sub={inInstance} onClick={() => navigate({ page: 'library' })} />
+        <NavButton icon="play" tour="library" label={t('Inicio')} active={page === 'home' || page === 'library'} sub={inInstance} onClick={() => navigate({ page: 'library' })} />
       </div>
-      <NavButton icon="compass" label={t('Descubrir')} active={page === 'discover'} onClick={() => navigate({ page: 'discover' })} />
+      <NavButton icon="compass" tour="discover" label={t('Descubrir')} active={page === 'discover'} onClick={() => navigate({ page: 'discover' })} />
       <NavButton icon="search" tour="browse" label={t('Explorar')} active={browsing} onClick={() => navigate({ page: 'browse', type: route.type && browsing ? route.type : 'modpack' })} />
-      <NavButton icon="shirt" label={t('Skins')} active={page === 'skins'} onClick={() => navigate({ page: 'skins' })} />
-      <NavButton icon="image" label={t('Capturas')} active={page === 'screenshots'} onClick={() => navigate({ page: 'screenshots' })} />
-      <NavButton icon="server" label={t('Servidores')} active={page === 'servers'} onClick={() => navigate({ page: 'servers' })} />
+      <NavButton icon="shirt" tour="skins" label={t('Skins')} active={page === 'skins'} onClick={() => navigate({ page: 'skins' })} />
+      <NavButton icon="image" tour="screenshots" label={t('Capturas')} active={page === 'screenshots'} onClick={() => navigate({ page: 'screenshots' })} />
+      <NavButton icon="server" tour="servers" label={t('Servidores')} active={page === 'servers'} onClick={() => navigate({ page: 'servers' })} />
       {shownRecent.length ? <span className="mr-nav-sep" /> : null}
       {shownRecent.map((i) => (
         <QuickInstance key={i.id} inst={i} active={route.page === 'instance' && route.id === i.id} />
@@ -249,8 +249,8 @@ function NavBar() {
         }}
       />
       <span className="mr-nav-spacer" ref={spacerRef} />
-      <NavButton icon="bug" label={t('Reportar errores / bugs')} className="mr-report" onClick={() => app.openDialog(ReportBugDialog)} />
-      <NavButton icon="help" label={t('Ayuda')} active={page === 'help'} onClick={() => navigate({ page: 'help' })} />
+      <NavButton icon="bug" tour="report" label={t('Reportar errores / bugs')} className="mr-report" onClick={() => app.openDialog(ReportBugDialog)} />
+      <NavButton icon="help" tour="help" label={t('Ayuda')} active={page === 'help'} onClick={() => navigate({ page: 'help' })} />
       <NavButton icon="settings" tour="settings" label={t('Ajustes')} active={page === 'settings'} onClick={() => navigate({ page: 'settings', section: 'launcher' })} />
       <NavButton tour="account" label={activeAccount ? activeAccount.name : t('Iniciar sesión')} anchorRef={acc.anchor} active={acc.open} onClick={acc.toggle} className="mr-account">
         {activeAccount ? <AccountAvatar account={activeAccount} size={32} /> : <Icon name="logIn" size={24} className="mr-login" />}

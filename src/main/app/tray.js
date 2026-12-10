@@ -37,14 +37,46 @@ function ensureTray() {
   state.tray.on('click', showWindow);
   state.tray.on('double-click', showWindow);
   state.tray.setToolTip('Havi Hub');
+  refreshTrayMenu();
+  // the menu follows the window: shown or put away
+  if (!watching) {
+    watching = true;
+    app.on('browser-window-created', (_e, w) => watchWindow(w));
+    if (state.win && !state.win.isDestroyed()) watchWindow(state.win);
+  }
+  return state.tray;
+}
+
+// on the screen (a window or maximized), or only in the tray / minimized / asleep
+function windowOnScreen() {
+  const win = state.win;
+  return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized());
+}
+
+// Right-click on the icon: "Ocultar Havi Hub" while the window is on the
+// screen, "Mostrar Havi Hub" when it is only in the tray (or minimized).
+// The menu is set ahead of time (Linux shows it without asking again).
+let watching = false;
+let shownInMenu = null;
+function refreshTrayMenu() {
+  if (!state.tray || state.tray.isDestroyed()) return;
+  const onScreen = windowOnScreen();
+  const es = uiSpanish();
+  const key = `${onScreen}|${es}`;
+  if (key === shownInMenu) return;
+  shownInMenu = key;
   state.tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: es ? 'Abrir Havi Hub' : 'Open Havi Hub', click: showWindow },
+      onScreen ? { label: es ? 'Ocultar Havi Hub' : 'Hide Havi Hub', click: () => hideToTray({ reason: 'tray' }) } : { label: es ? 'Mostrar Havi Hub' : 'Show Havi Hub', click: showWindow },
       { type: 'separator' },
       { label: es ? 'Salir de Havi Hub' : 'Quit Havi Hub', click: () => quitApp() },
     ]),
   );
-  return state.tray;
+}
+function watchWindow(w) {
+  const update = () => setImmediate(refreshTrayMenu);
+  for (const ev of ['show', 'hide', 'minimize', 'restore', 'maximize', 'unmaximize', 'closed']) w.on(ev, update);
+  update();
 }
 
 function showWindow() {
@@ -59,7 +91,8 @@ function showWindow() {
   win.focus();
 }
 
-// reason: 'game' (comes back when the game closes) or 'close' (the window's X)
+// reason: 'game' (comes back when the game closes), 'close' (the window's X)
+// or 'tray' (Ocultar Havi Hub in the icon's menu)
 function hideToTray({ gameName = '', reason = 'game' } = {}) {
   if (!state.win || state.win.isDestroyed()) return;
   const es = uiSpanish();
@@ -165,4 +198,4 @@ function restoreAfterGame() {
   if (!running.length) showWindow();
 }
 
-Object.assign(module.exports, { ensureTray, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });
+Object.assign(module.exports, { ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });

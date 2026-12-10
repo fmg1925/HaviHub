@@ -3,7 +3,6 @@
 // brings pixel decorations in the game's style: pumpkins and bats, a string
 // of lights and square snow, a countdown and fireworks at midnight. Also the
 // hidden Halloween scare.
-import { isQuiet, requestFrame, cancelFrame } from "../lib/quiet.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui.jsx";
 import Icon from "./Icon.jsx";
@@ -549,72 +548,55 @@ function Sleigh() {
   ));
 }
 
-// square snowflakes, like the game's snow particles (computers without the game's files)
+// square snowflakes, like the game's snow particles (computers without the
+// game's files): a tile of flakes drawn once, then moved like the game's
+// sheet below, so nothing is redrawn while it falls
+let flakeTile = null;
+function flakeSheet() {
+  if (flakeTile) return flakeTile;
+  const size = 360;
+  const cv = document.createElement("canvas");
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff";
+  // spread out, never two flakes on top of each other, the edges left free
+  // so the tiles meet without seams
+  const cells = 4;
+  const step = size / cells;
+  for (let r = 0; r < cells; r++)
+    for (let c = 0; c < cells; c++) {
+      if ((r * 7 + c * 3) % 5 === 1) continue;
+      const s = 3 + ((r * 5 + c * 11) % 3);
+      const x = c * step + 6 + Math.random() * (step - 12 - s);
+      const y = r * step + 6 + Math.random() * (step - 12 - s);
+      g.fillRect(Math.round(x), Math.round(y), s, s);
+    }
+  flakeTile = { canvas: cv, url: cv.toDataURL("image/png") };
+  return flakeTile;
+}
+
+const FLAKE_LAYERS = [
+  [1, 0.8, 0.55, 12],
+  [0.75, 0.5, 0.32, -8],
+];
+
 function FlakeSnow() {
-  const ref = useRef(null);
-  useEffect(() => {
-    const cv = ref.current;
-    const g = cv.getContext("2d");
-    let w = 0;
-    let h = 0;
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      w = window.innerWidth;
-      h = window.innerHeight;
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    window.addEventListener("resize", resize);
-    const flakes = Array.from({ length: 52 }, () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      s: 3 + Math.floor(Math.random() * 3),
-      v: 0.35 + Math.random() * 0.6,
-      ph: Math.random() * 6.28,
-    }));
-    let raf = 0;
-    let fall = 0;
-    let last = performance.now();
-    const loop = (ts) => {
-      const dt = Math.min(3, (ts - last) / 16.7);
-      last = ts;
-      if (!isQuiet()) {
-        g.clearRect(0, 0, w, h);
-        g.fillStyle = "rgba(255,255,255,0.55)";
-        for (const f of flakes) {
-          f.y += f.v * dt;
-          f.ph += 0.015 * dt;
-          f.x += Math.sin(f.ph) * 0.25 * dt;
-          if (f.y > h + 4) {
-            f.y = -4;
-            f.x = Math.random() * w;
-          }
-          g.fillRect(Math.round(f.x), Math.round(f.y), f.s, f.s);
-        }
-      }
-      raf = requestFrame(loop);
-    };
-    raf = requestFrame(loop);
-    return () => {
-      cancelFrame(raf);
-      window.removeEventListener("resize", resize);
-    };
-  }, []);
-  return <canvas ref={ref} className="season-snow" aria-hidden="true" />;
+  const sheet = useMemo(flakeSheet, []);
+  return <GameSnow sheet={sheet} layers={FLAKE_LAYERS} />;
 }
 
 // The game's own snowfall: its sheet of flakes sliding down, a near layer and a
 // far one. Each layer is one picture moved by the graphics card (a CSS
 // animation): nothing is redrawn and no code runs while it falls.
-function GameSnow({ sheet }) {
+const GAME_LAYERS = [
+  [3, 1.5, 0.5, 14],
+  [2, 0.9, 0.26, -9],
+];
+
+function GameSnow({ sheet, layers = GAME_LAYERS }) {
   const W = sheet.canvas.width;
   const H = sheet.canvas.height;
-  const layers = [
-    [3, 1.5, 0.5, 14],
-    [2, 0.9, 0.26, -9],
-  ];
   return (
     <div className="season-snow" aria-hidden="true">
       {layers.map(([scale, speed, alpha, sway], i) => {
@@ -979,7 +961,7 @@ export function ScareNotice() {
   const key = scareNoticeKey();
   useEffect(() => {
     // after the first-start welcome (which needs the instances to know whether it is due)
-    if (season !== "halloween" || seasonPreview || !config || config.scareNotice === key || !config.layout || !app.instancesLoaded || needsWelcome(config, app.instances) || asked.current) return;
+    if (season !== "halloween" || seasonPreview || !config || config.scareNotice === key || !config.layout || !app.instancesLoaded || needsWelcome(config, app.instances) || config.tourPending || asked.current) return;
     if ((config.seasons || {}).scares === false) return;
     asked.current = true;
     const timer = setTimeout(async () => {
@@ -1272,7 +1254,8 @@ export default function SeasonLayer() {
           </button>
         </div>
       ) : null}
-      {notice && notice.season === season ? (
+      {/* not over the welcome or the tour: it waits until they end */}
+      {notice && notice.season === season && config && !config.tourPending && !needsWelcome(config, app.instances) ? (
         <SeasonNotice season={season} onClose={closeNotice} />
       ) : null}
     </>

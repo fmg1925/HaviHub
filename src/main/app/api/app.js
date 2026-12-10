@@ -12,9 +12,9 @@ const state = require('../state');
 const env = require('../env');
 const { defaultDataDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
-const { initPrism, need } = require('../services');
+const { initPrism, need, applyDownloadLimits, prepareEngineData } = require('../services');
 const { emit, pageReady } = require('../events');
-const { hideToTray, quitApp, closeAnswered, closeBehaviorAnswered } = require('../tray');
+const { hideToTray, quitApp, closeAnswered, closeBehaviorAnswered, refreshTrayMenu } = require('../tray');
 const { rezoom } = require('../window');
 const { gameSound } = require('../game-assets');
 const { syncLinuxMenu } = require('../linux-menu');
@@ -40,6 +40,7 @@ const handlers = {
     locale: systemLocale(),
     totalMemoryMb: Math.round(os.totalmem() / 1024 / 1024),
     cfKeySource: curseforgeKeySource(),
+    discordBuiltin: Boolean(require('../../buildinfo').DISCORD_APP_ID),
     cfBuiltin: Boolean(CF_BUILD_KEY),
     clockOffset: env.CLOCK_OFFSET,
   }),
@@ -50,6 +51,15 @@ const handlers = {
   'app.updateConfig': async (patch) => {
     await state.config.update(patch);
     emit('config:changed');
+    if (patch && 'language' in patch) refreshTrayMenu();
+    if (patch && ('discord' in patch || 'language' in patch)) require('../discord-presence').refresh();
+    // a smaller cache limit: trimmed now
+    if (patch && 'contentStore' in patch) require('../../contentStore').prune().catch((e) => console.error('store prune', e.message));
+    if (patch && 'downloads' in patch) {
+      applyDownloadLimits();
+      // the engine reads its settings when it starts: written now for its next start
+      if (state.ctx) prepareEngineData().catch((e) => console.error('engine data', e));
+    }
     if (patch && ('uiScale' in patch || 'autoScale' in patch)) {
       rezoom();
     }

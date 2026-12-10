@@ -126,6 +126,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('before-quit', () => {
     state.quitting = true;
+    require('./app/discord-presence').shutdown();
   });
   app.on('window-all-closed', () => {
     if (sleep.isAsleep() || BrowserWindow.getAllWindows().length) return; // put away in the tray, not closed

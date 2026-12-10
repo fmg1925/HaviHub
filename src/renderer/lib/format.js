@@ -80,3 +80,19 @@ export function compareVersions(a, b) {
   }
   return 0;
 }
+
+// the notice after reloading screenshots: what came and went, or nothing new
+export function shotsChange(r) {
+  if (!r) return t('Actualizado');
+  const parts = [];
+  if (r.added) parts.push(r.added === 1 ? t('1 captura nueva') : t('{n} capturas nuevas', { n: r.added }));
+  if (r.gone) parts.push(r.gone === 1 ? t('1 captura ya no está') : t('{n} capturas ya no están', { n: r.gone }));
+  return parts.length ? parts.join(' · ') : t('Capturas al día: no hay nuevas');
+}
+
+// the notice after looking for updates by hand
+export function updatesFound(r) {
+  if (!r) return null;
+  if (r.updates) return r.updates === 1 ? t('1 actualización disponible') : t('{n} actualizaciones disponibles', { n: r.updates });
+  return r.partial ? null : t('Todo está al día');
+}

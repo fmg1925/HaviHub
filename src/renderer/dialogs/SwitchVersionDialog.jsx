@@ -11,6 +11,7 @@ import { t } from '../lib/i18n.js';
 import { formatDate } from '../lib/format.js';
 import { renderBody } from '../lib/richText.js';
 import { showInstallResult } from '../lib/actions.js';
+import { SafeImg } from '../lib/images.jsx';
 
 const TYPE_LABEL = () => ({ release: t('Estable'), beta: t('Beta'), alpha: t('Alfa') });
 const TYPE_LETTER = { release: 'R', beta: 'B', alpha: 'A' };
@@ -105,7 +106,7 @@ export default function SwitchVersionDialog({ instance, kind, world, item, icon,
       onClose={() => onResolve(false)}
       title={
         <span className="sv-title">
-          {icon ? <img src={icon} alt="" className="sv-title-icon" /> : <Icon name="box" size={22} />}
+          <SafeImg src={icon} className="sv-title-icon" fallback={<Icon name="box" size={22} />} />
           {t('Cambiar versión')}
           <span className="muted sv-title-name">{item.name}</span>
         </span>

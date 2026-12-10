@@ -74,8 +74,6 @@ async function launch(userData, log) {
     // the Modrinth layout: its column of channels is already there behind the welcome
     await page.locator('.lp-choice', { hasText: 'Estilo Modrinth' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await page.locator('.welcome .cb-option', { hasText: 'Cerrarlo del todo' }).click();
-    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await page.waitForSelector('.welcome-socials .cb-option');
     check('E: the channels are there behind the welcome', (await page.locator('.mr-socials .mr-social').count()) === 6);
     // long enough for anything automatic to have started (the live check runs 4 s after the panel shows)
@@ -103,7 +101,7 @@ async function launch(userData, log) {
   const userData = path.join(work, 'F-userdata');
   const log = path.join(work, 'F.log');
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, welcomeDone: true, layout: 'modrinth', themePreset: 'modrinth', privacy: { socialAutoload: false, socialAsked: true } }));
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, welcomeDone: true, layout: 'modrinth', themePreset: 'modrinth', seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) /* this season's notice, already answered */, privacy: { socialAutoload: false, socialAsked: true } }));
   const { app, page, shot } = await launch(userData, log);
   try {
     await page.waitForSelector('.mr-socials .mr-social', { timeout: 30000 });
@@ -160,7 +158,7 @@ async function launch(userData, log) {
   const userData = path.join(work, 'G-userdata');
   const log = path.join(work, 'G.log');
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, welcomeDone: true, layout: 'modrinth', themePreset: 'modrinth' }));
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, welcomeDone: true, layout: 'modrinth', themePreset: 'modrinth', seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) /* this season's notice, already answered */ }));
   const { app, page, shot } = await launch(userData, log);
   try {
     await page.waitForSelector('.socials-ask .cb-option', { timeout: 30000 });

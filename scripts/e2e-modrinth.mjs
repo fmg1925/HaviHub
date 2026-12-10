@@ -24,7 +24,7 @@ const data = path.join(work, 'PrismLauncher');
 execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
 fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
 // no layout chosen yet: the picker comes first
-fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, tourDone: true }));
+fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, tourDone: true , seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) /* this season's notice, already answered */ }));
 
 // stand-in for the social networks' embeddable pages
 const embedsAsked = [];

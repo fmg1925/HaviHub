@@ -3319,10 +3319,11 @@
 }
 .carousel-arrow {
   position: absolute;
+  z-index: 5;
   top: 50%;
   transform: translateY(-50%);
-  width: 38px;
-  height: 38px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   background: rgba(30, 30, 30, 0.9);
   color: #fff;
@@ -5965,4 +5966,155 @@ body.col-resizing * {
 .env-override-name:hover {
   color: var(--accent);
   text-decoration: underline;
+}
+/* library filters (both layouts) */
+.lib-filter-cols {
+  display: flex;
+  gap: 4px;
+}
+.lib-filter-col {
+  min-width: 210px;
+}
+.lib-filter-col + .lib-filter-col {
+  border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+.lib-filter-versions {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.lib-filter .menu-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lib-filter .menu-check-row .checkbox {
+  flex: 1;
+  min-width: 0;
+}
+.lib-filter-n {
+  color: var(--text2);
+  font-size: 13px;
+  min-width: 18px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* a file locked on its version (never updated) */
+.locked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.locked-pill:hover {
+  background: rgba(var(--accent-rgb), 0.24);
+}
+.ctile-lock {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+}
+
+/* a project with no picture: its icon whole, over a blurred copy of itself.
+   The blur is drawn small and scaled up: the same look for far less work */
+.art-fb {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--surface2);
+}
+.art-fb-blur {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 25%;
+  height: 25%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(6px) saturate(1.5) brightness(0.7);
+  transform: scale(4.6);
+  transform-origin: 0 0;
+  margin: -3% 0 0 -3%;
+}
+.art-fb-icon {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  height: 58%;
+  max-height: 240px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  object-fit: contain;
+  border-radius: 16%;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.disc-card-img > img,
+.disc-card-img > .icon {
+  position: relative;
+}
+
+/* Discover: "Ver más" at the head of each row → Explore in that order */
+.disc-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  margin-right: 4px;
+  border-radius: 16px;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+  transition: background 0.15s;
+}
+.disc-more:hover {
+  background: var(--surface2);
+}
+.disc-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.disc-more-mr {
+  margin-right: 4px;
+}
+
+/* Ajustes → Launcher: what the shared files save */
+.store-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+.store-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg, 10px);
+  background: var(--surface2);
+}
+.store-stats strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.store-stats span {
+  font-size: 13px;
+  color: var(--text-muted);
 }

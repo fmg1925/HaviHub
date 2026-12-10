@@ -21,6 +21,8 @@ import { useInstaller } from '../pages/browseShared.jsx';
 import DropBar from '../components/DropBar.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
+import { LibraryFilterMenu, useLibraryFilters, applyFilters } from '../components/LibraryFilter.jsx';
+import { SafeImg } from '../lib/images.jsx';
 
 const LOADER_NAME = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' };
 export const loaderText = (inst) => (inst.loader ? LOADER_NAME[inst.loader.id] || inst.loader.name || inst.loader.id : 'Vanilla');
@@ -138,7 +140,7 @@ function PopularPacks() {
       <div className="mr-popular">
         {list.map((p) => (
           <div key={`${p.source}:${p.id}`} className="mr-card mr-pop-card" role="button" tabIndex={0} onClick={() => app.navigate({ page: 'project', source: p.source, id: p.id })}>
-            {p.icon ? <img src={p.icon} alt="" loading="lazy" /> : <span className="mr-pop-ph"><Icon name="box" size={28} /></span>}
+            <SafeImg src={p.icon} loading="lazy" fallback={<span className="mr-pop-ph"><Icon name="box" size={28} /></span>} />
             <span className="mr-pop-text">
               <strong>{p.title}</strong>
               <small>
@@ -248,6 +250,8 @@ export default function MrHome() {
   const sortMenu = useMenu();
   const size = useTileSize(app);
   const groupMenu = useMenu();
+  const filterMenu = useMenu();
+  const lf = useLibraryFilters(app);
   const importMenu = useMenu();
   const ctx = useInstanceContextMenu();
   const sort = (config && config.librarySort) || 'lastPlayed';
@@ -280,8 +284,9 @@ export default function MrHome() {
 
   const sections = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = sortInstances(q ? instances.filter((i) => i.name.toLowerCase().includes(q) || (i.mcVersion || '').includes(q)) : instances, sort);
-    if (groupBy === 'none') return [{ key: 'all', name: '', label: t('Todos los perfiles'), list }];
+    const narrowed = Boolean(q) || lf.count > 0;
+    const list = sortInstances(applyFilters(q ? instances.filter((i) => i.name.toLowerCase().includes(q) || (i.mcVersion || '').includes(q)) : instances, lf.filters, lf.shared), sort);
+    if (groupBy === 'none') return list.length || !narrowed ? [{ key: 'all', name: '', label: t('Todos los perfiles'), list }] : [];
     if (groupBy === 'loader') {
       const m = new Map();
       for (const i of list) {
@@ -303,8 +308,8 @@ export default function MrHome() {
     // by group: each group, then the profiles without one
     const out = groups.map((g) => ({ key: `g:${g}`, name: g, label: g, list: list.filter((i) => i.group === g), editable: true }));
     out.push({ key: 'g:', name: '', label: t('Sin grupo'), list: list.filter((i) => !i.group) });
-    return q ? out.filter((s) => s.list.length) : out;
-  }, [instances, groups, search, sort, groupBy, app.langVersion]);
+    return narrowed ? out.filter((s) => s.list.length) : out;
+  }, [instances, groups, search, sort, groupBy, lf.filters, lf.shared, app.langVersion]);
 
   const toggle = (k) =>
     setCollapsed((s) => {
@@ -338,6 +343,12 @@ export default function MrHome() {
           <button ref={groupMenu.anchor} className="mr-combo" onClick={groupMenu.toggle}>
             <span className="mr-combo-prefix">{t('Agrupar por:')}</span>
             {{ group: t('Grupo'), loader: t('Cargador'), version: t('Versión'), none: t('Nada') }[groupBy]}
+            <Icon name="chevronDown" size={16} />
+          </button>
+          <button ref={filterMenu.anchor} className={`mr-combo ${lf.count ? 'on' : ''}`} data-tour="filter" onClick={filterMenu.toggle}>
+            <Icon name="filter" size={16} />
+            {t('Filtrar')}
+            {lf.count ? <span className="mr-combo-count">{lf.count}</span> : null}
             <Icon name="chevronDown" size={16} />
           </button>
           <TileSize size={size} variant="mr" />
@@ -375,6 +386,9 @@ export default function MrHome() {
             ].map(([v, l]) => (
               <MenuItem key={v} label={l} checked={groupBy === v} onClick={() => (groupMenu.close(), app.updateConfig({ libraryGroupBy: v }))} />
             ))}
+          </Popover>
+          <Popover anchor={filterMenu.anchor} open={filterMenu.open} onClose={filterMenu.close} className="menu mr-pop filter-menu">
+            <LibraryFilterMenu instances={instances} lf={lf} />
           </Popover>
           <Popover anchor={importMenu.anchor} open={importMenu.open} onClose={importMenu.close} align="right" className="menu mr-pop">
             <MenuItem icon="cube" label={t('Desde otro launcher…')} hint={t('CurseForge, Modrinth o Prism Launcher')} onClick={() => (importMenu.close(), app.openDialog(ImportLaunchersDialog, {}))} />
@@ -419,7 +433,20 @@ export default function MrHome() {
                 canEdit={Boolean(s.editable)}
               />
             ))}
-            {!sections.length ? <p className="muted">{t('Sin resultados')}</p> : null}
+            {!sections.length ? (
+              lf.count && !search.trim() ? (
+                <div className="mr-empty">
+                  <Icon name="filter" size={40} />
+                  <strong>{t('Ningún perfil coincide con los filtros')}</strong>
+                  <button className="mr-btn" onClick={lf.clear}>
+                    <Icon name="x" size={18} />
+                    {t('Quitar filtros')}
+                  </button>
+                </div>
+              ) : (
+                <p className="muted">{t('Sin resultados')}</p>
+              )
+            ) : null}
           </div>
         )}
       </section>

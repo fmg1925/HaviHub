@@ -53,6 +53,22 @@ async function readMetadata(indexDir) {
   return byFile;
 }
 
+const LOCKS_FILE = 'havihub-locked.json';
+async function readLocks(indexDir) {
+  try {
+    const list = JSON.parse(await fsp.readFile(path.join(indexDir, LOCKS_FILE), 'utf8'));
+    return new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').map((x) => x.toLowerCase()));
+  } catch {
+    return new Set();
+  }
+}
+async function writeLocks(indexDir, set) {
+  const file = path.join(indexDir, LOCKS_FILE);
+  if (!set.size) return fsp.rm(file, { force: true });
+  await fsp.mkdir(indexDir, { recursive: true });
+  await fsp.writeFile(file, JSON.stringify([...set].sort(), null, 2));
+}
+
 function tomlString(s) {
   return "'" + String(s).replace(/'/g, "’") + "'";
 }
@@ -306,6 +322,7 @@ class Content {
     const folder = await this.folderFor(id, kind, opts);
     const indexDir = this.indexDirFor(folder, kind);
     const meta = await readMetadata(indexDir);
+    const pinned = await readLocks(indexDir);
     const cache = await this.loadCache();
     const items = [];
     for (const ent of await listDir(folder)) {
@@ -366,6 +383,8 @@ class Content {
         icon: info.icon || null,
         env,
         modId: info.modId || '',
+        // never updated (Prism's own lock for files with metadata, ours for the rest)
+        locked: Boolean((m && m.lockUpdate) || pinned.has(baseName.toLowerCase())),
         meta: m
           ? { provider: m.provider, projectId: m.projectId, fileId: m.fileId, slug: m.slug, releaseType: m.releaseType, lockUpdate: m.lockUpdate, mcVersions: m.mcVersions, hash: m.download.hash, hashFormat: m.download['hash-format'] }
           : null,
@@ -392,6 +411,8 @@ class Content {
     if (trashFn) await trashFn(full).catch(() => fsp.rm(full, { recursive: true, force: true }));
     else await fsp.rm(full, { recursive: true, force: true });
     if (m && path.dirname(m.metaFile) === this.indexDirFor(folder, kind)) await fsp.rm(m.metaFile, { force: true });
+    const pinned = await readLocks(this.indexDirFor(folder, kind));
+    if (pinned.delete(baseName.toLowerCase())) await writeLocks(this.indexDirFor(folder, kind), pinned);
   }
 
   async addFiles(id, kind, files, opts = {}) {
@@ -404,6 +425,28 @@ class Content {
       added.push(path.basename(f));
     }
     return added;
+  }
+
+  // Lock a file so that update checks and "Actualizar todo" leave it as it is.
+  // With metadata the lock goes in its .pw.toml, as Prism Launcher does (and
+  // Prism honors it); without, in .index/havihub-locked.json.
+  async setLocked(id, kind, fileName, locked, opts = {}) {
+    const folder = await this.folderFor(id, kind, opts);
+    await resolveInside(folder, fileName); // a name inside the folder
+    const baseName = (fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName).toLowerCase();
+    const indexDir = this.indexDirFor(folder, kind);
+    const m = (await readMetadata(indexDir)).get(baseName);
+    const pinned = await readLocks(indexDir);
+    if (m) {
+      const text = await fsp.readFile(m.metaFile, 'utf8');
+      const line = `x-prismlauncher-lock-update = ${locked ? 'true' : 'false'}`;
+      const next = /^x-prismlauncher-lock-update\s*=.*$/m.test(text) ? text.replace(/^x-prismlauncher-lock-update\s*=.*$/m, line) : text.replace(/^(filename\s*=.*)$/m, `$1\n${line}`);
+      await fsp.writeFile(m.metaFile, next);
+      pinned.delete(baseName);
+    } else if (locked) pinned.add(baseName);
+    else pinned.delete(baseName);
+    await writeLocks(indexDir, pinned);
+    return Boolean(locked);
   }
 
   async metadataFor(id, kind, opts = {}) {

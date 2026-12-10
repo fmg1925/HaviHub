@@ -9,6 +9,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { runUpdates } from '../lib/updates.js';
 import { Changelog, useChangelog, VersionTypeBadge } from './SwitchVersionDialog.jsx';
+import { SafeImg } from '../lib/images.jsx';
 
 function RowChangelog({ upd }) {
   const log = useChangelog(upd.source, upd.projectId, { id: upd.versionId, changelog: upd.changelog });
@@ -39,7 +40,7 @@ function UpdateRow({ entry, checked, onCheck, target, onTarget, instance, kind, 
       <div className={`up-row ${checked ? '' : 'off'}`}>
         {single ? null : <Checkbox checked={checked} onChange={onCheck} label="" />}
         <span className="up-name">
-          {icon ? <img loading="lazy" decoding="async" src={icon} alt="" /> : <span className="up-icon-ph"><Icon name="box" size={20} /></span>}
+          <SafeImg loading="lazy" decoding="async" src={icon} fallback={<span className="up-icon-ph"><Icon name="box" size={20} /></span>} />
           <strong title={item.name}>{item.name}</strong>
         </span>
         <span className="up-from" title={item.fileName}>

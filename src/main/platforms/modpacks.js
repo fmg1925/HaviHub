@@ -7,6 +7,7 @@ const { modrinth } = require('./modrinth');
 const { curseforge, CLASS_TYPES } = require('./curseforge');
 const { alternativeUrl, blockedEntry } = require('./blocked');
 const http = require('../util/http');
+const store = require('../contentStore');
 const zip = require('../util/zip');
 const { hashFileMulti, curseFingerprint } = require('../util/hash');
 const { IniFile } = require('../util/ini');
@@ -25,7 +26,7 @@ const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', f
 // any file of this computer into the profile (and on Windows, file://server/…
 // would connect to that server with the person's credentials). The addresses
 // are mirrors, tried in order, and the strongest hash the pack gives decides.
-async function downloadPackFile(f, dest) {
+async function downloadPackFile(f, dest, shared = false) {
   const urls = (Array.isArray(f.downloads) ? f.downloads : []).filter((u) => typeof u === 'string' && /^https:\/\//i.test(u));
   if (!urls.length) throw new UserError('El modpack no indica una dirección HTTPS para este archivo');
   const hashes = f.hashes || {};
@@ -33,7 +34,8 @@ async function downloadPackFile(f, dest) {
   let lastError;
   for (const url of urls) {
     try {
-      return await http.download(url, dest, check);
+      // mods, resource packs and shaders: from the shared store when it has them
+      return shared ? await store.download(url, dest, { ...check, sha1: hashes.sha1 }) : await http.download(url, dest, check);
     } catch (e) {
       if (e && e.code === 'CANCELLED') throw e;
       lastError = e;
@@ -49,6 +51,7 @@ class Modpacks {
     this.tasks = tasks;
     this.appConfig = appConfig;
     this.emit = emit;
+    this.fetched = new Map();
   }
 
   async tempFile(name) {
@@ -66,27 +69,140 @@ class Modpacks {
   }
 
   // ---------- install from platforms ----------
-  async install({ source, projectId, versionId, name, group, icon }) {
-    return this.tasks.run(name ? tr('Instalando modpack {name}', { name }) : tr('Instalando modpack'), { kind: 'modpack' }, async (task) => {
-      if (source === 'curseforge') {
-        const file = versionId ? await curseforge.file(projectId, versionId) : (await curseforge.files(projectId, { pageSize: 20 })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
-        if (!file) throw new UserError('No se encontró una versión del modpack');
-        const f = file.files[0];
-        if (!f.url) throw new UserError('El autor de este modpack no permite descargarlo desde otras apps. Descárgalo desde CurseForge e impórtalo.');
-        const tmp = await this.tempFile(f.filename);
-        task.progress(0, tr('Descargando modpack…'));
-        await http.download(f.url, tmp, { onProgress: (r, t) => task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
-        return this.installCurseZip(tmp, { task, name, group, icon, managed: { id: projectId, versionId: file.id, versionName: file.name } });
-      }
+  // The pack file of a modpack on Modrinth or CurseForge, downloaded once: the
+  // list of its content (contents) and the install that follows use the same.
+  async fetchPack({ source, projectId, versionId }, task) {
+    const key = `${source}:${projectId}:${versionId || ''}`;
+    const kept = this.fetched.get(key);
+    if (kept && (await exists(kept.file))) return kept;
+    let out;
+    if (source === 'curseforge') {
+      const file = versionId ? await curseforge.file(projectId, versionId) : (await curseforge.files(projectId, { pageSize: 20 })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+      if (!file) throw new UserError('No se encontró una versión del modpack');
+      const f = file.files[0];
+      if (!f.url) throw new UserError('El autor de este modpack no permite descargarlo desde otras apps. Descárgalo desde CurseForge e impórtalo.');
+      const tmp = await this.tempFile(f.filename);
+      if (task) task.progress(0, tr('Descargando modpack…'));
+      await http.download(f.url, tmp, { onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
+      out = { file: tmp, format: 'curseforge', managed: { id: projectId, versionId: file.id, versionName: file.name } };
+    } else {
       const versions = versionId ? [await modrinth.version(versionId)] : await modrinth.versions(projectId, {});
       const v = versions.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
       if (!v) throw new UserError('No se encontró una versión del modpack');
       const f = v.files.find((x) => x.primary) || v.files[0];
       const tmp = await this.tempFile(f.filename);
-      task.progress(0, tr('Descargando modpack…'));
-      await http.download(f.url, tmp, { hash: f.hashes.sha1, hashAlgo: 'sha1', onProgress: (r, t) => task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
-      return this.installMrpack(tmp, { task, name, group, icon, managed: { id: projectId, versionId: v.id, versionName: v.versionNumber } });
+      if (task) task.progress(0, tr('Descargando modpack…'));
+      await http.download(f.url, tmp, { hash: f.hashes.sha1, hashAlgo: 'sha1', onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
+      out = { file: tmp, format: 'modrinth', managed: { id: projectId, versionId: v.id, versionName: v.versionNumber } };
+    }
+    this.fetched.set(key, out);
+    // packs looked at and not installed (the dialog was cancelled): only the last few are kept
+    while (this.fetched.size > 3) {
+      const [oldKey, old] = this.fetched.entries().next().value;
+      this.fetched.delete(oldKey);
+      await fsp.rm(path.dirname(old.file), { recursive: true, force: true }).catch(() => {});
+    }
+    return out;
+  }
+
+  // exclude: keys from contents() the person unchecked
+  async install({ source, projectId, versionId, name, group, icon, exclude }) {
+    return this.tasks.run(name ? tr('Instalando modpack {name}', { name }) : tr('Instalando modpack'), { kind: 'modpack' }, async (task) => {
+      const key = `${source}:${projectId}:${versionId || ''}`;
+      const pack = await this.fetchPack({ source, projectId, versionId }, task);
+      const opts = { task, name, group, icon, managed: pack.managed, exclude };
+      try {
+        return pack.format === 'curseforge' ? await this.installCurseZip(pack.file, opts) : await this.installMrpack(pack.file, opts);
+      } finally {
+        this.fetched.delete(key);
+        await fsp.rm(path.dirname(pack.file), { recursive: true, force: true }).catch(() => {});
+      }
     });
+  }
+
+  // What a modpack brings, to choose before installing it: every mod,
+  // resource pack and shader, from its list and its own folders (overrides).
+  // Each entry: { key, name, file, folder, size, optional }.
+  async contents({ source, projectId, versionId, file }) {
+    const run = async (task) => {
+      const pack = file ? { file, format: (await zip.readEntry(file, 'modrinth.index.json')) ? 'modrinth' : 'curseforge' } : await this.fetchPack({ source, projectId, versionId }, task);
+      const entries = [];
+      let prefixes;
+      if (pack.format === 'modrinth') {
+        const index = JSON.parse((await zip.readEntry(pack.file, 'modrinth.index.json')).toString('utf8'));
+        for (const f of index.files || []) {
+          const rel = safeRelPath(f.path);
+          if (!rel || (f.env && f.env.client === 'unsupported')) continue;
+          const parts = rel.split('/');
+          entries.push({ key: f.path, name: parts[parts.length - 1].replace(/\.(jar|zip)$/i, ''), file: parts[parts.length - 1], folder: parts.length > 1 ? parts[0] : '', size: Number(f.fileSize) || 0, optional: Boolean(f.env && f.env.client === 'optional'), sha1: f.hashes && typeof f.hashes.sha1 === 'string' ? f.hashes.sha1 : '' });
+        }
+        // names and icons of the projects, from Modrinth (only nicer: the file names stay if it can't say)
+        try {
+          const withHash = entries.filter((e) => e.sha1);
+          const byHash = withHash.length ? await modrinth.versionsByHash(withHash.map((e) => e.sha1), 'sha1') : {};
+          const ids = [...new Set(Object.values(byHash).map((v) => v.projectId))];
+          const projects = new Map();
+          for (let i = 0; i < ids.length; i += 200) for (const pr of await modrinth.projects(ids.slice(i, i + 200))) projects.set(pr.id, pr);
+          for (const e of withHash) {
+            const v = byHash[e.sha1];
+            const pr = v && projects.get(v.projectId);
+            if (!pr) continue;
+            e.name = pr.title || e.name;
+            if (pr.icon && /^https:/.test(pr.icon)) e.icon = pr.icon;
+          }
+        } catch {
+          /* offline or Modrinth down */
+        }
+        for (const e of entries) delete e.sha1;
+        prefixes = ['overrides/', 'client-overrides/'];
+      } else {
+        const manifest = JSON.parse((await zip.readEntry(pack.file, 'manifest.json')).toString('utf8'));
+        const wanted = (manifest.files || []).filter((f) => f.required !== false);
+        if (wanted.length && curseforge.hasKey()) {
+          const files = [];
+          for (let i = 0; i < wanted.length; i += 500) files.push(...(await curseforge.filesByIds(wanted.slice(i, i + 500).map((e) => e.fileID))));
+          const mods = [];
+          const modIds = [...new Set(files.map((f) => f.projectId))];
+          for (let i = 0; i < modIds.length; i += 500) mods.push(...(await curseforge.mods(modIds.slice(i, i + 500))));
+          const modById = new Map(mods.map((m) => [String(m.id), m]));
+          for (const fv of files) {
+            const f = fv.files[0] || {};
+            const mod = modById.get(String(fv.projectId));
+            const type = mod ? CLASS_TYPES[mod.classId] || 'mod' : 'mod';
+            entries.push({ key: String(fv.id), name: mod ? mod.title : f.filename, file: f.filename || '', folder: { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' }[type] || 'mods', size: Number(f.size) || 0, icon: mod && mod.icon && /^https:/.test(mod.icon) ? mod.icon : null, optional: false });
+          }
+        }
+        prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
+      }
+      // mods, resource packs and shaders the pack carries in its own folders
+      for (const n of await zip.listEntries(pack.file)) {
+        const prefix = prefixes.find((p) => n.startsWith(p));
+        if (!prefix || /[/\\]$/.test(n)) continue;
+        const rel = safeRelPath(n.slice(prefix.length));
+        if (!rel || !/^(mods|resourcepacks|shaderpacks)\/[^/]+\.(jar|zip)$/i.test(rel)) continue;
+        const base = rel.split('/')[1];
+        if (entries.some((e) => e.key === `o:${rel}`)) continue;
+        entries.push({ key: `o:${rel}`, name: base.replace(/\.(jar|zip)$/i, ''), file: base, folder: rel.split('/')[0], size: 0, optional: false });
+      }
+      entries.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      return { format: pack.format, entries };
+    };
+    if (file) return run(null);
+    return this.tasks.run(tr('Leyendo el contenido del modpack'), { kind: 'modpack' }, run);
+  }
+
+  // what the person left out of a pack: not downloaded, and taken out of its own folders
+  async dropExcluded(game, exclude, root) {
+    const list = [...(exclude || [])];
+    for (const k of list) {
+      if (!String(k).startsWith('o:')) continue;
+      const rel = safeRelPath(String(k).slice(2));
+      if (!rel) continue;
+      const target = await resolveRelInside(game, rel).catch(() => null);
+      if (target) await fsp.rm(target, { force: true }).catch(() => {});
+    }
+    // kept next to the profile: what was left out, for whoever looks later
+    if (list.length && root) await writeJson(path.join(root, '.havihub-pack-excluded.json'), list).catch(() => {});
   }
 
   async createShell({ name, mcVersion, loader, loaderVersion, group, iconPng, managed, managedType }) {
@@ -133,7 +249,8 @@ class Modpacks {
     };
   }
 
-  async installMrpack(file, { task, name, group, icon, managed } = {}) {
+  async installMrpack(file, { task, name, group, icon, managed, exclude } = {}) {
+    const skip = new Set(exclude || []);
     const idxBuf = await zip.readEntry(file, 'modrinth.index.json');
     if (!idxBuf) throw new UserError('El archivo no es un modpack de Modrinth válido');
     const index = JSON.parse(idxBuf.toString('utf8'));
@@ -168,15 +285,15 @@ class Modpacks {
     }
     const game = gameDirOf(root);
     try {
-      const files = (index.files || []).filter((f) => !(f.env && f.env.client === 'unsupported'));
+      const files = (index.files || []).filter((f) => !(f.env && f.env.client === 'unsupported') && !skip.has(f.path));
       let done = 0;
       const failed = [];
-      await http.pool(files, 6, async (f) => {
+      await http.pool(files, 'downloads', async (f) => {
         const rel = safeRelPath(f.path);
         if (!rel) return;
         try {
           const dest = await resolveRelInside(game, rel);
-          await downloadPackFile(f, dest);
+          await downloadPackFile(f, dest, store.SHARED_DIRS.includes(rel.split(/[\\/]/)[0]));
         } catch (e) {
           failed.push({ title: rel, reason: e.message });
         }
@@ -186,6 +303,7 @@ class Modpacks {
       if (task) task.progress(0.92, tr('Copiando configuración…'));
       await zip.extractPrefix(file, 'overrides/', game);
       await zip.extractPrefix(file, 'client-overrides/', game);
+      await this.dropExcluded(game, skip, root);
       await this.instances.writeDefaultOptions(game);
       const keys = await this.packKeys(id, file, ['overrides/', 'client-overrides/'], packName);
       this.emit('instances:changed', {});
@@ -196,7 +314,8 @@ class Modpacks {
     }
   }
 
-  async installCurseZip(file, { task, name, group, icon, managed } = {}) {
+  async installCurseZip(file, { task, name, group, icon, managed, exclude } = {}) {
+    const skip = new Set(exclude || []);
     const mBuf = await zip.readEntry(file, 'manifest.json');
     if (!mBuf) throw new UserError('El archivo no es un modpack de CurseForge válido');
     const manifest = JSON.parse(mBuf.toString('utf8'));
@@ -235,7 +354,7 @@ class Modpacks {
     const game = gameDirOf(root);
     const blocked = [];
     const failed = [];
-    const entries = (manifest.files || []).filter((f) => f.required !== false);
+    const entries = (manifest.files || []).filter((f) => f.required !== false && !skip.has(String(f.fileID)));
     if (entries.length) {
       if (!curseforge.hasKey()) {
         failed.push({ title: tr('{n} archivos', { n: entries.length }), reason: tr('Falta la API key de CurseForge para descargar los mods del modpack') });
@@ -248,7 +367,7 @@ class Modpacks {
         for (let i = 0; i < modIds.length; i += 500) mods.push(...(await curseforge.mods(modIds.slice(i, i + 500))));
         const modById = new Map(mods.map((m) => [String(m.id), m]));
         let done = 0;
-        await http.pool(files, 6, async (fv) => {
+        await http.pool(files, 'downloads', async (fv) => {
           const f = fv.files[0];
           const mod = modById.get(fv.projectId);
           const type = mod ? CLASS_TYPES[mod.classId] || 'mod' : 'mod';
@@ -272,6 +391,7 @@ class Modpacks {
     if (task) task.progress(0.92, tr('Copiando configuración…'));
     const overrides = (manifest.overrides || 'overrides').replace(/\/?$/, '/');
     await zip.extractPrefix(file, overrides, game);
+    await this.dropExcluded(game, skip, root);
     await this.instances.writeDefaultOptions(game);
     const keys = await this.packKeys(id, file, [overrides], packName);
     this.emit('instances:changed', {});
@@ -392,7 +512,8 @@ class Modpacks {
     const f = fv.files[0];
     const from = url || f.url || (await alternativeUrl(fv, f));
     if (!from) throw new UserError('No hay de dónde descargar {file}', { file: f.filename });
-    await http.download(from, await resolveInside(path.join(game, folder), f.filename), { hash: f.hashes.sha1, hashAlgo: 'sha1' });
+    const get = store.SHARED_DIRS.includes(folder) ? store.download : http.download;
+    await get(from, await resolveInside(path.join(game, folder), f.filename), { hash: f.hashes.sha1, hashAlgo: 'sha1' });
     if (folder !== 'saves' && this.appConfig.get().writePrismMetadata) {
       const indexDir = folder === 'shaderpacks' ? path.join(game, folder) : path.join(game, folder, '.index');
       await writeMetadata(indexDir, {

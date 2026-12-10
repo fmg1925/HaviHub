@@ -11,6 +11,8 @@ import { showInstallResult } from '../../lib/actions.js';
 import SwitchVersionDialog from '../../dialogs/SwitchVersionDialog.jsx';
 import { updateProjects } from '../../lib/updateProjects.js';
 import { downServices } from '../browseShared.jsx';
+import RefreshButton from '../../components/RefreshButton.jsx';
+import { updatesFound } from '../../lib/format.js';
 
 const KIND_TYPE = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack' };
 
@@ -116,6 +118,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
         setUpdates(r ? r.updates : {});
         const down = downServices(r && r.errors);
         if (down.length) app.toast(t('No se pudo consultar {s}: se muestran las actualizaciones disponibles.', { s: down.join(' / ') }), { type: 'warning' });
+        return { updates: Object.keys((r && r.updates) || {}).length, partial: down.length > 0 };
       } catch (e) {
         if (force) app.showError(e);
       } finally {
@@ -216,6 +219,20 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     load();
   };
 
+  // a locked file stays on its version: update checks and "Actualizar todo" skip it
+  const setLocked = async (list, locked) => {
+    const names = list.map((i) => i.fileName);
+    setItems((l) => l.map((i) => (names.includes(i.fileName) ? { ...i, locked } : i)));
+    if (locked) setUpdates((u) => Object.fromEntries(Object.entries(u).filter(([f]) => !names.includes(f))));
+    try {
+      await call('content.setLocked', instance.id, kind, names, locked, opts);
+      app.toast(locked ? (names.length === 1 ? t('{name} queda en esta versión: no se actualizará.', { name: list[0].name }) : t('{n} elementos quedan en su versión.', { n: names.length })) : t('Se volverá a buscar actualizaciones para {name}.', { name: names.length === 1 ? list[0].name : t('{n} elementos', { n: names.length }) }), { type: 'success' });
+    } catch (e) {
+      app.showError(e);
+    }
+    load();
+  };
+
   // one update: the same as Update all, for this one
   const updateOne = async (item) => {
     const u = updates[item.fileName];
@@ -291,6 +308,13 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   const actionOf = (item) => {
     const upd = updates[item.fileName];
     if (updating.has(item.fileName)) return <Spinner size={22} />;
+    if (item.locked)
+      return (
+        <button className="locked-pill" onClick={() => setLocked([item], false)} data-tip={t('Fijada: no se actualiza. Clic para volver a actualizarla.')}>
+          <Icon name="lock" size={15} />
+          {t('Fijada')}
+        </button>
+      );
     if (upd)
       return (
         <Button variant="outline" size="md" onClick={() => updateOne(item)} title={t('Nueva versión: {v}', { v: upd.versionNumber || '' })}>
@@ -348,7 +372,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
         if (paths.length) addFiles(paths);
       }}
     >
-      <div className="content-toolbar">
+      <div className="content-toolbar" data-tour="content-bar">
         {selItems.length ? (
           <div className="bulk-bar">
             <span className="bulk-count">{t('{n} seleccionados', { n: selItems.length })}</span>
@@ -362,6 +386,17 @@ export default function ContentTab({ instance, kind, world, onCount }) {
               <Button size="sm" variant="secondary" icon="update" onClick={() => updateAll(selItems)}>
                 {t('Actualizar')}
               </Button>
+            ) : null}
+            {selItems.some((i) => !i.isDir) ? (
+              selItems.every((i) => i.locked || i.isDir) ? (
+                <Button size="sm" variant="secondary" icon="lock" onClick={() => setLocked(selItems.filter((i) => !i.isDir), false)}>
+                  {t('Dejar de fijar')}
+                </Button>
+              ) : (
+                <Button size="sm" variant="secondary" icon="lock" onClick={() => setLocked(selItems.filter((i) => !i.isDir), true)}>
+                  {t('Fijar versión')}
+                </Button>
+              )
             ) : null}
             <Button size="sm" variant="danger" icon="trash" onClick={() => remove(selItems)}>
               {t('Eliminar')}
@@ -393,7 +428,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
             <Icon name="columns" size={25} />
           </button>
         ) : null}
-        <IconButton className="tool-btn" icon="refresh" size={30} title={t('Buscar actualizaciones')} onClick={() => (load(), check(true))} />
+        <RefreshButton className="tool-btn" size={30} title={t('Buscar actualizaciones')} onRefresh={() => Promise.all([load(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
         <IconButton className="tool-btn" icon="folder" size={26} title={t('Abrir carpeta')} onClick={() => call('app.openPath', folder).catch(() => call('content.openFolder', instance.id, kind, opts))} />
 
         <Popover anchor={viewMenu.anchor} open={viewMenu.open} onClose={viewMenu.close} align="right" className="menu view-menu">
@@ -527,6 +562,11 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                       <Icon name="eyeOff" size={18} />
                     </span>
                   ) : null}
+                  {item.locked ? (
+                    <span className="ctile-lock" data-tip={t('Fijada: no se actualiza')}>
+                      <Icon name="lock" size={16} />
+                    </span>
+                  ) : null}
                 </div>
                 <button
                   className="inst-check ctile-check"
@@ -617,6 +657,13 @@ export default function ContentTab({ instance, kind, world, onCount }) {
           <MenuItem icon={rowMenu.data.enabled ? 'eyeOff' : 'check'} label={rowMenu.data.enabled ? t('Desactivar') : t('Activar')} onClick={() => (rowMenu.close(), toggle(rowMenu.data, !rowMenu.data.enabled))} />
           {updates[rowMenu.data.fileName] ? <MenuItem icon="download" label={t('Actualizar')} onClick={() => (rowMenu.close(), updateOne(rowMenu.data))} /> : null}
           {!rowMenu.data.isDir ? <MenuItem icon="swap" label={t('Cambiar versión…')} onClick={() => (rowMenu.close(), switchVersion(rowMenu.data))} /> : null}
+          {!rowMenu.data.isDir ? (
+            <MenuItem
+              icon="lock"
+              label={rowMenu.data.locked ? t('Dejar de fijar') : t('Fijar versión (no actualizar)')}
+              onClick={() => (rowMenu.close(), setLocked([rowMenu.data], !rowMenu.data.locked))}
+            />
+          ) : null}
           {rowMenu.data.meta ? (
             <MenuItem
               icon="external"

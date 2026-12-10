@@ -8,14 +8,33 @@ import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
 import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote } from './browseShared.jsx';
 import { MrTabs } from '../modrinth/MrInstance.jsx';
+import { SafeImg, probe, isBad, useBrokenImages } from '../lib/images.jsx';
+import { cacheGet, cachePut } from '../lib/pageCache.js';
+
+// the project's big picture, unless it is missing or did not load
+const picOf = (x) => (x && x.featuredImage && !isBad(x.featuredImage) ? x.featuredImage : null);
 
 // The big pictures, one at a time. Going to the next or the previous one
 // (arrows, dots, the pictures at the sides, or every 8 seconds) the picture
 // glides over to its side as the new one comes in, and its words follow.
+// No picture of its own: its icon whole, over a blurred copy of itself that
+// fills the space (used wherever a project's picture is missing)
+export function IconArt({ icon, showIcon = true }) {
+  useBrokenImages();
+  if (!icon || isBad(icon)) return <div className="art-fb empty" aria-hidden />;
+  return (
+    <div className="art-fb" aria-hidden>
+      <div className="art-fb-blur" style={{ backgroundImage: `url("${icon}")` }} />
+      {showIcon ? <SafeImg className="art-fb-icon" src={icon} decoding="async" /> : null}
+    </div>
+  );
+}
+
 function Carousel({ items, onOpen, onInstall, busy }) {
   const [i, setI] = useState(0);
   const [leaving, setLeaving] = useState(null); // { idx, dir, key }
   const timer = useRef(null);
+  useBrokenImages();
   const n = items.length;
   const cur = n ? i % n : 0;
   const go = (to, dir) => {
@@ -37,21 +56,22 @@ function Carousel({ items, onOpen, onInstall, busy }) {
   }, [leaving]);
   // the pictures next to this one, ready before they are wanted
   useEffect(() => {
-    for (const d of [1, -1, 2]) {
+    for (const d of [0, 1, -1, 2]) {
       const x = items[(cur + d + n) % n];
-      if (x && x.featuredImage) new Image().src = x.featuredImage;
+      if (x) probe(x.featuredImage);
     }
   }, [cur, n]);
   if (!n) return null;
   const p = items[cur];
   const prev = items[(cur - 1 + n) % n];
   const next = items[(cur + 1) % n];
-  const bg = (x) => (x && x.featuredImage ? `url("${x.featuredImage}")` : undefined);
+  const bg = (x) => (picOf(x) ? `url("${picOf(x)}")` : undefined);
   const slide = (x, cls, key) => (
     <div key={key} className={`carousel-card ${cls}`} style={{ backgroundImage: bg(x) }} onClick={cls.startsWith('leave') ? undefined : () => onOpen(x)} aria-hidden={cls.startsWith('leave') || undefined}>
+      {!picOf(x) ? <IconArt icon={x.icon} /> : null}
       <div className="carousel-shade" />
       <div className="carousel-head">
-        {x.icon ? <img loading="lazy" decoding="async" src={x.icon} alt="" /> : null}
+        <SafeImg loading="lazy" decoding="async" src={x.icon} />
         <div>
           <h2>{x.title}</h2>
           <span>{x.author}</span>
@@ -90,17 +110,23 @@ function Carousel({ items, onOpen, onInstall, busy }) {
   return (
     <div className="carousel">
       <div className="carousel-stage">
-        <div key={`p${cur}`} className="carousel-peek left" style={{ backgroundImage: bg(prev) }} onClick={() => step(-1)} />
+        <div key={`p${cur}`} className="carousel-peek left" style={{ backgroundImage: bg(prev) }} onClick={() => step(-1)}>
+          {prev && !picOf(prev) ? <IconArt icon={prev.icon} showIcon={false} /> : null}
+        </div>
         <div className="carousel-main">
           {leaving && items[leaving.idx] ? slide(items[leaving.idx], `leave ${leaving.dir}`, `l${leaving.key}`) : null}
           {slide(p, leaving ? `enter ${leaving.dir}` : '', `c${cur}`)}
         </div>
-        <div key={`n${cur}`} className="carousel-peek right" style={{ backgroundImage: bg(next) }} onClick={() => step(1)} />
-        <button className="carousel-arrow left" onClick={() => step(-1)} aria-label={t('Anterior')}>
-          <Icon name="chevronLeft" size={22} />
+        <div key={`n${cur}`} className="carousel-peek right" style={{ backgroundImage: bg(next) }} onClick={() => step(1)}>
+          {next && !picOf(next) ? <IconArt icon={next.icon} showIcon={false} /> : null}
+        </div>
+        {/* above the cards, also while one slides in: a quick second click is
+            still an arrow, never the card under it */}
+        <button className="carousel-arrow left" onClick={(e) => (e.stopPropagation(), step(-1))} onDoubleClick={(e) => e.stopPropagation()} aria-label={t('Anterior')}>
+          <Icon name="chevronLeft" size={30} />
         </button>
-        <button className="carousel-arrow right" onClick={() => step(1)} aria-label={t('Siguiente')}>
-          <Icon name="chevronRight" size={22} />
+        <button className="carousel-arrow right" onClick={(e) => (e.stopPropagation(), step(1))} onDoubleClick={(e) => e.stopPropagation()} aria-label={t('Siguiente')}>
+          <Icon name="chevronRight" size={30} />
         </button>
       </div>
       <div className="carousel-dots">
@@ -114,8 +140,13 @@ function Carousel({ items, onOpen, onInstall, busy }) {
 
 // A row of cards. On hover a card's picture gets shorter and "Install" appears
 // under the name, the way the CurseForge app does it.
-function Row({ title, items, onOpen, onInstall, busy }) {
+function Row({ title, items, onOpen, onInstall, busy, onMore, mr }) {
   const ref = useRef(null);
+  useBrokenImages();
+  // learn which pictures are broken (the cards would load them anyway)
+  useEffect(() => {
+    for (const p of items || []) probe(p.featuredImage);
+  }, [items]);
   if (!items || !items.length) return null;
   const scroll = (d) => ref.current && ref.current.scrollBy({ left: d * ref.current.clientWidth * 0.8, behavior: 'smooth' });
   return (
@@ -123,6 +154,12 @@ function Row({ title, items, onOpen, onInstall, busy }) {
       <div className="disc-row-head">
         <h3>{title}</h3>
         <span className="spacer" />
+        {onMore ? (
+          <button className={mr ? 'mr-link disc-more-mr' : 'disc-more'} onClick={onMore} data-tour="more">
+            {t('Ver más')}
+            <Icon name="chevronRight" size={16} />
+          </button>
+        ) : null}
         <button className="round-btn" onClick={() => scroll(-1)}>
           <Icon name="chevronLeft" size={18} />
         </button>
@@ -136,8 +173,9 @@ function Row({ title, items, onOpen, onInstall, busy }) {
           const installing = busy && busy.has(key);
           return (
             <div key={key} className={`disc-card ${installing ? 'installing' : ''}`} role="link" tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(p)}>
-              <div className="disc-card-img" style={{ backgroundImage: p.featuredImage ? `url("${p.featuredImage}")` : undefined }}>
-                {p.icon ? <img src={p.icon} alt="" loading="lazy" draggable={false} /> : <Icon name="box" size={40} />}
+              <div className="disc-card-img" style={{ backgroundImage: picOf(p) ? `url("${picOf(p)}")` : undefined }}>
+                {!picOf(p) && p.icon ? <IconArt icon={p.icon} showIcon={false} /> : null}
+                <SafeImg src={p.icon} loading="lazy" fallback={<Icon name="box" size={40} />} />
               </div>
               <div className="disc-card-body">
                 <strong>{p.title}</strong>
@@ -179,11 +217,19 @@ export default function Discover() {
 
   useEffect(() => {
     let alive = true;
-    setData(null);
+    // seen before in this session: at once, and loaded again only when old
+    const key = `discover:${source}:${type}`;
+    const hit = cacheGet(key);
+    if (hit) setData(hit.value);
+    else setData(null);
+    if (hit && hit.fresh) return undefined;
     call('platforms.discover', { source, type })
-      .then((d) => alive && setData(d))
+      .then((d) => {
+        if (d && !Object.keys(d.errors || {}).length && (d.featured.length || d.popular.length)) cachePut(key, d);
+        if (alive) setData(d);
+      })
       .catch((e) => {
-        if (alive) {
+        if (alive && !hit) {
           app.showError(e);
           setData({ featured: [], popular: [], updated: [], newest: [], errors: {} });
         }
@@ -194,6 +240,7 @@ export default function Discover() {
   }, [source, type]);
 
   const open = (p) => app.navigate({ page: 'project', source: p.source, id: p.id, alsoOn: p.alsoOn });
+  const more = (sort) => app.navigate({ page: 'browse', type, sort });
   const cfBanner = data && data.errors && data.errors.curseforge && ['CF_NO_KEY', 'CF_BAD_KEY'].includes(data.errors.curseforge.code) ? cfKeyMissingBanner(app) : null;
 
   return (
@@ -224,9 +271,10 @@ export default function Discover() {
       ) : (
         <>
           <Carousel items={data.featured} onOpen={open} onInstall={(p) => install(p)} busy={busy} />
-          <Row title={t('Más descargados')} items={data.popular} onOpen={open} onInstall={(p) => install(p)} busy={busy} />
-          <Row title={t('Actualizados recientemente')} items={data.updated} onOpen={open} onInstall={(p) => install(p)} busy={busy} />
-          <Row title={t('Nuevos')} items={data.newest} onOpen={open} onInstall={(p) => install(p)} busy={busy} />
+          {/* "Ver más": Explore, on this kind, in the order the row was made with */}
+          <Row title={t('Más descargados')} items={data.popular} onOpen={open} onInstall={(p) => install(p)} busy={busy} mr={mr} onMore={() => more('downloads')} />
+          <Row title={t('Actualizados recientemente')} items={data.updated} onOpen={open} onInstall={(p) => install(p)} busy={busy} mr={mr} onMore={() => more('updated')} />
+          <Row title={t('Nuevos')} items={data.newest} onOpen={open} onInstall={(p) => install(p)} busy={busy} mr={mr} onMore={() => more('newest')} />
           <div className="load-more">
             <Button icon="search" onClick={() => app.navigate({ page: 'browse', type })}>
               {t('Ver todo en Explorar')}

@@ -7,6 +7,7 @@ import { useApp } from '../../lib/store.jsx';
 import { call } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDate, timeAgo } from '../../lib/format.js';
+import RefreshButton from '../../components/RefreshButton.jsx';
 
 export const MODE_LABEL = () => ({ survival: t('Supervivencia'), creative: t('Creativo'), adventure: t('Aventura'), spectator: t('Espectador') });
 
@@ -45,7 +46,7 @@ export default function WorldsTab({ instance, worlds, reload }) {
         </Button>
         <span className="spacer" />
         <IconButton icon="folder" size={22} title={t('Abrir carpeta de mundos')} onClick={() => call('instances.openFolder', instance.id, 'saves')} />
-        <IconButton icon="refresh" size={22} title={t('Recargar')} onClick={reload} />
+        <RefreshButton size={22} onRefresh={reload} describe={() => t('Lista de mundos actualizada')} />
       </div>
       {worlds.length === 0 ? (
         <Empty icon="globe" title={t('Sin mundos')} text={t('Los mundos que crees en el juego aparecerán aquí.')} />

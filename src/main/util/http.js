@@ -190,8 +190,61 @@ async function getBuffer(url, opts = {}) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-// Download to a file with progress and optional hash verification.
-async function download(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal: own } = {}) {
+// How many files are downloaded at once and how many are written to disk at
+// once, for the whole app (Ajustes > Descargas; fewer for a bad connection or
+// a slow disk), and how long a download may go without receiving anything
+// before it is started again.
+const limits = { downloads: 6, writes: 6, stallMs: 45000 };
+
+function semaphore(getMax) {
+  let active = 0;
+  const waiting = [];
+  const release = () => {
+    active--;
+    const next = waiting.shift();
+    if (next) next();
+  };
+  return async function run(fn) {
+    if (active >= Math.max(1, getMax())) await new Promise((resolve) => waiting.push(resolve));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+}
+const downloadSlot = semaphore(() => limits.downloads);
+const writeSlot = semaphore(() => limits.writes);
+
+function setLimits({ downloads, writes, stallSeconds, stallMsForTests } = {}) {
+  const clamp = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+  limits.downloads = clamp(downloads, 1, 32, limits.downloads);
+  limits.writes = clamp(writes, 1, 32, limits.writes);
+  limits.stallMs = clamp(stallSeconds, 10, 600, limits.stallMs / 1000) * 1000;
+  // tests only: a stall window shorter than the settings allow
+  if (Number.isFinite(stallMsForTests)) limits.stallMs = stallMsForTests;
+}
+
+function getLimits() {
+  return { downloads: limits.downloads, writes: limits.writes, stallSeconds: limits.stallMs / 1000 };
+}
+
+// Download to a file with progress and optional hash verification. Waits for
+// a free download slot; a download that receives nothing for a while
+// (limits.stallMs) is started again, twice at most.
+async function download(url, dest, opts = {}) {
+  const signal = opts.signal || currentSignal();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await downloadSlot(() => downloadOnce(url, dest, { ...opts, signal }));
+    } catch (e) {
+      if (!(e && e.code === 'STALLED') || attempt >= 2 || (signal && signal.aborted)) throw e;
+    }
+  }
+}
+
+async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal: own } = {}) {
   const signal = own || currentSignal();
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   // a file that is already on this computer (platforms/blocked.js): copied, with the same hash check
@@ -202,8 +255,10 @@ async function download(url, dest, { onProgress, hash, hashAlgo = 'sha1', header
       await pipeline(fs.createReadStream(src), hasher);
       if (hasher.digest('hex').toLowerCase() !== String(hash).toLowerCase()) throw new UserError('El archivo no coincide con su hash ({file})', { file: path.basename(dest) }, { code: 'HASH_MISMATCH' });
     }
-    await fsp.rm(dest, { force: true });
-    await fsp.copyFile(src, dest);
+    await writeSlot(async () => {
+      await fsp.rm(dest, { force: true });
+      await fsp.copyFile(src, dest);
+    });
     const { size } = await fsp.stat(dest);
     if (onProgress) onProgress(size, size);
     return { size };
@@ -215,7 +270,20 @@ async function download(url, dest, { onProgress, hash, hashAlgo = 'sha1', header
   const hasher = hash ? crypto.createHash(hashAlgo) : null;
   let received = 0;
   const body = Readable.fromWeb(res.body);
+  // nothing received for a while: the connection is stuck
+  let stall = null;
+  const stalled = () => {
+    const e = new UserError('La descarga se quedó detenida ({file})', { file: path.basename(dest) });
+    e.code = 'STALLED';
+    body.destroy(e);
+  };
+  const armStall = () => {
+    clearTimeout(stall);
+    stall = setTimeout(stalled, limits.stallMs);
+  };
+  armStall();
   body.on('data', (chunk) => {
+    armStall();
     received += chunk.length;
     if (hasher) hasher.update(chunk);
     if (onProgress) onProgress(received, total);
@@ -227,6 +295,8 @@ async function download(url, dest, { onProgress, hash, hashAlgo = 'sha1', header
     await fsp.rm(tmp, { force: true }).catch(() => {});
     if (signal && signal.aborted) throw cancelledError();
     throw e;
+  } finally {
+    clearTimeout(stall);
   }
   if (hasher) {
     const got = hasher.digest('hex');
@@ -237,13 +307,17 @@ async function download(url, dest, { onProgress, hash, hashAlgo = 'sha1', header
       throw err;
     }
   }
-  await fsp.rm(dest, { force: true });
-  await fsp.rename(tmp, dest);
+  await writeSlot(async () => {
+    await fsp.rm(dest, { force: true });
+    await fsp.rename(tmp, dest);
+  });
   return { size: received };
 }
 
 // Run async jobs with a concurrency limit.
 async function pool(items, limit, fn) {
+  // 'downloads': as many as the download setting allows
+  if (limit === 'downloads') limit = limits.downloads;
   const results = new Array(items.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -257,4 +331,4 @@ async function pool(items, limit, fn) {
   return results;
 }
 
-module.exports = { request, getJson, postJson, getBuffer, download, pool, HttpError, USER_AGENT, setFetch, setHostRules };
+module.exports = { request, getJson, postJson, getBuffer, download, pool, HttpError, USER_AGENT, setFetch, setHostRules, setLimits, getLimits, writeSlot };

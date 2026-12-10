@@ -8,6 +8,8 @@ import Lightbox from '../components/Lightbox.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, getLanguage } from '../lib/i18n.js';
+import RefreshButton from '../components/RefreshButton.jsx';
+import { shotsChange } from '../lib/format.js';
 
 const PAGE = 120;
 const pad = (n) => String(n).padStart(2, '0');
@@ -58,12 +60,24 @@ export default function Gallery() {
   const [view, setView] = useState(-1);
   const sentinel = useRef(null);
 
-  const load = useCallback(() => {
-    call('screenshots.all')
-      .then(setAll)
-      .catch(() => setAll([]));
-  }, []);
-  useEffect(load, [load]);
+  const load = useCallback(
+    () =>
+      call('screenshots.all').then(
+        (list) => (setAll(list), list),
+        () => (setAll([]), []),
+      ),
+    [],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+  // what a reload found: the new ones, or that nothing changed
+  const reload = async () => {
+    const before = new Set((all || []).map((s) => s.key));
+    const list = await call('screenshots.all');
+    setAll(list);
+    return { added: list.filter((s) => !before.has(s.key)).length, gone: [...before].filter((k) => !list.some((s) => s.key === k)).length };
+  };
 
   const byId = useMemo(() => new Map(app.instances.map((i) => [i.id, i])), [app.instances]);
   const shots = useMemo(() => (all || []).filter((s) => byId.has(s.instanceId)), [all, byId]);
@@ -176,7 +190,7 @@ export default function Gallery() {
         <span className="spacer" />
         {all ? <span className="muted gallery-count">{filtersOn ? t('{n} de {total} capturas', { n: filtered.length, total: shots.length }) : shotsLabel(shots.length)}</span> : null}
         {inst ? <IconButton icon="folder" title={t('Abrir carpeta de capturas')} onClick={() => call('instances.openFolder', inst, 'screenshots')} /> : null}
-        <IconButton icon="refresh" title={t('Recargar')} onClick={load} />
+        <RefreshButton onRefresh={reload} describe={shotsChange} />
       </div>
       {all === null ? (
         <div className="center-spinner">

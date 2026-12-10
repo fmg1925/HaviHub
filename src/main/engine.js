@@ -193,7 +193,7 @@ function qtTheme(palette) {
 // not a secret: it identifies the app, like the one built into the engine.
 const HAVIHUB_MSA_CLIENT_ID = '10ba024d-897d-422d-bf41-2f818b9a1468';
 
-async function prepareData(dataDir, { palette, language = 'es', showConsole, folders, msaClientId, flameKey, sandbox } = {}) {
+async function prepareData(dataDir, { palette, language = 'es', showConsole, folders, msaClientId, flameKey, sandbox, downloads } = {}) {
   await fsp.mkdir(dataDir, { recursive: true });
   const cfgPath = path.join(dataDir, 'prismlauncher.cfg');
   const cfg = await IniFile.load(cfgPath);
@@ -217,6 +217,12 @@ async function prepareData(dataDir, { palette, language = 'es', showConsole, fol
   if (!cfg.has('AutomaticJavaDownload')) want.AutomaticJavaDownload = true;
   if (!cfg.has('AutomaticJavaSwitch') && !cfg.get('JavaPath')) want.AutomaticJavaSwitch = true;
   if (msaClientId !== undefined) want.MSAClientIDOverride = /^[0-9a-f-]{36}$/i.test(String(msaClientId).trim()) ? String(msaClientId).trim().toLowerCase() : '';
+  // the same limits as Havi Hub's own downloads (Ajustes > Descargas)
+  if (downloads) {
+    want.NumberOfConcurrentDownloads = Math.min(32, Math.max(1, Number(downloads.concurrent) || 6));
+    want.NumberOfConcurrentTasks = Math.min(32, Math.max(1, Number(downloads.writes) || 6));
+    want.RequestTimeout = Math.min(600, Math.max(10, Number(downloads.stallSeconds) || 45));
+  }
   if (!cfg.has('ShowConsole')) want.ShowConsole = false;
   // a game that crashes is shown by Havi Hub: it opens the profile's log
   want.ShowConsoleOnError = false;

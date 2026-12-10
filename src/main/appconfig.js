@@ -34,6 +34,12 @@ const DEFAULTS = {
   librarySort: 'lastPlayed',
   extraGroups: [], // groups created here that have no instances yet
   groupImages: {}, // group name -> { file, recipe }: the picture of its card (files in <dataDir>/group-pictures)
+  // downloads at once, files written at once, seconds without data before a download starts again (Ajustes > Descargas; also the engine's)
+  downloads: { concurrent: 6, writes: 6, stallSeconds: 45 },
+  // mods, resource packs and shaders kept once and shared by every profile
+  // (contentStore.js); files no profile uses are kept up to the limit
+  contentStore: { enabled: true, cacheLimitMB: 2048 },
+  discord: { enabled: true, showProfile: true, appId: '' }, // Rich Presence (discord-presence.js)
   closeOnLaunch: false,
   minimizeOnLaunch: true,
   trayOnLaunch: false, // hide to the system tray while a game is open

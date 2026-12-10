@@ -195,13 +195,25 @@ export class SkyScene {
     this.feet = new THREE.Box3().setFromObject(viewer.playerObject.skin).min.y;
     this.build();
     this.offTextures = onMcTextures(() => this.rebuild());
-    const tick = (now) => {
+    this.tick = (now) => {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       if (this.mode !== 'none' && !isQuiet() && !viewer.renderPaused) this.step(this.paused ? 0 : dt);
-      this.raf = requestFrame(tick);
+      this.raf = requestFrame(this.tick);
     };
-    this.raf = requestFrame(tick);
+    this.raf = requestFrame(this.tick);
+  }
+
+  // put away (the 3D view kept while its page is closed): no frames at all
+  sleep() {
+    cancelFrame(this.raf);
+    this.raf = null;
+  }
+
+  wake() {
+    if (this.raf || this.disposed) return;
+    this.last = performance.now();
+    this.raf = requestFrame(this.tick);
   }
 
   tex(name, fallback) {
@@ -1414,6 +1426,7 @@ export class SkyScene {
   }
 
   dispose() {
+    this.disposed = true;
     cancelFrame(this.raf);
     if (this.offTextures) this.offTextures();
     this.kind = 'none'; // no need to build the plain stage only to take it down

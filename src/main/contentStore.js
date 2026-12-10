@@ -1,0 +1,238 @@
+// Shared content store: each mod, resource pack or shader file is kept once,
+// by its SHA-1, and every profile that has it holds a hard link to that one
+// copy. Ten profiles with the same 40 mods use the disk of one; installing a
+// file some profile already has needs no download at all.
+//
+// Hard links need the profile and the store on the same disk, on a file
+// system that has them (NTFS, ext4, btrfs, APFS…). Where they cannot be made
+// (another disk, FAT32/exFAT, a network share) the profile simply gets its
+// own copy, as before: nothing fails because of the store.
+//
+// A file in the store that no profile uses any more (its link count is 1) is
+// cache: kept for a quick reinstall, and removed oldest first once those go
+// over the limit set in Ajustes.
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const http = require('./util/http.js');
+
+const SHA1 = /^[0-9a-f]{40}$/;
+// the folders of a profile whose files are shared
+const SHARED_DIRS = ['mods', 'resourcepacks', 'shaderpacks'];
+const SHARED_FILE = /\.(jar|zip|litemod)(\.disabled)?$/i;
+// links that cannot be made here: not tried again for this pair of places
+const NO_LINK = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EINVAL', 'EACCES', 'EMLINK']);
+
+let settings = { root: () => null, enabled: () => false, limitBytes: () => 2 * 1024 ** 3 };
+const unlinkable = new Set(); // "storeRoot|dir" pairs that refused a link
+
+function configure(s) {
+  settings = { ...settings, ...s };
+}
+
+function root() {
+  const r = settings.root();
+  return r ? path.join(r, 'havihub-store') : null;
+}
+
+function enabled() {
+  return Boolean(settings.enabled() && root());
+}
+
+const storePath = (sha1) => path.join(root(), 'files', sha1.slice(0, 2), sha1);
+
+function hashFile(file, algo = 'sha1') {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash(algo);
+    fs.createReadStream(file)
+      .on('data', (d) => h.update(d))
+      .on('error', reject)
+      .on('end', () => resolve(h.digest('hex')));
+  });
+}
+
+const statOrNull = (p) => fsp.stat(p).catch(() => null);
+
+// dest becomes a hard link to `from` (replaced in one step: a profile never
+// sees half a file). false when this disk or file system has no hard links.
+async function linkOver(from, dest) {
+  const key = `${path.parse(from).root}|${path.dirname(dest)}`;
+  if (unlinkable.has(key)) return false;
+  const tmp = `${dest}.hh-link-${process.pid}-${Date.now()}`;
+  try {
+    await fsp.link(from, tmp);
+  } catch (e) {
+    if (e && NO_LINK.has(e.code)) unlinkable.add(key);
+    return false;
+  }
+  try {
+    await fsp.rename(tmp, dest);
+    return true;
+  } catch {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    return false;
+  }
+}
+
+// Put a profile's file in the store (or link it to the copy already there).
+// Returns how many bytes this saved (0 when it is the first copy).
+async function adopt(file, sha1) {
+  if (!enabled()) return 0;
+  const st = await statOrNull(file);
+  if (!st || !st.isFile() || !st.size) return 0;
+  const id = SHA1.test(String(sha1 || '').toLowerCase()) ? String(sha1).toLowerCase() : await hashFile(file);
+  const target = storePath(id);
+  const there = await statOrNull(target);
+  if (there) {
+    // the very same file already (linked before)
+    if (there.ino === st.ino && there.dev === st.dev && there.ino) return 0;
+    if (there.size !== st.size) return 0; // not what it says it is: left alone
+    return (await linkOver(target, file)) ? st.size : 0;
+  }
+  await fsp.mkdir(path.dirname(target), { recursive: true });
+  try {
+    await fsp.link(file, target);
+  } catch (e) {
+    if (e && e.code === 'EEXIST') return adopt(file, id);
+    if (e && NO_LINK.has(e.code)) unlinkable.add(`${path.parse(target).root}|${path.dirname(file)}`);
+  }
+  return 0;
+}
+
+// http.download for content files: from the store when it has the file
+// (no download), otherwise downloaded and then put in the store.
+async function download(url, dest, opts = {}) {
+  const sha1 = opts.sha1 || (opts.hashAlgo === 'sha1' || !opts.hashAlgo ? opts.hash : null);
+  const id = sha1 && SHA1.test(String(sha1).toLowerCase()) ? String(sha1).toLowerCase() : null;
+  if (enabled() && id) {
+    const from = storePath(id);
+    const st = await statOrNull(from);
+    if (st && st.size) {
+      await fsp.mkdir(path.dirname(dest), { recursive: true });
+      await fsp.rm(dest, { force: true }).catch(() => {});
+      if (await linkOver(from, dest)) {
+        if (opts.onProgress) opts.onProgress(st.size, st.size);
+        return { fromStore: true };
+      }
+      // another disk: a copy of it is still quicker than the internet
+      try {
+        await fsp.copyFile(from, dest);
+        if ((await hashFile(dest)) === id) {
+          if (opts.onProgress) opts.onProgress(st.size, st.size);
+          return { fromStore: true };
+        }
+        await fsp.rm(dest, { force: true });
+      } catch {
+        /* downloaded below */
+      }
+    }
+  }
+  const { sha1: _ignored, ...rest } = opts;
+  const r = await http.download(url, dest, rest);
+  // its SHA-1 trusted only when the download was checked against it
+  const checked = rest.hash && (rest.hashAlgo || 'sha1') === 'sha1' ? id : null;
+  if (enabled()) await adopt(dest, checked).catch((e) => console.error('store', e.message));
+  return r;
+}
+
+async function* walk(dir) {
+  let list;
+  try {
+    list = await fsp.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const d of list) {
+    const p = path.join(dir, d.name);
+    if (d.isDirectory()) yield* walk(p);
+    else if (d.isFile()) yield p;
+  }
+}
+
+// What the store holds: every file, those in use, and what sharing saves
+async function stats() {
+  const out = { enabled: enabled(), files: 0, bytes: 0, inUse: 0, shared: 0, cacheFiles: 0, cacheBytes: 0, savedBytes: 0, limitBytes: settings.limitBytes() };
+  if (!root()) return out;
+  for await (const p of walk(path.join(root(), 'files'))) {
+    const st = await statOrNull(p);
+    if (!st) continue;
+    out.files++;
+    out.bytes += st.size;
+    if (st.nlink > 1) {
+      out.inUse++;
+      // the store's copy and two profiles or more
+      if (st.nlink > 2) out.shared++;
+      // one copy would be there anyway; each other profile using it is saved
+      out.savedBytes += st.size * Math.max(0, st.nlink - 2);
+    } else {
+      out.cacheFiles++;
+      out.cacheBytes += st.size;
+    }
+  }
+  return out;
+}
+
+// Files no profile uses any more, removed until they fit the limit (all of
+// them with limit 0), those left unused longest first
+async function prune(limit = settings.limitBytes()) {
+  if (!root()) return { removed: 0, freedBytes: 0 };
+  const cache = [];
+  for await (const p of walk(path.join(root(), 'files'))) {
+    const st = await statOrNull(p);
+    if (st && st.nlink <= 1) cache.push({ p, size: st.size, at: st.ctimeMs });
+  }
+  let total = cache.reduce((n, c) => n + c.size, 0);
+  cache.sort((a, b) => a.at - b.at);
+  let removed = 0;
+  let freedBytes = 0;
+  for (const c of cache) {
+    if (total <= limit) break;
+    try {
+      // looked at again: a profile may have taken it meanwhile
+      const st = await fsp.stat(c.p);
+      if (st.nlink > 1) continue;
+      await fsp.rm(c.p, { force: true });
+      total -= c.size;
+      freedBytes += c.size;
+      removed++;
+    } catch {
+      /* gone already */
+    }
+  }
+  return { removed, freedBytes };
+}
+
+// Every profile's shared folders, put in the store: identical files become
+// one. dirs: the profiles' game folders.
+async function dedupe(gameDirs, onProgress) {
+  const files = [];
+  for (const g of gameDirs) {
+    for (const sub of SHARED_DIRS) {
+      let list = [];
+      try {
+        list = await fsp.readdir(path.join(g, sub), { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const d of list) if (d.isFile() && SHARED_FILE.test(d.name)) files.push(path.join(g, sub, d.name));
+    }
+  }
+  let savedBytes = 0;
+  let linked = 0;
+  for (let i = 0; i < files.length; i++) {
+    try {
+      const saved = await adopt(files[i]);
+      if (saved) {
+        savedBytes += saved;
+        linked++;
+      }
+    } catch (e) {
+      console.error('store dedupe', files[i], e.message);
+    }
+    if (onProgress) onProgress(i + 1, files.length);
+  }
+  return { scanned: files.length, linked, savedBytes };
+}
+
+module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, SHARED_DIRS, _unlinkable: unlinkable };

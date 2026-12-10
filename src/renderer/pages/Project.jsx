@@ -11,6 +11,7 @@ import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
 import { useInstalled, isInstalled, useInstaller } from './browseShared.jsx';
 import BrandLogo from '../components/BrandLogo.jsx';
 import { typeAllowed, modLoadersFor, versionCompatible } from '../../shared/compat.js';
+import { SafeImg } from '../lib/images.jsx';
 
 export default function Project() {
   const app = useApp();
@@ -126,7 +127,7 @@ export default function Project() {
         {t('Volver')}
       </button>
       <div className="project-head">
-        {p.icon ? <img className="project-icon" src={p.icon} alt="" /> : <span className="project-icon placeholder"><Icon name="box" size={48} /></span>}
+        <SafeImg className="project-icon" src={p.icon} fallback={<span className="project-icon placeholder"><Icon name="box" size={48} /></span>} />
         <div className="project-titles">
           <h1>{p.title}</h1>
           <div className="row wrap muted">
@@ -173,6 +174,11 @@ export default function Project() {
               {p.type === 'modpack' ? t('Instalar modpack') : compat.ok === false ? t('No compatible') : instance ? t('Instalar en {name}', { name: instance.name }) : t('Instalar…')}
             </Button>
           )}
+          {p.type === 'modpack' && !inst ? (
+            <Button variant="secondary" size="lg" icon="listOptions" disabled={busy.has(key)} data-tip={t('Elige qué mods, resource packs y shaders instalar')} onClick={() => install(p, { customize: true })}>
+              {t('Elegir contenido…')}
+            </Button>
+          ) : null}
           <Button variant="ghost" className="with-logo" onClick={() => call('app.openExternal', p.url)}>
             <BrandLogo brand={p.source} size={18} title="" />
             {t('Abrir en {site}', { site: p.source === 'curseforge' ? 'CurseForge' : 'Modrinth' })}

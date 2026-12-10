@@ -58,12 +58,18 @@ async function prepareEngineData(dir, { exe } = {}) {
   // the sandbox's wrapper only before a game; at other times the wrapper
   // command is left as it is
   const wrapper = !dir && exe ? await sandbox.wrapperFor(exe) : undefined;
-  const key = JSON.stringify([target, c.themePreset, c.palette, c.language, folders, msaClientIdNow(), keyMark(flameKey.value), wrapper]);
+  const key = JSON.stringify([target, c.themePreset, c.palette, c.language, folders, msaClientIdNow(), keyMark(flameKey.value), wrapper, c.downloads]);
   if (!dir && preparedKey && preparedKey === `${key}|${await mtime()}`) return wrapper; // nothing changed since the last game
-  const r = await prepareData(dir || state.ctx.dataDir, { palette: resolvePalette(c.themePreset, c.palette), language: engineLanguage(c.language, systemLocale()), folders, msaClientId: msaClientIdNow(), flameKey, sandbox: wrapper });
+  const r = await prepareData(dir || state.ctx.dataDir, { palette: resolvePalette(c.themePreset, c.palette), language: engineLanguage(c.language, systemLocale()), folders, msaClientId: msaClientIdNow(), flameKey, sandbox: wrapper, downloads: c.downloads });
   if (r && r.flameKey !== undefined && keyMark(r.flameKey) !== (c.engineCfKeyMark || '')) await state.config.update({ engineCfKeyMark: keyMark(r.flameKey) });
   if (!dir) preparedKey = `${key}|${await mtime()}`;
   return wrapper;
+}
+
+// Ajustes > Descargas, for Havi Hub's own downloads (the engine's are set in prepareEngineData)
+function applyDownloadLimits() {
+  const d = (state.config && state.config.get().downloads) || {};
+  require('../util/http').setLimits({ downloads: d.concurrent, writes: d.writes, stallSeconds: d.stallSeconds });
 }
 
 // Folders the page may show pictures from: import sources, besides Havi Hub's own
@@ -78,6 +84,7 @@ function allowRoots(roots) {
 async function initPrism() {
   const { config } = state;
   const cfg = config.get();
+  applyDownloadLimits();
   const dataDir = cfg.dataDir || defaultDataDir();
   await fsp.mkdir(path.join(dataDir, 'instances'), { recursive: true });
   const tasks = state.services ? state.services.tasks : new TaskManager(events.emit);
@@ -106,6 +113,18 @@ async function initPrism() {
     // integrity and start check; goes back to the pre-update snapshot if it fails
     await state.engine.verifyOnStart().catch((e) => console.error('engine verify', e));
   }
+  // the shared content store lives next to the profiles (same disk: hard links)
+  const store = require('../contentStore');
+  store.configure({
+    root: () => state.ctx && state.ctx.dataDir,
+    enabled: () => (config.get().contentStore || {}).enabled !== false,
+    limitBytes: () => {
+      const mb = Number((config.get().contentStore || {}).cacheLimitMB);
+      return (Number.isFinite(mb) ? Math.max(0, mb) : 2048) * 1024 * 1024;
+    },
+  });
+  // what no profile uses any more, trimmed to the limit a while after starting
+  setTimeout(() => store.prune().catch((e) => console.error('store prune', e.message)), 90 * 1000).unref();
   const javaInstaller = new JavaInstaller({ dir: path.join(app.getPath('userData'), 'java'), tasks, prismJavaDir: async () => (state.ctx ? (await state.ctx.dirs()).javaDir : null) });
   const instances = new Instances(state.ctx, config);
   const content = new Content(instances, path.join(app.getPath('userData'), 'cache'));
@@ -264,4 +283,4 @@ function need(name) {
   return state.services[name];
 }
 
-Object.assign(module.exports, { initPrism, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });
+Object.assign(module.exports, { initPrism, applyDownloadLimits, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });
