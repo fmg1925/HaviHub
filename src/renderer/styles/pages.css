@@ -6248,3 +6248,51 @@ body.col-resizing * {
   align-items: center;
   gap: 6px;
 }
+/* the profile header keeps its name readable in a narrow window: the
+   buttons go to a line of their own instead of squeezing it (both layouts) */
+.inst-header-top,
+.mr-inst-head {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.inst-header-titles {
+  flex: 1 1 16rem;
+}
+.mr-inst-head-text {
+  flex: 1 1 14rem;
+}
+.mr-inst-head > .spacer {
+  flex: 0 0 0;
+}
+/* an update of the pack that left files in the backup (both layouts) */
+.pack-backup-notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--warning, #f5a623) 55%, transparent);
+  background: color-mix(in srgb, var(--warning, #f5a623) 12%, var(--surface1, #1b1d22));
+  color: var(--text);
+}
+.pack-backup-notice.mr {
+  margin: 0;
+  border-radius: var(--mr-r-lg, 12px);
+}
+.pack-backup-notice > svg {
+  flex: none;
+  color: var(--warning, #f5a623);
+}
+.pack-backup-text {
+  flex: 1 1 18rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pack-backup-text span {
+  color: var(--text2);
+  font-size: 0.92em;
+}

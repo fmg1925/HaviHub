@@ -13,7 +13,7 @@ const { hashFileMulti, curseFingerprint } = require('../util/hash');
 const { IniFile } = require('../util/ini');
 const { safeName, uniqueDirName, exists, writeJson, readJson } = require('../util/fsx');
 const { gameDirOf, LOADER_UIDS } = require('../prism/instances');
-const { writeMetadata, readMetadata } = require('../prism/content');
+const { writeMetadata, readMetadata, readModInfo } = require('../prism/content');
 const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepath');
 const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
 const { hasSandbox, stripSandbox } = require('../sandbox');
@@ -45,6 +45,12 @@ async function downloadPackFile(f, dest, shared = false) {
   throw lastError;
 }
 
+// the mod id inside a mod's .jar ('' when it can't be told)
+async function modIdOf(file) {
+  const info = await readModInfo(file).catch(() => null);
+  return (info && info.modId) || '';
+}
+
 class Modpacks {
   constructor({ ctxProvider, instances, tasks, appConfig, emit }) {
     this.ctxProvider = ctxProvider;
@@ -53,6 +59,7 @@ class Modpacks {
     this.appConfig = appConfig;
     this.emit = emit;
     this.fetched = new Map();
+    this.updating = new Set(); // profiles whose pack is being updated now
   }
 
   async tempFile(name) {
@@ -116,10 +123,36 @@ class Modpacks {
     return packupdate.checkUpdate(inst && inst.managed);
   }
 
+  // An update Havi Hub could not finish is undone; then, how many files an
+  // earlier update left only in the backup (see packupdate.backupLeftovers)
+  async packBackup(id) {
+    const inst = await this.instances.get(id);
+    if (!inst || this.updating.has(id)) return { leftovers: 0 };
+    const undone = await packupdate.recover(inst.root).catch(() => false);
+    if (undone) this.emit('content:changed', { instanceId: id });
+    const left = await packupdate.backupLeftovers(inst.root, modIdOf).catch(() => []);
+    return { undone, leftovers: left.length, files: left.slice(0, 50).map((f) => f.rel) };
+  }
+
+  async restorePackBackup(id) {
+    const inst = await this.instances.get(id);
+    if (!inst) throw new UserError('No se encontró el perfil');
+    if (this.updating.has(id)) throw new UserError('Espera a que termine la actualización del modpack');
+    const r = await packupdate.restoreBackup(inst.root, modIdOf);
+    this.emit('content:changed', { instanceId: id });
+    return r;
+  }
+
   async update(id, versionId) {
     const inst = await this.instances.get(id);
     const label = inst && inst.managed ? inst.managed.name || inst.name : id;
-    return this.tasks.run(tr('Actualizando modpack {name}', { name: label }), { kind: 'modpack', instanceId: id }, (task) => packupdate.update(this, id, versionId, task));
+    if (this.updating.has(id)) throw new UserError('Este modpack ya se está actualizando');
+    this.updating.add(id);
+    try {
+      return await this.tasks.run(tr('Actualizando modpack {name}', { name: label }), { kind: 'modpack', instanceId: id }, (task) => packupdate.update(this, id, versionId, task));
+    } finally {
+      this.updating.delete(id);
+    }
   }
 
   // what a freshly installed pack placed, for its next update (only for packs from the platforms)

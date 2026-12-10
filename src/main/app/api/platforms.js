@@ -40,6 +40,19 @@ const handlers = {
     emit('content:changed', { instanceId: id });
     return r;
   },
+  // files an unfinished update left only in the backup (an unfinished one is undone first), and putting them back
+  'modpacks.packBackup': async (id) => {
+    id = String(id || '');
+    if (need('launcher').isRunning(id)) return { leftovers: 0 };
+    return need('modpacks').packBackup(id);
+  },
+  'modpacks.restoreBackup': async (id) => {
+    id = String(id || '');
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de recuperar los archivos');
+    const r = await need('modpacks').restorePackBackup(id);
+    emit('content:changed', { instanceId: id });
+    return r;
+  },
   'platforms.gameVersions': async () => modrinth.gameVersions(),
 
   // ---- meta ----

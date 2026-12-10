@@ -1844,5 +1844,16 @@ export default {
  "Si quieres guardar un mundo, haz una copia antes desde la pestaña Mundos.": "If you want to keep a world, back it up first from the Worlds tab.",
  "Volver a {v}": "Go back to {v}",
  "y {n} más": "and {n} more",
- "{name} quedó en la versión {v}.": "{name} is now on version {v}."
+ "{name} quedó en la versión {v}.": "{name} is now on version {v}.",
+ "Aplicando la actualización…": "Applying the update…",
+ "Archivos recuperados": "Files recovered",
+ "Cierra el juego antes de recuperar los archivos": "Close the game before recovering the files",
+ "Espera a que termine la actualización del modpack": "Wait for the modpack update to finish",
+ "Este modpack ya se está actualizando": "This modpack is already being updated",
+ "Faltan archivos de este perfil": "This profile is missing files",
+ "No se pudieron descargar {n} archivos del modpack ({list}). El perfil quedó como estaba: inténtalo de nuevo más tarde": "{n} files of the modpack could not be downloaded ({list}). The profile was left as it was: try again later",
+ "Recuperar archivos": "Recover files",
+ "Se recuperaron {n} archivos.": "{n} files were recovered.",
+ "Una actualización del modpack no terminó y dejó {n} archivos guardados aparte (mods, configuración…). Puedes devolverlos a su lugar.": "A modpack update did not finish and left {n} files set aside (mods, config…). You can put them back.",
+ "Una actualización del modpack no terminó: el perfil volvió a como estaba.": "A modpack update did not finish: the profile is back to how it was."
 };

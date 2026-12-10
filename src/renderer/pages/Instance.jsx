@@ -11,6 +11,7 @@ import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
+import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import { instanceSubtitle } from './Library.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
@@ -164,6 +165,7 @@ export default function InstancePage() {
       <Popover anchor={play.anchor} open={play.open} onClose={play.close} align="right" className="menu play-pop">
         <PlayDropdown instance={instance} worlds={worlds} servers={servers} onClose={play.close} />
       </Popover>
+      <PackBackupNotice instance={instance} />
 
       <div className="inst-tabs-row">
         <Tabs

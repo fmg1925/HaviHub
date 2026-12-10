@@ -91,7 +91,7 @@ async function setup() {
       return { file: copy, format: 'modrinth', managed: { id: 'proj', versionId: 'v2', versionName: '2.0' } };
     },
     downloadPackFile: async (f, dest) => {
-      calls.downloaded.push(path.relative(game, dest).split(path.sep).join('/'));
+      calls.downloaded.push(dest.split(path.sep).join('/').replace(/^.*\/\.havihub-pack-update\/new\//, ''));
       const content = Object.entries(V2).find(([p]) => p === f.path)[1][0];
       write(dest, content);
     },
@@ -157,6 +157,112 @@ test('a modpack update never moves or writes through a link to outside the profi
     assert.ok(!fs.existsSync(path.join(root, packupdate.BACKUP, 'config/a.toml')));
   } finally {
     modrinth.versionsByHash = before;
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});
+
+test('a download that fails leaves the profile exactly as it was', async () => {
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async () => ({});
+  const { work, root, game, mp, calls } = await setup();
+  const download = mp.downloadPackFile;
+  mp.downloadPackFile = async (f, dest) => {
+    if (f.path === 'mods/d-1.jar') throw new Error('timeout');
+    return download(f, dest);
+  };
+  try {
+    await assert.rejects(packupdate.update(mp, 'p', 'v2'), /No se pudieron descargar/);
+    assert.equal(read(path.join(game, 'mods/a-1.jar')), 'a1', 'the installed mods stay where they are');
+    assert.equal(read(path.join(game, 'mods/old-override.jar')), 'oo');
+    assert.equal(read(path.join(game, 'config/a.toml')), 'old config');
+    assert.ok(!fs.existsSync(path.join(game, 'mods/a-2.jar')), 'nothing new is put in');
+    assert.ok(!fs.existsSync(path.join(game, 'config/new.toml')));
+    assert.equal(calls.settings, null, 'the profile stays on its version');
+    assert.ok(!fs.existsSync(path.join(root, packupdate.WORK)), 'the downloads are cleaned up');
+  } finally {
+    modrinth.versionsByHash = before;
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});
+
+test('an update that fails while it is applied is undone', async () => {
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async () => ({});
+  const { work, root, game, mp } = await setup();
+  const cfg = path.join(root, 'instance.cfg');
+  write(cfg, '[General]\nManagedPackVersionID=v1\n');
+  mp.instances.setVersion = async () => write(cfg, 'changed');
+  mp.instances.setSettings = async () => {
+    throw new Error('disk full');
+  };
+  try {
+    await assert.rejects(packupdate.update(mp, 'p', 'v2'), /disk full/);
+    assert.equal(read(path.join(game, 'mods/a-1.jar')), 'a1', 'what went to the backup comes back');
+    assert.equal(read(path.join(game, 'mods/old-override.jar')), 'oo');
+    assert.equal(read(path.join(game, 'mods/b-1.jar.disabled')), 'b1');
+    assert.equal(read(path.join(game, 'config/a.toml')), 'old config');
+    assert.ok(!fs.existsSync(path.join(game, 'mods/a-2.jar')), 'what it put in goes');
+    assert.ok(!fs.existsSync(path.join(game, 'mods/b-2.jar.disabled')));
+    assert.ok(!fs.existsSync(path.join(game, 'config/new.toml')));
+    assert.equal(read(path.join(game, 'mods/mine.jar')), 'mine');
+    assert.equal(read(path.join(game, 'options.txt')), 'my options');
+    assert.equal(read(cfg), '[General]\nManagedPackVersionID=v1\n', 'instance.cfg as it was');
+    assert.ok(!fs.existsSync(path.join(root, packupdate.WORK)));
+  } finally {
+    modrinth.versionsByHash = before;
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});
+
+test('an update cut off in the middle (Havi Hub closed) is undone the next time', async () => {
+  const work = await fsp.mkdtemp(path.join(os.tmpdir(), 'hh-packrec-'));
+  const root = path.join(work, 'inst');
+  const game = path.join(root, 'minecraft');
+  try {
+    write(path.join(root, packupdate.BACKUP, 'mods/a-1.jar'), 'a1');
+    write(path.join(game, 'mods/a-2.jar'), 'a2');
+    write(path.join(game, 'mods/mine.jar'), 'mine');
+    write(path.join(root, 'mmc-pack.json'), 'new');
+    write(path.join(root, packupdate.WORK, 'journal.json'), JSON.stringify({ moved: ['mods/a-1.jar'], added: ['mods/a-2.jar', '../../outside.txt'], pack: 'old' }));
+    write(path.join(work, 'outside.txt'), 'keep');
+    assert.equal(await packupdate.recover(root), true);
+    assert.equal(read(path.join(game, 'mods/a-1.jar')), 'a1');
+    assert.ok(!fs.existsSync(path.join(game, 'mods/a-2.jar')));
+    assert.equal(read(path.join(game, 'mods/mine.jar')), 'mine');
+    assert.equal(read(path.join(root, 'mmc-pack.json')), 'old');
+    assert.equal(read(path.join(work, 'outside.txt')), 'keep', 'a path that leads outside is never touched');
+    assert.ok(!fs.existsSync(path.join(root, packupdate.WORK)));
+    assert.equal(await packupdate.recover(root), false, 'nothing to undo the second time');
+  } finally {
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});
+
+test('files an unfinished update left only in the backup can be put back', async () => {
+  const work = await fsp.mkdtemp(path.join(os.tmpdir(), 'hh-packbak-'));
+  const root = path.join(work, 'inst');
+  const game = path.join(root, 'minecraft');
+  const modId = async (f) => ({ 'a-1.jar': 'a', 'a-2.jar': 'a', 'b-1.jar': 'b' })[path.basename(f)] || '';
+  try {
+    const bak = path.join(root, packupdate.BACKUP);
+    write(path.join(bak, 'mods/a-1.jar'), 'a1'); // replaced by a-2: not brought back
+    write(path.join(bak, 'mods/b-1.jar'), 'b1');
+    write(path.join(bak, 'mods/c-1.jar.disabled'), 'c1');
+    write(path.join(bak, 'config/x.toml'), 'x');
+    write(path.join(bak, 'config/y.toml'), 'old y'); // y.toml is there: stays in the backup
+    write(path.join(game, 'mods/a-2.jar'), 'a2');
+    write(path.join(game, 'config/y.toml'), 'new y');
+    const left = await packupdate.backupLeftovers(root, modId);
+    assert.deepEqual(left.map((f) => f.rel).sort(), ['config/x.toml', 'mods/b-1.jar', 'mods/c-1.jar.disabled']);
+    const r = await packupdate.restoreBackup(root, modId);
+    assert.equal(r.restored, 3);
+    assert.equal(read(path.join(game, 'mods/b-1.jar')), 'b1');
+    assert.equal(read(path.join(game, 'mods/c-1.jar.disabled')), 'c1');
+    assert.equal(read(path.join(game, 'config/x.toml')), 'x');
+    assert.equal(read(path.join(game, 'config/y.toml')), 'new y');
+    assert.ok(!fs.existsSync(path.join(game, 'mods/a-1.jar')));
+    assert.equal((await packupdate.backupLeftovers(root, modId)).length, 0);
+  } finally {
     await fsp.rm(work, { recursive: true, force: true });
   }
 });

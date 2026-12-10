@@ -8,6 +8,7 @@ import { Popover, useMenu } from '../components/Menu.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
+import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import WorldsTab from '../pages/instance/WorldsTab.jsx';
 import LogsTab from '../pages/instance/LogsTab.jsx';
 import ScreenshotsTab from '../pages/instance/ScreenshotsTab.jsx';
@@ -130,6 +131,7 @@ export default function MrInstance() {
           <PlayDropdown instance={instance} worlds={worlds} servers={servers} onClose={play.close} />
         </Popover>
       </header>
+      <PackBackupNotice instance={instance} layout="modrinth" />
       <MrTabs
         tour="instance-tabs"
         value={tab}
