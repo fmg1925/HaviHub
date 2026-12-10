@@ -12,6 +12,7 @@ import { call } from '../lib/api.js';
 import { t, getLanguage } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { loaderDisplayName } from '../lib/compatText.js';
+import { exportDiagnostics } from '../lib/actions.js';
 import { issueUrl, discordText, installLabel, layoutLabel, DISCORD_INVITE, DISCORD_CHANNEL, LIMITS } from '../../shared/bugreport.js';
 
 function profileText(inst) {
@@ -100,6 +101,15 @@ export default function ReportBugDialog({ onResolve }) {
       app.toast(t('Reporte copiado. Pégalo en el canal {channel} del Discord de Havi Hub.', { channel: DISCORD_CHANNEL }), { type: 'success', duration: 10000 });
     });
 
+  const saveDiagnostics = async () => {
+    setBusy('diag');
+    try {
+      await exportDiagnostics(app);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const ready = title.trim() && what.trim();
 
   return (
@@ -143,6 +153,15 @@ export default function ReportBugDialog({ onResolve }) {
           <span className="label">{t('Perfil')}</span>
           <Select value={profileId} options={profileOptions} onChange={setProfileId} icon="gamepad" />
           {inst ? <Checkbox checked={withLog} onChange={setWithLog} label={t('Adjuntar su último log (se sube a mclo.gs al enviar)')} /> : null}
+        </div>
+        <div className="report-diag">
+          <div className="report-diag-text">
+            <strong>{t('Información de diagnóstico')}</strong>
+            <span className="muted small">{t('Un ZIP con los logs de Havi Hub, del motor y de tus perfiles, sin contraseñas, tokens, cuentas, correos ni IPs. Guárdalo y arrástralo al reporte en GitHub (o adjúntalo en Discord).')}</span>
+          </div>
+          <Button size="sm" variant="secondary" icon="download" loading={busy === 'diag'} disabled={Boolean(busy)} onClick={saveDiagnostics}>
+            {t('Exportar diagnóstico (.zip)')}
+          </Button>
         </div>
         <div className="report-auto">
           <Icon name="info" size={18} />

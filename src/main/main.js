@@ -28,6 +28,7 @@ const social = require('./social');
 const { repairShortcuts } = require('./migrate');
 
 const env = require('./app/env');
+const applog = require('./applog');
 const state = require('./app/state');
 const { systemLocale, selfCommand } = require('./app/system');
 const curseforgeKey = require('./app/curseforge-key');
@@ -53,6 +54,8 @@ guardGuestPages();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Havi Hub's own log (only the copy that stays open writes it)
+  applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.APP_VERSION });
   app.on('second-instance', (event, argv) => {
     if (launchFromArgs(argv) || openPackFromArgs(argv)) return;
     showWindow();

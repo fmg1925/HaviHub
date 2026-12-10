@@ -199,6 +199,20 @@ export async function showInstallResult(app, result, title) {
   await app.openDialog(InstallResultDialog, { result, title });
 }
 
+// "Exportar diagnóstico": a ZIP with Havi Hub's logs, the engine's and the
+// recent profiles', with private details covered, for a bug report. Returns
+// its path, or '' if the person closed the save dialog.
+export async function exportDiagnostics(app) {
+  try {
+    const file = await call('app.exportDiagnostics');
+    if (file) app.toast(t('Diagnóstico guardado: {file}', { file: file.split(/[\\/]/).pop() }), { type: 'success', duration: 9000 });
+    return file;
+  } catch (e) {
+    app.showError(e);
+    return '';
+  }
+}
+
 // Import a modpack or an exported instance (.mrpack / .zip) chosen by the
 // person. A Prism instance that would run something on this computer when it
 // starts is shown first (LaunchSettingsDialog). Returns the result, or null.

@@ -23,6 +23,7 @@ import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../
 import { beginCapture, endCapture } from '../lib/inputCapture.js';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
 import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
+import { exportDiagnostics } from '../lib/actions.js';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -1340,6 +1341,36 @@ function SandboxSection({ app, config, cset }) {
   );
 }
 
+// A ZIP to attach to a bug report (main/diagnostics.js)
+function DiagnosticsSection({ app }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Section
+      title={t('Información de diagnóstico')}
+      desc={t('Guarda en un ZIP los logs de Havi Hub, del motor y de tus perfiles jugados hace poco, junto con datos de tu PC (sistema, CPU, RAM, GPU). Sirve para adjuntarlo a un reporte. Las contraseñas, tokens, nombres de cuenta, tu usuario del PC, correos e IPs se tapan antes de guardarlo.')}
+    >
+      <div className="row">
+        <Button
+          variant="outline"
+          icon="download"
+          loading={busy}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await exportDiagnostics(app);
+            setBusy(false);
+          }}
+        >
+          {t('Exportar diagnóstico (.zip)')}
+        </Button>
+        <Button variant="ghost" icon="folder" onClick={() => call('app.openLogsFolder').catch((e) => app.showError(e))}>
+          {t('Abrir carpeta de logs de Havi Hub')}
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
 function AdvancedSection({ app, pget, pbool, pset }) {
   const [dirs, setDirs] = useState(null);
   useEffect(() => {
@@ -1414,6 +1445,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
           ) : null}
         </div>
       </Section>
+      <DiagnosticsSection app={app} />
       <MicrosoftAppSection />
       <Section title={t('Carpetas')} desc={t('Rutas relativas a la carpeta de datos de Havi Hub, o absolutas. Cambiarlas no mueve tus archivos.')}>
         {dirs

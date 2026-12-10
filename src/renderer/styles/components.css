@@ -2705,3 +2705,24 @@ html[data-quiet] .sleigh-run {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* the report dialog's "Exportar diagnóstico" row */
+.report-bug .report-diag {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.report-bug .report-diag-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+.report-bug .report-diag .btn {
+  flex: none;
+}

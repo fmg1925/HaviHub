@@ -136,7 +136,7 @@ async function initPrism() {
           console: new GameConsole({
             instances: { locate: (id) => need('instances').locate(id), get: (id) => need('instances').get(id) },
             dataDir: () => state.ctx && state.ctx.dataDir,
-            about: () => ({ app: app.getVersion(), engine: state.engine ? state.engine.status().version : '' }),
+            about: () => ({ app: env.APP_VERSION, engine: state.engine ? state.engine.status().version : '' }),
             language: () => {
               const l = config.get().language;
               return String(l && l !== 'auto' ? l : systemLocale() || '').startsWith('en') ? 'en' : 'es';

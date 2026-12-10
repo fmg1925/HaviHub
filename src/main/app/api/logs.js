@@ -1,9 +1,80 @@
 // API: a profile's logs (read, follow live, zip, upload) and screenshots.
-const { shell } = require('electron');
+const { app, shell, screen } = require('electron');
+const path = require('node:path');
+const os = require('node:os');
+const state = require('../state');
+const env = require('../env');
+const sandbox = require('../sandbox');
+const applog = require('../../applog');
+const { writeDiagnostics } = require('../../diagnostics');
+const { installKind, installChannel, osLabel, systemLocale } = require('../system');
+const { CF_BUILD_KEY } = require('../curseforge-key');
 const { need } = require('../services');
-const { trash } = require('../helpers');
+const { trash, saveDialog } = require('../helpers');
+
+// "Exportar diagnóstico" (Ajustes, and the report dialog): a ZIP for a bug
+// report, with private details covered (../../diagnostics.js). Returns its
+// path, or '' when the person closed the save dialog.
+async function exportDiagnostics() {
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const name = `havihub-diagnostico-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.zip`;
+  const dest = await saveDialog({ defaultPath: path.join(app.getPath('downloads'), name), filters: [{ name: 'ZIP', extensions: ['zip'] }] });
+  if (!dest) return '';
+  const cfg = state.config.get();
+  const mb = (n) => `${Math.round(n / 1048576)} MiB`;
+  const cpus = os.cpus();
+  let gpu = '';
+  try {
+    const g = await app.getGPUInfo('basic');
+    gpu = (g.gpuDevice || []).filter((x) => x.vendorId || x.deviceId).map((x) => `${x.vendorString || x.vendorId} ${x.deviceString || x.deviceId}${x.active ? ' (activa)' : ''}${x.driverVersion ? ` · driver ${x.driverVersion}` : ''}`).join('; ');
+  } catch {
+    gpu = '';
+  }
+  const engine = state.engine ? state.engine.status() : null;
+  const sb = await sandbox.status().catch(() => null);
+  const list = await need('instances').list().catch(() => ({ instances: [] }));
+  const insts = (list.instances || []).filter((i) => i && i.id);
+  const scr = screen.getAllDisplays();
+  const info = [
+    `Havi Hub ${env.APP_VERSION} · ${installChannel() || installKind()} · ${cfg.layout || '?'} · ${cfg.language || `auto (${systemLocale()})`}`,
+    `Fecha: ${d.toISOString()}`,
+    `Sistema: ${osLabel()} · ${process.platform} ${os.release()} · ${process.arch}`,
+    `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+    `CPU: ${cpus.length ? `${cpus[0].model.trim()} (${cpus.length})` : '?'}`,
+    `RAM: ${mb(os.totalmem())} (libre: ${mb(os.freemem())})`,
+    `GPU: ${gpu || '?'} · aceleración: ${app.isHardwareAccelerationEnabled() ? 'sí' : 'no'}`,
+    `Pantallas: ${scr.map((s) => `${s.size.width}x${s.size.height} @${s.scaleFactor}`).join(', ')} · escala de Havi Hub ${cfg.uiScale}%`,
+    `Carpeta de datos: ${state.ctx ? state.ctx.dataDir : '?'}`,
+    `Motor: ${engine ? `${engine.version || 'no instalado'}${engine.custom ? ` (propio: ${engine.custom})` : ''} · última ${engine.latest || '?'} · probado ${engine.tested || '?'}${engine.error ? ` · error: ${engine.error}` : ''}` : '?'}`,
+    `Aislamiento: ${cfg.sandbox && cfg.sandbox.enabled ? 'activado' : 'desactivado'}${sb ? ` · ${sb.supported ? (sb.available ? 'disponible' : `no disponible (${sb.reason || '?'})`) : 'no soportado aquí'}` : ''}`,
+    `Java automático: ${cfg.autoJava === false ? 'no' : 'sí'}`,
+    `Compartir perfiles con Prism: ${cfg.sharedInstances && cfg.sharedInstances.enabled ? 'sí' : 'no'}`,
+    '',
+    `Perfiles (${insts.length}):`,
+    ...insts.map((i) => `  ${i.id} · Minecraft ${i.mcVersion || '?'}${i.loader ? ` · ${i.loader.name} ${i.loader.version || ''}` : ''}${i.broken ? ` · ROTO: ${i.broken}` : ''}${i.lastLaunch ? ` · jugado ${new Date(i.lastLaunch).toISOString().slice(0, 10)}` : ''}`),
+  ];
+  const r = await writeDiagnostics(dest, {
+    info,
+    settings: cfg,
+    appLogDir: applog.logDir() || path.join(app.getPath('userData'), 'logs'),
+    engineLogDir: state.ctx ? path.join(state.ctx.dataDir, 'logs') : '',
+    accountsFile: state.ctx ? state.ctx.accountsFile() : '',
+    secrets: [{ value: cfg.curseforgeApiKey, label: '{CURSEFORGE_KEY}' }, { value: CF_BUILD_KEY, label: '{CURSEFORGE_KEY}' }, { value: cfg.msaClientId, label: '{MSA_CLIENT_ID}' }],
+    profiles: insts.map((i) => ({ id: i.id, root: i.root, gameDir: i.gameDir, lastPlayed: i.lastLaunch || 0 })),
+  });
+  shell.showItemInFolder(r.file);
+  return r.file;
+}
 
 const handlers = {
+  'app.exportDiagnostics': exportDiagnostics,
+  // Havi Hub's own logs (applog.js)
+  'app.openLogsFolder': async () => {
+    const dir = applog.logDir() || path.join(app.getPath('userData'), 'logs');
+    await require('node:fs/promises').mkdir(dir, { recursive: true });
+    return shell.openPath(dir);
+  },
   // ---- logs & screenshots ----
   'logs.list': async (id) => need('logs').list(id),
   'logs.read': async (id, rel) => need('logs').read(id, rel),

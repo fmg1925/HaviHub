@@ -4,6 +4,7 @@ const { BrowserWindow, screen, shell } = require('electron');
 const path = require('node:path');
 const state = require('./state');
 const env = require('./env');
+const applog = require('../applog');
 const events = require('./events');
 const tray = require('./tray');
 
@@ -96,6 +97,7 @@ function createWindow(resume = null) {
     },
   });
   const win = state.win;
+  applog.watchPage(win.webContents);
   win.once('ready-to-show', () => {
     if (resume && resume.maximized) state.win.maximize();
     state.win.show();
