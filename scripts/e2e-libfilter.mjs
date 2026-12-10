@@ -1,5 +1,5 @@
 // Library filters (version, loader, kind, synced) in both layouts, and the
-// download settings in Ajustes → Launcher.
+// download settings in Ajustes → Descargas.
 //   xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/e2e-libfilter.mjs [outDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,6 +85,8 @@ for (const layout of ['curseforge', 'modrinth']) {
       b && b.click();
     });
     await page.waitForTimeout(800);
+    await page.locator('[data-tour="settings-downloads"]').click();
+    await page.waitForTimeout(400);
     const sec = page.locator('.set-section, section', { hasText: 'Descargas simultáneas' }).last();
     await sec.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);

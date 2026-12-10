@@ -1,6 +1,6 @@
 // Asked the first time a mod, pack or shader is updated: open the "Actualizar
 // proyectos" window first, or update straight away. The same choice lives in
-// Ajustes → Addons → Descargas.
+// Ajustes → Descargas.
 import { useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button } from '../components/ui.jsx';
@@ -69,7 +69,7 @@ export default function UpdateReviewDialog({ onResolve }) {
       className="close-behavior update-review"
       footer={
         <>
-          <span className="muted small cb-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Addons → Descargas.')}</span>
+          <span className="muted small cb-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Descargas.')}</span>
           <Button variant="primary" disabled={choice === null} onClick={() => onResolve(choice)}>
             {t('Continuar')}
           </Button>

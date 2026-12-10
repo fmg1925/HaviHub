@@ -281,7 +281,7 @@ Al actualizar:
 
 Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hub lo guarda **una sola vez** en el disco, y si otro perfil ya lo tiene, instalarlo no lo vuelve a descargar. Viene activado.
 
-- Está en **Ajustes → Launcher → Archivos compartidos entre perfiles**. Ahí ves cuánto espacio ahorras, puedes **Juntar archivos repetidos** de perfiles que ya tenías, elegir el tamaño de la **Caché de archivos sin usar** (lo que quitas de un perfil se guarda por si lo vuelves a instalar) y **Vaciar caché**.
+- Está en **Ajustes → Descargas → Archivos compartidos entre perfiles**. Ahí ves cuánto espacio ahorras, puedes **Juntar archivos repetidos** de perfiles que ya tenías, elegir el tamaño de la **Caché de archivos sin usar** (lo que quitas de un perfil se guarda por si lo vuelves a instalar) y **Vaciar caché**.
 - Para dejar de usarlo, desactiva **Compartir archivos entre perfiles**. Tus perfiles siguen igual.
 - Solo funciona si los perfiles están en el mismo disco. Si no (otro disco, una memoria USB), cada perfil guarda su copia, como siempre.
 - Antes de compartir un archivo, Havi Hub comprueba que sea exactamente el mismo (por su huella SHA-1). Con el aislamiento activado, el juego puede leer los archivos compartidos, pero no cambiarlos. Mientras un perfil está abierto, lo que instales en él se guarda como copia propia.
@@ -321,6 +321,7 @@ Algunos autores no permiten que otros programas descarguen sus archivos. Havi Hu
 2. Si no, abre **la página oficial de descarga de CurseForge** en una ventana de Havi Hub. La descarga empieza sola en unos segundos y queda instalada en el perfil. Si la página te pide algo (por ejemplo, confirmar que no eres un robot), hazlo ahí.
 3. Si prefieres tu navegador, presiona **Usar mi navegador**: se abre la página de cada archivo; lo descargas y Havi Hub **lo encuentra en tu carpeta de Descargas** y lo instala solo.
 4. En un modpack con varios archivos así, verás la lista con el avance (**"2 de 5 listos"**). Puedes **Detener** y **Reintentar** después.
+5. Cómo se comportan estos pasos (buscar en Modrinth, mover lo que bajaste desde tu carpeta de Descargas y cuál es esa carpeta) se elige en **Ajustes → Descargas → Mods que CurseForge no deja descargar**.
 
 > Los **mapas** de CurseForge se instalan directo en el perfil. Los **data packs** te dejan elegir en qué mundo se instalan ("Instalar en:").
 

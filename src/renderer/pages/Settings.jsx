@@ -31,6 +31,7 @@ const NAV = [
   { group: () => t('General') },
   { id: 'launcher', icon: 'settings', label: () => t('Launcher') },
   { id: 'addons', icon: 'puzzle', label: () => t('Addons') },
+  { id: 'downloads', icon: 'download', label: () => t('Descargas') },
   { id: 'languages', icon: 'language', label: () => t('Idiomas') },
   { id: 'themes', icon: 'palette', label: () => t('Temas') },
   { id: 'privacy', icon: 'shield', label: () => t('Privacidad') },
@@ -440,40 +441,6 @@ export default function Settings() {
               <Section title={t('Token de Modrinth (opcional)')} desc={t('Solo hace falta para ver proyectos privados o no publicados.')}>
                 <ApiKeyInput value={pget('ModrinthToken', '')} onSave={(v) => pset('ModrinthToken', v.trim())} placeholder="mrp_…" />
               </Section>
-              <Section title={t('Descargas')}>
-                <Field label={t('Versión preferida')} hint={t('Qué tipo de versiones instalar y sugerir como actualización')}>
-                  <Select
-                    value={config.preferredRelease}
-                    onChange={(v) => cset({ preferredRelease: v })}
-                    options={[
-                      { value: 'release', label: t('Estable (recomendado)') },
-                      { value: 'beta', label: t('Beta') },
-                      { value: 'alpha', label: t('Alfa') },
-                    ]}
-                  />
-                </Field>
-                <Field label={t('Instalar dependencias automáticamente')}>
-                  <Toggle checked={config.autoInstallDependencies} onChange={(v) => (cset({ autoInstallDependencies: v }), pset('ModDependenciesDisabled', !v))} />
-                </Field>
-                <Field label={t('Guardar metadatos de los mods (.pw.toml)')} hint={t('Permite reconocer y actualizar después lo que instales')}>
-                  <Toggle checked={config.writePrismMetadata} onChange={(v) => (cset({ writePrismMetadata: v }), pset('ModMetadataDisabled', !v))} />
-                </Field>
-                <Field label={t('Buscar actualizaciones al abrir un perfil')}>
-                  <Toggle checked={config.checkUpdatesOnOpen} onChange={(v) => cset({ checkUpdatesOnOpen: v })} />
-                </Field>
-                <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Al actualizar un mod, paquete o shader se abre una ventana con la versión nueva y sus cambios. Desactivado, se actualiza directo.')}>
-                  <Toggle checked={config.reviewUpdates !== false} onChange={(v) => cset({ reviewUpdates: v })} />
-                </Field>
-                <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Comprime saves/ y guarda las 3 últimas copias en la carpeta backups del perfil.')}>
-                  <Toggle checked={Boolean(config.backupWorldsBeforeUpdate)} onChange={(v) => cset({ backupWorldsBeforeUpdate: v })} />
-                </Field>
-                <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
-                  <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
-                </Field>
-                <Field label={t('Mover mods descargados manualmente desde la carpeta Descargas')}>
-                  <Toggle checked={pbool('MoveModsFromDownloadsDir')} onChange={(v) => pset('MoveModsFromDownloadsDir', v)} />
-                </Field>
-              </Section>
             </>
           ) : null}
 
@@ -508,6 +475,7 @@ export default function Settings() {
             </>
           ) : null}
 
+          {section === 'downloads' ? <DownloadsPage app={app} config={config} cset={cset} pget={pget} pbool={pbool} pset={pset} /> : null}
           {section === 'themes' ? <ThemeSection app={app} config={config} cset={cset} /> : null}
 
           {section === 'privacy' ? (
@@ -938,9 +906,59 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
           />
         </Field>
       </Section>
-      <DownloadsSection config={config} cset={cset} />
-      <StoreSection app={app} config={config} cset={cset} />
       {platform === 'linux' ? <LinuxMenuSection app={app} /> : null}
+    </>
+  );
+}
+
+// Ajustes → Descargas: how fast files come, what happens when installing and
+// updating, mods CurseForge won't let others download, and the files shared
+// between profiles
+function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
+  return (
+    <>
+      <h1>{t('Descargas')}</h1>
+      <DownloadsSection config={config} cset={cset} />
+      <Section title={t('Al instalar y actualizar')}>
+        <Field label={t('Versión preferida')} hint={t('Qué tipo de versiones instalar y sugerir como actualización')}>
+          <Select
+            value={config.preferredRelease}
+            onChange={(v) => cset({ preferredRelease: v })}
+            options={[
+              { value: 'release', label: t('Estable (recomendado)') },
+              { value: 'beta', label: t('Beta') },
+              { value: 'alpha', label: t('Alfa') },
+            ]}
+          />
+        </Field>
+        <Field label={t('Instalar dependencias automáticamente')}>
+          <Toggle checked={config.autoInstallDependencies} onChange={(v) => (cset({ autoInstallDependencies: v }), pset('ModDependenciesDisabled', !v))} />
+        </Field>
+        <Field label={t('Guardar metadatos de los mods (.pw.toml)')} hint={t('Permite reconocer y actualizar después lo que instales')}>
+          <Toggle checked={config.writePrismMetadata} onChange={(v) => (cset({ writePrismMetadata: v }), pset('ModMetadataDisabled', !v))} />
+        </Field>
+        <Field label={t('Buscar actualizaciones al abrir un perfil')}>
+          <Toggle checked={config.checkUpdatesOnOpen} onChange={(v) => cset({ checkUpdatesOnOpen: v })} />
+        </Field>
+        <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Al actualizar un mod, paquete o shader se abre una ventana con la versión nueva y sus cambios. Desactivado, se actualiza directo.')}>
+          <Toggle checked={config.reviewUpdates !== false} onChange={(v) => cset({ reviewUpdates: v })} />
+        </Field>
+        <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Comprime saves/ y guarda las 3 últimas copias en la carpeta backups del perfil.')}>
+          <Toggle checked={Boolean(config.backupWorldsBeforeUpdate)} onChange={(v) => cset({ backupWorldsBeforeUpdate: v })} />
+        </Field>
+      </Section>
+      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Algunos autores no permiten que otros launchers bajen sus mods: Havi Hub los busca en Modrinth o te pide bajarlos desde el navegador.')}>
+        <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
+          <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
+        </Field>
+        <Field label={t('Mover mods descargados manualmente desde la carpeta Descargas')}>
+          <Toggle checked={pbool('MoveModsFromDownloadsDir')} onChange={(v) => pset('MoveModsFromDownloadsDir', v)} />
+        </Field>
+        <Field label={t('Carpeta de descargas (mods bloqueados)')} hint={t('Donde tu navegador guarda los archivos. Vacía, se usa la carpeta Descargas de tu usuario.')}>
+          <CommitInput value={pget('DownloadsDir', '')} onCommit={(v) => pset('DownloadsDir', v)} />
+        </Field>
+      </Section>
+      <StoreSection app={app} config={config} cset={cset} />
     </>
   );
 }
@@ -958,7 +976,7 @@ function DownloadsSection({ config, cset }) {
   };
   const is = (c, w, s) => saved.concurrent === c && saved.writes === w && saved.stallSeconds === s;
   return (
-    <Section title={t('Descargas')} desc={t('Si tu conexión es lenta o se corta seguido, baja las descargas simultáneas: cada archivo llega antes y fallan menos.')}>
+    <Section title={t('Velocidad')} desc={t('Si tu conexión es lenta o se corta seguido, baja las descargas simultáneas: cada archivo llega antes y fallan menos.')}>
       <div className="row dl-presets">
         <Button size="sm" variant={is(2, 2, 90) ? 'primary' : 'outline'} onClick={() => preset(2, 2, 90)}>
           {t('Conexión lenta')}
@@ -1093,6 +1111,7 @@ function LinuxMenuSection({ app }) {
 }
 
 function ThemeSection({ app, config, cset }) {
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const palette = resolvePalette(config.themePreset, config.palette);
   const fileRef = useRef(null);
   const groups = useMemo(() => {
@@ -1168,7 +1187,16 @@ function ThemeSection({ app, config, cset }) {
             }}
           />
         </div>
-        {Object.entries(groups).map(([g, keys]) => (
+        <button type="button" className={`palette-toggle ${paletteOpen ? 'open' : ''}`} aria-expanded={paletteOpen} onClick={() => setPaletteOpen((o) => !o)}>
+          <span className="palette-swatches" aria-hidden="true">
+            {['accent', 'bg', 'surface', 'text'].filter((k) => palette[k]).map((k) => (
+              <span key={k} style={{ background: palette[k] }} />
+            ))}
+          </span>
+          <span className="grow">{paletteOpen ? t('Ocultar colores') : t('Personalizar colores')}</span>
+          <Icon name={paletteOpen ? 'chevronUp' : 'chevronDown'} size={18} />
+        </button>
+        {paletteOpen && Object.entries(groups).map(([g, keys]) => (
           <div key={g} className="palette-group">
             <h4 className="set-sub">{glabels[g]}</h4>
             <div className="palette-grid">
@@ -1450,7 +1478,7 @@ function DiagnosticsSection({ app }) {
 function AdvancedSection({ app, pget, pbool, pset }) {
   const [dirs, setDirs] = useState(null);
   useEffect(() => {
-    setDirs({ InstanceDir: pget('InstanceDir', 'instances'), CentralModsDir: pget('CentralModsDir', 'mods'), IconsDir: pget('IconsDir', 'icons'), SkinsDir: pget('SkinsDir', 'skins'), JavaDir: pget('JavaDir', 'java'), DownloadsDir: pget('DownloadsDir', '') });
+    setDirs({ InstanceDir: pget('InstanceDir', 'instances'), CentralModsDir: pget('CentralModsDir', 'mods'), IconsDir: pget('IconsDir', 'icons'), SkinsDir: pget('SkinsDir', 'skins'), JavaDir: pget('JavaDir', 'java') });
   }, []);
   return (
     <>
@@ -1531,7 +1559,6 @@ function AdvancedSection({ app, pget, pbool, pset }) {
               ['SkinsDir', t('Skins')],
               ['CentralModsDir', t('Mods compartidos')],
               ['JavaDir', t('Java descargado')],
-              ['DownloadsDir', t('Carpeta de descargas (mods bloqueados)')],
             ].map(([k, l]) => (
               <Field key={k} label={l}>
                 <CommitInput value={dirs[k]} onCommit={(v) => pset(k, v)} />
@@ -1539,8 +1566,8 @@ function AdvancedSection({ app, pget, pbool, pset }) {
             ))
           : null}
       </Section>
-      <Section title={t('Red')}>
-        <Field label={t('Proxy')}>
+      <Section title={t('Proxy')}>
+        <Field label={t('Tipo')}>
           <Select
             value={pget('ProxyType', 'None')}
             onChange={(v) => pset('ProxyType', v)}
@@ -1565,12 +1592,6 @@ function AdvancedSection({ app, pget, pbool, pset }) {
             </Field>
           </>
         ) : null}
-        <Field label={t('Descargas simultáneas')}>
-          <Slider value={Number(pget('NumberOfConcurrentDownloads', 6))} min={1} max={20} onChange={(v) => pset('NumberOfConcurrentDownloads', v)} />
-        </Field>
-        <Field label={t('Tiempo de espera de red (segundos)')}>
-          <Slider value={Number(pget('RequestTimeout', 15))} min={5} max={120} step={5} onChange={(v) => pset('RequestTimeout', v)} />
-        </Field>
       </Section>
       <Section title={t('Servidores alternativos')} desc={t('Déjalos vacíos para usar los oficiales.')}>
         <Field label={t('Servidor de versiones (meta)')}>

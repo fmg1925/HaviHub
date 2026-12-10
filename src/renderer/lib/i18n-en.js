@@ -1485,7 +1485,7 @@ export default {
  "Copia de los mundos": "Back up worlds",
  "Hacer una copia de los mundos antes de actualizar": "Back up the worlds before updating",
  "Más información": "More information",
- "Puedes cambiarlo cuando quieras en Ajustes → Addons → Descargas.": "You can change it any time in Settings → Addons → Downloads.",
+ "Puedes cambiarlo cuando quieras en Ajustes → Descargas.": "You can change it any time in Settings → Downloads.",
  "Revisar antes de actualizar": "Review before updating",
  "Revisar los cambios antes de actualizar": "Review the changes before updating",
  "Se abre una ventana con la versión nueva y sus cambios. Eliges qué actualizar.": "A window opens with the new version and its changes. You choose what to update.",
@@ -1855,5 +1855,11 @@ export default {
  "Recuperar archivos": "Recover files",
  "Se recuperaron {n} archivos.": "{n} files were recovered.",
  "Una actualización del modpack no terminó y dejó {n} archivos guardados aparte (mods, configuración…). Puedes devolverlos a su lugar.": "A modpack update did not finish and left {n} files set aside (mods, config…). You can put them back.",
- "Una actualización del modpack no terminó: el perfil volvió a como estaba.": "A modpack update did not finish: the profile is back to how it was."
+ "Una actualización del modpack no terminó: el perfil volvió a como estaba.": "A modpack update did not finish: the profile is back to how it was.",
+ "Al instalar y actualizar": "When installing and updating",
+ "Algunos autores no permiten que otros launchers bajen sus mods: Havi Hub los busca en Modrinth o te pide bajarlos desde el navegador.": "Some authors don't allow other launchers to download their mods: Havi Hub looks for them on Modrinth or asks you to download them from your browser.",
+ "Donde tu navegador guarda los archivos. Vacía, se usa la carpeta Descargas de tu usuario.": "Where your browser saves files. If empty, your user's Downloads folder is used.",
+ "Mods que CurseForge no deja descargar": "Mods CurseForge won't let us download",
+ "Ocultar colores": "Hide colors",
+ "Velocidad": "Speed"
 };

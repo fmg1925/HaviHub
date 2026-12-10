@@ -1,6 +1,6 @@
 // What "Actualizar" and "Actualizar todo" do: open the "Actualizar proyectos"
 // window (pick which, read the changes) or update straight away, as chosen the
-// first time and in Ajustes → Addons → Descargas (config.reviewUpdates; null:
+// first time and in Ajustes → Descargas (config.reviewUpdates; null:
 // not asked yet).
 import { t } from './i18n.js';
 import { runUpdates } from './updates.js';

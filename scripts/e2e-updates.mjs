@@ -116,7 +116,7 @@ for (const layout of ['curseforge', 'modrinth']) {
       const ask = page.locator('.update-review');
       await ask.waitFor();
       check(`${tag} A: asks the first time`, (await ask.innerText()).includes(L('¿Cómo quieres actualizar?')));
-      check(`${tag} A: says where to change it`, (await ask.innerText()).includes(L('Puedes cambiarlo cuando quieras en Ajustes → Addons → Descargas.')));
+      check(`${tag} A: says where to change it`, (await ask.innerText()).includes(L('Puedes cambiarlo cuando quieras en Ajustes → Descargas.')));
       check(`${tag} A: nothing sticks out`, (await overflow(page)).length === 0, (await overflow(page)).join('; '));
       await shot('a-first-time');
       await ask.locator('.cb-option', { hasText: L('Revisar antes de actualizar') }).click();
@@ -164,7 +164,7 @@ for (const layout of ['curseforge', 'modrinth']) {
       // C: straight away, as chosen in Ajustes
       const settingsBtn = layout === 'modrinth' ? page.locator(`.mr-navbtn[aria-label="${L('Ajustes')}"]`) : page.locator(`.side-btn[aria-label="${L('Ajustes')}"]`);
       await settingsBtn.click();
-      await page.locator('.settings-item', { hasText: L('Addons') }).click();
+      await page.locator('.settings-item', { hasText: L('Descargas') }).click();
       const field = page.locator('.field', { hasText: L('Revisar los cambios antes de actualizar') });
       await field.scrollIntoViewIfNeeded();
       check(`${tag} C: in Ajustes, on`, (await field.locator('[role="switch"]').getAttribute('aria-checked')) === 'true');
