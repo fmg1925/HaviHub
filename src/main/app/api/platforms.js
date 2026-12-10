@@ -5,6 +5,7 @@ const { modrinth } = require('../../platforms/modrinth');
 const { need } = require('../services');
 const { emit } = require('../events');
 const { getBlockedDownloads, cancelBlockedDownloads } = require('../curseforge-site');
+const { UserError } = require('../../../shared/usertext');
 
 const handlers = {
   // ---- platforms ----
@@ -26,6 +27,17 @@ const handlers = {
     const exclude = Array.isArray(opts && opts.exclude) ? opts.exclude.filter((x) => typeof x === 'string' && x.length < 1024).slice(0, 5000) : undefined;
     const r = await need('modpacks').install({ ...opts, exclude });
     emit('instances:changed', {});
+    return r;
+  },
+  // a modpack profile: whether a newer version of its pack is out, and updating it when the person asks
+  'modpacks.checkUpdate': async (id) => need('modpacks').checkUpdate(String(id || '')),
+  'modpacks.update': async (id, versionId) => {
+    id = String(id || '');
+    if (typeof versionId !== 'string' || !versionId || versionId.length > 64) throw new UserError('Elige una versión del modpack');
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de actualizar el modpack');
+    const r = await need('modpacks').update(id, versionId);
+    emit('instances:changed', {});
+    emit('content:changed', { instanceId: id });
     return r;
   },
   'platforms.gameVersions': async () => modrinth.gameVersions(),

@@ -101,7 +101,8 @@ async function readEntry(file, name, opts) {
 }
 
 // Extract entries whose name starts with `prefix` into destDir (prefix stripped).
-async function extractPrefix(file, prefix, destDir, { onFile } = {}) {
+// accept(rel), if given, decides file by file (it may be async).
+async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
   const root = path.resolve(destDir);
   let count = 0;
   await walk(file, async (entry, h) => {
@@ -121,6 +122,7 @@ async function extractPrefix(file, prefix, destDir, { onFile } = {}) {
       await fsp.mkdir(target, { recursive: true });
       return;
     }
+    if (accept && !(await accept(rel))) return;
     // metadata (.index/*.pw.toml) must name a file of its own folder
     if (/\.pw\.toml$/i.test(rel)) {
       if (entry.uncompressedSize > 256 * 1024) return;

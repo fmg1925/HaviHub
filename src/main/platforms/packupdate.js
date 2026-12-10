@@ -1,0 +1,407 @@
+// Updating an installed modpack (CurseForge or Modrinth) to another of its
+// versions, only when the person asks for it. What the pack had and no longer
+// has is taken out, what it brings new is downloaded, and its own folders
+// (overrides) are copied again. What the person added by hand, the mods they
+// pinned (they never change) and what they left out when installing it stay
+// as they are; so do their worlds, options.txt and servers.dat. Whatever the
+// update replaces or takes out is moved to <profile>/.havihub-pack-backup/,
+// one copy (the last update's), so nothing is lost.
+//
+// The game folder is treated as untrusted (a mod can put links in it): files
+// are moved with lstat (a link moves as a link, never what it points to), new
+// files are placed through resolveRelInside and the overrides through
+// zip.extractPrefix, which refuses links and paths that lead outside.
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const { modrinth } = require('./modrinth');
+const { curseforge, CLASS_TYPES } = require('./curseforge');
+const { alternativeUrl, blockedEntry } = require('./blocked');
+const store = require('../contentStore');
+const zip = require('../util/zip');
+const http = require('../util/http');
+const { hashFile } = require('../util/hash');
+const { readJson, writeJson } = require('../util/fsx');
+const { safeRelPath, resolveRelInside, isInside } = require('../util/safepath');
+const { gameDirOf } = require('../prism/instances');
+const { readMetadata, readLocks } = require('../prism/content');
+const gamefs = require('../util/gamefs');
+const { UserError, tr } = require('../../shared/usertext');
+
+const RECORD = '.havihub-pack.json'; // what the installed version of the pack placed
+const EXCLUDED = '.havihub-pack-excluded.json'; // what the person left out when installing it
+const BACKUP = '.havihub-pack-backup';
+const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' };
+const TYPE_FOLDER = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' };
+const INDEXED = { mods: '.index', resourcepacks: '.index', datapacks: '.index', shaderpacks: '' };
+// the person's own, even if the pack brings them
+const KEEP_IF_THERE = /^(options\.txt|optionsof\.txt|optionsshaders\.txt|servers\.dat|servers\.dat_old)$/i;
+const sourceOf = (managed) => (managed.type === 'flame' ? 'curseforge' : 'modrinth');
+const low = (s) => String(s).toLowerCase();
+const fileKey = (rel) => (process.platform === 'win32' ? low(rel) : rel);
+
+// ---------- what a pack file holds ----------
+// { format, mcVersion, loader, loaderVersion, files: [{ rel, key, projectId,
+// sha1, folder, place(dest), blocked }], overrides: [rel], prefixes }
+async function planOf(pack, { resolve = true } = {}) {
+  const names = await zip.listEntries(pack.file);
+  if (pack.format === 'modrinth') {
+    const buf = await zip.readEntry(pack.file, 'modrinth.index.json');
+    if (!buf) throw new UserError('El archivo no es un modpack de Modrinth válido');
+    const index = JSON.parse(buf.toString('utf8'));
+    const deps = index.dependencies || {};
+    let loader = null;
+    let loaderVersion = null;
+    for (const [k, l] of Object.entries(MR_DEP_TO_LOADER)) {
+      if (deps[k]) {
+        loader = l;
+        loaderVersion = deps[k];
+        break;
+      }
+    }
+    const files = [];
+    for (const f of index.files || []) {
+      if (f.env && f.env.client === 'unsupported') continue;
+      const rel = safeRelPath(f.path);
+      if (!rel) continue;
+      const hashes = f.hashes || {};
+      files.push({ rel, key: f.path, sha1: typeof hashes.sha1 === 'string' ? low(hashes.sha1) : '', folder: rel.split('/')[0], projectId: '', source: f });
+    }
+    const prefixes = ['overrides/', 'client-overrides/'];
+    return { format: 'modrinth', mcVersion: deps.minecraft, loader, loaderVersion, files, overrides: overridesOf(names, prefixes), prefixes };
+  }
+  const buf = await zip.readEntry(pack.file, 'manifest.json');
+  if (!buf) throw new UserError('El archivo no es un modpack de CurseForge válido');
+  const manifest = JSON.parse(buf.toString('utf8'));
+  const mc = manifest.minecraft || {};
+  let loader = null;
+  let loaderVersion = null;
+  const primary = (mc.modLoaders || []).find((l) => l.primary) || (mc.modLoaders || [])[0];
+  if (primary) {
+    const m = /^(neoforge|forge|fabric|quilt)-(.+)$/.exec(primary.id);
+    if (m) {
+      loader = m[1];
+      loaderVersion = m[2];
+      if (loader === 'forge' && loaderVersion.startsWith(`${mc.version}-`)) loaderVersion = loaderVersion.slice(mc.version.length + 1);
+    }
+  }
+  const wanted = (manifest.files || []).filter((f) => f && f.required !== false && f.fileID);
+  const files = [];
+  if (wanted.length && resolve) {
+    if (!curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge para actualizar este modpack');
+    const found = [];
+    for (let i = 0; i < wanted.length; i += 500) found.push(...(await curseforge.filesByIds(wanted.slice(i, i + 500).map((e) => e.fileID))));
+    const modIds = [...new Set(found.map((f) => f.projectId))];
+    const mods = [];
+    for (let i = 0; i < modIds.length; i += 500) mods.push(...(await curseforge.mods(modIds.slice(i, i + 500))));
+    const modById = new Map(mods.map((m) => [String(m.id), m]));
+    for (const fv of found) {
+      const f = fv.files[0];
+      if (!f || !f.filename) continue;
+      const mod = modById.get(String(fv.projectId));
+      const folder = TYPE_FOLDER[mod ? CLASS_TYPES[mod.classId] || 'mod' : 'mod'] || 'mods';
+      const rel = safeRelPath(`${folder}/${f.filename}`);
+      if (!rel || rel.split('/').length !== 2) continue;
+      files.push({ rel, key: String(fv.id), sha1: f.hashes && f.hashes.sha1 ? low(f.hashes.sha1) : '', folder, projectId: String(fv.projectId), version: fv, mod });
+    }
+  }
+  const prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
+  return { format: 'curseforge', mcVersion: mc.version, loader, loaderVersion, files, overrides: overridesOf(names, prefixes), prefixes, manifestFiles: wanted };
+}
+
+function overridesOf(names, prefixes) {
+  const out = new Set();
+  for (const n of names) {
+    if (/[/\\]$/.test(n)) continue;
+    const prefix = prefixes.find((p) => n.startsWith(p));
+    if (!prefix) continue;
+    const rel = safeRelPath(n.slice(prefix.length));
+    if (rel) out.add(rel);
+  }
+  return [...out];
+}
+
+// Modrinth: which project each file is (by its hash), for what the person
+// pinned or left out. Best effort: without it, files are matched by path.
+async function fillProjects(files) {
+  const need = files.filter((f) => !f.projectId && f.sha1);
+  if (!need.length) return;
+  try {
+    const hashes = [...new Set(need.map((f) => f.sha1))];
+    const byHash = {};
+    for (let i = 0; i < hashes.length; i += 500) Object.assign(byHash, await modrinth.versionsByHash(hashes.slice(i, i + 500), 'sha1'));
+    for (const f of need) if (byHash[f.sha1]) f.projectId = String(byHash[f.sha1].projectId);
+  } catch (e) {
+    if (e && e.code === 'CANCELLED') throw e;
+  }
+}
+
+// ---------- helpers on the profile ----------
+async function lstatOf(p) {
+  return fsp.lstat(p).catch(() => null);
+}
+
+// a file (or link) of the game folder moved, as it is, into the backup
+async function moveToBackup(game, backup, rel) {
+  const from = path.join(game, ...rel.split('/'));
+  if (!isInside(from, game)) return false;
+  // its folder must really be in the game folder (not a link to somewhere else)
+  if (!(await gamefs.safeDir(game, path.dirname(from)))) return false;
+  const st = await lstatOf(from);
+  if (!st || st.isDirectory()) return false;
+  const to = path.join(backup, ...rel.split('/'));
+  await fsp.mkdir(path.dirname(to), { recursive: true });
+  await fsp.rm(to, { force: true, recursive: true }).catch(() => {});
+  try {
+    await fsp.rename(from, to);
+  } catch {
+    // another disk (rare: a folder linked elsewhere): copy what is a plain file, then take it out
+    if (st.isFile()) await fsp.copyFile(from, to).catch(() => {});
+    await fsp.rm(from, { force: true });
+  }
+  return true;
+}
+
+// pinned files and the metadata of each folder, by file name (lowercase)
+async function folderInfo(game, folder) {
+  const dir = path.join(game, folder);
+  const indexDir = INDEXED[folder] ? path.join(dir, INDEXED[folder]) : dir;
+  const meta = await readMetadata(indexDir).catch(() => new Map());
+  const pinned = await readLocks(indexDir).catch(() => new Set());
+  for (const [name, m] of meta) if (m.lockUpdate) pinned.add(name);
+  return { meta, pinned };
+}
+
+async function sameHash(file, sha1, game) {
+  if (!sha1) return false;
+  if (game && !(await gamefs.safeDir(game, path.dirname(file)))) return false;
+  const st = await lstatOf(file);
+  if (!st || !st.isFile()) return false;
+  return low(await hashFile(file, 'sha1').catch(() => '')) === sha1;
+}
+
+// ---------- the versions to choose from ----------
+// newest first: { id, name, date, type, mcVersions, current }
+async function versionsOf(managed) {
+  if (sourceOf(managed) === 'curseforge') {
+    if (!curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge para actualizar este modpack');
+    const list = [];
+    for (let index = 0; index < 200; index += 50) {
+      const page = await curseforge.files(managed.id, { pageSize: 50, index });
+      list.push(...page);
+      if (page.length < 50) break;
+    }
+    return list
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+      .map((v) => ({ id: String(v.id), name: v.name, date: v.date, type: v.type, mcVersions: v.gameVersions, current: String(v.id) === String(managed.versionId) }));
+  }
+  const list = await modrinth.versions(managed.id, {});
+  return list
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .map((v) => ({ id: v.id, name: v.versionNumber || v.name, date: v.date, type: v.type, mcVersions: v.gameVersions, current: v.id === managed.versionId }));
+}
+
+// The update a managed profile has: the newest version (of the same kind:
+// a release unless it already plays a beta or alpha) newer than its own.
+async function checkUpdate(managed) {
+  if (!managed || !managed.id) return null;
+  const versions = await versionsOf(managed);
+  const at = versions.findIndex((v) => v.current);
+  const mine = at >= 0 ? versions[at] : null;
+  const rank = { release: 0, beta: 1, alpha: 2 };
+  const allowed = mine ? rank[mine.type] || 0 : 0;
+  const newer = at >= 0 ? versions.slice(0, at) : versions;
+  // for the same Minecraft as the installed one: moving the profile to
+  // another Minecraft is a choice the person makes in the list, never offered
+  const sameGame = (v) => !mine || !(mine.mcVersions || []).length || (v.mcVersions || []).some((g) => mine.mcVersions.includes(g));
+  const latest = newer.find((v) => (rank[v.type] || 0) <= allowed && sameGame(v)) || null;
+  return { latest, current: mine, known: at >= 0, versions: versions.slice(0, 60) };
+}
+
+// ---------- the update ----------
+async function update(mp, id, versionId, task) {
+  const inst = await mp.instances.get(id);
+  const managed = inst && inst.managed;
+  if (!managed || !managed.id) throw new UserError('Este perfil no es un modpack de CurseForge o Modrinth');
+  const source = sourceOf(managed);
+  const root = inst.root;
+  const game = gameDirOf(root);
+
+  // the new version, then what the installed one placed
+  const pack = await mp.fetchPack({ source, projectId: managed.id, versionId }, task);
+  const cleanup = [pack];
+  try {
+    const next = await planOf(pack);
+    if (task) task.progress(0.22, tr('Comparando con la versión instalada…'));
+    let before = await readJson(path.join(root, RECORD), null);
+    if (!before || String(before.versionId) !== String(managed.versionId) || !Array.isArray(before.files)) {
+      if (!managed.versionId) throw new UserError('No se sabe qué versión del modpack tiene este perfil, así que no se puede actualizar sin riesgo');
+      let old;
+      try {
+        old = await mp.fetchPack({ source, projectId: managed.id, versionId: managed.versionId });
+      } catch (e) {
+        if (e && e.code === 'CANCELLED') throw e;
+        throw new UserError('No se pudo leer la versión instalada del modpack, así que no se puede actualizar sin riesgo');
+      }
+      cleanup.push(old);
+      const oldPlan = await planOf(old);
+      before = { versionId: managed.versionId, files: oldPlan.files.map((f) => ({ rel: f.rel, sha1: f.sha1, projectId: f.projectId, key: f.key })), overrides: oldPlan.overrides };
+    }
+    const oldFiles = before.files.map((f) => (typeof f === 'string' ? { rel: f } : f)).filter((f) => f && safeRelPath(f.rel));
+    const oldOverrides = (before.overrides || []).filter((r) => typeof r === 'string' && safeRelPath(r));
+
+    // what the person left out when installing (by project when it can be told)
+    const excludedKeys = new Set(((await readJson(path.join(root, EXCLUDED), [])) || []).filter((x) => typeof x === 'string'));
+    const folders = [...new Set([...oldFiles, ...next.files].map((f) => f.rel.split('/')[0]))].filter((f) => f in INDEXED);
+    const info = new Map();
+    for (const folder of folders) info.set(folder, await folderInfo(game, folder));
+    const pinnedRel = (rel) => {
+      const [folder, name] = rel.split('/');
+      const fi = info.get(folder);
+      return Boolean(fi && name && (fi.pinned.has(low(name)) || fi.pinned.has(low(name.replace(/\.disabled$/i, '')))));
+    };
+    const metaProject = (rel) => {
+      const [folder, name] = rel.split('/');
+      const fi = info.get(folder);
+      const m = fi && name ? fi.meta.get(low(name.replace(/\.disabled$/i, ''))) : null;
+      return m && m.projectId ? String(m.projectId) : '';
+    };
+    for (const f of oldFiles) if (!f.projectId) f.projectId = metaProject(f.rel);
+    const needProjects = excludedKeys.size || oldFiles.some((f) => pinnedRel(f.rel) || pinnedRel(`${f.rel}.disabled`));
+    if (needProjects && next.format === 'modrinth') await fillProjects([...oldFiles, ...next.files]);
+    const excludedProjects = new Set(oldFiles.filter((f) => excludedKeys.has(f.key) || excludedKeys.has(f.rel)).map((f) => f.projectId).filter(Boolean));
+
+    const backup = path.join(root, BACKUP);
+    await fsp.rm(backup, { recursive: true, force: true }).catch(() => {});
+    await fsp.mkdir(backup, { recursive: true });
+    const nextByRel = new Map(next.files.map((f) => [fileKey(f.rel), f]));
+    const kept = [];
+    const keptProjects = new Set();
+    const keptRels = new Set();
+    const wasDisabled = new Set(); // projects (or paths) the person had turned off
+    let removed = 0;
+
+    // 1. what the installed version placed
+    for (const f of oldFiles) {
+      const abs = path.join(game, ...f.rel.split('/'));
+      const disabledAbs = `${abs}.disabled`;
+      const isOn = await lstatOf(abs);
+      const isOff = await lstatOf(disabledAbs);
+      if (!isOn && !isOff) continue;
+      if (isOff && !isOn) {
+        wasDisabled.add(f.projectId || fileKey(f.rel));
+      }
+      if (pinnedRel(f.rel) || (isOff && pinnedRel(`${f.rel}.disabled`))) {
+        kept.push(f.rel.split('/').pop());
+        if (f.projectId) keptProjects.add(f.projectId);
+        keptRels.add(fileKey(f.rel));
+        continue;
+      }
+      const same = nextByRel.get(fileKey(f.rel));
+      if (same && isOn && (await sameHash(abs, same.sha1, game))) continue; // unchanged: stays as it is
+      if (isOn && (await moveToBackup(game, backup, f.rel))) removed++;
+      if (isOff && (await moveToBackup(game, backup, `${f.rel}.disabled`))) removed++;
+      // its metadata goes with it
+      const [folder, name] = f.rel.split('/');
+      const fi = info.get(folder);
+      const m = fi && name ? fi.meta.get(low(name)) : null;
+      if (m && m.metaFile && isInside(m.metaFile, game)) await moveToBackup(game, backup, path.relative(game, m.metaFile).split(path.sep).join('/')).catch(() => {});
+    }
+    // mods, resource packs and shaders the old version carried in its own folders and the new one no longer does
+    const nextOverrides = new Set(next.overrides.map(fileKey));
+    for (const rel of oldOverrides) {
+      if (nextOverrides.has(fileKey(rel))) continue;
+      if (!/^(mods|resourcepacks|shaderpacks)\/[^/]+\.(jar|zip)$/i.test(rel)) continue;
+      if (pinnedRel(rel)) continue;
+      if (await moveToBackup(game, backup, rel)) removed++;
+      if (await moveToBackup(game, backup, `${rel}.disabled`)) removed++;
+    }
+
+    // 2. what the new version brings
+    const todo = next.files.filter((f) => {
+      if (keptRels.has(fileKey(f.rel))) return false;
+      if (f.projectId && (keptProjects.has(f.projectId) || excludedProjects.has(f.projectId))) return false;
+      if (excludedKeys.has(f.key) || excludedKeys.has(f.rel)) return false;
+      return true;
+    });
+    const failed = [];
+    const blocked = [];
+    let done = 0;
+    await http.pool(todo, 'downloads', async (f) => {
+      try {
+        const off = wasDisabled.has(f.projectId) || wasDisabled.has(fileKey(f.rel));
+        const dest = await resolveRelInside(game, off ? `${f.rel}.disabled` : f.rel);
+        if (!(await sameHash(dest, f.sha1, game))) {
+          // something else under that name (added by hand): kept in the backup
+          if (await lstatOf(dest)) await moveToBackup(game, backup, path.relative(game, dest).split(path.sep).join('/'));
+          if (next.format === 'modrinth') {
+            await mp.downloadPackFile(f.source, dest, store.SHARED_DIRS.includes(f.folder));
+          } else {
+            const file = f.version.files[0];
+            const url = file.url || (await alternativeUrl(f.version, file));
+            if (!url) {
+              blocked.push(blockedEntry({ version: f.version, file, mod: f.mod, folder: path.join(game, f.folder), title: f.mod ? f.mod.title : file.filename, resume: { kind: 'pack', game, folder: f.folder, version: f.version, mod: f.mod ? { slug: f.mod.slug, title: f.mod.title } : null } }));
+            } else {
+              await mp.placeFile({ game, folder: f.folder, version: f.version, mod: f.mod, url, fileName: path.basename(dest) });
+            }
+          }
+        }
+      } catch (e) {
+        if (e && e.code === 'CANCELLED') throw e;
+        failed.push({ title: f.rel.split('/').pop(), reason: e.message });
+      }
+      done++;
+      if (task) task.progress(0.3 + 0.6 * (done / Math.max(1, todo.length)), tr('Descargando archivos ({done}/{total})', { done, total: todo.length }));
+    });
+
+    // 3. the pack's own folders, over the profile: worlds already there,
+    // options.txt and servers.dat stay; what changes goes to the backup first
+    if (task) task.progress(0.92, tr('Copiando configuración…'));
+    const accept = async (rel) => {
+      const [first] = rel.split('/');
+      const target = path.join(game, ...rel.split('/'));
+      if (KEEP_IF_THERE.test(rel) && (await lstatOf(target))) return false;
+      if (low(first) === 'saves' && rel.split('/').length > 2 && (await lstatOf(path.join(game, 'saves', rel.split('/')[1])))) return false;
+      if (pinnedRel(rel)) return false;
+      const st = await lstatOf(target);
+      if (st && !st.isDirectory()) await moveToBackup(game, backup, rel);
+      return true;
+    };
+    for (const prefix of next.prefixes) await zip.extractPrefix(pack.file, prefix, game, { accept });
+
+    // 4. Minecraft and its loader, as the new version asks
+    const loaderNow = inst.loader ? inst.loader.id : null;
+    const loaderVNow = inst.loader ? inst.loader.version : null;
+    if ((next.mcVersion && next.mcVersion !== inst.mcVersion) || (next.loader || null) !== loaderNow || (next.loader && next.loaderVersion !== loaderVNow)) {
+      await mp.instances.setVersion(id, { mcVersion: next.mcVersion || inst.mcVersion, loader: next.loader || 'vanilla', loaderVersion: next.loaderVersion });
+    }
+    await mp.instances.setSettings(id, { ManagedPackVersionID: String(pack.managed.versionId || ''), ManagedPackVersionName: pack.managed.versionName || '' });
+    await writeRecord(root, pack.managed.versionId, next);
+    // what was left out stays left out (under the new version's names)
+    if (excludedKeys.size) {
+      const keys = next.files.filter((f) => (f.projectId && excludedProjects.has(f.projectId)) || excludedKeys.has(f.key)).map((f) => f.key);
+      for (const k of excludedKeys) if (String(k).startsWith('o:')) keys.push(k);
+      await writeJson(path.join(root, EXCLUDED), [...new Set(keys)]).catch(() => {});
+    }
+    // an empty backup is taken out
+    const left = await fsp.readdir(backup).catch(() => []);
+    if (!left.length) await fsp.rm(backup, { recursive: true, force: true }).catch(() => {});
+    mp.emit('instances:changed', {});
+    return { id, from: managed.versionName || '', to: pack.managed.versionName || '', added: todo.length, removed, kept, failed, blocked, backup: left.length ? BACKUP : null };
+  } finally {
+    for (const p of cleanup) {
+      mp.fetched.forEach((v, k) => v === p && mp.fetched.delete(k));
+      await fsp.rm(path.dirname(p.file), { recursive: true, force: true }).catch(() => {});
+    }
+  }
+}
+
+// What a version of the pack placed in the profile: the next update compares with it
+async function writeRecord(root, versionId, plan) {
+  await writeJson(path.join(root, RECORD), {
+    versionId: String(versionId || ''),
+    files: plan.files.map((f) => ({ rel: f.rel, sha1: f.sha1 || '', projectId: f.projectId || '', key: f.key })),
+    overrides: plan.overrides,
+  }).catch(() => {});
+}
+
+module.exports = { planOf, checkUpdate, versionsOf, update, writeRecord, RECORD, BACKUP };

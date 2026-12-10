@@ -463,4 +463,4 @@ class Content {
   }
 }
 
-module.exports = { Content, KINDS, readMetadata, writeMetadata, readModInfo, textFromComponent };
+module.exports = { Content, KINDS, readMetadata, writeMetadata, readLocks, readModInfo, textFromComponent };

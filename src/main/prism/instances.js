@@ -171,6 +171,28 @@ function setKeyLines(lines, keys, mcVersion) {
   return n;
 }
 
+// A profile's folder, deleted for good. Windows can hold a file a moment
+// (an antivirus, the indexer, a game that just closed): a few tries, and
+// read-only files are made writable first; what still can't go is reported.
+async function removeTree(dir) {
+  try {
+    await fsp.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+  } catch (e) {
+    if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(e.code)) {
+      await makeWritable(dir);
+      await fsp.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+    } else throw e;
+  }
+  if (await fsp.lstat(dir).catch(() => null)) throw new UserError('No se pudo eliminar por completo la carpeta del perfil: cierra los programas que la estén usando e inténtalo de nuevo');
+}
+async function makeWritable(dir) {
+  for (const ent of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) await makeWritable(p);
+    if (!ent.isSymbolicLink()) await fsp.chmod(p, 0o666).catch(() => {});
+  }
+}
+
 class Instances {
   constructor(ctx, appConfig) {
     this.ctx = ctx;
@@ -639,10 +661,10 @@ class Instances {
       try {
         await trashFn(root);
       } catch {
-        await fsp.rm(root, { recursive: true, force: true });
+        await removeTree(root);
       }
     } else {
-      await fsp.rm(root, { recursive: true, force: true });
+      await removeTree(root);
     }
     await groups.removeInstance(this.ctx, id);
   }

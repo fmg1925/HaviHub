@@ -10,6 +10,7 @@ import WorldsTab, { MODE_LABEL } from './instance/WorldsTab.jsx';
 import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
+import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import { instanceSubtitle } from './Library.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
@@ -28,6 +29,7 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
   return (
     <Popover anchor={anchor} open={open} onClose={onClose} align="right" className="menu kebab-menu">
       <MenuItem icon="puzzle" label={t('Agregar contenido')} onClick={go(() => app.navigate({ page: 'browse', type: 'mod', instanceId: instance.id }))} />
+      {instance.managed && instance.managed.id ? <MenuItem icon="download" label={t('Actualizar modpack…')} onClick={go(() => actions.updateModpack(app, instance))} /> : null}
       <MenuItem icon="shareBox" label={t('Crear acceso directo')} onClick={go(() => actions.createShortcut(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={go(() => call('instances.openFolder', instance.id))} />
@@ -111,6 +113,7 @@ export default function InstancePage() {
               <h1 title={instance.name}>{instance.name}</h1>
               <span className="inst-header-sub">{instanceSubtitle(instance)}</span>
             </div>
+            <PackUpdateButton instance={instance} />
             <button ref={kebab.anchor} className={`icon-btn kebab ${kebab.open ? 'active' : ''}`} onClick={kebab.toggle} data-tip={t('Más opciones')} aria-label={t('Más opciones')}>
               <Icon name="more" size={32} />
             </button>

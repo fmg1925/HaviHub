@@ -7,6 +7,7 @@ import { Spinner } from '../components/ui.jsx';
 import { Popover, useMenu } from '../components/Menu.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
+import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import WorldsTab from '../pages/instance/WorldsTab.jsx';
 import LogsTab from '../pages/instance/LogsTab.jsx';
 import ScreenshotsTab from '../pages/instance/ScreenshotsTab.jsx';
@@ -108,6 +109,7 @@ export default function MrInstance() {
           </div>
         </div>
         <span className="spacer" />
+        <PackUpdateButton instance={instance} layout="modrinth" />
         <div className="mr-play-group">
           <button className={`mr-btn lg ${running ? 'danger' : 'brand'}`} onClick={() => (running ? call('instances.stop', instance.id) : app.launch(instance.id))}>
             {launching ? <Spinner size={18} /> : <Icon name={running ? 'stop' : 'play'} size={20} />}

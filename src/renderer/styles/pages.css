@@ -6226,3 +6226,25 @@ body.col-resizing * {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* modpack update (both layouts) and deleting profiles */
+.pack-update-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  align-self: center;
+}
+.delete-profiles-body p {
+  margin: 0;
+}
+.delete-profiles-list {
+  margin: 0;
+  padding-left: 20px;
+  max-height: 220px;
+  overflow: auto;
+  line-height: 1.6;
+}
+.delete-profiles-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

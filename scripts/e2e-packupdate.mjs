@@ -1,0 +1,108 @@
+// Updating a modpack and deleting a profile, in both layouts: the button that
+// shows up when a newer version is out, the dialog to choose it, the update
+// itself (the profile ends on the new version, its options.txt untouched),
+// and deleting: asked twice, for good (not to the trash).
+//   xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/e2e-packupdate.mjs [outDir]
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { _electron: electron } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'havihub-packupdate'));
+fs.mkdirSync(out, { recursive: true });
+let failed = 0;
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
+  if (!ok) failed++;
+};
+
+for (const layout of ['curseforge', 'modrinth']) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-packupd-'));
+  const data = path.join(work, 'PrismLauncher');
+  execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
+  fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true } }));
+  const app = await electron.launch({
+    executablePath: require('electron'),
+    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    env: { ...process.env, HAVIHUB_USER_DATA: path.join(work, 'userdata'), HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key' },
+  });
+  const errors = [];
+  try {
+    const page = await app.firstWindow();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.setDefaultTimeout(20000);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+    await page.waitForTimeout(3000);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+    // an older version of a modpack
+    const r = await page.evaluate(() => window.havihub.call('platforms.installModpack', { source: 'modrinth', projectId: '1KVo5zza', versionId: '1KVo5zza-2-26_2', name: 'Fabulously Optimized', group: 'Vanilla' }));
+    if (!r.ok) throw new Error(`install: ${r.error && r.error.message}`);
+    const id = r.value.id;
+    const instRoot = path.join(data, 'instances', id);
+    check(`${layout}: the install keeps a record of what the pack placed`, fs.existsSync(path.join(instRoot, '.havihub-pack.json')));
+    fs.writeFileSync(path.join(instRoot, 'minecraft', 'options.txt'), 'renderDistance:4\nkey_key.jump:key.keyboard.space\n');
+    await page.waitForTimeout(800);
+    if (layout === 'curseforge') {
+      await page.locator('.group-card', { hasText: 'Vanilla' }).click();
+      await page.locator('.inst-card', { hasText: 'Fabulously Optimized' }).click();
+    } else {
+      await page.locator('.mr-groups .mr-inst', { hasText: 'Fabulously Optimized' }).click();
+    }
+    await page.waitForSelector('.pack-update-btn');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, `${layout}-1-button.png`) });
+    check(`${layout}: an older modpack shows "Actualizar modpack"`, true);
+    await page.locator('.pack-update-btn').click();
+    await page.waitForSelector('.update-modpack .sv-item');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, `${layout}-2-dialog.png`) });
+    check(`${layout}: the dialog marks the installed version`, (await page.locator('.update-modpack .sv-chip.current').count()) === 1);
+    await page.locator('.update-modpack .modal-footer .btn-primary, .update-modpack button.btn-primary').last().click();
+    await page.waitForFunction(() => document.body.innerText.includes('Modpack actualizado'), null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: path.join(out, `${layout}-3-updated.png`) });
+    const cfg = fs.readFileSync(path.join(instRoot, 'instance.cfg'), 'utf8');
+    check(`${layout}: the profile is on the new version`, /ManagedPackVersionID=1KVo5zza-0-26_2/.test(cfg), (cfg.match(/ManagedPackVersionID=.*/) || [''])[0]);
+    check(`${layout}: its options.txt is untouched`, fs.readFileSync(path.join(instRoot, 'minecraft', 'options.txt'), 'utf8').startsWith('renderDistance:4'));
+    check(`${layout}: the mods are there`, fs.readdirSync(path.join(instRoot, 'minecraft', 'mods')).filter((f) => f.endsWith('.jar')).length === 3);
+    await page.waitForTimeout(1000);
+    check(`${layout}: no button once up to date`, (await page.locator('.pack-update-btn').count()) === 0);
+
+    // deleting: asked twice, for good
+    if (layout === 'curseforge') await page.locator('.inst-header .kebab').click();
+    else await page.locator('.mr-inst-head .mr-icon-btn.quiet').click();
+    await page.locator('.menu-item', { hasText: 'Eliminar perfil' }).click();
+    await page.waitForSelector('.delete-profiles');
+    await page.screenshot({ path: path.join(out, `${layout}-4-delete-1.png`) });
+    await page.locator('.delete-profiles button', { hasText: 'Continuar' }).click();
+    const del = page.locator('.delete-profiles button', { hasText: 'Eliminar para siempre' });
+    check(`${layout}: the delete button waits for the name`, await del.isDisabled());
+    await page.locator('.delete-profiles input').fill('Fabulously');
+    check(`${layout}: half the name is not enough`, await del.isDisabled());
+    await page.locator('.delete-profiles input').fill('Fabulously Optimized');
+    await page.screenshot({ path: path.join(out, `${layout}-5-delete-2.png`) });
+    check(`${layout}: with the name it can be deleted`, !(await del.isDisabled()));
+    await del.click();
+    await page.waitForTimeout(1500);
+    check(`${layout}: the profile's folder is gone`, !fs.existsSync(instRoot));
+    const trash = path.join(os.homedir(), '.local/share/Trash/files');
+    check(`${layout}: nothing went to the trash`, !fs.existsSync(trash) || !fs.readdirSync(trash).some((f) => f.startsWith(id)));
+    check(`${layout}: no page errors`, errors.length === 0, errors.join(' | '));
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${layout}: ${e.message}`);
+    const page = await app.firstWindow().catch(() => null);
+    if (page) await page.screenshot({ path: path.join(out, `${layout}-error.png`) }).catch(() => {});
+  } finally {
+    await app.close().catch(() => {});
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+console.log(failed ? `${failed} failed` : 'all ok');
+process.exit(failed ? 1 : 0);

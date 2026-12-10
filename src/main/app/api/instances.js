@@ -92,11 +92,14 @@ const handlers = {
     emit('instances:changed', {});
     return newId;
   },
+  // Deleted for good, on Linux and Windows alike (not to the trash): the page
+  // asks twice first (dialogs/DeleteProfilesDialog.jsx)
   'instances.remove': async (id) => {
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de eliminar el perfil');
     // a synced instance only loses its link: the shared folder stays for the others
     const root = await need('instances').locate(id);
     await need('sync').forgetInstance(id, gameDirOf(root)).catch(() => {});
-    await need('instances').remove(id, trash);
+    await need('instances').remove(id);
     emit('instances:changed', {});
   },
   // the profile's wrapper command as the person wrote it (without the sandbox)

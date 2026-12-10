@@ -18,6 +18,7 @@ const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepa
 const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
 const { hasSandbox, stripSandbox } = require('../sandbox');
 const { UserError, tr } = require('../../shared/usertext');
+const packupdate = require('./packupdate');
 
 const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' };
 
@@ -103,6 +104,33 @@ class Modpacks {
       await fsp.rm(path.dirname(old.file), { recursive: true, force: true }).catch(() => {});
     }
     return out;
+  }
+
+  downloadPackFile(f, dest, shared) {
+    return downloadPackFile(f, dest, shared);
+  }
+
+  // ---------- update an installed modpack (packupdate.js) ----------
+  async checkUpdate(id) {
+    const inst = await this.instances.get(id);
+    return packupdate.checkUpdate(inst && inst.managed);
+  }
+
+  async update(id, versionId) {
+    const inst = await this.instances.get(id);
+    const label = inst && inst.managed ? inst.managed.name || inst.name : id;
+    return this.tasks.run(tr('Actualizando modpack {name}', { name: label }), { kind: 'modpack', instanceId: id }, (task) => packupdate.update(this, id, versionId, task));
+  }
+
+  // what a freshly installed pack placed, for its next update (only for packs from the platforms)
+  async recordPack(root, file, managed) {
+    if (!managed || !managed.id) return;
+    try {
+      const format = (await zip.readEntry(file, 'modrinth.index.json')) ? 'modrinth' : 'curseforge';
+      await packupdate.writeRecord(root, managed.versionId, await packupdate.planOf({ file, format }));
+    } catch {
+      /* the update then reads the installed version from the platform */
+    }
   }
 
   // exclude: keys from contents() the person unchecked
@@ -305,6 +333,7 @@ class Modpacks {
       await zip.extractPrefix(file, 'client-overrides/', game);
       await this.dropExcluded(game, skip, root);
       await this.instances.writeDefaultOptions(game);
+      await this.recordPack(root, file, managed);
       const keys = await this.packKeys(id, file, ['overrides/', 'client-overrides/'], packName);
       this.emit('instances:changed', {});
       return { id, failed, blocked: [], keys };
@@ -393,6 +422,7 @@ class Modpacks {
     await zip.extractPrefix(file, overrides, game);
     await this.dropExcluded(game, skip, root);
     await this.instances.writeDefaultOptions(game);
+    await this.recordPack(root, file, managed);
     const keys = await this.packKeys(id, file, [overrides], packName);
     this.emit('instances:changed', {});
     return { id, blocked, failed, keys };
@@ -508,12 +538,13 @@ class Modpacks {
   // rest of the profile goes in overrides/.
   // One file of a CurseForge pack: downloaded into its folder, with the
   // metadata that lets Havi Hub recognize and update it later.
-  async placeFile({ game, folder, version: fv, mod, url }) {
+  // fileName: another name for it (the update keeps a mod the person had turned off as name.disabled)
+  async placeFile({ game, folder, version: fv, mod, url, fileName }) {
     const f = fv.files[0];
     const from = url || f.url || (await alternativeUrl(fv, f));
     if (!from) throw new UserError('No hay de dónde descargar {file}', { file: f.filename });
     const get = store.SHARED_DIRS.includes(folder) ? store.download : http.download;
-    await get(from, await resolveInside(path.join(game, folder), f.filename), { hash: f.hashes.sha1, hashAlgo: 'sha1' });
+    await get(from, await resolveInside(path.join(game, folder), fileName || f.filename), { hash: f.hashes.sha1, hashAlgo: 'sha1' });
     if (folder !== 'saves' && this.appConfig.get().writePrismMetadata) {
       const indexDir = folder === 'shaderpacks' ? path.join(game, folder) : path.join(game, folder, '.index');
       await writeMetadata(indexDir, {

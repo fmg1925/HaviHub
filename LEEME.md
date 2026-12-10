@@ -205,6 +205,10 @@ Antes de guardarlo se tapan las contraseñas, tokens, claves, nombres de cuenta,
 
 > En algunos escritorios de Linux, la primera vez que abres el acceso directo del escritorio te pregunta si confías en él: elige **Confiar y ejecutar** (o **Permitir ejecutar**).
 
+### Eliminar un perfil
+
+**⋮ → Eliminar perfil** (o, en la biblioteca, selecciona varios y presiona **Eliminar**). El perfil se borra **para siempre**, con sus mundos, mods y capturas: no va a la papelera. Por eso Havi Hub pregunta dos veces: primero te muestra lo que se va a perder, y después tienes que escribir el nombre del perfil (o **ELIMINAR**, si son varios) para que el botón funcione. Si quieres guardar un mundo, haz una copia antes desde la pestaña **Mundos**.
+
 ### Qué hace la X de la ventana
 
 Se elige en la bienvenida del primer inicio:
@@ -256,6 +260,20 @@ Haz clic en el **nombre** de cualquier mod, resource pack, shader o data pack de
 2. Se abre **Actualizar proyectos** con la lista de lo que tiene versión nueva: **todos vienen marcados**.
 3. Desmarca los que **no** quieras actualizar (o vuelve a marcarlos). Con **Ver** lees las notas de cambios de cada uno.
 4. Presiona **Actualizar N proyectos**.
+
+### Actualizar un modpack
+
+Los modpacks instalados desde CurseForge o Modrinth se pueden pasar a otra versión, **solo si tú quieres**: nada se actualiza solo.
+
+1. Abre el perfil. Si salió una versión nueva para tu misma versión de Minecraft, arriba aparece **Actualizar modpack**. Para elegir cualquier otra versión, también puedes usar **⋮ → Actualizar modpack…**.
+2. Elige la versión en la lista (a la derecha ves sus notas de cambios) y presiona **Actualizar a …**. También puedes volver a una anterior o reinstalar la que tienes.
+
+Al actualizar:
+
+- Se cambian los mods, paquetes de recursos y configuraciones que trae el modpack, y la versión de Minecraft y del cargador si la nueva lo pide.
+- **Se mantiene** lo que agregaste tú, los mods que fijaste, los que desactivaste (siguen desactivados en su versión nueva), lo que dejaste fuera al instalarlo, tus mundos, tu `options.txt` y tu lista de servidores.
+- Lo que se reemplaza o se quita no se pierde: queda en la carpeta `.havihub-pack-backup` dentro del perfil (**⋮ → Abrir carpeta**), hasta la próxima actualización.
+- Cierra el juego antes. Para los modpacks de CurseForge hace falta la API key.
 
 ### Archivos compartidos entre perfiles
 

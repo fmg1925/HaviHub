@@ -9,6 +9,8 @@ import { iconPng, recipeKey, parseRecipe, defaultRecipe } from './instance-icons
 import ProfileOptionsDialog from '../dialogs/ProfileOptionsDialog.jsx';
 import { CloneDialog, ShareDialog, MoveGroupDialog, InstallResultDialog } from '../dialogs/InstanceDialogs.jsx';
 import LaunchSettingsDialog from '../dialogs/LaunchSettingsDialog.jsx';
+import DeleteProfilesDialog from '../dialogs/DeleteProfilesDialog.jsx';
+import UpdateModpackDialog from '../dialogs/UpdateModpackDialog.jsx';
 
 // Upload a picture of the user's as the instance image (kept at full size).
 export async function changeImage(app, inst) {
@@ -89,24 +91,22 @@ export async function moveManyToGroup(app, list) {
   return g !== null && g !== undefined;
 }
 
+// Deleting is for good (not to the trash): asked twice (DeleteProfilesDialog)
 export async function deleteMany(app, list) {
-  const ok = await app.confirm({
-    title: t('Eliminar perfiles'),
-    message: t('¿Eliminar {n} perfiles? Se moverán a la papelera junto con sus mundos, mods y capturas.', { n: list.length }),
-    confirmLabel: t('Eliminar'),
-    danger: true,
-  });
-  if (!ok) return false;
+  if (!list.length) return false;
+  if (!(await app.openDialog(DeleteProfilesDialog, { instances: list }))) return false;
+  let gone = 0;
   for (const inst of list) {
     try {
       await call('instances.remove', inst.id);
+      gone++;
     } catch (e) {
       app.showError(e);
     }
   }
   await app.refreshInstances();
-  app.toast(t('Perfiles eliminados'), { type: 'success' });
-  return true;
+  if (gone) app.toast(gone === 1 ? t('Perfil eliminado') : t('Perfiles eliminados'), { type: 'success' });
+  return gone > 0;
 }
 
 export async function profileOptions(app, inst, section) {
@@ -115,20 +115,53 @@ export async function profileOptions(app, inst, section) {
 }
 
 export async function deleteInstance(app, inst) {
-  const ok = await app.confirm({
-    title: t('Eliminar perfil'),
-    message:
-      t('¿Eliminar "{name}"? Se moverá a la papelera junto con sus mundos, mods y capturas.', { name: inst.name }) +
-      (app.appState && app.appState.sharing && app.appState.sharing.active ? `\n\n${t('Compartes los perfiles con Prism Launcher, así que también desaparecerá de ahí.')}` : ''),
-    confirmLabel: t('Eliminar'),
-    danger: true,
-  });
-  if (!ok) return false;
+  if (!(await app.openDialog(DeleteProfilesDialog, { instances: [inst] }))) return false;
   try {
     await call('instances.remove', inst.id);
     await app.refreshInstances();
     app.toast(t('Perfil eliminado'), { type: 'success' });
     if (app.route.page === 'instance') app.navigate({ page: 'library' }, { replace: true });
+    return true;
+  } catch (e) {
+    app.showError(e);
+    return false;
+  }
+}
+
+// ---- modpack updates (both layouts) ----
+// what each modpack profile has out, looked up at most every 15 minutes
+const packChecks = new Map();
+export function packUpdateOf(inst) {
+  if (!inst || !inst.managed || !inst.managed.id) return Promise.resolve(null);
+  const key = `${inst.id}|${inst.managed.versionId}`;
+  const kept = packChecks.get(key);
+  if (kept && Date.now() - kept.at < 15 * 60 * 1000) return kept.promise;
+  const promise = call('modpacks.checkUpdate', inst.id)
+    .then((r) => (r && r.latest ? r.latest : null))
+    .catch(() => null);
+  packChecks.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
+// Choose a version of the profile's modpack and update to it, only if the person says so
+export async function updateModpack(app, inst) {
+  if (app.running && app.running.has(inst.id)) {
+    app.toast(t('Cierra el juego antes de actualizar el modpack'), { type: 'error' });
+    return false;
+  }
+  const versionId = await app.openDialog(UpdateModpackDialog, { instance: inst });
+  if (!versionId) return false;
+  app.toast(t('Actualizando {name}… puedes seguir usando la app.', { name: inst.name }));
+  try {
+    const r = await call('modpacks.update', inst.id, versionId);
+    for (const k of [...packChecks.keys()]) if (k.startsWith(`${inst.id}|`)) packChecks.delete(k);
+    await app.refreshInstances();
+    app.bumpContent();
+    if ((r.blocked && r.blocked.length) || (r.failed && r.failed.length)) {
+      await showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked || [], failed: r.failed || [] }, t('Modpack actualizado a {v}', { v: r.to }));
+    } else {
+      app.toast(r.kept && r.kept.length ? t('Se mantuvieron los fijados: {list}', { list: r.kept.join(', ') }) : t('{name} quedó en la versión {v}.', { name: inst.name, v: r.to }), { type: 'success', title: t('Modpack actualizado a {v}', { v: r.to }) });
+    }
     return true;
   } catch (e) {
     app.showError(e);
