@@ -17,7 +17,7 @@ import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
 import { SORTS, sortInstances, useInstanceContextMenu } from '../pages/Library.jsx';
 import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag } from '../lib/instanceDrag.js';
-import { useInstaller } from '../pages/browseShared.jsx';
+import { useInstaller, useHiddenProjects } from '../pages/browseShared.jsx';
 import DropBar from '../components/DropBar.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
@@ -120,11 +120,14 @@ function JumpBackIn() {
 
 function PopularPacks() {
   const app = useApp();
-  const [list, setList] = useState(null);
+  const [all, setList] = useState(null);
   const { install, busy } = useInstaller();
+  // six, without the ones the person chose never to see again
+  const { visible } = useHiddenProjects();
+  const list = useMemo(() => (all ? visible(all).slice(0, 6) : all), [all, visible]);
   useEffect(() => {
     call('platforms.discover', { source: (app.config && app.config.discoverSource) || 'both', type: 'modpack' })
-      .then((r) => setList((r.popular || []).slice(0, 6)))
+      .then((r) => setList(r.popular || []))
       .catch(() => setList([]));
   }, []);
   if (!list || !list.length) return null;

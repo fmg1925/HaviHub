@@ -8,6 +8,7 @@ const http = require('../../util/http');
 const { exists } = require('../../util/fsx');
 const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = require('../../prism/shortcuts');
 const { UserError } = require('../../../shared/usertext');
+const { withHidden, withoutHidden } = require('../../../shared/hiddenProjects.js');
 const state = require('../state');
 const env = require('../env');
 const { defaultDataDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
@@ -63,6 +64,17 @@ const handlers = {
     if (patch && ('uiScale' in patch || 'autoScale' in patch)) {
       rezoom();
     }
+    return state.config.snapshot();
+  },
+  // "No mostrar más": a project left out of every list from now on, and back
+  'projects.hide': async (project) => {
+    await state.config.replaceKey('hiddenProjects', withHidden(state.config.get().hiddenProjects, project));
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  'projects.unhide': async (key) => {
+    await state.config.replaceKey('hiddenProjects', withoutHidden(state.config.get().hiddenProjects, String(key || '')));
+    emit('config:changed');
     return state.config.snapshot();
   },
   'app.setConfigKey': async (key, value) => {

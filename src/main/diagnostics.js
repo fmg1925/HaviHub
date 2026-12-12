@@ -200,13 +200,8 @@ function cleanInstanceCfg(text) {
     .join('\n');
 }
 
-// The ZIP. src: {
-//   info: text lines for info.txt, settings: Havi Hub's settings,
-//   appLogDir, engineLogDir, accountsFile,
-//   profiles: [{ id, name, gameDir, root, lastPlayed, console }] (console: its game console's file)
-// } -> { file, files, bytes }
-async function writeDiagnostics(dest, src) {
-  const { writeZip } = require('./util/zip');
+// what redact() covers: the keys given, the accounts' tokens, names and UUIDs
+async function redactorFor(src) {
   let accounts = null;
   if (src.accountsFile) {
     try {
@@ -221,7 +216,52 @@ async function writeDiagnostics(dest, src) {
     if (p.id) secrets.push({ value: p.id, label: '{MINECRAFT_UUID}' });
     if (p.name) secrets.push({ value: p.name, label: '{MINECRAFT_USERNAME}' });
   }
-  const redact = makeRedactor({ secrets });
+  return makeRedactor({ secrets });
+}
+
+// Havi Hub's own log and the engine's, for the log viewer: what to look at
+// when the game did not even start. which: 'app' (havihub.log, this start)
+// or 'engine' (PrismLauncher-0.log, its newest). Covered like in the ZIP.
+const LAUNCHER_LOGS = {
+  app: { dir: 'appLogDir', re: /^havihub\.log$/ },
+  engine: { dir: 'engineLogDir', re: /^PrismLauncher-\d+\.log$/i },
+};
+async function launcherLogFile(which, src) {
+  const def = LAUNCHER_LOGS[which];
+  const dir = def && src[def.dir];
+  if (!dir) return null;
+  const [name] = await newest(dir, def.re, 1, 3650);
+  if (!name) return null;
+  const file = path.join(dir, name);
+  const st = await fsp.lstat(file).catch(() => null);
+  return st && st.isFile() ? { which, name, file, size: st.size, mtime: st.mtimeMs } : null;
+}
+// -> [{ which, name, size, mtime }]
+async function launcherLogs(src) {
+  const out = [];
+  for (const which of Object.keys(LAUNCHER_LOGS)) {
+    const f = await launcherLogFile(which, src);
+    if (f) out.push({ which: f.which, name: f.name, size: f.size, mtime: f.mtime });
+  }
+  return out;
+}
+// -> { text, truncated, size, name }
+async function readLauncherLog(which, src) {
+  const f = await launcherLogFile(which, src);
+  if (!f) return { text: '', truncated: false, size: 0, name: '' };
+  const text = await readText(f.file);
+  const redact = await redactorFor(src);
+  return { text: text === null ? '' : redact(text), truncated: f.size > FILE_MAX, size: f.size, name: f.name };
+}
+
+// The ZIP. src: {
+//   info: text lines for info.txt, settings: Havi Hub's settings,
+//   appLogDir, engineLogDir, accountsFile,
+//   profiles: [{ id, name, gameDir, root, lastPlayed, console }] (console: its game console's file)
+// } -> { file, files, bytes }
+async function writeDiagnostics(dest, src) {
+  const { writeZip } = require('./util/zip');
+  const redact = await redactorFor(src);
   const items = [];
   let total = 0;
   const add = (name, text) => {
@@ -266,4 +306,4 @@ async function writeDiagnostics(dest, src) {
   return { file: dest, files: items.length, bytes: fs.statSync(dest).size };
 }
 
-module.exports = { writeDiagnostics, makeRedactor, cleanSettings, cleanInstanceCfg, secretsIn };
+module.exports = { writeDiagnostics, launcherLogs, readLauncherLog, makeRedactor, cleanSettings, cleanInstanceCfg, secretsIn };

@@ -1,6 +1,6 @@
 // Shared helpers for Discover / Browse / Project pages.
 import ModpackContentDialog from '../dialogs/ModpackContentDialog.jsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import Icon from '../components/Icon.jsx';
@@ -8,6 +8,7 @@ import { useApp } from '../lib/store.jsx';
 import { InstallTargetDialog } from '../dialogs/InstanceDialogs.jsx';
 import { showInstallResult } from '../lib/actions.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
+import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
 
 export const TYPE_TABS = () => [
   { value: 'modpack', label: t('Modpacks') },
@@ -37,6 +38,61 @@ export const SOURCE_OPTIONS = () => [
   { value: 'modrinth', label: 'Modrinth', logo: 'modrinth' },
   { value: 'curseforge', label: 'CurseForge', logo: 'curseforge' },
 ];
+
+// "No mostrar más" (shared/hiddenProjects.js): the projects the person hid,
+// a filter for any list of them, and hiding one (with Deshacer in the toast)
+export function useHiddenProjects() {
+  const app = useApp();
+  const list = (app.config && app.config.hiddenProjects) || [];
+  const listKey = list.map((h) => h && h.key).join(',');
+  const keys = useMemo(() => hiddenKeys(list), [listKey]);
+  const visible = useCallback((items) => (items && keys.size ? items.filter((p) => !isHidden(keys, p)) : items), [keys]);
+  const hide = useCallback(
+    async (p) => {
+      try {
+        await call('projects.hide', p);
+        await app.refreshState();
+        app.toast(t('No vas a ver más {name}.', { name: p.title }), {
+          type: 'success',
+          duration: 8000,
+          action: {
+            label: t('Deshacer'),
+            onClick: () =>
+              call('projects.unhide', projectKey(p))
+                .then(() => app.refreshState())
+                .catch(app.showError),
+          },
+        });
+      } catch (e) {
+        app.showError(e);
+      }
+    },
+    [app.refreshState, app.toast, app.showError],
+  );
+  return { keys, visible, hide, isHidden: (p) => isHidden(keys, p) };
+}
+
+// A list shown after some of its results were left out (already in the
+// profile, hidden by the person): when too few are left to fill the page, and
+// so nothing at the end of the list comes into view to ask for more, the next
+// page is loaded by itself; up to 25 pages in a row, so a search where
+// everything is left out still ends.
+const FILL_MIN = 8;
+const FILL_PAGES = 25;
+export function useFillPage(visible, search, resetKey) {
+  const pages = useRef(0);
+  useEffect(() => {
+    pages.current = 0;
+  }, [resetKey]);
+  const short = Boolean(visible) && visible.length < FILL_MIN;
+  const filling = short && search.hasMore && pages.current < FILL_PAGES;
+  useEffect(() => {
+    if (!filling || search.loading) return;
+    pages.current += 1;
+    search.loadMore();
+  }, [filling, search.loading, visible && visible.length, search.results && search.results.length]);
+  return filling;
+}
 
 // Which projects are already installed in an instance (by provider:projectId)
 export function useInstalled(instanceId, type, world) {
@@ -196,7 +252,10 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
     run(false);
   }, [key]);
 
-  return { results, total, hasMore, loading, errors, loadMore: () => run(true) };
+  // what the person chose never to see again is left out of every page
+  const { visible } = useHiddenProjects();
+  const shown = useMemo(() => visible(results), [results, visible]);
+  return { results: shown, total, hasMore, loading, errors, loadMore: () => run(true), key };
 }
 
 // A service that failed or took too long: the results of the other one are

@@ -1,17 +1,17 @@
 // Browse: search CurseForge / Modrinth / both with filters, install into an instance.
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, Tabs, Pills, Select, Spinner, Empty, SourceBadge, Checkbox, useDebounced, SearchInput, EnvBadge } from '../components/ui.jsx';
+import { Button, IconButton, Tabs, Pills, Select, Spinner, Empty, SourceBadge, Checkbox, useDebounced, SearchInput, EnvBadge } from '../components/ui.jsx';
 import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useFillPage } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
 
-export function ProjectRow({ p, installed, busy, onInstall, onOpen, actionLabel }) {
+export function ProjectRow({ p, installed, busy, onInstall, onOpen, onHide, actionLabel }) {
   return (
     <div className="proj-row" onClick={onOpen}>
       <SafeImg className="proj-icon" src={p.icon} loading="lazy" fallback={<span className="proj-icon placeholder"><Icon name="box" size={30} /></span>} />
@@ -40,23 +40,37 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, actionLabel 
       </div>
       <div className="proj-side">
         <SourceBadge source={p.source} alsoOn={p.alsoOn && p.alsoOn.source} title={p.alsoOn ? t('Está en CurseForge y en Modrinth') : undefined} />
-        {installed ? (
-          <Button variant="secondary" icon="check" disabled onClick={(e) => e.stopPropagation()}>
-            {t('Instalado')}
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            icon="download"
-            loading={busy}
-            onClick={(e) => {
-              e.stopPropagation();
-              onInstall();
-            }}
-          >
-            {actionLabel || t('Instalar')}
-          </Button>
-        )}
+        <span className="proj-side-actions">
+          {onHide ? (
+            <IconButton
+              icon="eyeOff"
+              className="hide-project"
+              title={t('No mostrar más este proyecto')}
+              tipPos="left"
+              onClick={(e) => {
+                e.stopPropagation();
+                onHide();
+              }}
+            />
+          ) : null}
+          {installed ? (
+            <Button variant="secondary" icon="check" disabled onClick={(e) => e.stopPropagation()}>
+              {t('Instalado')}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              icon="download"
+              loading={busy}
+              onClick={(e) => {
+                e.stopPropagation();
+                onInstall();
+              }}
+            >
+              {actionLabel || t('Instalar')}
+            </Button>
+          )}
+        </span>
       </div>
     </div>
   );
@@ -88,7 +102,11 @@ function Explore() {
   const [catList, setCatList] = useState([]);
   const [gameVersions, setGameVersions] = useState([]);
   const { install, busy } = useInstaller();
-  const { results, hasMore, loading, errors, loadMore } = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
+  const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
+  const { results, hasMore, loading, errors, loadMore } = search;
+  const { hide } = useHiddenProjects();
+  // a page left with too few after the hidden ones: the next comes by itself
+  const filling = useFillPage(results, search, search.key);
 
   useEffect(() => setQuery(route.query || ''), [route.query]);
 
@@ -172,7 +190,7 @@ function Explore() {
             </div>
           ) : null}
           <ServiceDownNote errors={errors} />
-          {results === null ? (
+          {results === null || (results.length === 0 && filling) ? (
             <div className="center-spinner">
               <Spinner />
             </div>
@@ -189,6 +207,7 @@ function Explore() {
                   actionLabel={p.type === 'modpack' ? t('Instalar') : t('Instalar…')}
                   onInstall={() => install(p, {})}
                   onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, alsoOn: p.alsoOn })}
+                  onHide={() => hide(p)}
                 />
               ))}
             </div>

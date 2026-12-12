@@ -12,7 +12,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useFillPage } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -36,7 +36,7 @@ function FilterSection({ title, children, open: initial = true }) {
   );
 }
 
-function ResultCard({ p, instance, installed, busy, onInstall, onOpen, issue }) {
+function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onHide, issue }) {
   const updated = p.updated ? Date.parse(p.updated) : 0;
   const env = p.type === 'mod' ? envInfo(p.env) : null;
   // as many tags as Modrinth shows next to a button: 4, or 5 without the
@@ -55,6 +55,9 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, issue }) 
         <p>{p.description}</p>
       </div>
       <div className="mr-result-actions" onClick={(e) => e.stopPropagation()}>
+        <button className="mr-icon-btn hide-project" aria-label={t('No mostrar más este proyecto')} data-tip={t('No mostrar más este proyecto')} data-tip-pos="left" onClick={onHide}>
+          <Icon name="eyeOff" size={18} />
+        </button>
         {installed ? (
           <span className="mr-installed">
             <Icon name="check" size={16} />
@@ -210,6 +213,7 @@ export default function MrBrowse() {
   const { installed } = useInstalled(instance ? instance.id : null, type, route.world);
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
+  const { hide } = useHiddenProjects();
   const results = useMemo(() => {
     let l = search.results;
     if (!l) return l;
@@ -218,6 +222,9 @@ export default function MrBrowse() {
     return l;
   }, [search.results, type, instance, hideInstalled, installed, olderMaps]);
 
+  // all of a page left out (already in the profile): the next pages come by
+  // themselves instead of "Sin resultados"
+  const filling = useFillPage(results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
     if (route.type !== type) app.patchRoute({ type });
   }, [route.type, type]);
@@ -316,9 +323,19 @@ export default function MrBrowse() {
         </div>
       ) : null}
       <ServiceDownNote errors={search.errors} />
-      {results === null ? (
+      {results === null || (!results.length && filling) ? (
         <div className="center-spinner">
           <Spinner />
+        </div>
+      ) : !results.length && instance && hideInstalled && search.results && search.results.some((p) => isInstalled(installed, p)) ? (
+        <div className="mr-empty">
+          <Icon name="check" size={36} />
+          <strong>{t('Ya tienes todo lo que encontró esta búsqueda')}</strong>
+          <span>{t('Están ocultos porque ya están en el perfil.')}</span>
+          <button className="mr-btn" onClick={() => setHideInstalled(false)}>
+            <Icon name="eye" size={17} />
+            {t('Mostrar también los descargados')}
+          </button>
         </div>
       ) : !results.length ? (
         <div className="mr-empty">
@@ -340,11 +357,12 @@ export default function MrBrowse() {
                 issue={instance ? compatIssue(p, instance, type) : null}
                 onInstall={() => install(p, { instanceId: instance ? instance.id : undefined, world: route.world })}
                 onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance ? instance.id : undefined, alsoOn: p.alsoOn, world: route.world })}
+                onHide={() => hide(p)}
               />
             );
           })}
           <div ref={sentinel} className="ac-sentinel">
-            {search.hasMore && search.loading ? <Spinner size={22} /> : null}
+            {search.hasMore && (search.loading || filling) ? <Spinner size={22} /> : null}
           </div>
         </div>
       )}

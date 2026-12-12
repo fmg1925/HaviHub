@@ -195,6 +195,14 @@ const CF = [
   [530101, 'parkour-paradise', 'Parkour Paradise', 'Hielke', 17, 3e6, 900, 12, ['Parkour'], 'Cien niveles de parkour con dificultad creciente.'],
 ];
 
+// HAVIHUB_MOCK_EXTRA=n: n more mods on each site, after the others (to fill
+// several pages of results)
+for (let i = 0; i < Number(process.env.HAVIHUB_MOCK_EXTRA || 0); i++) {
+  const n = String(i + 1).padStart(3, '0');
+  MR.push([`xtra${n}MR`, `extra-mod-${n}`, `Extra Mod ${n}`, 'tester', 'mod', 1e5 - i, 10, 30 + i, ['utility'], ['fabric', 'forge', 'neoforge'], `Mod de relleno ${n}.`]);
+  CF.push([900000 + i, `extra-mod-${n}`, `Extra Mod ${n}`, 'tester', 6, 1e5 - i, 10, 30 + i, ['Utility & QoL'], `Mod de relleno ${n}.`]);
+}
+
 function mrHit(p) {
   const [id, slug, title, author, type, downloads, follows, ago, categories, loaders, desc, cs, ss] = p;
   return {

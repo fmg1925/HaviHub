@@ -23,6 +23,7 @@ const DEFAULTS = {
   autoInstallDependencies: true,
   tourPending: false, // the guided tour after the welcome is due
   tourDone: false,
+  hiddenProjects: [], // projects the person chose never to see again (shared/hiddenProjects.js): { key, alsoOn, title, type, icon, at }
   hideInstalledContent: true, // "Hide already downloaded" in a profile's Add content, for every profile
   autoJava: true, // download Eclipse Temurin when a profile needs a Java that isn't installed
   backupWorldsBeforeUpdate: false, // zip saves/ before updating mods or a modpack (3 per profile)
