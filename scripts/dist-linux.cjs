@@ -69,9 +69,11 @@ function renameInstallDir(deb) {
 
 if (require.main === module) {
   const bin = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder');
-  const r = spawnSync(bin, ['--linux', 'AppImage', 'deb', '--x64'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+  // the build's version (scripts/version.cjs): in the files' names and in the program
+  const version = require('./version.cjs').appVersion();
+  const r = spawnSync(bin, ['--linux', 'AppImage', 'deb', '--x64', `-c.extraMetadata.version=${version}`], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
   if (r.status !== 0) process.exit(r.status || 1);
-  const deb = path.join(root, 'release', `HaviHub-${pkg.version}-linux-amd64.deb`);
+  const deb = path.join(root, 'release', `HaviHub-${version}-linux-amd64.deb`);
   if (spawnSync('dpkg-deb', ['--version']).status !== 0) {
     console.warn(`dpkg-deb is not available: the .deb installs to "${OLD}" instead of ${NEW}`);
   } else if (renameInstallDir(deb)) console.log(`  • .deb installs to ${NEW}`);

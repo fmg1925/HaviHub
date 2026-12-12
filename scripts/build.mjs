@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -16,7 +17,9 @@ const preview = process.argv.includes('--preview'); // browser preview with mock
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(path.join(dist, 'renderer'), { recursive: true });
 
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+// the build's version: package.json's MAJOR.MINOR and a PATCH counted from git (scripts/version.cjs)
+const version = createRequire(import.meta.url)('./version.cjs').appVersion();
+console.log(`Havi Hub ${version}`);
 // The commit a build comes from: tells apart builds that share a version
 // number in reports and diagnostics
 let commit = String(process.env.GITHUB_SHA || '').slice(0, 7);
@@ -28,7 +31,7 @@ if (!commit) {
   }
 }
 commit = commit.replace(/[^0-9a-f]/gi, '');
-const common = { bundle: true, sourcemap: watch ? 'inline' : false, logLevel: 'info', minify: !watch && !process.env.HAVIHUB_NO_MINIFY, define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILD_COMMIT__: JSON.stringify(commit) } };
+const common = { bundle: true, sourcemap: watch ? 'inline' : false, logLevel: 'info', minify: !watch && !process.env.HAVIHUB_NO_MINIFY, define: { __APP_VERSION__: JSON.stringify(version), __BUILD_COMMIT__: JSON.stringify(commit) } };
 
 // CurseForge's API key for this build (src/main/buildinfo.js). Release builds
 // get it from a secret of the repository; it is never written in the code.
@@ -66,7 +69,7 @@ const builds = [
     jsx: 'automatic',
     loader: { '.woff2': 'file', '.woff': 'file', '.png': 'file', '.svg': 'text' },
     assetNames: 'assets/[name]-[hash]',
-    define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __PREVIEW__: preview ? 'true' : 'false', __APP_VERSION__: JSON.stringify(pkg.version) },
+    define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __PREVIEW__: preview ? 'true' : 'false', __APP_VERSION__: JSON.stringify(version) },
   },
 ];
 
@@ -131,7 +134,7 @@ function writeNotices(metafiles) {
   const body = list.map((x) => `${rule}\n${x.name} ${x.version} (${x.license})${x.homepage ? `\n${x.homepage}` : ''}\n${rule}\n\n${x.text}\n`).join('\n');
   fs.writeFileSync(
     path.join(dist, 'renderer', 'THIRD-PARTY-NOTICES.txt'),
-    `Havi Hub ${pkg.version} includes the following third-party software. Electron and Chromium ship their own LICENSE and LICENSES.chromium.html files next to the program.\n\n${body}`,
+    `Havi Hub ${version} includes the following third-party software. Electron and Chromium ship their own LICENSE and LICENSES.chromium.html files next to the program.\n\n${body}`,
   );
   console.log(`  notices: ${list.length} packages`);
 }

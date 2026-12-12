@@ -101,19 +101,72 @@ await run('newyear', '2026-12-31T23:59:51', async ({ page, cap }) => {
   if (!/2027/.test(chip)) throw new Error(`after midnight the chip says ${chip}`);
 });
 
+// a theme chosen during a season shows at once, over the season's colors (the
+// decorations stay), until it is turned back on from the season's row
+await run('theme-choice', '2026-12-12T17:00:00', async ({ page, cap, work }) => {
+  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase());
+  const seasonal = await accent();
+  await page.locator('.season-notice .btn', { hasText: 'Entendido' }).click();
+  await page.locator(SETTINGS_BTN).click();
+  await page.locator('.settings-item', { hasText: 'Temas' }).click();
+  await page.waitForSelector('.preset-grid .preset');
+  // a preset that isn't the one in use
+  await page.locator('.preset-grid .preset:not(.active)').nth(1).click();
+  await page.waitForTimeout(600);
+  const chosen = await accent();
+  const season = await page.evaluate(() => document.documentElement.dataset.season);
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, 'userdata', 'config.json'), 'utf8'));
+  console.log('accent:', seasonal, '->', chosen, '| season:', season, '| seasonColorsOff:', JSON.stringify(cfg.seasonColorsOff));
+  if (chosen === seasonal) throw new Error('the chosen theme did not show over the season colors');
+  if (season !== 'christmas') throw new Error('the decorations went away with the colors');
+  if (!cfg.seasonColorsOff || cfg.seasonColorsOff.christmas !== '2026') throw new Error('the choice was not saved for this season');
+  const row = page.locator('.season-row:not(.season-general)', { hasText: 'Navidad' });
+  await row.scrollIntoViewIfNeeded();
+  await cap('1-preset-chosen', 800);
+  // "Colores de la temporada" back on: the season's colors again
+  await row.locator('.season-sub', { hasText: 'Colores de la temporada' }).locator('.toggle, [role="switch"], input').first().click();
+  await page.waitForTimeout(600);
+  const back = await accent();
+  console.log('season colors back on:', back);
+  // its switch lines up with the season's own switch above it, to the pixel
+  const rights = await row.locator('[role="switch"]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right * 100) / 100));
+  console.log('switches right edges:', rights.join(', '));
+  if (new Set(rights).size !== 1) throw new Error(`the switches don't line up: ${rights.join(', ')}`);
+  if (back !== seasonal) throw new Error('turning the season colors back on did not bring them back');
+  await cap('2-season-colors-on', 300);
+  // the scene along the bottom: one slider for the three seasons, under them,
+  // lined up with the snow's slider, and what it saves is what the scene uses
+  const general = page.locator('.season-general');
+  await general.scrollIntoViewIfNeeded();
+  const sliders = await page.locator('.season-list .snow-opacity').evaluateAll((els) => els.map((e) => {
+    const r = e.lastElementChild.getBoundingClientRect();
+    return [Math.round(r.left * 100) / 100, Math.round(r.right * 100) / 100];
+  }));
+  console.log('opacity sliders (left, right):', JSON.stringify(sliders));
+  if (sliders.length !== 2) throw new Error(`expected the snow's slider and the general one, got ${sliders.length}`);
+  if (sliders[0][0] !== sliders[1][0] || sliders[0][1] !== sliders[1][1]) throw new Error('the two sliders do not line up');
+  if ((await page.locator('.season-row:not(.season-general) .season-sub', { hasText: 'fondo de abajo' }).count()) !== 0) throw new Error('a season still has its own backdrop slider');
+  await page.evaluate(() => window.havihub.call('app.updateConfig', { seasonBackdropOpacity: 70 }));
+  await page.waitForTimeout(500);
+  const v = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--backdrop-opacity').trim());
+  console.log('--backdrop-opacity after 70%:', v);
+  if (Number(v) !== 0.7) throw new Error(`the scene's opacity is ${v}`);
+  await cap('3-backdrop-general', 300);
+});
+
 // a day with no season, so the previews start from the normal look
 await run('preview', '2026-06-15T12:00:00', async ({ page, cap }) => {
   const season = await page.evaluate(() => document.documentElement.dataset.season);
   if (season) throw new Error(`no season expected in June, got ${season}`);
   await page.locator(SETTINGS_BTN).click();
   await page.locator('.settings-item', { hasText: 'Temas' }).click();
-  await page.locator('.season-row', { hasText: 'Navidad' }).locator('.btn', { hasText: 'Vista previa' }).click();
+  await page.locator('.season-row:not(.season-general)', { hasText: 'Navidad' }).locator('.btn', { hasText: 'Vista previa' }).click();
   await cap('1-christmas-preview', 800);
   await page.locator('.season-preview-bar .link-btn').click();
   await page.waitForTimeout(300);
   const after = await page.evaluate(() => document.documentElement.dataset.season);
   if (after) throw new Error('preview did not end');
-  await page.locator('.season-row', { hasText: 'Año Nuevo' }).locator('.btn', { hasText: 'Vista previa' }).click();
+  await page.locator('.season-row:not(.season-general)', { hasText: 'Año Nuevo' }).locator('.btn', { hasText: 'Vista previa' }).click();
   await page.locator(SETTINGS_CLOSE).click();
   await page.waitForSelector('.fx-canvas', { timeout: 5000 });
   await cap('2-newyear-preview', 3500);

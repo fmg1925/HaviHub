@@ -1192,8 +1192,8 @@ export default function SeasonLayer() {
   useEffect(() => {
     document.documentElement.style.setProperty("--snow-opacity", String(snowOpacity / 100));
   }, [snowOpacity]);
-  // and the scene along the bottom (trees, pumpkins, the city), each season its own
-  const backdrop = config && config.backdropOpacity && Number.isFinite(Number(config.backdropOpacity[season])) ? Math.min(100, Math.max(0, Number(config.backdropOpacity[season]))) : 40;
+  // and the scene along the bottom (pumpkins, pines, the village): one setting for the three seasons
+  const backdrop = config && Number.isFinite(Number(config.seasonBackdropOpacity)) ? Math.min(100, Math.max(0, Number(config.seasonBackdropOpacity))) : 40;
   useEffect(() => {
     document.documentElement.style.setProperty("--backdrop-opacity", String(backdrop / 100));
   }, [backdrop]);

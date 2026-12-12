@@ -23,6 +23,8 @@ import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
 import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
+import { seasonYear } from '../../shared/seasons.js';
+import { now } from '../lib/clock.js';
 import { exportDiagnostics } from '../lib/actions.js';
 
 const truthy = (v) => v === true || v === 'true';
@@ -1110,6 +1112,14 @@ function LinuxMenuSection({ app }) {
   );
 }
 
+// A theme or a color chosen while a season is on: it shows now, instead of
+// the season's colors, until the season ends (seasons.js seasonColorsOn).
+// The patch that says so, to save along with the choice.
+function ownThemePatch(app) {
+  if (!app.season || app.seasonPreview) return {};
+  return { seasonColorsOff: { [app.season]: String(seasonYear(now(), app.season)) } };
+}
+
 function ThemeSection({ app, config, cset }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const palette = resolvePalette(config.themePreset, config.palette);
@@ -1132,7 +1142,7 @@ function ThemeSection({ app, config, cset }) {
       <Section title={t('Temas predefinidos')}>
         <div className="preset-grid">
           {PRESET_ORDER.filter((key) => PRESETS[key]).map((key) => [key, PRESETS[key]]).map(([key, p]) => (
-            <button key={key} className={`preset ${config.themePreset === key ? 'active' : ''}`} onClick={() => app.setConfigKey('palette', {}).then(() => cset({ themePreset: key }))}>
+            <button key={key} className={`preset ${config.themePreset === key ? 'active' : ''}`} onClick={() => app.setConfigKey('palette', {}).then(() => cset({ themePreset: key, ...ownThemePatch(app) }))}>
               <span className="preset-preview" style={{ background: p.colors.bg }}>
                 <span style={{ background: p.colors.sidebar }} className="pp-side" />
                 <span style={{ background: p.colors.surface }} className="pp-card" />
@@ -1147,7 +1157,7 @@ function ThemeSection({ app, config, cset }) {
       <SeasonsSection app={app} config={config} cset={cset} />
       <Section title={t('Paleta de colores')}>
         <div className="row">
-          <Button variant="secondary" icon="history" onClick={() => app.setConfigKey('palette', {})}>
+          <Button variant="secondary" icon="history" onClick={() => app.setConfigKey('palette', {}).then(() => cset(ownThemePatch(app)))}>
             {t('Restablecer al tema base')}
           </Button>
           <Button
@@ -1179,7 +1189,7 @@ function ThemeSection({ app, config, cset }) {
                 const j = JSON.parse(await f.text());
                 const colors = j.colors || j;
                 await app.setConfigKey('palette', colors);
-                if (j.preset && PRESETS[j.preset]) cset({ themePreset: j.preset });
+                cset({ ...(j.preset && PRESETS[j.preset] ? { themePreset: j.preset } : {}), ...ownThemePatch(app) });
                 app.toast(t('Tema importado'), { type: 'success' });
               } catch {
                 app.toast(t('El archivo no es un tema válido'), { type: 'error' });
@@ -1203,7 +1213,7 @@ function ThemeSection({ app, config, cset }) {
               {keys.map((k) => (
                 <div key={k} className="palette-item">
                   <span>{labels[k]}</span>
-                  <ColorInput value={palette[k]} onChange={(v) => cset({ palette: { [k]: v } })} />
+                  <ColorInput value={palette[k]} onChange={(v) => cset({ palette: { [k]: v }, ...ownThemePatch(app) })} />
                 </div>
               ))}
             </div>
@@ -1276,32 +1286,43 @@ function SeasonsSection({ app, config, cset }) {
                     <Toggle checked={seasons.scares !== false} disabled={!on} onChange={(v) => set({ scares: v })} />
                   </div>
                 ) : null}
+                {r.id === app.season && !app.seasonPreview ? (
+                  <div className="season-sub season-switch">
+                    <div className="season-text">
+                      <strong>{t('Colores de la temporada')}</strong>
+                      <span className="muted">{t('Cubren tu tema mientras dura. Si eliges un tema o cambias un color, se ve el tuyo hasta que termine; la decoración se queda.')}</span>
+                    </div>
+                    <Toggle checked={Boolean(app.seasonColors)} disabled={!on} onChange={(v) => cset({ seasonColorsOff: { [r.id]: v ? '' : String(seasonYear(now(), r.id)) } })} />
+                  </div>
+                ) : null}
                 {r.id === 'christmas' && app.season === 'christmas' && !app.seasonPreview ? (
                   <SeasonOpacity title={t('Opacidad de la nieve')} value={config.snowOpacity} usual={20} cssVar="--snow-opacity" none={t('Sin nieve')} onCommit={(v) => cset({ snowOpacity: v })} />
-                ) : null}
-                {r.id === app.season && !app.seasonPreview ? (
-                  <SeasonOpacity
-                    title={t('Opacidad del fondo de abajo')}
-                    value={(config.backdropOpacity || {})[r.id]}
-                    usual={40}
-                    cssVar="--backdrop-opacity"
-                    none={t('Sin fondo')}
-                    onCommit={(v) => cset({ backdropOpacity: { [r.id]: v } })}
-                  />
                 ) : null}
               </div>
             );
           })}
+          {/* the scene along the bottom: one setting for the three seasons */}
+          <div className="season-row season-general">
+            <SeasonOpacity
+              title={t('Opacidad del fondo de abajo')}
+              desc={t('Las calabazas de Halloween, los pinos nevados de Navidad y el pueblo de Año Nuevo. Vale para los tres.')}
+              value={config.seasonBackdropOpacity}
+              usual={40}
+              cssVar="--backdrop-opacity"
+              none={t('Sin fondo')}
+              onCommit={(v) => cset({ seasonBackdropOpacity: v })}
+            />
+          </div>
         </div>
       </Section>
     </div>
   );
 }
 
-// How much the Christmas snow, or the scene along the bottom, shows: only
-// while that season of Havi Hub is on. It changes while the thumb is dragged;
-// the setting is saved when it is let go.
-function SeasonOpacity({ title, value, usual, cssVar, none, onCommit }) {
+// How much the Christmas snow (only while Christmas is on), or the scene along
+// the bottom of the three seasons, shows. It changes while the thumb is
+// dragged; the setting is saved when it is let go.
+function SeasonOpacity({ title, desc, value, usual, cssVar, none, onCommit }) {
   const saved = Number.isFinite(Number(value)) ? Number(value) : usual;
   const [draft, setDraft] = useState(null);
   const shown = draft === null ? saved : draft;
@@ -1310,6 +1331,7 @@ function SeasonOpacity({ title, value, usual, cssVar, none, onCommit }) {
     <div className="season-sub snow-opacity">
       <div className="season-text">
         <strong>{title}</strong>
+        {desc ? <span className="muted">{desc}</span> : null}
       </div>
       <Slider
         value={shown}

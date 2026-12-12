@@ -13,6 +13,8 @@
 //      the start; the first X asks it ("Volver" leaves the window open, an
 //      answer is saved and carried out). And a new start of an installation
 //      that already has instances: no dialog over the welcome, nor after it.
+//   F: nothing chosen about the X yet: closing again while it is asked, or
+//      Alt+F4, closes Havi Hub and saves no answer.
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/e2e-welcome.mjs [outDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -383,6 +385,45 @@ async function originals(page) {
     await run.shot('E2-failure').catch(() => {});
   } finally {
     await run.app.close();
+  }
+}
+
+// ---------------------------------------------------------------- F
+// Nothing chosen yet about the X: closing again while the question is up
+// closes (the X clicked twice, Alt+F4 pressed again), and Alt+F4 closes
+// straight away; neither saves an answer.
+for (const how of ['twice', 'alt-f4']) {
+  const data = path.join(work, `F-${how}-data`);
+  execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
+  const dir = path.join(work, `F-${how}`);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ layout: how === 'twice' ? 'curseforge' : 'modrinth', importPromptDone: true, privacy: { socialAsked: true } }));
+  const run = await launch({ HAVIHUB_USER_DATA: dir, HAVIHUB_PRISM_DIR: data });
+  let exited = false;
+  run.app.process().on('exit', () => (exited = true));
+  const closeWindow = () => run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => {});
+  try {
+    await run.page.waitForSelector(how === 'twice' ? '.inst-card' : '.mr-inst', { timeout: 30000 });
+    await run.page.waitForTimeout(1000);
+    if (how === 'twice') {
+      await closeWindow();
+      await run.page.waitForSelector('.close-ask .cb-option', { timeout: 10000 });
+      check('F: the first X asks', !exited);
+      await closeWindow();
+    } else {
+      // what the window gets from Alt+F4, then the close the system does with it
+      await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F4', modifiers: ['alt'] }));
+      await run.page.waitForTimeout(100);
+      await closeWindow();
+    }
+    for (let i = 0; i < 50 && !exited; i++) await new Promise((r) => setTimeout(r, 200));
+    check(how === 'twice' ? 'F: closing again while asked closes Havi Hub' : 'F: Alt+F4 closes Havi Hub without asking', exited);
+    check(`F (${how}): no answer is saved`, configOf(dir).closeToTray == null);
+  } catch (e) {
+    check(`F (${how}): ${e.message.split('\n')[0]}`, false);
+    await run.shot(`F-${how}-failure`).catch(() => {});
+  } finally {
+    await run.app.close().catch(() => {});
   }
 }
 

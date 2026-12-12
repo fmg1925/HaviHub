@@ -28,11 +28,13 @@ if (process.platform !== 'win32') {
 }
 
 const { build, Platform, Arch } = require('electron-builder');
+// the build's version (scripts/version.cjs): in the files' names and in the program
+const version = require('./version.cjs').appVersion();
 
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 const targets = wanted.length ? wanted : ['nsis', 'portable', 'zip'];
 
-build({ targets: Platform.WINDOWS.createTarget(targets, Arch.x64) })
+build({ targets: Platform.WINDOWS.createTarget(targets, Arch.x64), config: { extraMetadata: { version } } })
   .then((files) => {
     console.log('\nArtifacts:');
     for (const f of files) console.log('  ' + path.relative(process.cwd(), f));

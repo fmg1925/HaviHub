@@ -1861,5 +1861,11 @@ export default {
  "Donde tu navegador guarda los archivos. Vacía, se usa la carpeta Descargas de tu usuario.": "Where your browser saves files. If empty, your user's Downloads folder is used.",
  "Mods que CurseForge no deja descargar": "Mods CurseForge won't let us download",
  "Ocultar colores": "Hide colors",
- "Velocidad": "Speed"
+ "Velocidad": "Speed",
+ "Colores de la temporada": "Season colors",
+ "Copiar microsoft.com/link": "Copy microsoft.com/link",
+ "Cubren tu tema mientras dura. Si eliges un tema o cambias un color, se ve el tuyo hasta que termine; la decoración se queda.": "They cover your theme while it lasts. If you pick a theme or change a color, yours shows until it ends; the decorations stay.",
+ "Enlace copiado: {url}": "Link copied: {url}",
+ "¿Otro navegador o el celular? No copies la dirección de la página de Microsoft: solo sirve en el navegador donde empezó. Abre microsoft.com/link y escribe el código que muestra la ventana de inicio de sesión.": "Another browser or your phone? Don't copy the address of Microsoft's page: it only works in the browser where it started. Open microsoft.com/link and type the code the sign-in window shows.",
+ "Las calabazas de Halloween, los pinos nevados de Navidad y el pueblo de Año Nuevo. Vale para los tres.": "Halloween's pumpkins, Christmas's snowy pines and New Year's village. It applies to all three."
 };

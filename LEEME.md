@@ -20,26 +20,26 @@ Havi Hub es un launcher completo para Windows y Linux:
 
 ### Windows
 
-1. Descarga `HaviHub-1.0.0-Setup.exe` y haz doble clic en él (si aparece "Windows protegió su PC": **Más información** → **Ejecutar de todas formas**).
+1. Descarga `HaviHub-<versión>-Setup.exe` y haz doble clic en él (si aparece "Windows protegió su PC": **Más información** → **Ejecutar de todas formas**).
 2. No tienes que elegir nada ni dar permisos de administrador: en unos segundos Havi Hub se abre solo, con la bienvenida (punto 3).
 3. Desde ahora está en el **menú Inicio** (escribe "Havi Hub"), en el **escritorio** y en **Aplicaciones instaladas**.
 
 Para actualizar, descarga el instalador nuevo y ábrelo de la misma forma. Si Havi Hub está abierto, el instalador te avisa y lo cierra (presiona **Aceptar**). Se conservan tus perfiles, cuentas, ajustes y el diseño que elegiste.
 
-Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice **"v. 1.0.0 · instalada"**.
+Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, por ejemplo, **"v. 1.7.3 · instalada"**. El último número sube con cada cambio que entra a Havi Hub, así que una versión más nueva siempre tiene un número más alto. En los nombres de los archivos de abajo, `<versión>` es ese número.
 
 **Anclar a la barra de tareas (opcional):** menú Inicio → clic derecho en **Havi Hub** → **Anclar a la barra de tareas**.
 
 ### Linux: AppImage (sirve en cualquier distribución)
 
-1. Descarga `HaviHub-1.0.0-linux-x86_64.AppImage`.
+1. Descarga `HaviHub-<versión>-linux-x86_64.AppImage`.
 2. Dale permiso para ejecutarse. Con el mouse: clic derecho → **Propiedades** → **Permisos** → marca **"Permitir ejecutar el archivo como un programa"**. Con la terminal, en la carpeta donde está:
    ```
-   chmod +x HaviHub-1.0.0-linux-x86_64.AppImage
+   chmod +x HaviHub-<versión>-linux-x86_64.AppImage
    ```
 3. Ábrelo con doble clic, o en la terminal:
    ```
-   ./HaviHub-1.0.0-linux-x86_64.AppImage
+   ./HaviHub-<versión>-linux-x86_64.AppImage
    ```
 4. Al abrirlo, Havi Hub se agrega solo a tu **menú de aplicaciones** (`~/.local/share/applications/havihub.desktop`). Desde ahora lo abres como cualquier otra aplicación.
 5. Si después mueves el archivo a otra carpeta, ábrelo una vez desde la nueva ubicación y el menú se actualiza solo.
@@ -50,10 +50,10 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice *
 
 ### Linux: paquete .deb (Ubuntu, Debian, Mint, Pop!_OS)
 
-1. Descarga `HaviHub-1.0.0-linux-amd64.deb`.
+1. Descarga `HaviHub-<versión>-linux-amd64.deb`.
 2. Abre una terminal en esa carpeta y escribe:
    ```
-   sudo apt install ./HaviHub-1.0.0-linux-amd64.deb
+   sudo apt install ./HaviHub-<versión>-linux-amd64.deb
    ```
 3. Listo: aparece en el menú de aplicaciones (`/usr/share/applications/havihub.desktop`) para todos los usuarios.
 4. Para actualizar, instala el `.deb` nuevo de la misma forma. Para desinstalar: `sudo apt remove havihub`.
@@ -68,8 +68,8 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice *
 
 ### Sin instalar (Windows, opcional)
 
-- `HaviHub-1.0.0-portable.exe`: un solo archivo, se abre con doble clic.
-- `HaviHub-1.0.0-win-x64.zip`: clic derecho → **Extraer todo…** → abre **Havi Hub.exe**.
+- `HaviHub-<versión>-portable.exe`: un solo archivo, se abre con doble clic.
+- `HaviHub-<versión>-win-x64.zip`: clic derecho → **Extraer todo…** → abre **Havi Hub.exe**.
 
 ## 3. La bienvenida (la primera vez que lo abres)
 
@@ -217,6 +217,8 @@ Se elige en la bienvenida del primer inicio:
 - **Cerrarlo del todo**: la X cierra Havi Hub como cualquier programa.
 
 Para cambiarlo después: **Ajustes → Launcher → Comportamiento → Al cerrar la ventana → "Al cerrar con la X, dejar Havi Hub en la bandeja"**.
+
+Si todavía no elegiste y cierras con **Alt+F4**, o vuelves a cerrar mientras la pregunta está en pantalla, Havi Hub se cierra sin guardar nada; la pregunta vuelve la próxima vez que uses la X.
 
 ### Qué hace Havi Hub al iniciar el juego (por ejemplo, esconderse de Alt+Tab)
 
@@ -451,6 +453,8 @@ Los servidores guardados en todos tus perfiles, con **Entrar**, editar y quitar.
 | **Año Nuevo** | 27 de diciembre al 2 de enero | Cuenta regresiva, **el reloj de Minecraft marcando tu hora** y **fuegos artificiales del juego al llegar las 00:00** (sus chispas, su cohete y sus sonidos) |
 
 - Cada uno se adapta al diseño que uses: en Modrinth los colores salen de la paleta de Modrinth, y los adornos van en su barra de arriba y en su barra de íconos.
+- **Tu tema manda**: si eliges un tema predefinido o cambias un color mientras dura una temporada, se ve tu tema hasta que termine; la nieve, las luces y los demás adornos se quedan. Para volver a los colores de la temporada: **Temas de temporada → Colores de la temporada**. La temporada siguiente vuelve con sus colores.
+- **Opacidad del fondo de abajo** (las calabazas, los pinos nevados o el pueblo): un solo ajuste para los tres, debajo de la lista en **Temas de temporada**. La nieve de Navidad tiene su propio ajuste mientras dura.
 - El primer día te aparece un aviso que dice dónde apagarlo: **Ajustes → Temas → Temas de temporada**. Ahí cada uno tiene su interruptor y **Vista previa** para verlo cuando quieras.
 - Fuegos artificiales: los mismos tipos del juego (bola pequeña con destello, explosión con color que se desvanece, explosión con destello, estrella con estela) más bola grande; la de forma de creeper es un **corazón**. Si tienes Minecraft descargado en tu PC, suenan con **los sonidos del propio juego**; si no, con sonidos parecidos.
 - **Aviso de los sustos**: cuando empieza la semana de Halloween (no al abrir Havi Hub), aparece un aviso que explica los sustos (una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando). Si tienes epilepsia fotosensible, un problema del corazón o ansiedad, o no te gustan los sustos, pulsa **Desactivar los sustos**. Sale una vez al año, antes de cualquier susto, y no aparece si ya los desactivaste.
@@ -472,6 +476,7 @@ Los servidores guardados en todos tus perfiles, con **Entrar**, editar y quitar.
   2. Presiona **Iniciar sesión con Microsoft**.
   3. Se abre la ventana de inicio de sesión (se llama **Havi Hub**). Inicia sesión ahí.
   4. Cuando termines, la cuenta aparece sola y el navegador muestra la página **"Cuenta conectada"** de Havi Hub.
+- **Para iniciar sesión en otro navegador o en el celular:** no copies la dirección de la página de Microsoft que se abrió: a mitad del inicio de sesión esa dirección solo sirve en ese navegador, y en otro Microsoft responde *"The application is a first party application…"*. Abre **microsoft.com/link** (Havi Hub tiene un botón para copiarlo mientras esperas) y escribe el código que muestra la ventana de inicio de sesión.
 
 ### El nombre que muestra la página de Microsoft
 

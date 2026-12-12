@@ -53,6 +53,8 @@ function minimumSize() {
 }
 
 let lastZoom = 0;
+// when Alt+F4 was last pressed in the window (0: not since the last close)
+let keyCloseAt = 0;
 function applyZoom() {
   const win = state.win;
   if (!win || win.isDestroyed()) return;
@@ -110,8 +112,11 @@ function createWindow(resume = null) {
       e.preventDefault();
       return;
     }
-    // the first X: what should it do? (asked once, then saved)
-    if (tray.askCloseBehavior()) {
+    // the first X: what should it do? (asked once, then saved). Alt+F4 just
+    // closes: the question is about the X
+    const byKeyboard = Date.now() - keyCloseAt < 1500;
+    keyCloseAt = 0;
+    if (tray.askCloseBehavior({ byKeyboard })) {
       e.preventDefault();
       return;
     }
@@ -129,6 +134,9 @@ function createWindow(resume = null) {
     });
   };
   win.webContents.on('before-input-event', (e, input) => {
+    // Alt+F4 closes the window through the system; remembered so the close
+    // that follows is known to come from the keyboard
+    if (input.type === 'keyDown' && input.alt && !input.control && !input.meta && input.key === 'F4') keyCloseAt = Date.now();
     if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
     const cur = Number(state.config.get().uiScale) || 100;
     let next = null;

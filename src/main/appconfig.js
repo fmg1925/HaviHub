@@ -2,7 +2,7 @@
 // JSON in Electron's userData folder. Prism's own settings stay in prismlauncher.cfg.
 const path = require('node:path');
 const { readJson, writeJson } = require('./util/fsx');
-const { seasonYear } = require('../shared/seasons.js');
+const { seasonYear, activeSeason } = require('../shared/seasons.js');
 
 const DEFAULTS = {
   dataDir: '', // Havi Hub's own launcher data ('' = <app data>/launcher)
@@ -55,8 +55,12 @@ const DEFAULTS = {
   // seasonal themes (each one turns itself on during its week) and the
   // hidden Halloween scare
   seasons: { halloween: true, christmas: true, newyear: true, scares: true },
+  seasonColorsOff: {}, // season -> the year whose season colors the person turned off by choosing a theme of their own then (seasons.js seasonColorsOn)
   snowOpacity: 20, // the Christmas snow, in percent (its slider shows only during Christmas)
-  backdropOpacity: { christmas: 40, halloween: 40, newyear: 40 }, // the scene along the bottom in each season, in percent (its slider shows only in that season)
+  // the scene along the bottom (pumpkins, pines, the village), in percent: one
+  // setting for the three seasons (Ajustes → Temas → Temas de temporada)
+  seasonBackdropOpacity: 40,
+  backdropOpacity: { christmas: 40, halloween: 40, newyear: 40 }, // before: one value per season (read once, to start the one above from it)
   skinViewerWidth: 0, // the skin viewer's width in Skins (0: the usual)
   scareNotice: '', // the year whose Halloween-week notice about the scare was answered
   seasonNotices: {}, // "halloween-2026": true once its notice was shown
@@ -142,6 +146,18 @@ class AppConfig {
       }
     }
     this.data = deepMerge(structuredClone(DEFAULTS), saved || {});
+    // the scene's opacity was set for each season: the one for the season
+    // that is on now, or else one that was changed, becomes the setting for all three
+    if (saved && saved.seasonBackdropOpacity === undefined && saved.backdropOpacity && typeof saved.backdropOpacity === 'object') {
+      const old = saved.backdropOpacity;
+      const valid = (v) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100;
+      const now = activeSeason(new Date());
+      const pick = now && valid(old[now]) && Number(old[now]) !== 40 ? old[now] : Object.values(old).find((v) => valid(v) && Number(v) !== 40);
+      if (pick !== undefined) {
+        this.data.seasonBackdropOpacity = Number(pick);
+        this.migrated = true;
+      }
+    }
     // the tests start from an empty config every time: the yearly notice about the scare is tested on its own
     if (process.env.HAVIHUB_MOCK_NET && !process.env.HAVIHUB_SCARE_NOTICE) {
       const fake = Date.parse(process.env.HAVIHUB_FAKE_DATE || '');
