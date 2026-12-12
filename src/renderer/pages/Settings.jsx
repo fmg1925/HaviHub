@@ -25,6 +25,7 @@ import { LayoutChoice } from '../components/LayoutPicker.jsx';
 import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
 import { seasonYear } from '../../shared/seasons.js';
 import { now } from '../lib/clock.js';
+import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
 
 const truthy = (v) => v === true || v === 'true';
@@ -443,6 +444,7 @@ export default function Settings() {
               <Section title={t('Token de Modrinth (opcional)')} desc={t('Solo hace falta para ver proyectos privados o no publicados.')}>
                 <ApiKeyInput value={pget('ModrinthToken', '')} onSave={(v) => pset('ModrinthToken', v.trim())} placeholder="mrp_…" />
               </Section>
+              <HiddenProjectsSection app={app} config={config} />
             </>
           ) : null}
 
@@ -1108,6 +1110,38 @@ function LinuxMenuSection({ app }) {
           </Button>
         )}
       </Field>
+    </Section>
+  );
+}
+
+// "No mostrar más": the projects left out of every list, newest first, each
+// with the way back
+function HiddenProjectsSection({ app, config }) {
+  const list = [...(config.hiddenProjects || [])].reverse();
+  const kinds = { modpack: t('Modpack'), mod: t('Mod'), resourcepack: t('Resource pack'), shader: t('Shader'), datapack: t('Data pack'), world: t('Mundo') };
+  const unhide = (key) => call('projects.unhide', key).then(() => app.refreshState()).catch(app.showError);
+  return (
+    <Section title={t('Proyectos ocultos')} desc={t('Los que elegiste no ver más: no salen en Descubrir, Explorar ni al agregar contenido. Se ocultan con el ojo tachado de cada fila o con "No mostrar más" en su página.')}>
+      {list.length ? (
+        <div className="hidden-projects">
+          {list.map((h) => (
+            <div key={h.key} className="hidden-project">
+              <SafeImg className="hidden-project-icon" src={h.icon} loading="lazy" fallback={<span className="hidden-project-icon ph"><Icon name="box" size={20} /></span>} />
+              <span className="hidden-project-text">
+                <strong>{h.title}</strong>
+                <span className="muted">
+                  {[kinds[h.type], h.key.startsWith('curseforge:') ? 'CurseForge' : 'Modrinth', h.alsoOn ? (h.alsoOn.startsWith('curseforge:') ? 'CurseForge' : 'Modrinth') : null].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              <Button size="sm" variant="secondary" icon="eye" onClick={() => unhide(h.key)}>
+                {t('Mostrar de nuevo')}
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="muted">{t('No hay proyectos ocultos.')}</p>
+      )}
     </Section>
   );
 }

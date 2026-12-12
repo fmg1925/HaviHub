@@ -6,12 +6,23 @@ const state = require('../state');
 const env = require('../env');
 const sandbox = require('../sandbox');
 const applog = require('../../applog');
-const { writeDiagnostics } = require('../../diagnostics');
+const { writeDiagnostics, launcherLogs, readLauncherLog } = require('../../diagnostics');
 const { consoleFile } = require('../../prism/gameconsole');
 const { installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { CF_BUILD_KEY } = require('../curseforge-key');
 const { need } = require('../services');
 const { trash, saveDialog } = require('../helpers');
+
+// where Havi Hub's and the engine's logs are, and what to cover in them
+function launcherSources() {
+  const cfg = state.config.get();
+  return {
+    appLogDir: applog.logDir() || path.join(app.getPath('userData'), 'logs'),
+    engineLogDir: state.ctx ? path.join(state.ctx.dataDir, 'logs') : '',
+    accountsFile: state.ctx ? state.ctx.accountsFile() : '',
+    secrets: [{ value: cfg.curseforgeApiKey, label: '{CURSEFORGE_KEY}' }, { value: CF_BUILD_KEY, label: '{CURSEFORGE_KEY}' }, { value: cfg.msaClientId, label: '{MSA_CLIENT_ID}' }],
+  };
+}
 
 // "Exportar diagnóstico" (Ajustes, and the report dialog): a ZIP for a bug
 // report, with private details covered (../../diagnostics.js). Returns its
@@ -58,10 +69,7 @@ async function exportDiagnostics() {
   const r = await writeDiagnostics(dest, {
     info,
     settings: cfg,
-    appLogDir: applog.logDir() || path.join(app.getPath('userData'), 'logs'),
-    engineLogDir: state.ctx ? path.join(state.ctx.dataDir, 'logs') : '',
-    accountsFile: state.ctx ? state.ctx.accountsFile() : '',
-    secrets: [{ value: cfg.curseforgeApiKey, label: '{CURSEFORGE_KEY}' }, { value: CF_BUILD_KEY, label: '{CURSEFORGE_KEY}' }, { value: cfg.msaClientId, label: '{MSA_CLIENT_ID}' }],
+    ...launcherSources(),
     profiles: insts.map((i) => ({ id: i.id, root: i.root, gameDir: i.gameDir, lastPlayed: i.lastLaunch || 0, console: consoleFile(path.join(app.getPath('userData'), 'consoles'), i.id) })),
   });
   shell.showItemInFolder(r.file);
@@ -70,9 +78,10 @@ async function exportDiagnostics() {
 
 const handlers = {
   'app.exportDiagnostics': exportDiagnostics,
-  // Havi Hub's own logs (applog.js)
-  'app.openLogsFolder': async () => {
-    const dir = applog.logDir() || path.join(app.getPath('userData'), 'logs');
+  // Havi Hub's own logs (applog.js), or the engine's ('engine')
+  'app.openLogsFolder': async (which) => {
+    const src = launcherSources();
+    const dir = which === 'engine' && src.engineLogDir ? src.engineLogDir : src.appLogDir;
     await require('node:fs/promises').mkdir(dir, { recursive: true });
     return shell.openPath(dir);
   },
@@ -87,6 +96,9 @@ const handlers = {
     return dest;
   },
   'logs.upload': async (text) => need('logs').upload(text),
+  // Havi Hub's log and the engine's (to see why a game did not even start):
+  // no argument lists them, 'app' or 'engine' reads one
+  'logs.launcher': async (which) => (which === 'app' || which === 'engine' ? readLauncherLog(which, launcherSources()) : launcherLogs(launcherSources())),
   'screenshots.list': async (id) => need('screenshots').list(id),
   'screenshots.all': async () => need('screenshots').listAll(),
   'screenshots.remove': async (id, name) => need('screenshots').remove(id, name, trash),

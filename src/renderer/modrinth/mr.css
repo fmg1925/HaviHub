@@ -1484,7 +1484,9 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
     'icon info actions actions'
     'icon info dummy stats'
     'icon tags tags stats';
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  /* the name and description keep room in a narrow list: the stats and the
+     buttons beside them give way first */
+  grid-template-columns: auto minmax(min(6rem, 100%), 1fr) auto auto;
   gap: 0.5rem 0.75rem;
   padding: 1rem;
   border-radius: var(--mr-r-lg);
@@ -1531,12 +1533,18 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* in a narrow row the author gives way first, the name stays */
+  flex-shrink: 0;
+  max-width: 100%;
 }
 .mr-result-title span {
   color: var(--text-muted);
   font-size: 1rem;
   font-weight: 400;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mr-result-info p {
   margin: 0;
@@ -1552,8 +1560,16 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
 .mr-result-actions {
   grid-area: actions;
   display: flex;
+  /* too narrow for both: "No mostrar más" goes under the install button */
+  flex-wrap: wrap-reverse;
   justify-content: flex-end;
   align-items: flex-start;
+  gap: 0.5rem;
+}
+/* "No mostrar más": as tall as the install button next to it */
+.mr-result-actions .mr-icon-btn.hide-project {
+  width: 2.5rem;
+  height: 2.5rem;
 }
 /* the install button at the size of the rest of the card's 16px text, as Modrinth's */
 .mr-result-actions .mr-btn,

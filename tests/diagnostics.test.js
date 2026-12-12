@@ -110,3 +110,27 @@ test('links a mod leaves in the game folder bring nothing else in', { skip: proc
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('launcher logs: the newest of Havi Hub and the engine, covered', async () => {
+  const { launcherLogs, readLauncherLog } = require('../src/main/diagnostics');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-launcherlogs-'));
+  const appLogDir = path.join(root, 'app');
+  const engineLogDir = path.join(root, 'engine');
+  fs.mkdirSync(appLogDir);
+  fs.mkdirSync(engineLogDir);
+  const accountsFile = path.join(root, 'accounts.json');
+  fs.writeFileSync(accountsFile, JSON.stringify({ accounts: [{ profile: { id: UUID, name: 'Havikun' }, msa: { token: 'abcdefghijklmnopqrstuvwxyz' } }] }));
+  fs.writeFileSync(path.join(appLogDir, 'havihub.log'), 'start for Havikun at /home/juan/x\n');
+  fs.writeFileSync(path.join(appLogDir, 'havihub-1.log'), 'older\n');
+  fs.writeFileSync(path.join(engineLogDir, 'PrismLauncher-0.log'), 'Failed to download: token abcdefghijklmnopqrstuvwxyz\n');
+  const src = { appLogDir, engineLogDir, accountsFile };
+  const list = await launcherLogs(src);
+  assert.deepStrictEqual(list.map((f) => [f.which, f.name]), [['app', 'havihub.log'], ['engine', 'PrismLauncher-0.log']]);
+  const a = await readLauncherLog('app', src);
+  assert.strictEqual(a.text, 'start for {MINECRAFT_USERNAME} at /home/{COMPUTER_USERNAME}/x\n');
+  const e = await readLauncherLog('engine', src);
+  assert.match(e.text, /Failed to download: token \{TOKEN\}/);
+  assert.strictEqual((await readLauncherLog('other', src)).text, '');
+  assert.deepStrictEqual(await launcherLogs({ appLogDir: path.join(root, 'none') }), []);
+  fs.rmSync(root, { recursive: true, force: true });
+});

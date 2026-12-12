@@ -1,5 +1,7 @@
 // Log viewer: colored levels, line numbers, wrap, search, level filter,
 // recent logs picker, live tail of latest.log, upload to mclo.gs.
+// Also Havi Hub's own log and the engine's (rel 'launcher:app',
+// 'launcher:engine'), for a game that did not even start.
 // consoleMode: the game's console instead (logs/havihub-console.log, see
 // main/prism/gameconsole.js): how the game was started, the engine's warnings
 // and errors and the game's own lines, live, for the last start.
@@ -17,6 +19,8 @@ const LINE_RE = /^(\[[^\]]*\])\s*(\[[^\]]*?\/(INFO|WARN|WARNING|ERROR|FATAL|DEBU
 const CHUNK = 250;
 const CONSOLE = 'logs/havihub-console.log';
 const LATEST = 'logs/latest.log';
+const LAUNCHER = 'launcher:';
+const LAUNCHER_LABEL = { app: () => 'Havi Hub', engine: () => t('Motor (Prism Launcher)') };
 
 function parse(text) {
   const out = [];
@@ -56,6 +60,7 @@ function highlight(text, q) {
 export default function LogsTab({ instance, file, consoleMode = false }) {
   const app = useApp();
   const [files, setFiles] = useState([]);
+  const [launcherFiles, setLauncherFiles] = useState([]);
   const [picked, setCurrent] = useState(file || LATEST);
   const current = consoleMode ? CONSOLE : picked;
   useEffect(() => {
@@ -77,12 +82,15 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
   useEffect(() => {
     if (consoleMode) return;
     call('logs.list', instance.id).then(setFiles).catch(() => setFiles([]));
+    call('logs.launcher').then(setLauncherFiles).catch(() => setLauncherFiles([]));
   }, [instance.id, file, consoleMode]);
+  const launcherWhich = current.startsWith(LAUNCHER) ? current.slice(LAUNCHER.length) : '';
 
   useEffect(() => {
     let alive = true;
     setText(null);
-    call('logs.read', instance.id, current)
+    const which = current.startsWith(LAUNCHER) ? current.slice(LAUNCHER.length) : '';
+    (which ? call('logs.launcher', which) : call('logs.read', instance.id, current))
       .then((r) => {
         if (!alive) return;
         setText(r.text);
@@ -141,6 +149,7 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
   const chunks = [];
   for (let i = 0; i < shown.length; i += CHUNK) chunks.push(shown.slice(i, i + CHUNK));
   const currentFile = files.find((f) => f.rel === current);
+  const recentLabel = launcherWhich && LAUNCHER_LABEL[launcherWhich] ? LAUNCHER_LABEL[launcherWhich]() : currentFile && currentFile.name !== 'latest.log' ? currentFile.name : t('Ver logs recientes');
 
   return (
     <div className="logs-tab">
@@ -158,7 +167,7 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
         {consoleMode ? (
           <IconButton icon="trash" size={22} title={t('Limpiar la consola')} disabled={!text} onClick={() => setText('')} />
         ) : null}
-        <IconButton icon="folder" size={22} title={t('Abrir carpeta de logs')} onClick={() => call('instances.openFolder', instance.id, 'logs')} />
+        <IconButton icon="folder" size={22} title={t('Abrir carpeta de logs')} onClick={() => (launcherWhich ? call('app.openLogsFolder', launcherWhich) : call('instances.openFolder', instance.id, 'logs'))} />
         {uploading ? <Spinner size={18} /> : null}
         <span className="spacer" />
         <div className="log-search">
@@ -238,9 +247,10 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
           <div className="log-empty muted">{t('El log está vacío.')}</div>
         ) : (
           <>
+            {launcherWhich ? <div className="log-note">{t('Lo de Havi Hub y del motor, para cuando el juego ni alcanza a iniciarse. Tus cuentas, claves y tu usuario van tapados.')}</div> : null}
             {truncated ? <div className="log-note">{t('Mostrando solo el final del archivo (es muy grande).')}</div> : null}
             {chunks.map((chunk, ci) => (
-              <div key={ci} className="log-chunk" style={{ containIntrinsicSize: `auto ${chunk.length * 22}px` }}>
+              <div key={ci} className="log-chunk" style={{ containIntrinsicHeight: `auto ${chunk.length * 22}px` }}>
                 {chunk.map((l) => (
                   <div key={l.n} data-n={l.n} className={`log-line lvl-${l.level} ${matches.length && matches[matchIdx] === l.n ? 'current-match' : ''}`}>
                     {numbers ? <span className="ln">{l.n}</span> : null}
@@ -266,13 +276,17 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
       {consoleMode ? null : (
         <>
       <button ref={recent.anchor} className="recent-logs" onClick={recent.toggle}>
-        {currentFile && currentFile.name !== 'latest.log' ? currentFile.name : t('Ver logs recientes')}
+        {recentLabel}
         <Icon name={recent.open ? 'chevronUp' : 'chevronDown'} size={18} />
       </button>
       <Popover anchor={recent.anchor} open={recent.open} onClose={recent.close} className="menu recent-menu" maxHeight={420}>
         {files.length === 0 ? <div className="menu-header">{t('No hay logs')}</div> : null}
         {files.map((f) => (
           <MenuItem key={f.rel} icon={f.kind === 'crash' ? 'alert' : 'logs'} label={f.name} hint={`${timeAgo(f.mtime)} · ${formatSize(f.size)}`} checked={f.rel === current} onClick={() => (recent.close(), setCurrent(f.rel), setFollow(f.name === 'latest.log'))} />
+        ))}
+        {launcherFiles.length ? <MenuHeader>{t('Del launcher')}</MenuHeader> : null}
+        {launcherFiles.map((f) => (
+          <MenuItem key={f.which} icon="terminal" label={LAUNCHER_LABEL[f.which] ? LAUNCHER_LABEL[f.which]() : f.name} hint={`${f.name} · ${timeAgo(f.mtime)} · ${formatSize(f.size)}`} checked={LAUNCHER + f.which === current} onClick={() => (recent.close(), setCurrent(LAUNCHER + f.which), setFollow(true))} />
         ))}
       </Popover>
       {current !== LATEST ? (

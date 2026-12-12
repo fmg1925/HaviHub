@@ -1,12 +1,12 @@
 // Discover: featured carousel + rows, from CurseForge, Modrinth or both.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, Pills, Spinner, Empty, SourceBadge, Tabs } from '../components/ui.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote } from './browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects } from './browseShared.jsx';
 import { MrTabs } from '../modrinth/MrInstance.jsx';
 import { SafeImg, probe, isBad, useBrokenImages } from '../lib/images.jsx';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
@@ -212,8 +212,11 @@ export default function Discover() {
   const source = (app.config && app.config.discoverSource) || 'both';
   const mr = app.config && app.config.layout === 'modrinth';
   const [type, setType] = useState((app.route && app.route.type) || 'modpack');
-  const [data, setData] = useState(null);
+  const [loaded, setData] = useState(null);
   const { install, busy } = useInstaller();
+  // without the projects the person chose never to see again
+  const { visible } = useHiddenProjects();
+  const data = useMemo(() => (loaded ? { ...loaded, featured: visible(loaded.featured || []), popular: visible(loaded.popular || []), updated: visible(loaded.updated || []), newest: visible(loaded.newest || []) } : loaded), [loaded, visible]);
 
   useEffect(() => {
     let alive = true;

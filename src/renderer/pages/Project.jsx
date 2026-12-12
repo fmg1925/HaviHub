@@ -8,7 +8,8 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
-import { useInstalled, isInstalled, useInstaller } from './browseShared.jsx';
+import { useInstalled, isInstalled, useInstaller, useHiddenProjects } from './browseShared.jsx';
+import { projectKey } from '../../shared/hiddenProjects.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import { typeAllowed, modLoadersFor, versionCompatible } from '../../shared/compat.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -18,6 +19,7 @@ export default function Project() {
   const { route } = app;
   const instance = route.instanceId ? app.instances.find((i) => i.id === route.instanceId) : null;
   const [p, setP] = useState(null);
+  const hidden = useHiddenProjects();
   const [error, setError] = useState('');
   const [tab, setTab] = useState('description');
   const [versions, setVersions] = useState(null);
@@ -193,6 +195,25 @@ export default function Project() {
               {t('Reportar problemas')}
             </Button>
           ) : null}
+          {/* "No mostrar más": out of every list from now on (Ajustes → Addons → Proyectos ocultos) */}
+          {hidden.isHidden({ ...p, alsoOn: p.alsoOn || route.alsoOn }) ? (
+            <Button
+              variant="ghost"
+              icon="eye"
+              onClick={() =>
+                call('projects.unhide', projectKey(p))
+                  .then(() => (route.alsoOn ? call('projects.unhide', `${route.alsoOn.source}:${route.alsoOn.id}`) : null))
+                  .then(() => app.refreshState())
+                  .catch(app.showError)
+              }
+            >
+              {t('Mostrar de nuevo en las listas')}
+            </Button>
+          ) : (
+            <Button variant="ghost" icon="eyeOff" onClick={() => hidden.hide({ ...p, alsoOn: p.alsoOn || route.alsoOn })}>
+              {t('No mostrar más')}
+            </Button>
+          )}
         </div>
         {compat.ok === false && !inst ? (
           <p className="compat-note">

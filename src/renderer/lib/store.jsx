@@ -425,7 +425,8 @@ export function AppProvider({ children }) {
   );
 
   // A game that crashed: Havi Hub comes to the front (main process) and opens
-  // the file that tells why. One that could not start says so.
+  // the file that tells why. One that could not start says so, and its
+  // console shows why (the engine's errors before the game ran).
   useEffect(() => {
     const onCrash = (e) => {
       const { id, crash, failed } = e.detail;
@@ -435,7 +436,7 @@ export function AppProvider({ children }) {
         navigate({ page: 'instance', id, tab: 'logs', logFile: crash.file });
         toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000 });
       } else if (failed) {
-        toast(t('{name} no se pudo iniciar.', { name }), { type: 'error', duration: 10000, action: { label: t('Ver log'), onClick: () => navigate({ page: 'instance', id, tab: 'logs' }) } });
+        toast(t('{name} no se pudo iniciar.', { name }), { type: 'error', duration: 10000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
       }
     };
     window.addEventListener('havihub:crashed', onCrash);

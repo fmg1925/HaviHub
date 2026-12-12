@@ -183,7 +183,11 @@ Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo 
 
 ### Si el juego se cierra por un error
 
-Si el juego se cae o no logra iniciar, Havi Hub vuelve al frente, te avisa y abre el registro del perfil (la pestaña **Logs**; en el diseño de Modrinth, **Registros**) con el archivo que explica el error (el informe de error del juego, si lo hay). Ahí puedes subirlo con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
+Si el juego se cae, Havi Hub vuelve al frente, te avisa y abre el registro del perfil (la pestaña **Logs**; en el diseño de Modrinth, **Registros**) con el archivo que explica el error (el informe de error del juego, si lo hay). Ahí puedes subirlo con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
+
+Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**: la pestaña **Consola** del perfil muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del PC tapados, listos para subir con un clic.
+
+Las líneas largas de un registro se ven completas moviéndote de lado (con la rueda + Shift o la barra de abajo), o presionando **Ajustar líneas**.
 
 ### Exportar información de diagnóstico
 
@@ -307,6 +311,14 @@ Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hu
 6. Un perfil **vanilla** (sin cargador) **no acepta mods ni shaders**, ni desde el perfil ni desde **Descubrir**: solo resource packs, data packs y mapas.
 7. Presiona **Instalar** en el que quieras. Cuando termina, dice **Instalado**. Havi Hub elige la versión que corresponde a tu perfil.
 8. Para volver al perfil: en CurseForge, la **X** de arriba a la derecha; en Modrinth, la flecha **←**.
+9. **Ocultar ya descargados** (en Modrinth, el interruptor de la columna de filtros) saca de la lista lo que ya está en el perfil. Si en una página queda poco, Havi Hub trae las siguientes solo, sin que tengas que bajar ni apagarlo. Si ya tienes todo lo que encontró la búsqueda, lo dice y te ofrece **Mostrar también los descargados**.
+
+### No volver a ver un proyecto
+
+¿Hay un mod o modpack que no quieres ver nunca más? Presiona el **ojo tachado** junto a **Instalar** (o **No mostrar más** en su página). Desaparece de Explorar, Descubrir, el Inicio y Agregar contenido, en los dos diseños; si está en CurseForge y en Modrinth, se oculta en los dos.
+
+- Te equivocaste: **Deshacer** en el aviso que aparece.
+- Para verlo de nuevo más tarde: **Ajustes → Addons → Proyectos ocultos → Mostrar de nuevo**, o **Mostrar de nuevo en las listas** en su página.
 
 ### Instalar desde Descubrir (sin abrir un perfil)
 
@@ -560,6 +572,7 @@ La primera versión. Esto es todo lo que trae:
 | **Actualizar todo eligiendo qué**, con lo que tiene actualización arriba de la lista | Contenido del perfil (punto 6) |
 | **Tres vistas** para el contenido del perfil: mosaico, tabla y lista | Contenido del perfil → Vista (punto 6) |
 | **Mods que su autor solo deja bajar desde CurseForge**: Havi Hub los busca en Modrinth o los baja desde la página oficial de CurseForge | Automático (punto 7) |
+| **No volver a ver un proyecto**: el ojo tachado lo saca de todas las listas, con Deshacer y una lista para devolverlo | Explorar, Descubrir y Agregar contenido; Ajustes → Addons (punto 7) |
 | **La página de cada mod** (descripción, versiones, galería y videos) con un clic en su nombre | Contenido del perfil (punto 6) |
 
 ### Jugar
@@ -568,7 +581,7 @@ La primera versión. Esto es todo lo que trae:
 |---|---|
 | **Java y memoria en una sola sección**: memoria (con el control o escribiendo los MB), Java, argumentos, comandos, variables de entorno, librerías nativas (GLFW y OpenAL, con su ruta), arreglos para versiones antiguas y, en Linux, GameMode, MangoHud, tarjeta gráfica dedicada y Zink. Cada perfil puede cambiar cualquiera de estos | Ajustes → Java y memoria; Opciones del perfil (punto 5) |
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
-| **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente y abre el registro del perfil con el archivo que explica el error | Automático (punto 5) |
+| **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente y abre el registro del perfil con el archivo que explica el error; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
 | **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |
 | **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 y se actualiza solo. Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
@@ -624,6 +637,9 @@ Sí, después de importar (si no compartes los perfiles con él). Si compartes, 
 
 **El juego se cerró con un error.**
 Havi Hub se pone al frente solo y te lleva al **registro** (log) del perfil, con el archivo que explica el error. Ahí puedes subirlo con un clic para pedir ayuda.
+
+**El juego ni alcanza a abrirse.**
+Presiona **Ver consola** en el aviso, o abre **Logs → Ver logs recientes → Del launcher → Motor (Prism Launcher)**: ahí está el error que lo detuvo.
 
 **¿Dónde reporto un error o propongo una mejora?**
 En los [issues de Havi Hub en GitHub](https://github.com/havihub/HaviHub/issues/new/choose): elige **Reportar un error** o **Proponer una mejora** (necesitas una cuenta de GitHub). Si el problema es con el juego, sube el log como en la pregunta anterior y pega el enlace en el reporte. Los problemas de seguridad no se publican ahí: se reportan en privado, como explica la [política de seguridad](https://github.com/havihub/HaviHub/security/policy).

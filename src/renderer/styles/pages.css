@@ -2087,8 +2087,15 @@
   padding: 12px 0 50px;
   user-select: text;
 }
+/* content-visibility clips what sticks out of the chunk, so a chunk is as
+   wide as its longest line (the area scrolls sideways) */
 .log-chunk {
   content-visibility: auto;
+  width: max-content;
+  min-width: 100%;
+}
+.log-area.wrap .log-chunk {
+  width: auto;
 }
 .log-line {
   display: flex;
@@ -2908,6 +2915,11 @@
   flex-direction: column;
   align-items: flex-end;
   justify-content: space-between;
+  gap: 8px;
+}
+.proj-side-actions {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 .also-on {
@@ -5167,9 +5179,14 @@ body.col-resizing * {
 }
 .ac-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   margin: 16px 0 14px;
+}
+/* a narrow window: the buttons go to a second line, on the right */
+.ac-toolbar .ac-hide-btn {
+  margin-left: auto;
 }
 .select.ac-type {
   min-width: 220px;
@@ -5199,12 +5216,14 @@ body.col-resizing * {
 .ac-count {
   color: var(--text-muted);
   font-size: 16px;
+  white-space: nowrap;
 }
 .ac-dest {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   font-size: 16px;
+  white-space: nowrap;
 }
 .ac-dest .select {
   min-width: 230px;
@@ -5384,6 +5403,17 @@ body.col-resizing * {
 .ac-action {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+/* "No mostrar más este proyecto": quiet until the row is pointed at */
+.hide-project {
+  opacity: 0.45;
+}
+.ac-row:hover .hide-project,
+.proj-row:hover .hide-project,
+.mr-result:hover .hide-project,
+.hide-project:focus-visible {
+  opacity: 1;
 }
 .btn.ac-install {
   min-width: 144px;
@@ -6428,4 +6458,51 @@ body.col-resizing * {
 .pack-backup-text span {
   color: var(--text2);
   font-size: 0.92em;
+}
+
+/* ---------------------------------------------------------------- hidden projects (settings) */
+.hidden-projects {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.hidden-project {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+.hidden-project + .hidden-project {
+  border-top: 1px solid var(--border);
+}
+.hidden-project-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.hidden-project-icon.ph {
+  display: grid;
+  place-items: center;
+  background: var(--surface2);
+  color: var(--text-muted);
+}
+.hidden-project-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.hidden-project-text strong,
+.hidden-project-text .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hidden-project-text .muted {
+  font-size: 13px;
 }

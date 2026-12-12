@@ -4,13 +4,13 @@
 // controls, then one wide row per project with its stats and an Install button.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
+import { Button, IconButton, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useHiddenProjects, useFillPage } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -58,7 +58,7 @@ function Chip({ label, help, onRemove, locked }) {
   );
 }
 
-function AddRow({ p, instance, installed, busy, onInstall, onOpen, issue }) {
+function AddRow({ p, instance, installed, busy, onInstall, onOpen, onHide, issue }) {
   const env = p.type === 'mod' ? envInfo(p.env) : null;
   // resource packs and maps from other versions still work: say which one they were made for
   const madeFor = (p.type === 'resourcepack' || p.type === 'world') && instance.mcVersion && (p.gameVersions || []).length && !p.gameVersions.includes(instance.mcVersion) ? versionLabel(p.gameVersions, null).split(' ')[0] : '';
@@ -133,6 +133,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, issue }) {
         </div>
       </div>
       <div className="ac-action" onClick={(e) => e.stopPropagation()}>
+        <IconButton icon="eyeOff" className="hide-project" title={t('No mostrar más este proyecto')} tipPos="left" onClick={onHide} />
         {installed ? (
           <span className="ac-installed">
             <Icon name="check" size={20} />
@@ -193,6 +194,7 @@ export default function AddContent({ instance }) {
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader: effLoader, categories });
   const { total, hasMore, loading, errors, loadMore } = search;
+  const { hide } = useHiddenProjects();
   // maps: hide the ones made for a newer version than this profile's (unless that filter was removed)
   const results = useMemo(() => {
     let l = search.results;
@@ -201,6 +203,9 @@ export default function AddContent({ instance }) {
     if (l && hideInstalled) l = l.filter((p) => !isInstalled(installed, p));
     return l;
   }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed]);
+  // all of a page left out (already in the profile): the next pages come by
+  // themselves instead of "Sin resultados"
+  const filling = useFillPage(results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
     if (route.type && route.type !== type) app.patchRoute({ type });
   }, [route.type, type]);
@@ -391,10 +396,16 @@ export default function AddContent({ instance }) {
         </div>
       ) : null}
 
-      {results === null ? (
+      {results === null || (results.length === 0 && filling) ? (
         <div className="center-spinner">
           <Spinner />
         </div>
+      ) : results.length === 0 && hideInstalled && search.results && search.results.some((p) => isInstalled(installed, p)) ? (
+        <Empty icon="check" title={t('Ya tienes todo lo que encontró esta búsqueda')} text={t('Están ocultos porque ya están en el perfil.')}>
+          <Button variant="secondary" icon="eye" onClick={() => setHideInstalled(false)}>
+            {t('Mostrar también los descargados')}
+          </Button>
+        </Empty>
       ) : results.length === 0 ? (
         <Empty icon="search" title={t('Sin resultados')} text={t('Prueba con otras palabras o quita algunos filtros.')} />
       ) : (
@@ -409,10 +420,11 @@ export default function AddContent({ instance }) {
               busy={busy.has(`${p.source}:${p.id}`)}
               onInstall={() => install(p, { instanceId: instance.id, world: type === 'datapack' ? world || undefined : undefined })}
               onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance.id, alsoOn: p.alsoOn, world: type === 'datapack' ? world || undefined : undefined })}
+              onHide={() => hide(p)}
             />
           ))}
           <div ref={sentinel} className="ac-sentinel">
-            {hasMore && loading ? <Spinner size={24} /> : null}
+            {hasMore && (loading || filling) ? <Spinner size={24} /> : null}
           </div>
         </div>
       )}
