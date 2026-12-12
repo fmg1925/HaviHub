@@ -38,6 +38,8 @@ The project is organized as follows:
 - `tests`: unit tests, run with Node's built-in test runner.
 - `scripts`: build, packaging and end-to-end test scripts.
 
+Versions are numbered `MAJOR.MINOR.PATCH`. `MAJOR.MINOR` is set by hand in `package.json` (with `PATCH` written as 0); `PATCH` is counted by `scripts/version.cjs` from git: the commits since `package.json`'s `"version"` line last changed. Each change merged into `main` is one commit, so each one gets the next number. `node scripts/version.cjs` prints the version a build made now would have.
+
 Some guidelines:
 
 - Keep each pull request focused on one change, and describe what it does and how it was tested.

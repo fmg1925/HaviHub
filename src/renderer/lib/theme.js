@@ -9,11 +9,13 @@ export { TOKENS, PRESETS, PRESET_ORDER, hexToRgb, rgbToHex, mix, luminance, isVa
 const cssName = (k) => '--' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 
 // season: 'halloween' | 'christmas' | 'newyear' puts that season's colors on
-// top of the user's theme (only while it lasts; nothing is saved)
+// top of the user's theme (only while it lasts; nothing is saved), unless
+// seasonColors is false: then the season keeps its decorations and the
+// user's own theme shows (they chose one during the season)
 // layout: 'curseforge' | 'modrinth' (how the app is arranged, see App.jsx)
-export function applyTheme(presetKey, overrides, { reduceMotion = false, season = null, layout = 'curseforge' } = {}) {
+export function applyTheme(presetKey, overrides, { reduceMotion = false, season = null, seasonColors = true, layout = 'curseforge' } = {}) {
   const seasonal = layout === 'modrinth' ? SEASON_THEMES_MODRINTH : SEASON_THEMES;
-  const p = season && seasonal[season] ? { ...seasonal[season] } : resolvePalette(presetKey, overrides);
+  const p = season && seasonColors && seasonal[season] ? { ...seasonal[season] } : resolvePalette(presetKey, overrides);
   const root = document.documentElement;
   for (const [k, v] of Object.entries(p)) root.style.setProperty(cssName(k), v);
   const light = luminance(p.bg) > 0.5;

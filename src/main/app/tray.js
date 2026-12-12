@@ -152,22 +152,25 @@ function closeAnswered() {
 // The first time the window's X is used, before anyone said what it does: the
 // page asks (CloseAskDialog), saves the answer and sends it back as
 // 'app.closeBehavior'. Not when the page can't answer (still loading, crashed):
-// then the X simply closes.
+// then the X simply closes. Nor when the window is closed again while the
+// question is up (the X clicked twice, Alt+F4 pressed again): whoever closes
+// it twice wants it closed, so it closes, like any program, and nothing is
+// saved (the question comes back the next time).
+// byKeyboard: the close came from a key (Alt+F4), not from the X: it closes
+// without the question, which is about the X.
 let behaviorAsked = false;
-function askCloseBehavior() {
+function askCloseBehavior({ byKeyboard = false } = {}) {
   const cfg = state.config && state.config.get();
   if (!cfg || (cfg.closeToTray !== null && cfg.closeToTray !== undefined)) return false;
+  if (byKeyboard || behaviorAsked) {
+    behaviorAsked = false;
+    return false;
+  }
   const win = state.win;
   if (!win || win.isDestroyed() || win.webContents.isLoading() || win.webContents.isCrashed()) return false;
   showWindow();
-  if (!behaviorAsked) {
-    behaviorAsked = true;
-    events.emit('app:close-behavior', {});
-    // if the window can't answer, ask again next time
-    setTimeout(() => {
-      behaviorAsked = false;
-    }, 60000).unref();
-  }
+  behaviorAsked = true;
+  events.emit('app:close-behavior', {});
   return true;
 }
 

@@ -4996,6 +4996,15 @@ body.col-resizing * {
   align-items: center;
   gap: 14px;
 }
+.add-account-other {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  line-height: 1.45;
+}
+/* the copy button at the start of the bottom row, Cancelar at its end */
+.add-account .add-account-copy {
+  margin-right: auto;
+}
 .row.end {
   justify-content: flex-end;
 }
@@ -5585,6 +5594,19 @@ body.col-resizing * {
   margin-top: 6px;
   padding-top: 12px;
   border-top: 1px dashed var(--border);
+}
+
+/* the general row under the seasons (the scene's opacity): its text and
+   slider line up with the seasons' own, without the dashed line above */
+.season-general .season-sub {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* a text and its switch only: the switch lines up with the ones above */
+.season-sub.season-switch {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 /* the snow's opacity: the text, then a slider as wide as the row allows */

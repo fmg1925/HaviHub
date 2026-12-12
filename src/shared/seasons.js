@@ -40,6 +40,15 @@ function seasonEnd(date, id) {
   return new Date(y, s.end[0] - 1, s.end[1], 23, 59, 59);
 }
 
+// Whether a season's colors cover the person's theme right now. They do,
+// unless the person chose a theme or a color of their own during this same
+// season (off: { christmas: '2026' }, from config.seasonColorsOff): then
+// their theme wins until the season ends; the snow, lights and the rest stay.
+function seasonColorsOn(date, id, off = {}) {
+  if (!id) return false;
+  return !off || off[id] !== String(seasonYear(date, id));
+}
+
 // Midnight that starts the next year
 function nextNewYear(date) {
   return new Date(date.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
@@ -86,4 +95,4 @@ const SEASON_THEMES_MODRINTH = {
   },
 };
 
-module.exports = { SEASONS, ORDER, inSeason, activeSeason, seasonYear, seasonEnd, nextNewYear, SEASON_THEMES, SEASON_THEMES_MODRINTH };
+module.exports = { SEASONS, ORDER, inSeason, activeSeason, seasonYear, seasonEnd, nextNewYear, seasonColorsOn, SEASON_THEMES, SEASON_THEMES_MODRINTH };

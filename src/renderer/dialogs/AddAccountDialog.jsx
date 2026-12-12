@@ -64,9 +64,11 @@ export default function AddAccountDialog({ onResolve, relogin }) {
                   <p>{t('Se abrió la ventana de inicio de sesión. Inicia sesión con tu cuenta de Microsoft ahí; esta ventana se cierra sola cuando termines.')}</p>
                 </div>
                 <small className="muted">{t('Si no la ves, revisa la barra de tareas.')}</small>
+                <small className="muted add-account-other">{t('¿Otro navegador o el celular? No copies la dirección de la página de Microsoft: solo sirve en el navegador donde empezó. Abre microsoft.com/link y escribe el código que muestra la ventana de inicio de sesión.')}</small>
               </>
             )}
             <div className="row end">
+              {!preparing ? <CopyLinkButton /> : null}
               <Button variant="ghost" onClick={cancel}>
                 {t('Cancelar')}
               </Button>
@@ -89,6 +91,31 @@ export default function AddAccountDialog({ onResolve, relogin }) {
         )}
       </div>
     </Modal>
+  );
+}
+
+// Signing in from another browser or a phone. The address in the browser's
+// bar halfway through the sign-in belongs to Microsoft's own sign-in app and
+// only works in the browser that started it: pasted anywhere else, Microsoft
+// answers "The application is a first party application… invalid_request".
+// The way that works anywhere is microsoft.com/link with the code the sign-in
+// window shows.
+const LINK_PAGE = 'https://www.microsoft.com/link';
+function CopyLinkButton() {
+  const app = useApp();
+  return (
+    <Button
+      variant="secondary"
+      icon="copy"
+      className="add-account-copy"
+      onClick={() =>
+        call('app.copyText', LINK_PAGE)
+          .then(() => app.toast(t('Enlace copiado: {url}', { url: 'microsoft.com/link' }), { type: 'success' }))
+          .catch(app.showError)
+      }
+    >
+      {t('Copiar microsoft.com/link')}
+    </Button>
   );
 }
 

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { call, on, saved } from './api.js';
 import { applyTheme } from './theme.js';
 import { now, setClockOffset } from './clock.js';
-import { activeSeason } from '../../shared/seasons.js';
+import { activeSeason, seasonColorsOn } from '../../shared/seasons.js';
 import { setLanguage, t } from './i18n.js';
 import { ConfirmDialog, PromptDialog } from '../components/Modal.jsx';
 import ModpackKeysDialog from '../dialogs/ModpackKeysDialog.jsx';
@@ -278,10 +278,14 @@ export function AppProvider({ children }) {
     return activeSeason(now(), config.seasons || {});
   }, [seasonsKey, seasonPreview, seasonTick, appState && appState.clockOffset]);
 
+  // a theme or color chosen during the season wins over the season's colors
+  // (seasons.js seasonColorsOn); a preview always shows them
+  const seasonColorsKey = config ? JSON.stringify(config.seasonColorsOff || {}) : '';
+  const seasonColors = useMemo(() => Boolean(season) && (Boolean(seasonPreview) || seasonColorsOn(now(), season, config && config.seasonColorsOff)), [season, seasonPreview, seasonColorsKey]);
   useEffect(() => {
     if (!config) return;
-    applyTheme(config.themePreset, config.palette, { reduceMotion: config.reduceMotion, season, layout: config.layout || 'curseforge' });
-  }, [config && config.themePreset, config && JSON.stringify(config.palette), config && config.reduceMotion, season, config && config.layout]);
+    applyTheme(config.themePreset, config.palette, { reduceMotion: config.reduceMotion, season, seasonColors, layout: config.layout || 'curseforge' });
+  }, [config && config.themePreset, config && JSON.stringify(config.palette), config && config.reduceMotion, season, seasonColors, config && config.layout]);
   useEffect(() => {
     if (!appState) return;
     setLanguage(appState.config.language, appState.locale);
@@ -312,7 +316,8 @@ export function AppProvider({ children }) {
         const s = await refreshState();
         setLanguage(s.config.language, s.locale);
         setClockOffset(s.clockOffset);
-        applyTheme(s.config.themePreset, s.config.palette, { reduceMotion: s.config.reduceMotion, season: activeSeason(now(), s.config.seasons || {}), layout: s.config.layout || 'curseforge' });
+        const startSeason = activeSeason(now(), s.config.seasons || {});
+        applyTheme(s.config.themePreset, s.config.palette, { reduceMotion: s.config.reduceMotion, season: startSeason, seasonColors: seasonColorsOn(now(), startSeason, s.config.seasonColorsOff), layout: s.config.layout || 'curseforge' });
       } catch (e) {
         showError(e);
       }
@@ -479,10 +484,11 @@ export function AppProvider({ children }) {
       setLayout,
       launch,
       season,
+      seasonColors,
       seasonPreview,
       setSeasonPreview,
     }),
-    [season, seasonPreview, appState, config, engineStatus, launching, instances, groups, groupImages, instancesLoaded, accounts, activeAccount, tasks, running, toasts, route, history, maximized, langVersion, contentVersion, skinsVersion, navigate, back, forward, patchRoute, toast, dismissToast, showError, confirm, prompt, openDialog, refreshState, refreshInstances, refreshAccounts, updateConfig, setConfigKey, setLayout, launch],
+    [season, seasonColors, seasonPreview, appState, config, engineStatus, launching, instances, groups, groupImages, instancesLoaded, accounts, activeAccount, tasks, running, toasts, route, history, maximized, langVersion, contentVersion, skinsVersion, navigate, back, forward, patchRoute, toast, dismissToast, showError, confirm, prompt, openDialog, refreshState, refreshInstances, refreshAccounts, updateConfig, setConfigKey, setLayout, launch],
   );
 
   return (
