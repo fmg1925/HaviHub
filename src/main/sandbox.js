@@ -14,6 +14,9 @@
 //     shares, its Java, the system's libraries, fonts and drivers;
 //   - optionally: the network (on by default), the Downloads folder
 //     (read-only, on by default) and folders the person adds;
+//   - sound through a sound server of its own that can't record, and no
+//     camera; the microphone only in profiles with a voice chat mod
+//     (VOICE_MODS);
 //   - nothing else of the person's home folder, nor other profiles.
 // What the game can't do from inside, the part outside does for it: open the
 // links and folders it asks for (only web pages, its folders, its pictures)
@@ -118,6 +121,17 @@ function allowedPaths({ dataDir, engineExe, ownEngineDir, downloadsDir, settings
   return { ro: norm(ro), rw: norm(rw) };
 }
 
+// Mods that talk through the microphone (by their mod ID, or their page on
+// CurseForge or Modrinth): only their profiles get it. (A mod that pretends to
+// be one of them gets it too: this keeps the microphone from the rest.)
+const VOICE_MODS = ['voicechat', 'plasmovoice', 'voicemessages'];
+const VOICE_PAGES = ['simple-voice-chat', 'plasmo-voice', 'voice-messages'];
+
+// Whether a profile's mods (Content.list items) need the microphone
+function usesMicrophone(items) {
+  return (items || []).some((m) => m && m.enabled !== false && (VOICE_MODS.includes(String(m.modId || '').toLowerCase()) || (m.meta && VOICE_PAGES.includes(String(m.meta.slug || '').toLowerCase()))));
+}
+
 function isInside(file, dir) {
   const rel = path.relative(path.resolve(dir), path.resolve(file));
   return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
@@ -136,8 +150,9 @@ const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // home folder. What the system has is looked up as it is now, so nothing a
 // driver or a distribution keeps in its own place is left out.
 // env/home/lstat/readdir/realpath are injectable for the tests; protect: the
-// folders no path given here may contain (Havi Hub's own data).
-function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.homedir(), lstat = safeLstat, readdir = safeReaddir, realpath = safeRealpath, readlink = safeReadlink, protect = [] }) {
+// folders no path given here may contain (Havi Hub's own data); files: what
+// the game sees instead of the system's own (see sandboxFiles).
+function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.homedir(), lstat = safeLstat, readdir = safeReaddir, realpath = safeRealpath, readlink = safeReadlink, protect = [], files = null }) {
   const a = [];
   const add = (...x) => a.push(...x);
   // a path, and the real one behind its links (Java and the mods often
@@ -161,6 +176,12 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   }
   add('--ro-bind', '/etc', '/etc');
   for (const d of ['/opt', '/nix', '/gnu', '/run/current-system', '/run/opengl-driver', '/run/opengl-driver-32', '/run/systemd/resolve', '/run/NetworkManager', '/run/resolvconf', '/run/netconfig', '/run/connman', '/run/udev', '/var/lib/alternatives', '/etc/alternatives', '/var/cache/fontconfig']) add('--ro-bind-try', d, d);
+  // of udev's notes on each device (names, serial numbers, the disks' IDs and
+  // labels), only those of the screen, sound and controllers
+  if (files && readdir('/run/udev/data').length) {
+    add('--tmpfs', '/run/udev/data');
+    for (const n of readdir('/run/udev/data').filter((n) => UDEV_KEEP.test(n)).sort()) add('--ro-bind-try', `/run/udev/data/${n}`, `/run/udev/data/${n}`);
+  }
   // /var/run is a link to /run on most systems (and /etc/resolv.conf may lead there)
   const varRun = lstat('/var/run');
   if (varRun && varRun.isSymbolicLink()) add('--symlink', readlink('/var/run'), '/var/run');
@@ -175,15 +196,41 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   // NVIDIA's daemons (persistenced, the X driver's socket)
   for (const n of readdir('/run').filter((n) => /^nvidia/.test(n)).sort()) add('--ro-bind-try', `/run/${n}`, `/run/${n}`);
   add('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/dev/shm');
+  // Who uses this computer and what is in it: the game sees only the person's
+  // own user (Java asks for its name and home), a made-up machine ID, and
+  // nothing of the disks, the swap or how the system starts
+  if (files) {
+    add('--ro-bind', files.passwd, '/etc/passwd', '--ro-bind', files.group, '/etc/group');
+    if (lstat('/etc/machine-id')) add('--ro-bind', files.machineId, '/etc/machine-id');
+    for (const f of ['/etc/fstab', '/etc/crypttab', '/etc/subuid', '/etc/subgid', '/proc/cmdline', '/proc/partitions', '/proc/swaps', '/proc/diskstats']) if (lstat(f)) add('--ro-bind', files.empty, f);
+  }
   // the graphics card (Mesa: /dev/dri; NVIDIA: /dev/nvidia*, /dev/nvidia-caps;
   // ARM boards: mali, pvr…; buffers shared with the screen: dma_heap,
   // udmabuf), sound and game controllers
   add('--dev-bind-try', '/dev/dri', '/dev/dri');
   for (const n of readdir('/dev').filter((n) => /^(nvidia|mali|pvr|galcore|kfd$|dma_heap$|udmabuf$)/.test(n)).sort()) add('--dev-bind-try', `/dev/${n}`, `/dev/${n}`);
-  add('--dev-bind-try', '/dev/snd', '/dev/snd', '--dev-bind-try', '/dev/input', '/dev/input');
+  // the sound cards, but not their recording devices (pcmC<card>D<n>c: the
+  // microphones); the wrapper adds them for a voice chat mod. No cameras
+  // (/dev/video*, /dev/media*)
+  for (const n of readdir('/dev/snd').filter((n) => !/^pcmC\d+D\d+c$/.test(n)).sort()) add('--dev-bind-try', `/dev/snd/${n}`, `/dev/snd/${n}`);
+  add('--dev-bind-try', '/dev/input', '/dev/input');
   // what drivers and Java read about the hardware (the card, its driver's
   // settings in /sys/module, the processor, huge pages)
-  for (const d of ['/sys/dev', '/sys/devices', '/sys/bus', '/sys/class', '/sys/block', '/sys/module', '/sys/kernel/mm/transparent_hugepage']) add('--ro-bind-try', d, d);
+  for (const d of ['/sys/dev', '/sys/devices', '/sys/bus', '/sys/module', '/sys/kernel/mm/transparent_hugepage']) add('--ro-bind-try', d, d);
+  // of the device classes, the screen's, the sound's and the controllers':
+  // not the disks (/sys/block, block, nvme…), the network cards nor the
+  // computer's model (dmi)
+  for (const c of readdir('/sys/class').filter((c) => SYS_CLASSES.includes(c)).sort()) add('--ro-bind-try', `/sys/class/${c}`, `/sys/class/${c}`);
+  if (files) for (const d of hiddenHardware({ readdir, realpath })) add('--tmpfs', d);
+  // nor the names and serial numbers of the USB devices (a phone, a camera,
+  // a memory stick…)
+  if (files) {
+    for (const d of readdir('/sys/bus/usb/devices').sort()) {
+      const real = realpath(`/sys/bus/usb/devices/${d}`);
+      if (!real || !real.startsWith('/sys/devices/')) continue;
+      for (const a of ['product', 'manufacturer', 'serial']) if (lstat(`${real}/${a}`)) add('--ro-bind', files.empty, `${real}/${a}`);
+    }
+  }
   // a private, empty /tmp and home folder
   add('--tmpfs', '/tmp');
   if (home && home !== '/') {
@@ -201,7 +248,9 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
     const wl = env.WAYLAND_DISPLAY || 'wayland-0';
     const sock = px.isAbsolute(wl) ? wl : px.join(run, wl);
     add('--ro-bind-try', sock, sock);
-    for (const s of ['pulse/native', 'pipewire-0']) add('--ro-bind-try', px.join(run, s), px.join(run, s));
+    // the sound server: the wrapper gives one of the game's own (see
+    // linuxScript). Not PipeWire's socket: through it a program reaches the
+    // microphones and the cameras
     // Discord's Rich Presence (its socket only: not Discord's data)
     for (let i = 0; i < 10; i++) {
       for (const d of ['', 'app/com.discordapp.Discord', 'snap.discord']) {
@@ -210,10 +259,6 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
       }
     }
   }
-  // a sound server somewhere else
-  const pulse = /^unix:(\/.+)$/.exec(String(env.PULSE_SERVER || ''));
-  if (pulse) add('--ro-bind-try', pulse[1], pulse[1]);
-  if (env.PIPEWIRE_REMOTE && px.isAbsolute(env.PIPEWIRE_REMOTE)) add('--ro-bind-try', env.PIPEWIRE_REMOTE, env.PIPEWIRE_REMOTE);
   if (home) {
     // read-only, the person's settings for sound, graphics drivers, fonts,
     // the mouse pointer and the keyboard (not their data): the sound server's
@@ -234,8 +279,72 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   if (assetsDir) for (const q of both(px.join(assetsDir, 'skins'))) add('--tmpfs', q);
   for (const p of rw) for (const q of both(p)) add('--bind-try', q, q);
   // no way to talk to the desktop session or the person's keys
-  for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'DBUS_SYSTEM_BUS_ADDRESS', 'SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'SESSION_MANAGER', 'TMPDIR', 'GNOME_KEYRING_CONTROL']) add('--unsetenv', v);
+  for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'DBUS_SYSTEM_BUS_ADDRESS', 'PIPEWIRE_REMOTE', 'SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'SESSION_MANAGER', 'TMPDIR', 'GNOME_KEYRING_CONTROL']) add('--unsetenv', v);
   return a;
+}
+
+// The device classes a game uses (/sys/class): the screen, sound, controllers
+const SYS_CLASSES = ['drm', 'graphics', 'input', 'sound', 'hidraw', 'dma_heap', 'hwmon', 'thermal'];
+// udev's notes kept (/run/udev/data): input (13), sound (116), graphics (226)
+const UDEV_KEEP = /^(c13:|c116:|c226:|\+input:|\+sound:|\+drm:|\+hid:|\+pci:)/;
+
+// The folders in /sys/devices that tell about the disks (their model, serial
+// number, size, partitions) and the network cards (their addresses), and the
+// computer's model and serial numbers (dmi), the cameras: hidden. For a disk
+// on a controller (NVMe, SATA, USB) the controller's own folder; the virtual
+// disks (zram, loop) and NVMe's subsystems (model, serial number) whole.
+function hiddenHardware({ readdir = safeReaddir, realpath = safeRealpath } = {}) {
+  const out = new Set(['/sys/devices/virtual/dmi', '/sys/devices/virtual/block', '/sys/devices/virtual/nvme-subsystem']);
+  for (const b of readdir('/sys/block')) {
+    const real = realpath(`/sys/block/${b}`);
+    if (!real || !real.startsWith('/sys/devices/')) continue;
+    if (real.startsWith('/sys/devices/virtual/')) out.add(real);
+    else if (real.includes('/block/')) out.add(real.slice(0, real.indexOf('/block/')));
+    else out.add(px.dirname(real));
+  }
+  // the network cards (their addresses), the cameras and other disks' classes
+  for (const c of ['/sys/class/net', '/sys/class/video4linux', '/sys/bus/media/devices', '/sys/class/nvme', '/sys/class/scsi_disk', '/sys/class/scsi_device', '/sys/class/scsi_generic', '/sys/class/bsg']) {
+    for (const n of readdir(c)) {
+      const real = realpath(`${c}/${n}`);
+      if (real && real.startsWith('/sys/devices/') && real.split('/').length > 4) out.add(real);
+    }
+  }
+  // (a folder inside another hidden one needs nothing of its own)
+  const list = [...out].filter((d) => d !== '/sys/devices' && d !== '/sys/devices/virtual');
+  return list.filter((d) => !list.some((o) => o !== d && d.startsWith(`${o}/`))).sort();
+}
+
+// The files the game sees instead of the system's, written into the sandbox's
+// folder: its own user only, a machine ID of its own, and an empty file to
+// cover the ones it shouldn't read. user: os.userInfo(); groupName: the name of
+// the person's group
+async function sandboxFiles(dir, { user = os.userInfo(), groupName = '' } = {}) {
+  const clean = (x) => String(x == null ? '' : x).replace(/[:\n\r]/g, '');
+  const name = clean(user.username) || 'player';
+  const uid = Number.isInteger(user.uid) ? user.uid : 1000;
+  const gid = Number.isInteger(user.gid) ? user.gid : uid;
+  const files = { passwd: path.join(dir, 'passwd'), group: path.join(dir, 'group'), machineId: path.join(dir, 'machine-id'), empty: path.join(dir, 'empty') };
+  const passwd = uid === 0 ? `root:x:0:0::${clean(user.homedir) || '/root'}:/bin/sh\n` : `root:x:0:0::/root:/bin/sh\n${name}:x:${uid}:${gid}::${clean(user.homedir)}:${clean(user.shell) || '/bin/sh'}\nnobody:x:65534:65534::/:/sbin/nologin\n`;
+  const group = gid === 0 ? 'root:x:0:\n' : `root:x:0:\n${clean(groupName) || name}:x:${gid}:\nnobody:x:65534:\n`;
+  await writeIfChanged(files.passwd, passwd, 0o644);
+  await writeIfChanged(files.group, group, 0o644);
+  await writeIfChanged(files.empty, '', 0o444);
+  // made up once, then kept (programs expect it not to change)
+  const id = await fsp.readFile(files.machineId, 'utf8').catch(() => '');
+  if (!/^[0-9a-f]{32}\n$/.test(id)) await writeIfChanged(files.machineId, `${require('node:crypto').randomBytes(16).toString('hex')}\n`, 0o444);
+  return files;
+}
+
+// The name of a group, from /etc/group ('' if it isn't there)
+function groupNameOf(gid, read = () => fs.readFileSync('/etc/group', 'utf8')) {
+  try {
+    const line = read()
+      .split('\n')
+      .find((l) => l.split(':')[2] === String(gid));
+    return line ? line.split(':')[0] : '';
+  } catch {
+    return '';
+  }
 }
 
 // The paths that the environment's graphics, sound and library variables name
@@ -313,10 +422,13 @@ function safeReaddir(p) {
 // (read-write) and the Java it starts, then runs everything after "--" in
 // the sandbox. Profiles the person took out of the sandbox run as they are.
 // shims: a folder with the programs put first on the game's PATH (xdg-open,
-// see OPEN_SHIM); open: the folders the game may ask to open besides its own.
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [] }) {
+// see OPEN_SHIM); open: the folders the game may ask to open besides its own;
+// mic: the profiles that may use the microphone (a voice chat mod); wayland:
+// the Wayland helper (WAYLAND_PY).
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '' }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
+  const micCase = mic.length ? `case "\${INST_ID:-}" in\n  ${mic.map(shq).join('|')}) mic=1 ;;\nesac\n` : '';
   const openDirs = open.map(shq).join(' ');
   return `#!/bin/sh
 # Havi Hub: runs the game in a sandbox (bubblewrap). Written by Havi Hub at
@@ -427,6 +539,105 @@ open_for_game() {
   opened=1
   xdg-open "$f" >/dev/null 2>&1 &
 }
+# Sound: a sound server of the game's own (PipeWire's PulseAudio server,
+# started here, outside the sandbox) instead of the person's. Through theirs
+# the game could record the microphones and what other programs play, and
+# load modules that read and write any file. This one loads no modules and
+# refuses to record, unless the profile has a voice chat mod (mic). Without
+# PipeWire, the person's sound server as it is.
+mic=""
+${micCase}run="\${XDG_RUNTIME_DIR:-}"
+case "\${PULSE_SERVER:-}" in
+  unix:/*) psock=\${PULSE_SERVER#unix:} ;;
+  /*) psock=$PULSE_SERVER ;;
+  *) psock="$run/pulse/native" ;;
+esac
+sound=""
+spid=""
+if [ -n "$run" ] && command -v pipewire >/dev/null 2>&1; then
+  sound=$(mktemp -d "$run/havihub-sound.XXXXXX" 2>/dev/null) || sound=""
+fi
+if [ -n "$sound" ]; then
+  # (client.api is set by the server for every client, before it may record)
+  rules='pulse.rules = [ { matches = [ { client.api = "~.*" } ] actions = { quirks = [ block-record-stream ] } } ]'
+  [ -n "$mic" ] && rules=""
+  cat >"$sound/pulse.conf" <<EOF
+context.spa-libs = {
+  audio.convert.* = audioconvert/libspa-audioconvert
+  support.* = support/libspa-support
+}
+context.modules = [
+  { name = libpipewire-module-rt args = { nice.level = -11 rtportal.enabled = false } flags = [ ifexists nofail ] }
+  { name = libpipewire-module-protocol-native }
+  { name = libpipewire-module-client-node }
+  { name = libpipewire-module-adapter }
+  { name = libpipewire-module-metadata }
+  { name = libpipewire-module-protocol-pulse }
+]
+pulse.cmd = [ ]
+pulse.properties = {
+  server.address = [ "unix:$sound/native" ]
+  server.dbus-name = ""
+  pulse.allow-module-loading = false
+}
+$rules
+EOF
+  pipewire -c "$sound/pulse.conf" </dev/null >/dev/null 2>&1 &
+  spid=$!
+  i=0
+  while [ ! -S "$sound/native" ] && [ "$i" -lt 50 ] && kill -0 "$spid" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+  if [ -S "$sound/native" ]; then
+    set -- --ro-bind "$sound/native" "$run/pulse/native" --setenv PULSE_SERVER "unix:$run/pulse/native" "$@"
+  else
+    kill "$spid" 2>/dev/null
+    rm -rf -- "$sound"
+    sound=""
+    spid=""
+  fi
+fi
+if [ -z "$sound" ] && [ -S "$psock" ]; then
+  [ -n "$mic" ] || echo "Havi Hub: PipeWire is not running; the game gets this computer's sound server as it is, microphone included." >&2
+  set -- --ro-bind "$psock" "$psock" --setenv PULSE_SERVER "unix:$psock" "$@"
+fi
+# the microphones' own devices too, for the voice chat mod
+[ -n "$mic" ] && set -- --dev-bind-try /dev/snd /dev/snd "$@"
+# Wayland: a connection of the game's own, that the desktop knows is in a
+# sandbox (security-context-v1): it refuses it the clipboard without focus,
+# capturing the screen and typing in other windows. Without it, through the
+# person's own connection, any program can do those.
+wl=""
+wpid=""
+wd="\${WAYLAND_DISPLAY:-wayland-0}"
+case "$wd" in /*) wsock=$wd ;; *) wsock="$run/$wd" ;; esac
+helper=${shq(wayland)}
+if [ -n "$run" ] && [ -S "$wsock" ]; then
+  if [ -f "$helper" ] && command -v python3 >/dev/null 2>&1; then
+    wl=$(mktemp -d "$run/havihub-wayland.XXXXXX" 2>/dev/null) || wl=""
+  fi
+  if [ -n "$wl" ]; then
+    python3 -I -S "$helper" "$wsock" "$wl/wayland" "\${INST_ID:-game}" "$wl/ready" </dev/null >/dev/null 2>&1 &
+    wpid=$!
+    i=0
+    while [ ! -e "$wl/ready" ] && [ "$i" -lt 50 ] && kill -0 "$wpid" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    if [ -e "$wl/ready" ] && [ -S "$wl/wayland" ]; then
+      set -- --ro-bind "$wl/wayland" "$wsock" "$@"
+    else
+      kill "$wpid" 2>/dev/null
+      rm -rf -- "$wl"
+      wl=""
+      wpid=""
+    fi
+  fi
+  [ -n "$wl" ] || echo "Havi Hub: this desktop can't limit the game's Wayland connection (security-context-v1): it can read the clipboard and capture the screen." >&2
+fi
+# the game's sound server and Wayland connection end with it, even if this
+# script is stopped first
+if [ -n "$spid$wpid" ]; then
+  ( while kill -0 $$ 2>/dev/null; do sleep 2; done; kill $spid $wpid 2>/dev/null; for d in "$sound" "$wl"; do [ -n "$d" ] && rm -rf -- "$d"; done ) </dev/null >/dev/null 2>&1 &
+fi
+# what a game that was stopped all at once left, after a day
+[ -n "$run" ] && find "$run" -maxdepth 1 \\( -name 'havihub-sound.*' -o -name 'havihub-wayland.*' \\) -mmin +1440 -exec rm -rf -- {} + 2>/dev/null
+
 ipc=""
 shims=${shq(shims)}
 if [ -n "$shims" ] && [ -d "$shims" ] && command -v xdg-open >/dev/null 2>&1; then
@@ -476,7 +687,11 @@ for d in mods resourcepacks shaderpacks; do
     [ "$g" = "$f" ] || set -- --ro-bind "$g" "$g" "$@"
   done
 done
-echo "Havi Hub: the game runs in a sandbox (bubblewrap)." >&2
+if [ -n "$mic" ]; then
+  echo "Havi Hub: the game runs in a sandbox (bubblewrap), with the microphone for its voice chat mod." >&2
+else
+  echo "Havi Hub: the game runs in a sandbox (bubblewrap), without microphone or camera." >&2
+fi
 ${shq(bwrap)} \\
   ${fixed} \\
   --ro-bind "$ireal" "$ireal" \\
@@ -489,9 +704,107 @@ ${shq(bwrap)} \\
   "$@" 9>&-
 code=$?
 exec 9>&-
+kill $spid $wpid 2>/dev/null
+for d in "$sound" "$wl"; do [ -n "$d" ] && rm -rf -- "$d"; done
 exit $code
 `;
 }
+
+// The Wayland helper the wrapper runs (see linuxScript): Python's standard
+// library only, speaking Wayland's own protocol
+const WAYLAND_HELPER = 'havihub-wayland.py';
+const WAYLAND_PY = `# Havi Hub: a Wayland connection of the game's own, through the desktop's
+# security-context-v1. The desktop knows the programs that connect through
+# it are in a sandbox, and refuses them what a sandboxed program must not
+# have: reading the clipboard without focus, capturing the screen, typing in
+# other windows. Written by Havi Hub; changes made here are lost.
+#   python3 -I -S havihub-wayland.py <desktop's socket> <new socket> <id> <ready file>
+# Exits 2 when the desktop can't do it. Keeps the new socket open until the
+# program that started it ends.
+import os, socket, struct, sys, time
+
+def main():
+    src, dest, inst, ready = sys.argv[1:5]
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.connect(src)
+    buf = b''
+
+    def u32(v):
+        return struct.pack('=I', v)
+
+    def string(t):
+        b = t.encode('utf-8', 'replace')[:200] + b'\\0'
+        return u32(len(b)) + b + b'\\0' * (-len(b) % 4)
+
+    def send(obj, op, body=b'', fds=()):
+        msg = struct.pack('=II', obj, ((8 + len(body)) << 16) | op) + body
+        if fds:
+            c.sendmsg([msg], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack('=%di' % len(fds), *fds))])
+        else:
+            c.sendall(msg)
+
+    def events():
+        nonlocal buf
+        while True:
+            while len(buf) >= 8:
+                obj, so = struct.unpack_from('=II', buf)
+                size = so >> 16
+                if size < 8:
+                    sys.exit(3)
+                if len(buf) < size:
+                    break
+                yield obj, so & 0xFFFF, buf[8:size]
+                buf = buf[size:]
+            data = c.recv(65536)
+            if not data:
+                sys.exit(3)
+            buf += data
+
+    def roundtrip(cb, found=None):
+        send(1, 0, u32(cb))  # wl_display.sync
+        for obj, op, body in events():
+            if obj == 1 and op == 0:  # wl_display.error
+                sys.exit(4)
+            if obj == 2 and op == 0 and found is not None:  # wl_registry.global
+                name, n = struct.unpack_from('=II', body)
+                iface = body[8:8 + n - 1].decode('utf-8', 'replace')
+                found[iface] = name
+            if obj == cb and op == 0:  # wl_callback.done
+                return
+
+    send(1, 1, u32(2))  # wl_display.get_registry -> 2
+    found = {}
+    roundtrip(3, found)
+    iface = 'wp_security_context_manager_v1'
+    if iface not in found:
+        sys.exit(2)
+    send(2, 0, u32(found[iface]) + string(iface) + u32(1) + u32(4))  # wl_registry.bind -> 4
+    try:
+        os.unlink(dest)
+    except FileNotFoundError:
+        pass
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(dest)
+    listener.listen(16)
+    # the desktop stops taking new connections when the other end closes
+    r, w = os.pipe()
+    send(4, 1, u32(5), fds=(listener.fileno(), r))  # create_listener -> 5
+    send(5, 1, string('io.github.havihub'))  # set_sandbox_engine
+    send(5, 2, string('io.github.havihub.game'))  # set_app_id
+    send(5, 3, string(inst))  # set_instance_id
+    send(5, 4)  # commit
+    send(5, 0)  # destroy (the listener stays)
+    roundtrip(6)
+    listener.close()
+    os.close(r)
+    c.close()
+    open(ready, 'w').close()
+    parent = os.getppid()
+    while os.getppid() == parent:
+        time.sleep(2)
+
+main()
+`;
 
 // The game's xdg-open: hands what it is given to the wrapper, outside the
 // sandbox (see linuxScript)
@@ -537,35 +850,39 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 
 // ------------------------------------------------------------ Windows
 // The policy the helper reads: one "key<TAB>value" per line.
-function windowsPolicy({ ro, rw, network, assetsDir, off = [], name = APPCONTAINER }) {
+function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], name = APPCONTAINER }) {
   const lines = [`name\t${name}`, `net\t${network ? 1 : 0}`];
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
   for (const p of rw) lines.push(`rw\t${p}`);
   for (const id of off) lines.push(`off\t${id}`);
+  for (const id of mic) lines.push(`mic\t${id}`);
   return `${lines.join('\r\n')}\r\n`;
 }
 
 // ------------------------------------------------------------ writing it
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
-// opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given) }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [] }) {
+// opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given), mic (the profiles that get the microphone) }
+async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [] }) {
   await fsp.mkdir(dir, { recursive: true });
   if (platform === 'linux') {
     const script = path.join(dir, `${SANDBOX_NAME}.sh`);
-    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home, protect: [...protect, path.dirname(dir)] });
+    const user = os.userInfo();
+    const files = await sandboxFiles(dir, { user, groupName: groupNameOf(user.gid) });
+    await writeIfChanged(path.join(dir, WAYLAND_HELPER), WAYLAND_PY, 0o644);
+    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home, protect: [...protect, path.dirname(dir)], files });
     const shims = path.join(dir, 'bin');
     await fsp.mkdir(shims, { recursive: true });
     await writeIfChanged(path.join(shims, 'xdg-open'), OPEN_SHIM, 0o755);
     const open = [...paths.ro, ...paths.rw].filter((p) => !(assetsDir && (p === path.dirname(assetsDir) || isInside(p, path.dirname(assetsDir)) || isInside(assetsDir, p))) || settings.folders.some((f) => f.path === p));
-    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off, shims, open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i) }), 0o755);
+    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off, shims, open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i), mic, wayland: path.join(dir, WAYLAND_HELPER) }), 0o755);
     return wrapperPrefix({ launcher: script, platform });
   }
   if (platform === 'win32') {
     if (!helperExe) return '';
     const policy = path.join(dir, `${SANDBOX_NAME}.txt`);
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off }));
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';
@@ -583,6 +900,11 @@ async function writeIfChanged(file, text, mode) {
 
 module.exports = {
   SANDBOX_NAME,
+  VOICE_MODS,
+  usesMicrophone,
+  hiddenHardware,
+  sandboxFiles,
+  groupNameOf,
   APPCONTAINER,
   supported,
   quoteForEngine,

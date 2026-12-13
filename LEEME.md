@@ -164,14 +164,17 @@ Viene activado en todos los perfiles; no tienes que hacer nada. Para ver o cambi
    - **Permitir la conexión a internet** (activado): sin internet no puedes entrar a servidores ni cargar skins.
    - **Permitir leer la carpeta Descargas** (desactivado, solo lectura): actívalo si quieres instalar mapas, paquetes de recursos o schematics desde ahí. Viene apagado porque en Descargas suele haber documentos personales.
    - **Otras carpetas permitidas**: si un mod necesita leer (o escribir) archivos fuera de su perfil. Las carpetas de Havi Hub, con tus cuentas y ajustes, no se pueden agregar (tampoco con un acceso directo o enlace que lleve a ellas).
-3. Si un mod no funciona aislado y confías en él, abre solo ese perfil sin aislamiento: **Opciones del perfil → Al iniciar → Aislar el juego del resto del PC**.
+3. **Cámara y micrófono**: el juego aislado no tiene acceso a la cámara ni al micrófono. Los perfiles con un mod de chat de voz (Simple Voice Chat, Plasmo Voice o Voice Messages) usan el micrófono sin que tengas que hacer nada: Havi Hub lo revisa cada vez que abres el perfil.
+4. Si un mod no funciona aislado y confías en él, abre solo ese perfil sin aislamiento: **Opciones del perfil → Al iniciar → Aislar el juego del resto del PC**.
 
 Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo que podría hacer un mod malicioso: robar tus cuentas y contraseñas, vaciar billeteras de criptomonedas, cifrar tus archivos o instalar programas que se abren solos. Lo mejor es dejarlo activado y, si hace falta, quitarlo solo al perfil que lo necesita.
 
 > **Linux**: hace falta **bubblewrap** (`sudo apt install bubblewrap`; el paquete `.deb` lo instala solo). Lo que el aislamiento de Linux no alcanza a cerrar:
 > - **Pantalla (X11 y Xwayland)**: Minecraft necesita la pantalla, y con X11 un programa con acceso a ella puede ver lo que escribes en otras ventanas y también escribir en ellas (por ejemplo, en una terminal abierta). En Wayland, Minecraft suele usar Xwayland, así que lo mismo vale para las demás apps que corren con Xwayland. Si te preocupa, no dejes terminales abiertas mientras juegas con mods que no conoces.
+> - **Wayland**: en escritorios que lo permiten (como Hyprland: los que tienen *security-context-v1*), el juego se conecta como programa aislado: no puede leer el portapapeles en segundo plano, capturar la pantalla ni escribir en otras ventanas. Si tu escritorio no lo permite, la consola del juego lo avisa. Hace falta Python 3 (viene en casi todas las distribuciones).
+> - **Lo que el juego ve del PC**: solo tu usuario (no los demás), un identificador de equipo inventado, y nada de los discos, la swap, las memorias USB, el teléfono, las tarjetas de red ni el modelo del equipo.
 > - **Red**: con internet permitido, el juego comparte la red de tu PC, así que también llega a servicios abiertos en tu mismo PC (localhost) y, en algunas distribuciones, al bus de sesión (D-Bus). Si un perfil no necesita internet, desactívalo en **Permitir la conexión a internet**: así queda cerrado todo eso.
-> - **Sonido**: el juego usa el servidor de sonido de tu escritorio (PipeWire o PulseAudio).
+> - **Sonido**: con PipeWire (lo normal hoy), cada juego tiene su propio servidor de sonido, que no graba (salvo con un mod de chat de voz) ni carga módulos. Sin PipeWire, el juego usa el servidor de sonido de tu escritorio tal cual, micrófono incluido.
 
 > **Windows**: un juego aislado no puede conectarse a un servidor abierto en tu mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro).
 
