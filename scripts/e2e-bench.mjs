@@ -79,6 +79,11 @@ const check = (name, ok, extra = '') => {
 try {
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1536, 864));
+  // the seasonal theme's notice (it sits over the list)
+  await page.waitForSelector('.mr-inst, .inst-card', { timeout: 20000 });
+  await page.waitForTimeout(800);
+  const notice = page.locator('button', { hasText: /^Entendido$/ });
+  if (await notice.count()) await notice.first().click();
   // the profile's page
   if (LAYOUT === 'modrinth') {
     await page.waitForSelector('.mr-inst', { timeout: 20000 });
@@ -87,9 +92,6 @@ try {
     await page.waitForSelector('.inst-card', { timeout: 20000 });
     await page.locator('.inst-card', { hasText: NAME }).first().locator('.inst-card-img').click();
   }
-  // the seasonal theme's notice (it sits over the list)
-  const notice = page.locator('button', { hasText: /^Entendido$/ });
-  if (await notice.count()) await notice.first().click();
   await page.locator('[role="tab"]', { hasText: /^Rendimiento$/ }).click();
   await page.waitForSelector('.bench-tab', { timeout: 10000 });
   await page.waitForSelector('.bench-table tbody tr', { timeout: 10000 });
