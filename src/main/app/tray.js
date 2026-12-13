@@ -12,6 +12,7 @@ const env = require('./env');
 const { systemLocale } = require('./system');
 const events = require('./events');
 const sleep = require('./sleep');
+const applog = require('../applog');
 
 let hiddenForGame = false;
 
@@ -118,7 +119,13 @@ function hideToTray({ gameName = '', reason = 'game' } = {}) {
 
 // force: skip the "tasks are running" question (already answered)
 function quitApp(force = false) {
-  if (!force && askBeforeClosing()) return;
+  if (!force && askBeforeClosing()) {
+    // what was running when Quit was asked, for a hang that Quit "fixes"
+    const tasks = state.services && state.services.tasks ? state.services.tasks.running() : [];
+    applog.write('INFO', [`[quit] asked first: ${tasks.length} task(s) running: ${tasks.map((t) => t.title).join(' | ')}`]);
+    return;
+  }
+  applog.write('INFO', [`[quit] quitting${force ? ' (tasks answered)' : ''}`]);
   state.quitting = true;
   app.quit();
 }
