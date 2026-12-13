@@ -352,7 +352,7 @@ export function AppProvider({ children }) {
         }
       }),
       on('toast', (x) => toast(x.vars ? t(x.message, Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v]))) : x.message, { type: x.type || 'info', duration: x.vars ? 12000 : undefined })),
-      on('instance:running', ({ id, running: isRunning, preparing, crashed, crash, failed, error }) => {
+      on('instance:running', ({ id, running: isRunning, preparing, crashed, crash, failed, why, error }) => {
         setLaunching((prev) => {
           const n = new Set(prev);
           if (isRunning && preparing) n.add(id);
@@ -367,7 +367,7 @@ export function AppProvider({ children }) {
         });
         if (error) toast(t('No se pudo iniciar el juego: {e}', { e: error }), { type: 'error', duration: 10000 });
         if (!isRunning) refreshInstances();
-        if (crashed) window.dispatchEvent(new CustomEvent('havihub:crashed', { detail: { id, crash, failed } }));
+        if (crashed) window.dispatchEvent(new CustomEvent('havihub:crashed', { detail: { id, crash, failed, why } }));
       }),
     ];
     return () => offs.forEach((f) => f());
@@ -429,14 +429,21 @@ export function AppProvider({ children }) {
   // console shows why (the engine's errors before the game ran).
   useEffect(() => {
     const onCrash = (e) => {
-      const { id, crash, failed } = e.detail;
+      const { id, crash, failed, why } = e.detail;
       const inst = instances.find((i) => i.id === id);
       const name = inst ? inst.name : id;
       if (crash) {
         navigate({ page: 'instance', id, tab: 'logs', logFile: crash.file });
         toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000 });
       } else if (failed) {
-        toast(t('{name} no se pudo iniciar.', { name }), { type: 'error', duration: 10000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
+        // the engine's Java check said no (it says so only in its own console, kept closed)
+        const text =
+          why && why.kind === 'incompatible'
+            ? t('{name} no se pudo iniciar: esta versión solo se inicia con Java {list}, y el perfil usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
+            : why && why.kind === 'missing'
+              ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
+              : t('{name} no se pudo iniciar.', { name });
+        toast(text, { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
       }
     };
     window.addEventListener('havihub:crashed', onCrash);

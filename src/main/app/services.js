@@ -15,6 +15,7 @@ const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
+const { acceptedJavaMajors, skipsJavaCheck, javaProblem } = require('../prism/javacheck');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
@@ -180,8 +181,14 @@ async function initPrism() {
             if (config.get().autoJava === false) return null;
             const inst = await need('instances').get(id);
             const instCfg = await IniFile.load(path.join(inst.root, 'instance.cfg'));
-            return javaInstaller.ensureFor(instCfg, inst.mcVersion);
+            // what the engine's own Java check will accept (javacheck.js)
+            const dataDir = state.ctx && state.ctx.dataDir;
+            const globalCfg = dataDir ? await IniFile.load(path.join(dataDir, 'prismlauncher.cfg')) : null;
+            const accepted = await acceptedJavaMajors(inst.root, dataDir);
+            return javaInstaller.ensureFor(instCfg, inst.mcVersion, { accepted, skipCheck: skipsJavaCheck(instCfg, globalCfg) });
           },
+          // a start that ended before the game ran: why, when it can be told
+          whyFailed: async (id) => javaProblem(await need('instances').locate(id), state.ctx && state.ctx.dataDir),
         }),
     modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit }),
     serverpack: new ServerPack({ instances, tasks }),
