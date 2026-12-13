@@ -110,8 +110,8 @@ const DEFAULTS = {
       ambient: 100,
       voice: 100,
     },
-    // options.txt key bindings the user changed ('' = Minecraft's default)
-    keys: { 'key.sneak': 'key.keyboard.left.control', 'key.sprint': 'key.keyboard.left.shift' },
+    // options.txt key bindings the user changed (none: Minecraft's own)
+    keys: {},
     lang: '',
   },
 };
