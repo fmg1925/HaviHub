@@ -21,6 +21,7 @@ const { selfCommand } = require('../system');
 const { need } = require('../services');
 const { emit } = require('../events');
 const { hideToTray } = require('../tray');
+const { minimizeWindow } = require('../window');
 const { repairInstance } = require('../repair');
 const { trash, pickFiles, saveDialog, toBuffer } = require('../helpers');
 
@@ -179,7 +180,8 @@ const handlers = {
     if (!r.already) {
       if (c.closeOnLaunch) setTimeout(() => app.quit(), 1500);
       else if (c.trayOnLaunch) hideToTray({ gameName: ((await need('instances').get(id).catch(() => null)) || {}).name || '', reason: 'game' });
-      else if (c.minimizeOnLaunch && state.win) state.win.minimize();
+      // (not where the desktop can't minimize: the window would stay, frozen)
+      else if (c.minimizeOnLaunch) minimizeWindow();
     }
     return r;
   },

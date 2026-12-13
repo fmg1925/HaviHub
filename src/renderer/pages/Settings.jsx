@@ -307,10 +307,16 @@ function KeyBindings({ keys, onSet }) {
 
 // What Havi Hub does when a game starts: one choice (stays, minimizes, hides
 // in the tray until the game closes, or closes)
-function LaunchBehavior({ config, cset }) {
+function LaunchBehavior({ config, cset, canMinimize = true }) {
   const mode = config.closeOnLaunch ? 'close' : config.trayOnLaunch ? 'tray' : config.minimizeOnLaunch ? 'minimize' : 'none';
+  const hint =
+    mode === 'tray'
+      ? t('Havi Hub se esconde junto al reloj de Windows y no aparece en Alt+Tab ni en la barra de tareas. Vuelve solo cuando cierras el juego, o con un clic en su ícono.')
+      : mode === 'minimize' && !canMinimize
+        ? t('Este escritorio no minimiza ventanas, así que Havi Hub sigue abierto. Para quitarlo de la vista, elige esconderlo en la bandeja.')
+        : undefined;
   return (
-    <Field label={t('Havi Hub')} hint={mode === 'tray' ? t('Havi Hub se esconde junto al reloj de Windows y no aparece en Alt+Tab ni en la barra de tareas. Vuelve solo cuando cierras el juego, o con un clic en su ícono.') : undefined}>
+    <Field label={t('Havi Hub')} hint={hint}>
       <Select
         value={mode}
         onChange={(v) => cset({ minimizeOnLaunch: v === 'minimize', trayOnLaunch: v === 'tray', closeOnLaunch: v === 'close' })}
@@ -896,7 +902,7 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
           <Toggle checked={config.sleepInTray !== false} onChange={(v) => cset({ sleepInTray: v })} />
         </Field>
         <h4 className="set-sub">{t('Al iniciar el juego')}</h4>
-        <LaunchBehavior config={config} cset={cset} />
+        <LaunchBehavior config={config} cset={cset} canMinimize={appState.canMinimize !== false} />
         <h4 className="set-sub">{t('Perfiles')}</h4>
         <Field label={t('Al renombrar un perfil, renombrar también su carpeta')}>
           <Select

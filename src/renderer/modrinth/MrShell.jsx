@@ -142,9 +142,11 @@ function TitleBar() {
         </Popover>
       </div>
       <div className="mr-window">
-        <button className="mr-win-btn" onClick={() => call('app.window', 'minimize')} aria-label={t('Minimizar')}>
-          <Icon name="minimize" size={15} />
-        </button>
+        {app.appState && app.appState.canMinimize === false ? null : (
+          <button className="mr-win-btn" onClick={() => call('app.window', 'minimize')} aria-label={t('Minimizar')}>
+            <Icon name="minimize" size={15} />
+          </button>
+        )}
         <button className="mr-win-btn" onClick={() => call('app.window', 'maximize')} aria-label={maximized ? t('Restaurar') : t('Maximizar')}>
           <Icon name={maximized ? 'restore' : 'maximize'} size={14} />
         </button>
