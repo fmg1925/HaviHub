@@ -1,7 +1,7 @@
 name: Release
 
-# A tag such as v1.0.0 builds the installers and attaches them to a draft
-# release, which is published by hand after checking it. Started by hand
+# A tag such as v1.7.2 builds the installers and attaches them to a draft
+# release (the tag must be its commit's version: node scripts/version.cjs), which is published by hand after checking it. Started by hand
 # (Actions → Release → Run workflow), it only builds them, as artifacts.
 on:
   push:
@@ -24,10 +24,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Check that the tag matches package.json
+      # the version the commit has (scripts/version.cjs, without the tag's say)
+      - name: Check that the tag is the commit's version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          v="v$(GITHUB_REF= node scripts/version.cjs)"
+          test "$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is $v."; exit 1; }
       # without it, CurseForge would ask every user for an API key of their own
       - name: Check that the CurseForge key is set
         if: startsWith(github.ref, 'refs/tags/v')
@@ -71,9 +74,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Check that the tag matches package.json
+      - name: Check that the tag is the commit's version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          v="v$(GITHUB_REF= node scripts/version.cjs)"
+          test "$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is $v."; exit 1; }
       - name: Check that the CurseForge key is set
         if: startsWith(github.ref, 'refs/tags/v')
         env:
