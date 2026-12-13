@@ -1507,6 +1507,7 @@ function SandboxSection({ app, config, cset }) {
               {t('Agregar carpeta (lectura y escritura)')}
             </Button>
           </div>
+          <p className="muted small">{t('El juego aislado no tiene acceso a la cámara ni al micrófono. Solo los perfiles con un mod de chat de voz (Simple Voice Chat, Plasmo Voice) pueden usar el micrófono.')}</p>
           <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.')}</p>
           <p className="muted small">
             {platform === 'win32'

@@ -44,10 +44,34 @@ function unavailableError(st) {
   return e;
 }
 
+// The profiles that get the microphone (a voice chat mod among their mods),
+// kept in <userData>/sandbox/microphone.json: the profile about to start is
+// looked at again; the others keep what they had at their last start, so a
+// game already starting isn't changed by the next one.
+async function micProfiles(dir, id, usesMicrophone) {
+  const file = path.join(dir, 'microphone.json');
+  const list = await fsp
+    .readFile(file, 'utf8')
+    .then((t) => JSON.parse(t))
+    .catch(() => []);
+  const set = new Set(Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x) : []);
+  if (id && usesMicrophone) {
+    const has = await usesMicrophone(id).catch(() => set.has(id));
+    if (has !== set.has(id)) {
+      if (has) set.add(id);
+      else set.delete(id);
+      await fsp.mkdir(dir, { recursive: true });
+      await fsp.writeFile(file, JSON.stringify([...set].sort())).catch(() => {});
+    }
+  }
+  return [...set].sort();
+}
+
 // The prefix for the engine's wrapper command: '' when the sandbox is off.
 // Writes the Linux launcher script or the Windows policy into
-// <userData>/sandbox (a folder no game can reach).
-async function wrapperFor(exe) {
+// <userData>/sandbox (a folder no game can reach). id: the profile about to
+// start; usesMicrophone(id): whether its mods need the microphone.
+async function wrapperFor(exe, { id, usesMicrophone } = {}) {
   const s = settingsNow();
   if (!s.enabled || !state.ctx || !sandbox.supported()) return '';
   // (a folder that holds Havi Hub's own data is never given, however it got there)
@@ -68,8 +92,10 @@ async function wrapperFor(exe) {
   // the place where each game gets its own skins folder must exist (Linux),
   // and the one it may write must exist to be given (Windows)
   await fsp.mkdir(path.join(assetsDir, 'skins'), { recursive: true }).catch(() => {});
+  const dir = path.join(app.getPath('userData'), 'sandbox');
   return sandbox.writeSandbox({
-    dir: path.join(app.getPath('userData'), 'sandbox'),
+    dir,
+    mic: await micProfiles(dir, id, usesMicrophone),
     helperExe: helperExe(),
     bwrap: process.platform === 'linux' ? (await status()).bwrap || sandbox.findBwrap() : undefined,
     settings: s,
@@ -116,4 +142,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { status, wrapperFor, applyToInstance, checkFolder, helperExe, unavailableError };
+module.exports = { status, wrapperFor, applyToInstance, checkFolder, helperExe, unavailableError, micProfiles };
