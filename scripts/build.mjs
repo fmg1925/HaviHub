@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { buildAgent } from './build-agent.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -89,10 +90,12 @@ if (watch) {
     await ctx.watch();
   }
   copyStatic();
+  if (!preview) buildAgent(path.join(dist, 'bench', 'havihub-bench.jar'));
   console.log('watching...');
 } else {
   const results = await Promise.all(builds.map((b) => esbuild.build({ ...b, metafile: true })));
   copyStatic();
+  if (!preview) buildAgent(path.join(dist, 'bench', 'havihub-bench.jar'));
   writeNotices(results.map((r) => r.metafile));
   console.log(`  CurseForge API key: ${cfKey ? 'included' : 'not set (HAVIHUB_CF_KEY)'}`);
 }

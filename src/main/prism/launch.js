@@ -32,7 +32,9 @@ class Launcher {
     return this.starting.size > 0;
   }
 
-  async launch(id, { server, world, profile, offline, offlineName } = {}) {
+  // extraEnv: variables for this start's engine and game (a benchmark's agent,
+  // app/bench.js); only Havi Hub's own code passes them, never the page
+  async launch(id, { server, world, profile, offline, offlineName, extraEnv } = {}) {
     const ctx = this.ctxProvider();
     if (!ctx) throw Object.assign(new UserError('La carpeta de datos de Havi Hub no está disponible.'), { code: 'NO_DATA' });
     if (this.running.has(id) || this.starting.has(id)) return { already: true };
@@ -62,6 +64,7 @@ class Launcher {
     // non-detached child is killed together with its parent)
     const child = spawn(exe, args, {
       cwd: ctx.dataDir,
+      ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}),
       detached: true,
       stdio: 'ignore',
       windowsHide: false,
