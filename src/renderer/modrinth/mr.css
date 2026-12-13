@@ -836,7 +836,11 @@ html[data-layout='modrinth'] .help-go {
   flex-wrap: wrap;
   gap: 0.25rem;
   padding: 0.25rem;
-  border-radius: 999px;
+  /* half the height of one row (a tab, the padding, the border): one row is
+     the same pill as ever, and two rows (a narrow window, five types) get
+     corners around the tabs' own instead of deep round ends that the tabs in
+     the corners stuck out of */
+  border-radius: calc(1.125rem + 0.25rem + 1px);
   background: var(--surface);
   border: 1px solid var(--surface2);
 }
