@@ -614,7 +614,7 @@ export default function Settings() {
                   <div className="row end">
                     <Button
                       variant="outline"
-                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: { 'key.sneak': 'key.keyboard.left.control', 'key.sprint': 'key.keyboard.left.shift' }, lang: igd.lang || '' })}
+                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: {}, lang: igd.lang || '' })}
                     >
                       {t('Restablecer valores')}
                     </Button>
