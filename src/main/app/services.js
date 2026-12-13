@@ -36,6 +36,7 @@ const { defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitm
 const { keyMark, CF_BUILD_KEY } = require('./curseforge-key');
 const events = require('./events');
 const sandbox = require('./sandbox');
+const { usesMicrophone } = require('../sandbox');
 
 // the Microsoft app the engine signs in with: the person's own, if they set
 // one in Ajustes → Avanzado, or Havi Hub's
@@ -48,7 +49,7 @@ function msaClientIdNow() {
 // game (exe: the engine about to start it) the game sandbox. dir: another
 // data folder than Havi Hub's (the one of a Microsoft sign-in).
 let preparedKey = '';
-async function prepareEngineData(dir, { exe } = {}) {
+async function prepareEngineData(dir, { exe, id } = {}) {
   const c = state.config.get();
   const folders = state.sharing ? await state.sharing.activeDirs() : null;
   // the engine's own requests to CurseForge carry the same key as Havi Hub's
@@ -58,7 +59,7 @@ async function prepareEngineData(dir, { exe } = {}) {
   const mtime = async () => (await fsp.stat(cfgFile).catch(() => ({ mtimeMs: 0 }))).mtimeMs;
   // the sandbox's wrapper only before a game; at other times the wrapper
   // command is left as it is
-  const wrapper = !dir && exe ? await sandbox.wrapperFor(exe) : undefined;
+  const wrapper = !dir && exe ? await sandbox.wrapperFor(exe, { id, usesMicrophone: async (i) => usesMicrophone((await need('content').list(i, 'mods')).items) }) : undefined;
   const key = JSON.stringify([target, c.themePreset, c.palette, c.language, folders, msaClientIdNow(), keyMark(flameKey.value), wrapper, c.downloads]);
   if (!dir && preparedKey && preparedKey === `${key}|${await mtime()}`) return wrapper; // nothing changed since the last game
   const r = await prepareData(dir || state.ctx.dataDir, { palette: resolvePalette(c.themePreset, c.palette), language: engineLanguage(c.language, systemLocale()), folders, msaClientId: msaClientIdNow(), flameKey, sandbox: wrapper, downloads: c.downloads });
@@ -157,7 +158,7 @@ async function initPrism() {
     launcher: state.services && state.services.launcher ? state.services.launcher : new Launcher(() => state.ctx, events.emit, {
           engine: state.engine,
           prepare: async (exe, id) => {
-            const wrapper = await prepareEngineData(undefined, { exe });
+            const wrapper = await prepareEngineData(undefined, { exe, id });
             lastWrapper = wrapper || '';
             // a profile with its own wrapper command gets the sandbox too
             if (id) await sandbox.applyToInstance(await need('instances').locate(id), wrapper || '');

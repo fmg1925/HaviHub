@@ -8,6 +8,7 @@
 // The policy (written by Havi Hub, src/main/sandbox.js) is UTF-8, one
 // "key<TAB>value" per line:
 //   name <AppContainer name>   net 0|1   ro <folder>   rw <folder>   off <profile id>
+//   mic <profile id> (a profile with a voice chat mod: it gets the microphone)
 // Besides those folders the game gets its profile folder (INST_DIR) read-only,
 // its game folder (INST_MC_DIR) read-write and its Java read-only.
 //
@@ -66,6 +67,8 @@ static Grant g_grants[MAX_PATHS];
 static int g_grantCount;
 static wchar_t *g_off[MAX_OFF];
 static int g_offCount;
+static wchar_t *g_mic[MAX_OFF];
+static int g_micCount;
 static wchar_t g_name[128] = L"HaviHub.GameSandbox";  // at most 40 characters
 static BOOL g_net = TRUE;
 
@@ -132,6 +135,7 @@ static BOOL readPolicy(const wchar_t *file) {
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
       else if (!wcscmp(line, L"off") && g_offCount < MAX_OFF) g_off[g_offCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"mic") && g_micCount < MAX_OFF) g_mic[g_micCount++] = dupw(v, wcslen(v));
     }
     line = next;
   }
@@ -1206,10 +1210,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
 
   // profiles the person took out of the sandbox run as they are
   BOOL isolate = TRUE;
+  BOOL useMic = FALSE;
   wchar_t *instId = envCopy(L"INST_ID");
-  if (instId)
+  if (instId) {
     for (int i = 0; i < g_offCount; i++)
       if (!wcscmp(instId, g_off[i])) isolate = FALSE;
+    for (int i = 0; i < g_micCount; i++)
+      if (!wcscmp(instId, g_mic[i])) useMic = TRUE;
+  }
 
   wchar_t *cmd = (wchar_t *)calloc(65536, sizeof(wchar_t));
   if (!cmd) return 123;
@@ -1355,10 +1363,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
         }
       }
     }
-    // the microphone, for voice chat mods (Simple Voice Chat, Plasmo Voice):
-    // Windows lets an AppContainer record only with this capability (and
-    // still asks the person, in Privacy → Microphone)
-    PSID mic = sharedCapability(L"microphone");
+    // the microphone, only for a profile with a voice chat mod (Simple Voice
+    // Chat, Plasmo Voice): Windows lets an AppContainer record only with this
+    // capability (and still asks the person, in Privacy → Microphone). No
+    // game gets the camera (webcam capability)
+    PSID mic = useMic ? sharedCapability(L"microphone") : NULL;
     if (mic) {
       capList[n].Sid = mic;
       capList[n].Attributes = SE_GROUP_ENABLED;

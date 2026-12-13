@@ -158,6 +158,10 @@ expect(/sandbox/.test(log), 'the game started through the sandbox');
 expect(ready, 'Minecraft loaded its textures: the title screen is up');
 expect(alive, 'and kept running until it was closed');
 expect(fs.existsSync(path.join(mc, 'logs', 'latest.log')), 'the game wrote its log in its own folder');
+// sound through the game's own sound server (or, with no sound server at
+// all, as Minecraft falls back to: none)
+const openal = /OpenAL initialized on device (.*)/.exec(log) || [];
+expect(Boolean(openal[0]) || !process.env.XDG_RUNTIME_DIR, `the game opened a sound device (${(openal[1] || 'none').trim()})`);
 expect(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8').includes('SECRET'), 'accounts.json is as it was');
 if (failed) {
   console.log('--- game output (end)\n' + log.slice(-4000));

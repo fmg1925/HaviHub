@@ -1455,6 +1455,7 @@ export default {
  "Permitir la conexión a internet": "Allow the internet connection",
  "Permitir leer la carpeta Descargas": "Allow reading the Downloads folder",
  "Se aplica la próxima vez que abras un perfil.": "Applies the next time you open a profile.",
+ "El juego aislado no tiene acceso a la cámara ni al micrófono. Solo los perfiles con un mod de chat de voz (Simple Voice Chat, Plasmo Voice) pueden usar el micrófono.": "An isolated game has no access to the camera or the microphone. Only profiles with a voice chat mod (Simple Voice Chat, Plasmo Voice) can use the microphone.",
  "Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.": "If a mod doesn't work in the sandbox, you can open that profile without it in Profile Options → On launch.",
  "Sin internet no puedes entrar a servidores ni cargar skins.": "Without the internet you can't join servers or load skins.",
  "Solo lectura": "Read-only",
