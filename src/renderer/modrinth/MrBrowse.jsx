@@ -12,7 +12,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useFillPage } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -36,7 +36,7 @@ function FilterSection({ title, children, open: initial = true }) {
   );
 }
 
-function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onHide, issue }) {
+function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext, issue }) {
   const updated = p.updated ? Date.parse(p.updated) : 0;
   const env = p.type === 'mod' ? envInfo(p.env) : null;
   // as many tags as Modrinth shows next to a button: 4, or 5 without the
@@ -45,7 +45,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onHide, i
   const max = env ? 4 : 5;
   const tags = { shown: all.slice(0, max), more: Math.max(0, all.length - max), hidden: all.slice(max).map((x) => (x.loader ? LOADER_NAME[x.loader] : x.category)).join(', ') };
   return (
-    <div className="mr-card mr-result" role="link" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <div className="mr-card mr-result" role="link" tabIndex={0} onClick={onOpen} onContextMenu={onContext} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
       <SafeImg className="mr-result-icon" src={p.icon} loading="lazy" fallback={<span className="mr-result-icon ph"><Icon name={TYPE_ICON[p.type] || 'box'} size={36} /></span>} />
       <div className="mr-result-info">
         <div className="mr-result-title">
@@ -55,9 +55,6 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onHide, i
         <p>{p.description}</p>
       </div>
       <div className="mr-result-actions" onClick={(e) => e.stopPropagation()}>
-        <button className="mr-icon-btn hide-project" aria-label={t('No mostrar más este proyecto')} data-tip={t('No mostrar más este proyecto')} data-tip-pos="left" onClick={onHide}>
-          <Icon name="eyeOff" size={18} />
-        </button>
         {installed ? (
           <span className="mr-installed">
             <Icon name="check" size={16} />
@@ -213,7 +210,7 @@ export default function MrBrowse() {
   const { installed } = useInstalled(instance ? instance.id : null, type, route.world);
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
-  const { hide } = useHiddenProjects();
+  const projectMenu = useProjectMenu();
   const results = useMemo(() => {
     let l = search.results;
     if (!l) return l;
@@ -357,10 +354,19 @@ export default function MrBrowse() {
                 issue={instance ? compatIssue(p, instance, type) : null}
                 onInstall={() => install(p, { instanceId: instance ? instance.id : undefined, world: route.world })}
                 onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance ? instance.id : undefined, alsoOn: p.alsoOn, world: route.world })}
-                onHide={() => hide(p)}
+                onContext={(e) =>
+                  projectMenu.show(e, p, {
+                    open: () => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance ? instance.id : undefined, alsoOn: p.alsoOn, world: route.world }),
+                    install: () => install(p, { instanceId: instance ? instance.id : undefined, world: route.world }),
+                    installLabel: instance || p.type !== 'modpack' ? t('Instalar') : t('Instalar modpack'),
+                    installed: instance ? isInstalled(installed, p) : false,
+                    blocked: Boolean(instance && compatIssue(p, instance, type)),
+                  })
+                }
               />
             );
           })}
+          {projectMenu.element}
           <div ref={sentinel} className="ac-sentinel">
             {search.hasMore && (search.loading || filling) ? <Spinner size={22} /> : null}
           </div>

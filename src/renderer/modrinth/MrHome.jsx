@@ -17,7 +17,7 @@ import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
 import { SORTS, sortInstances, useInstanceContextMenu } from '../pages/Library.jsx';
 import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag } from '../lib/instanceDrag.js';
-import { useInstaller, useHiddenProjects } from '../pages/browseShared.jsx';
+import { useInstaller, useHiddenProjects, useProjectMenu } from '../pages/browseShared.jsx';
 import DropBar from '../components/DropBar.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
@@ -124,6 +124,7 @@ function PopularPacks() {
   const { install, busy } = useInstaller();
   // six, without the ones the person chose never to see again
   const { visible } = useHiddenProjects();
+  const projectMenu = useProjectMenu();
   const list = useMemo(() => (all ? visible(all).slice(0, 6) : all), [all, visible]);
   useEffect(() => {
     call('platforms.discover', { source: (app.config && app.config.discoverSource) || 'both', type: 'modpack' })
@@ -142,7 +143,14 @@ function PopularPacks() {
       </div>
       <div className="mr-popular">
         {list.map((p) => (
-          <div key={`${p.source}:${p.id}`} className="mr-card mr-pop-card" role="button" tabIndex={0} onClick={() => app.navigate({ page: 'project', source: p.source, id: p.id })}>
+          <div
+            key={`${p.source}:${p.id}`}
+            className="mr-card mr-pop-card"
+            role="button"
+            tabIndex={0}
+            onClick={() => app.navigate({ page: 'project', source: p.source, id: p.id })}
+            onContextMenu={(e) => projectMenu.show(e, p, { open: () => app.navigate({ page: 'project', source: p.source, id: p.id }), install: () => install(p) })}
+          >
             <SafeImg src={p.icon} loading="lazy" fallback={<span className="mr-pop-ph"><Icon name="box" size={28} /></span>} />
             <span className="mr-pop-text">
               <strong>{p.title}</strong>
@@ -166,6 +174,7 @@ function PopularPacks() {
           </div>
         ))}
       </div>
+      {projectMenu.element}
     </section>
   );
 }

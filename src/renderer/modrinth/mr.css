@@ -1560,16 +1560,8 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
 .mr-result-actions {
   grid-area: actions;
   display: flex;
-  /* too narrow for both: "No mostrar más" goes under the install button */
-  flex-wrap: wrap-reverse;
   justify-content: flex-end;
   align-items: flex-start;
-  gap: 0.5rem;
-}
-/* "No mostrar más": as tall as the install button next to it */
-.mr-result-actions .mr-icon-btn.hide-project {
-  width: 2.5rem;
-  height: 2.5rem;
 }
 /* the install button at the size of the rest of the card's 16px text, as Modrinth's */
 .mr-result-actions .mr-btn,

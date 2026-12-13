@@ -315,10 +315,12 @@ Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hu
 
 ### No volver a ver un proyecto
 
-¿Hay un mod o modpack que no quieres ver nunca más? Presiona el **ojo tachado** junto a **Instalar** (o **No mostrar más** en su página). Desaparece de Explorar, Descubrir, el Inicio y Agregar contenido, en los dos diseños; si está en CurseForge y en Modrinth, se oculta en los dos.
+¿Hay un mod o modpack que no quieres ver nunca más? Haz **clic derecho** sobre él → **No mostrar más** (o **No mostrar más** en su página). Desaparece de Explorar, Descubrir, el Inicio y Agregar contenido, en los dos diseños; si está en CurseForge y en Modrinth, se oculta en los dos.
 
 - Te equivocaste: **Deshacer** en el aviso que aparece.
 - Para verlo de nuevo más tarde: **Ajustes → Addons → Proyectos ocultos → Mostrar de nuevo**, o **Mostrar de nuevo en las listas** en su página.
+
+El mismo clic derecho, en Explorar, Descubrir, el Inicio (diseño Modrinth) y Agregar contenido, también trae **Ver detalles**, **Instalar**, **Abrir en CurseForge/Modrinth** y **Copiar enlace**.
 
 ### Instalar desde Descubrir (sin abrir un perfil)
 
@@ -465,7 +467,7 @@ Los servidores guardados en todos tus perfiles, con **Entrar**, editar y quitar.
 | **Año Nuevo** | 27 de diciembre al 2 de enero | Cuenta regresiva, **el reloj de Minecraft marcando tu hora** y **fuegos artificiales del juego al llegar las 00:00** (sus chispas, su cohete y sus sonidos) |
 
 - Cada uno se adapta al diseño que uses: en Modrinth los colores salen de la paleta de Modrinth, y los adornos van en su barra de arriba y en su barra de íconos.
-- **Tu tema manda**: si eliges un tema predefinido o cambias un color mientras dura una temporada, se ve tu tema hasta que termine; la nieve, las luces y los demás adornos se quedan. Para volver a los colores de la temporada: **Temas de temporada → Colores de la temporada**. La temporada siguiente vuelve con sus colores.
+- **Tu tema manda**: si eliges un tema predefinido o cambias un color mientras dura una temporada, se ve tu tema hasta que termine; la nieve, las luces y los demás adornos se quedan. Para volver a los colores de la temporada: **Ajustes → Temas → Temas predefinidos → Volver al tema de Navidad** (o de Halloween, o de Año Nuevo), arriba de los demás temas; o **Temas de temporada → Colores de la temporada**. La temporada siguiente vuelve con sus colores.
 - **Opacidad del fondo de abajo** (las calabazas, los pinos nevados o el pueblo): un solo ajuste para los tres, debajo de la lista en **Temas de temporada**. La nieve de Navidad tiene su propio ajuste mientras dura.
 - El primer día te aparece un aviso que dice dónde apagarlo: **Ajustes → Temas → Temas de temporada**. Ahí cada uno tiene su interruptor y **Vista previa** para verlo cuando quieras.
 - Fuegos artificiales: los mismos tipos del juego (bola pequeña con destello, explosión con color que se desvanece, explosión con destello, estrella con estela) más bola grande; la de forma de creeper es un **corazón**. Si tienes Minecraft descargado en tu PC, suenan con **los sonidos del propio juego**; si no, con sonidos parecidos.
@@ -572,7 +574,7 @@ La primera versión. Esto es todo lo que trae:
 | **Actualizar todo eligiendo qué**, con lo que tiene actualización arriba de la lista | Contenido del perfil (punto 6) |
 | **Tres vistas** para el contenido del perfil: mosaico, tabla y lista | Contenido del perfil → Vista (punto 6) |
 | **Mods que su autor solo deja bajar desde CurseForge**: Havi Hub los busca en Modrinth o los baja desde la página oficial de CurseForge | Automático (punto 7) |
-| **No volver a ver un proyecto**: el ojo tachado lo saca de todas las listas, con Deshacer y una lista para devolverlo | Explorar, Descubrir y Agregar contenido; Ajustes → Addons (punto 7) |
+| **Clic derecho sobre un proyecto** (mods, modpacks, resource packs, shaders, data packs, mapas): ver detalles, instalar, abrir su página, copiar el enlace o **no verlo nunca más** (con Deshacer y una lista para devolverlo) | Explorar, Descubrir y Agregar contenido; Ajustes → Addons (punto 7) |
 | **La página de cada mod** (descripción, versiones, galería y videos) con un clic en su nombre | Contenido del perfil (punto 6) |
 
 ### Jugar

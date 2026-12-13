@@ -23,7 +23,7 @@ import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
 import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
-import { seasonYear } from '../../shared/seasons.js';
+import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/seasons.js';
 import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
@@ -1121,7 +1121,7 @@ function HiddenProjectsSection({ app, config }) {
   const kinds = { modpack: t('Modpack'), mod: t('Mod'), resourcepack: t('Resource pack'), shader: t('Shader'), datapack: t('Data pack'), world: t('Mundo') };
   const unhide = (key) => call('projects.unhide', key).then(() => app.refreshState()).catch(app.showError);
   return (
-    <Section title={t('Proyectos ocultos')} desc={t('Los que elegiste no ver más: no salen en Descubrir, Explorar ni al agregar contenido. Se ocultan con el ojo tachado de cada fila o con "No mostrar más" en su página.')}>
+    <Section title={t('Proyectos ocultos')} desc={t('Los que elegiste no ver más: no salen en Descubrir, Explorar ni al agregar contenido. Se ocultan con clic derecho sobre el proyecto → "No mostrar más", o desde su página.')}>
       {list.length ? (
         <div className="hidden-projects">
           {list.map((h) => (
@@ -1154,6 +1154,49 @@ function ownThemePatch(app) {
   return { seasonColorsOff: { [app.season]: String(seasonYear(now(), app.season)) } };
 }
 
+// the season's own colors are the ones showing now (not a preview)
+function seasonThemeShown(app) {
+  return Boolean(app.season && !app.seasonPreview && app.seasonColors);
+}
+
+const SEASON_NAME = { halloween: () => t('Halloween'), christmas: () => t('Navidad'), newyear: () => t('Año Nuevo') };
+
+// During a season, its theme as one more choice above the others: chosen,
+// its colors cover yours again (after you picked a theme of your own).
+function SeasonThemeChoice({ app, config, cset }) {
+  const season = app.season;
+  const colors = season && (config.layout === 'modrinth' ? SEASON_THEMES_MODRINTH : SEASON_THEMES)[season];
+  if (!colors || app.seasonPreview || !SEASON_NAME[season]) return null;
+  const shown = seasonThemeShown(app);
+  const name = SEASON_NAME[season]();
+  return (
+    <button type="button" className={`preset season-preset ${shown ? 'active' : ''}`} aria-pressed={shown} onClick={() => !shown && cset({ seasonColorsOff: { [season]: '' } })}>
+      <span className="preset-preview" style={{ background: colors.bg }}>
+        <span style={{ background: colors.sidebar }} className="pp-side" />
+        <span style={{ background: colors.surface }} className="pp-card" />
+        <span style={{ background: colors.accent }} className="pp-accent" />
+        <span style={{ background: colors.text, opacity: 0.8 }} className="pp-text" />
+      </span>
+      <SeasonIcon season={season} size={44} />
+      <span className="season-preset-text">
+        <span className="preset-name">{t('Tema de {name}', { name })}</span>
+        <span className="muted">{t('Los colores de la temporada, hasta que termine.')}</span>
+      </span>
+      {shown ? (
+        <span className="season-preset-state">
+          <Icon name="check" size={18} />
+          {t('En uso')}
+        </span>
+      ) : (
+        <span className="btn btn-primary btn-sm season-preset-state">
+          <Icon name="history" size={18} />
+          {t('Volver al tema de {name}', { name })}
+        </span>
+      )}
+    </button>
+  );
+}
+
 function ThemeSection({ app, config, cset }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const palette = resolvePalette(config.themePreset, config.palette);
@@ -1174,9 +1217,10 @@ function ThemeSection({ app, config, cset }) {
         </div>
       </Section>
       <Section title={t('Temas predefinidos')}>
+        <SeasonThemeChoice app={app} config={config} cset={cset} />
         <div className="preset-grid">
           {PRESET_ORDER.filter((key) => PRESETS[key]).map((key) => [key, PRESETS[key]]).map(([key, p]) => (
-            <button key={key} className={`preset ${config.themePreset === key ? 'active' : ''}`} onClick={() => app.setConfigKey('palette', {}).then(() => cset({ themePreset: key, ...ownThemePatch(app) }))}>
+            <button key={key} className={`preset ${config.themePreset === key && !seasonThemeShown(app) ? 'active' : ''}`} onClick={() => app.setConfigKey('palette', {}).then(() => cset({ themePreset: key, ...ownThemePatch(app) }))}>
               <span className="preset-preview" style={{ background: p.colors.bg }}>
                 <span style={{ background: p.colors.sidebar }} className="pp-side" />
                 <span style={{ background: p.colors.surface }} className="pp-card" />

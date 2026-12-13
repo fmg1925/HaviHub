@@ -1871,7 +1871,7 @@ export default {
  "Data pack": "Data pack",
  "Deshacer": "Undo",
  "Están ocultos porque ya están en el perfil.": "They're hidden because they're already in the profile.",
- "Los que elegiste no ver más: no salen en Descubrir, Explorar ni al agregar contenido. Se ocultan con el ojo tachado de cada fila o con \"No mostrar más\" en su página.": "The ones you chose not to see again: they don't show up in Discover, Explore or when adding content. Hide one with the crossed-out eye on its row, or with \"Don't show again\" on its page.",
+ "Los que elegiste no ver más: no salen en Descubrir, Explorar ni al agregar contenido. Se ocultan con clic derecho sobre el proyecto → \"No mostrar más\", o desde su página.": "The ones you chose not to see again: they don't show up in Discover, Explore or when adding content. Hide one by right-clicking it → \"Don't show again\", or from its page.",
  "Mod": "Mod",
  "Modpack": "Modpack",
  "Mostrar de nuevo": "Show again",
@@ -1880,7 +1880,6 @@ export default {
  "Mundo": "World",
  "No hay proyectos ocultos.": "There are no hidden projects.",
  "No mostrar más": "Don't show again",
- "No mostrar más este proyecto": "Don't show this project again",
  "No vas a ver más {name}.": "You won't see {name} again.",
  "Proyectos ocultos": "Hidden projects",
  "Resource pack": "Resource pack",
@@ -1889,5 +1888,10 @@ export default {
  "Del launcher": "From the launcher",
  "Lo de Havi Hub y del motor, para cuando el juego ni alcanza a iniciarse. Tus cuentas, claves y tu usuario van tapados.": "Havi Hub's and the engine's own log, for when the game doesn't even get to start. Your accounts, keys and user name are covered.",
  "Motor (Prism Launcher)": "Engine (Prism Launcher)",
- "Ver consola": "View console"
+ "Ver consola": "View console",
+ "Los colores de la temporada, hasta que termine.": "The season's colors, until it ends.",
+ "Tema de {name}": "{name} theme",
+ "Volver al tema de {name}": "Back to the {name} theme",
+ "Copiar enlace": "Copy link",
+ "Ver detalles": "View details"
 };

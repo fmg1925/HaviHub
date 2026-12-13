@@ -6,7 +6,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects } from './browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useProjectMenu } from './browseShared.jsx';
 import { MrTabs } from '../modrinth/MrInstance.jsx';
 import { SafeImg, probe, isBad, useBrokenImages } from '../lib/images.jsx';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
@@ -30,7 +30,7 @@ export function IconArt({ icon, showIcon = true }) {
   );
 }
 
-function Carousel({ items, onOpen, onInstall, busy }) {
+function Carousel({ items, onOpen, onInstall, onContext, busy }) {
   const [i, setI] = useState(0);
   const [leaving, setLeaving] = useState(null); // { idx, dir, key }
   const timer = useRef(null);
@@ -67,7 +67,7 @@ function Carousel({ items, onOpen, onInstall, busy }) {
   const next = items[(cur + 1) % n];
   const bg = (x) => (picOf(x) ? `url("${picOf(x)}")` : undefined);
   const slide = (x, cls, key) => (
-    <div key={key} className={`carousel-card ${cls}`} style={{ backgroundImage: bg(x) }} onClick={cls.startsWith('leave') ? undefined : () => onOpen(x)} aria-hidden={cls.startsWith('leave') || undefined}>
+    <div key={key} className={`carousel-card ${cls}`} style={{ backgroundImage: bg(x) }} onClick={cls.startsWith('leave') ? undefined : () => onOpen(x)} onContextMenu={cls.startsWith('leave') || !onContext ? undefined : (e) => onContext(e, x)} aria-hidden={cls.startsWith('leave') || undefined}>
       {!picOf(x) ? <IconArt icon={x.icon} /> : null}
       <div className="carousel-shade" />
       <div className="carousel-head">
@@ -140,7 +140,7 @@ function Carousel({ items, onOpen, onInstall, busy }) {
 
 // A row of cards. On hover a card's picture gets shorter and "Install" appears
 // under the name, the way the CurseForge app does it.
-function Row({ title, items, onOpen, onInstall, busy, onMore, mr }) {
+function Row({ title, items, onOpen, onInstall, onContext, busy, onMore, mr }) {
   const ref = useRef(null);
   useBrokenImages();
   // learn which pictures are broken (the cards would load them anyway)
@@ -172,7 +172,7 @@ function Row({ title, items, onOpen, onInstall, busy, onMore, mr }) {
           const key = `${p.source}:${p.id}`;
           const installing = busy && busy.has(key);
           return (
-            <div key={key} className={`disc-card ${installing ? 'installing' : ''}`} role="link" tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(p)}>
+            <div key={key} className={`disc-card ${installing ? 'installing' : ''}`} role="link" tabIndex={0} onClick={() => onOpen(p)} onContextMenu={onContext ? (e) => onContext(e, p) : undefined} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(p)}>
               <div className="disc-card-img" style={{ backgroundImage: picOf(p) ? `url("${picOf(p)}")` : undefined }}>
                 {!picOf(p) && p.icon ? <IconArt icon={p.icon} showIcon={false} /> : null}
                 <SafeImg src={p.icon} loading="lazy" fallback={<Icon name="box" size={40} />} />
@@ -216,6 +216,7 @@ export default function Discover() {
   const { install, busy } = useInstaller();
   // without the projects the person chose never to see again
   const { visible } = useHiddenProjects();
+  const projectMenu = useProjectMenu();
   const data = useMemo(() => (loaded ? { ...loaded, featured: visible(loaded.featured || []), popular: visible(loaded.popular || []), updated: visible(loaded.updated || []), newest: visible(loaded.newest || []) } : loaded), [loaded, visible]);
 
   useEffect(() => {
@@ -243,6 +244,7 @@ export default function Discover() {
   }, [source, type]);
 
   const open = (p) => app.navigate({ page: 'project', source: p.source, id: p.id, alsoOn: p.alsoOn });
+  const ctx = (e, p) => projectMenu.show(e, p, { open: () => open(p), install: () => install(p) });
   const more = (sort) => app.navigate({ page: 'browse', type, sort });
   const cfBanner = data && data.errors && data.errors.curseforge && ['CF_NO_KEY', 'CF_BAD_KEY'].includes(data.errors.curseforge.code) ? cfKeyMissingBanner(app) : null;
 
@@ -273,11 +275,12 @@ export default function Discover() {
         <Empty icon="compass" title={t('No se pudo cargar contenido')} text={data.errors && Object.values(data.errors).map((e) => e.message).join(' · ')} />
       ) : (
         <>
-          <Carousel items={data.featured} onOpen={open} onInstall={(p) => install(p)} busy={busy} />
+          <Carousel items={data.featured} onOpen={open} onInstall={(p) => install(p)} onContext={ctx} busy={busy} />
           {/* "Ver más": Explore, on this kind, in the order the row was made with */}
-          <Row title={t('Más descargados')} items={data.popular} onOpen={open} onInstall={(p) => install(p)} busy={busy} mr={mr} onMore={() => more('downloads')} />
-          <Row title={t('Actualizados recientemente')} items={data.updated} onOpen={open} onInstall={(p) => install(p)} busy={busy} mr={mr} onMore={() => more('updated')} />
-          <Row title={t('Nuevos')} items={data.newest} onOpen={open} onInstall={(p) => install(p)} busy={busy} mr={mr} onMore={() => more('newest')} />
+          <Row title={t('Más descargados')} items={data.popular} onOpen={open} onInstall={(p) => install(p)} onContext={ctx} busy={busy} mr={mr} onMore={() => more('downloads')} />
+          <Row title={t('Actualizados recientemente')} items={data.updated} onOpen={open} onInstall={(p) => install(p)} onContext={ctx} busy={busy} mr={mr} onMore={() => more('updated')} />
+          <Row title={t('Nuevos')} items={data.newest} onOpen={open} onInstall={(p) => install(p)} onContext={ctx} busy={busy} mr={mr} onMore={() => more('newest')} />
+          {projectMenu.element}
           <div className="load-more">
             <Button icon="search" onClick={() => app.navigate({ page: 'browse', type })}>
               {t('Ver todo en Explorar')}
