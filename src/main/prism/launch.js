@@ -10,10 +10,13 @@ const { killTree } = require('../engine');
 const { UserError } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, whyFailed, console: gameConsole } = {}) {
     // the game's console (gameconsole.js): what the engine and the game say, for the Console tab
     this.console = gameConsole || null;
     this.ensureJava = ensureJava || (async () => null);
+    // why a start that ended before the game ran failed, when Havi Hub can
+    // tell (the engine says it only in its own console window, kept closed)
+    this.whyFailed = whyFailed || (async () => null);
     this.gameDir = gameDir || (async () => null);
     this.onEngineStart = onEngineStart || (() => {});
     this.ctxProvider = ctxProvider;
@@ -36,18 +39,20 @@ class Launcher {
     this.starting.add(id);
     this.emit('instance:running', { id, running: true, preparing: true });
     let exe;
+    let java = null;
     try {
       exe = await this.engine.ensure();
       // the engine's settings and the Java its Minecraft needs (8, 17, 21…,
       // downloaded if missing) at the same time
-      await Promise.all([this.prepare(exe, id), this.ensureJava(id)]);
+      [, java] = await Promise.all([this.prepare(exe, id), this.ensureJava(id)]);
     } catch (e) {
       this.starting.delete(id);
       this.emit('instance:running', { id, running: false, error: String(e.message || e) });
       this.note(id, { server, world, offline, offlineName }, { kind: 'failed', error: String(e.message || e) });
       throw e;
     }
-    await this.openConsole(id, { server, world, offline, offlineName });
+    // a Java the person chose that had to give way is said in the console
+    await this.openConsole(id, { server, world, offline, offlineName, javaReplaced: java && java.replaced ? { ...java.replaced, now: java.major } : null });
     const args = ['--dir', ctx.dataDir, '--launch', id];
     if (server) args.push('--server', server);
     else if (world) args.push('--world', world);
@@ -97,10 +102,14 @@ class Launcher {
       this.running.delete(id);
       const done = (end) => {
         this.closeConsole(id, { ...end, code });
-        this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', startedAt, endedAt: Date.now() });
+        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [] } : null;
+        this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', why, startedAt, endedAt: Date.now() });
       };
       if (entry.stopped) done({ kind: 'stopped' });
-      else this.howItEnded(id, entry, code).then(done, () => done({ kind: 'closed' }));
+      else
+        this.howItEnded(id, entry, code)
+          .then(async (end) => (end.kind === 'failed' ? { ...end, why: await this.whyFailed(id).catch(() => null) } : end))
+          .then(done, () => done({ kind: 'closed' }));
     });
     child.unref();
     return { pid: child.pid };

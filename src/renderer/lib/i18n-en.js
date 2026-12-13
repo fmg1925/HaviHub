@@ -1164,6 +1164,8 @@ export default {
  "{name} no está en CurseForge ni en Modrinth (se agregó a mano), así que no tiene página.": "{name} isn't on CurseForge or Modrinth (it was added by hand), so it has no page.",
  "{name} no está mostrando las publicaciones aquí ahora: limita a quienes no han iniciado sesión.": "{name} is not showing posts here right now: it limits people who are not signed in.",
  "{name} no se pudo iniciar.": "{name} could not start.",
+ "{name} no se pudo iniciar: esta versión solo se inicia con Java {list}, y el perfil usa Java {have}.": "{name} could not start: this version only starts with Java {list}, and the profile uses Java {have}.",
+ "{name} no se pudo iniciar: la Java elegida ya no está.": "{name} could not start: the chosen Java is gone.",
  "{name} quedó en la lista de multijugador de {inst}": "{name} is now in the multiplayer list of {inst}",
  "{name} quedó sincronizado": "{name} is synced",
  "{name} salió del grupo {group}": "{name} left the group {group}",
