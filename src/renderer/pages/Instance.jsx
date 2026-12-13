@@ -9,6 +9,7 @@ import ContentTab, { DataPacksTab } from './instance/ContentTab.jsx';
 import WorldsTab, { MODE_LABEL } from './instance/WorldsTab.jsx';
 import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
+import BenchTab from './instance/BenchTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
@@ -177,6 +178,7 @@ export default function InstancePage() {
             { value: 'console', label: t('Consola') },
             { value: 'logs', label: t('Logs') },
             { value: 'screenshots', label: t('Capturas') },
+            { value: 'bench', label: t('Rendimiento') },
           ]}
         />
         <Button variant="secondary" size="lg" icon="plus" iconSize={28} className="add-content" onClick={() => app.navigate({ page: 'browse', type: SUB_TYPE[sub] || 'mod', instanceId: instance.id })}>
@@ -213,6 +215,7 @@ export default function InstancePage() {
       {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
       {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
       {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
+      {tab === 'bench' ? <BenchTab instance={instance} /> : null}
     </div>
   );
 }

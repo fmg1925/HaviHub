@@ -184,6 +184,19 @@ Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo 
 
 > Es una capa más de protección, no una garantía: descarga mods solo de fuentes confiables. Si el aislamiento no se puede usar, el juego no se abre sin él: Havi Hub te avisa qué falta.
 
+### Medir el rendimiento de un perfil (FPS, TPS, Java)
+
+La pestaña **Rendimiento** de un perfil mide cómo anda el juego, para comparar: dos modpacks, un mod más o uno menos, dos versiones de Java (por ejemplo **OpenJDK 25** contra **GraalVM 25**), otros ajustes de video o de memoria.
+
+1. Cierra los juegos que tengas abiertos (la medición abre el juego desde cero).
+2. Elige cuándo empieza: **Al entrar en un mundo** (de un jugador: mide también los TPS, y para si sales) o **Cuando yo diga** (con el botón **Empezar ahora**; sirve también en un servidor, pero ahí solo hay FPS).
+3. Elige el **calentamiento** (segundos sin medir mientras el mundo termina de cargar), la **duración** y, si quieres, un **nombre** («GraalVM 25», «sin Sodium»…). Pulsa **Medir**.
+4. Juega o quédate quieto mientras mide; para comparar, haz siempre lo mismo (el mismo mundo, el mismo lugar, sin moverte, por ejemplo). Al terminar, el resultado aparece en la lista. **Terminar y guardar** corta antes y guarda lo medido.
+
+Cada resultado guarda los FPS (media, mediana, mínimo, el 1% y el 5% de los segundos más lentos), el tiempo de tick del mundo (MSPT) y los TPS, la memoria, el recolector de basura y la CPU, segundo a segundo, junto con la Java (nombre y versión) y sus argumentos, la versión del juego y del loader, los mods activos y sus versiones, los shaders, los ajustes de video que cambian el rendimiento y los datos del PC (procesador, RAM, tarjeta de video, sistema). Marca dos o más para verlos lado a lado: las diferencias de mods y ajustes salen marcadas, y el porcentaje junto a cada número compara con la primera marcada.
+
+Los resultados se quedan en el computador (en la carpeta `benchmarks` de los datos de Havi Hub; el botón de carpeta la abre): no se suben a ninguna parte. La medición la hace un pequeño agente de Java que Havi Hub carga solo en ese inicio del juego; necesita **Java 9 o más nuevo** (Minecraft 1.17 en adelante ya lo usa; para versiones más viejas, elige una Java más nueva en los ajustes del perfil si el juego la acepta).
+
 ### Si el juego se cierra por un error
 
 Si el juego se cae, Havi Hub vuelve al frente, te avisa y abre el registro del perfil (la pestaña **Logs**; en el diseño de Modrinth, **Registros**) con el archivo que explica el error (el informe de error del juego, si lo hay). Ahí puedes subirlo con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
