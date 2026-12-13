@@ -10,6 +10,7 @@ import { InstallTargetDialog } from '../dialogs/InstanceDialogs.jsx';
 import { showInstallResult } from '../lib/actions.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
+import { appendPage } from '../../shared/sameProject.js';
 
 export const TYPE_TABS = () => [
   { value: 'modpack', label: t('Modpacks') },
@@ -248,11 +249,8 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
   const key = JSON.stringify(['search', type, source, query, sort, version || '', loader || '', cats, limit]);
 
   const show = (r, more) => {
-    setResults((prev) => {
-      if (!more || !prev) return r.hits;
-      const seen = new Set(prev.map((p) => `${p.source}:${p.id}`));
-      return [...prev, ...r.hits.filter((h) => !seen.has(`${h.source}:${h.id}`))];
-    });
+    // a project already shown comes once, also when it comes from the other service
+    setResults((prev) => (!more || !prev ? r.hits : appendPage(prev, r.hits)));
     setTotal(r.total || 0);
     setOffset(r.nextOffset);
     setHasMore(r.hasMore);

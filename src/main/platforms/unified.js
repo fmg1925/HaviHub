@@ -20,40 +20,9 @@ const { modLoadersFor, versionCompatible, typeAllowed, TYPE_OF_KIND } = require(
 const { alternativeUrl, blockedEntry } = require('./blocked');
 const { UserError, tr } = require('../../shared/usertext');
 const RANK = { release: 0, beta: 1, alpha: 2 };
+const { norm, isSameProject } = require('../../shared/sameProject');
 
 // ---------- helpers ----------
-function norm(s) {
-  return String(s || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/\((fabric|forge|neoforge|quilt)[^)]*\)|\[(fabric|forge|neoforge|quilt)[^\]]*\]/g, '')
-    .replace(/[^a-z0-9]+/g, '');
-}
-
-function words(s) {
-  return new Set(
-    String(s || '')
-      .toLowerCase()
-      .split(/[^a-z0-9áéíóúñ]+/)
-      .filter((w) => w.length > 3),
-  );
-}
-
-function jaccard(a, b) {
-  if (!a.size || !b.size) return 0;
-  let inter = 0;
-  for (const w of a) if (b.has(w)) inter++;
-  return inter / (a.size + b.size - inter);
-}
-
-function isSameProject(a, b) {
-  if (norm(a.title) !== norm(b.title)) return false;
-  if (a.slug && b.slug && norm(a.slug) === norm(b.slug)) return true;
-  if (a.author && b.author && norm(a.author) === norm(b.author)) return true;
-  return jaccard(words(a.description), words(b.description)) >= 0.25;
-}
-
 function time(d) {
   const t = d ? Date.parse(d) : 0;
   return Number.isFinite(t) ? t : 0;
