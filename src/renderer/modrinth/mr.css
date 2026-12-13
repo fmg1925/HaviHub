@@ -1474,6 +1474,9 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  /* the rows below change shape with the list's own width (a half-screen
+     window, the filters beside it), not the window's */
+  container: mr-results / inline-size;
 }
 /* A row of the list as Modrinth draws it (ProjectCard.vue in Modrinth's
    packages/ui, GPL-3.0, the variant with an action button): the tags at the
@@ -1618,6 +1621,32 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
   color: var(--text2);
   font-weight: 400;
   font-size: inherit;
+}
+/* A narrow list: the button and the stats go to a row of their own under the
+   name, which gets the whole width (beside them it was cut down to a few
+   letters, "Fresh A…") */
+@container mr-results (max-width: 40rem) {
+  .mr-result {
+    grid-template-areas:
+      'icon info info'
+      'icon tags tags'
+      'stats stats actions';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .mr-result-icon {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+  .mr-result-stats {
+    justify-content: flex-start;
+    align-self: center;
+  }
+  .mr-result-stats small {
+    flex-basis: auto;
+  }
+  .mr-result-actions {
+    align-items: center;
+  }
 }
 .mr-result-tags {
   grid-area: tags;
