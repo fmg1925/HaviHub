@@ -2917,11 +2917,6 @@
   justify-content: space-between;
   gap: 8px;
 }
-.proj-side-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .also-on {
   font-size: 12px;
   color: var(--text-muted);
@@ -4153,6 +4148,47 @@ body.col-resizing * {
   border-radius: 3px;
 }
 .preset-name {
+  font-weight: 700;
+}
+/* the season's theme, above the grid: its preview as wide as one theme's
+   preview below (a grid column less the tile's padding and border) */
+.preset.season-preset {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-bottom: 14px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.preset.season-preset.active {
+  cursor: default;
+}
+.season-preset .preset-preview {
+  flex: 0 0 calc((100% - 36px) / 5 - 20px);
+}
+.season-preset > :not(.season-preset-text) {
+  flex-shrink: 0;
+}
+.season-preset-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.season-preset-state {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+span.season-preset-state:not(.btn) {
+  color: var(--accent);
   font-weight: 700;
 }
 .palette-toggle {
@@ -5403,17 +5439,6 @@ body.col-resizing * {
 .ac-action {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-/* "No mostrar más este proyecto": quiet until the row is pointed at */
-.hide-project {
-  opacity: 0.45;
-}
-.ac-row:hover .hide-project,
-.proj-row:hover .hide-project,
-.mr-result:hover .hide-project,
-.hide-project:focus-visible {
-  opacity: 1;
 }
 .btn.ac-install {
   min-width: 144px;

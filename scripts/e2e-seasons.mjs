@@ -154,12 +154,80 @@ await run('theme-choice', '2026-12-12T17:00:00', async ({ page, cap, work }) => 
   await cap('3-backdrop-general', 300);
 });
 
+// the season's theme as a choice above the others: in use at first, and
+// after picking another theme a button brings it back; lined up with the
+// themes below at every width
+await run('season-theme-button', '2026-12-12T17:00:00', async ({ page, app, cap, work }) => {
+  const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase());
+  const seasonal = await accent();
+  await page.locator('.season-notice .btn', { hasText: 'Entendido' }).click();
+  await page.locator(SETTINGS_BTN).click();
+  await page.locator('.settings-item', { hasText: 'Temas' }).click();
+  const card = page.locator('.season-preset');
+  await card.waitFor();
+  if (!/Tema de Navidad/.test(await card.innerText())) throw new Error('the card does not name the season');
+  if (!/En uso/.test(await card.innerText())) throw new Error('the season theme is not shown as in use');
+  if (await page.locator('.preset-grid .preset.active').count()) throw new Error('a theme below is marked as in use while the season colors show');
+  await cap('1-in-use', 400);
+  await page.locator('.preset-grid .preset').nth(2).click();
+  await page.waitForTimeout(600);
+  if ((await accent()) === seasonal) throw new Error('the chosen theme did not show');
+  const back = card.locator('.season-preset-state', { hasText: 'Volver al tema de Navidad' });
+  if ((await back.count()) !== 1) throw new Error('no "Volver al tema de Navidad" button after choosing another theme');
+  if ((await page.locator('.preset-grid .preset.active').count()) !== 1) throw new Error('the chosen theme is not marked');
+  const r2 = (v) => Math.round(v * 100) / 100;
+  for (const w of [1440, 1200, 1050, 950, 820]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 900), w);
+    await page.waitForTimeout(400);
+    const m = await page.evaluate(() => {
+      const b = (el) => el.getBoundingClientRect();
+      const c = document.querySelector('.season-preset');
+      const grid = document.querySelector('.preset-grid');
+      return {
+        card: b(c).toJSON(),
+        prev: b(c.querySelector('.preset-preview')).toJSON(),
+        first: b(grid.querySelector('.preset .preset-preview')).toJSON(),
+        grid: b(grid).toJSON(),
+        text: b(c.querySelector('.season-preset-text')).toJSON(),
+        state: b(c.querySelector('.season-preset-state')).toJSON(),
+      };
+    });
+    const ok =
+      Math.abs(m.prev.left - m.first.left) <= 0.5 &&
+      Math.abs(m.prev.width - m.first.width) <= 0.5 &&
+      Math.abs(m.prev.height - m.first.height) <= 0.5 &&
+      Math.abs(m.card.left - m.grid.left) <= 0.5 &&
+      Math.abs(m.card.right - m.grid.right) <= 0.5 &&
+      m.text.right <= m.state.left &&
+      m.state.right <= m.card.right &&
+      m.state.top >= m.card.top &&
+      m.state.bottom <= m.card.bottom;
+    console.log(`${w}px: preview ${r2(m.prev.left)}+${r2(m.prev.width)} vs ${r2(m.first.left)}+${r2(m.first.width)} · card ${r2(m.card.left)}-${r2(m.card.right)} grid ${r2(m.grid.left)}-${r2(m.grid.right)} · text..${r2(m.text.right)} button ${r2(m.state.left)}-${r2(m.state.right)}`);
+    if (!ok) throw new Error(`at ${w}px the season card does not line up with the themes below`);
+    await cap(`2-back-button-${w}`, 100);
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1536, 864));
+  await page.waitForTimeout(300);
+  await card.click();
+  await page.waitForTimeout(600);
+  const cfg = JSON.parse(fs.readFileSync(path.join(work, 'userdata', 'config.json'), 'utf8'));
+  if ((await accent()) !== seasonal) throw new Error('the button did not bring the season colors back');
+  if (cfg.seasonColorsOff.christmas) throw new Error(`the season colors are still saved as off: ${JSON.stringify(cfg.seasonColorsOff)}`);
+  if (!/En uso/.test(await card.innerText())) throw new Error('the card is not in use again');
+  if (await page.locator('.preset-grid .preset.active').count()) throw new Error('a theme below stays marked');
+  const toggle = page.locator('.season-row:not(.season-general)', { hasText: 'Navidad' }).locator('.season-sub', { hasText: 'Colores de la temporada' }).locator('[role="switch"]');
+  if ((await toggle.getAttribute('aria-checked')) !== 'true') throw new Error('the "Colores de la temporada" switch did not follow');
+  await cap('3-back-in-use', 300);
+});
+
 // a day with no season, so the previews start from the normal look
 await run('preview', '2026-06-15T12:00:00', async ({ page, cap }) => {
   const season = await page.evaluate(() => document.documentElement.dataset.season);
   if (season) throw new Error(`no season expected in June, got ${season}`);
   await page.locator(SETTINGS_BTN).click();
   await page.locator('.settings-item', { hasText: 'Temas' }).click();
+  await page.waitForSelector('.preset-grid .preset');
+  if (await page.locator('.season-preset').count()) throw new Error('a season theme is offered out of season');
   await page.locator('.season-row:not(.season-general)', { hasText: 'Navidad' }).locator('.btn', { hasText: 'Vista previa' }).click();
   await cap('1-christmas-preview', 800);
   await page.locator('.season-preview-bar .link-btn').click();

@@ -4,13 +4,13 @@
 // controls, then one wide row per project with its stats and an Install button.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, IconButton, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
+import { Button, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useHiddenProjects, useFillPage } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, useFillPage } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -58,7 +58,7 @@ function Chip({ label, help, onRemove, locked }) {
   );
 }
 
-function AddRow({ p, instance, installed, busy, onInstall, onOpen, onHide, issue }) {
+function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, issue }) {
   const env = p.type === 'mod' ? envInfo(p.env) : null;
   // resource packs and maps from other versions still work: say which one they were made for
   const madeFor = (p.type === 'resourcepack' || p.type === 'world') && instance.mcVersion && (p.gameVersions || []).length && !p.gameVersions.includes(instance.mcVersion) ? versionLabel(p.gameVersions, null).split(' ')[0] : '';
@@ -68,7 +68,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onHide, issue
   const loaders = kindLoaders ? loaderLabel((p.loaders || []).filter((l) => kindLoaders.has(l)), instLoader) : '';
   const updated = p.updated ? Date.parse(p.updated) : 0;
   return (
-    <div className="ac-row" onClick={onOpen}>
+    <div className="ac-row" onClick={onOpen} onContextMenu={onContext}>
       <SafeImg
         className="ac-thumb"
         src={p.icon}
@@ -133,7 +133,6 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onHide, issue
         </div>
       </div>
       <div className="ac-action" onClick={(e) => e.stopPropagation()}>
-        <IconButton icon="eyeOff" className="hide-project" title={t('No mostrar más este proyecto')} tipPos="left" onClick={onHide} />
         {installed ? (
           <span className="ac-installed">
             <Icon name="check" size={20} />
@@ -194,7 +193,7 @@ export default function AddContent({ instance }) {
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader: effLoader, categories });
   const { total, hasMore, loading, errors, loadMore } = search;
-  const { hide } = useHiddenProjects();
+  const projectMenu = useProjectMenu();
   // maps: hide the ones made for a newer version than this profile's (unless that filter was removed)
   const results = useMemo(() => {
     let l = search.results;
@@ -420,9 +419,17 @@ export default function AddContent({ instance }) {
               busy={busy.has(`${p.source}:${p.id}`)}
               onInstall={() => install(p, { instanceId: instance.id, world: type === 'datapack' ? world || undefined : undefined })}
               onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance.id, alsoOn: p.alsoOn, world: type === 'datapack' ? world || undefined : undefined })}
-              onHide={() => hide(p)}
+              onContext={(e) =>
+                projectMenu.show(e, p, {
+                  open: () => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance.id, alsoOn: p.alsoOn, world: type === 'datapack' ? world || undefined : undefined }),
+                  install: () => install(p, { instanceId: instance.id, world: type === 'datapack' ? world || undefined : undefined }),
+                  installed: isInstalled(installed, p),
+                  blocked: Boolean(compatIssue(p, instance, type)),
+                })
+              }
             />
           ))}
+          {projectMenu.element}
           <div ref={sentinel} className="ac-sentinel">
             {hasMore && (loading || filling) ? <Spinner size={24} /> : null}
           </div>

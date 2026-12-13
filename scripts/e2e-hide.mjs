@@ -62,31 +62,45 @@ const frames = async () => {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForTimeout(250);
 };
-// at each width: the hide button beside the install button (or right under
-// it), inside the row, and the name still there
+// right click on a project: its menu, at the pointer, whole on screen
+const MENU_ITEMS = ['Ver detalles', 'Instalar', 'Abrir en', 'Copiar enlace', 'No mostrar más'];
+const openMenu = async (row) => {
+  const rb = await box(row);
+  await row.click({ button: 'right', position: { x: Math.max(10, rb.w - 30), y: Math.min(30, rb.h - 5) } });
+  const menu = page.locator('.project-menu');
+  await menu.waitFor();
+  return menu;
+};
+// at each width: no button added to the row (the name and Instalar as they
+// were), and the right-click menu fits in the window with its items lined up
 const rowsFit = async (what, sel) => {
   for (const w of WIDTHS) {
     await size(w);
     await page.waitForTimeout(350);
     const row = page.locator(sel.row).nth(1);
-    await row.hover();
-    const hb = await box(row.locator('.hide-project'));
     const ib = await box(row.locator(sel.install).last());
     const rb = await box(row);
-    const tb = await box(row.locator(sel.titleRow));
     const nb = await box(row.locator(sel.name));
-    const author = row.locator(sel.author).first();
-    const ab = (await author.count()) ? await box(author) : null;
-    // beside Instalar and centered with it, or (a row too narrow) right under it
-    const beside = Math.abs(hb.t + hb.h / 2 - (ib.t + ib.h / 2)) <= 1 && hb.r <= ib.l;
-    const under = hb.t >= ib.b && Math.abs(hb.r - ib.r) <= 0.5;
-    const centered = beside || under;
-    const inside = hb.l >= rb.l && ib.r <= rb.r + 0.5 && hb.r <= rb.r + 0.5;
-    // the name is there, and neither it nor the author runs under the button
-    const clear = nb.w > 40 && (tb.r <= hb.l + 0.5 || tb.b <= hb.t || tb.t >= hb.b) && (!ab || ab.r <= hb.l + 0.5 || ab.b <= hb.t || ab.t >= hb.b);
-    const whole = Math.abs(hb.w - Math.round(hb.w)) < 0.05 && Math.abs(hb.h - Math.round(hb.h)) < 0.05;
-    check(`${what} ${w}px: hide button ${under ? 'under' : 'beside'} Instalar, inside the row, clear of the title`, centered && inside && clear && whole, `${centered ? '' : 'not centered '}${inside ? '' : 'outside '}${clear ? '' : 'over the title '}${whole ? '' : `size ${hb.w}x${hb.h} `}` + `hide ${hb.l.toFixed(1)}-${hb.r.toFixed(1)} y${(hb.t + hb.h / 2).toFixed(1)} · install ${ib.l.toFixed(1)}-${ib.r.toFixed(1)} y${(ib.t + ib.h / 2).toFixed(1)} · row ${rb.l.toFixed(1)}-${rb.r.toFixed(1)}`);
-    if (!(centered && inside && clear)) console.log('   columns:', await row.evaluate((el) => getComputedStyle(el).gridTemplateColumns));
+    const noButton = (await row.locator('.hide-project').count()) === 0;
+    const inside = ib.l >= rb.l && ib.r <= rb.r + 0.5;
+    check(`${what} ${w}px: the row keeps its name and Instalar, no extra button`, noButton && inside && nb.w > 40, `name ${nb.w.toFixed(1)}px · install ${ib.l.toFixed(1)}-${ib.r.toFixed(1)} · row ${rb.l.toFixed(1)}-${rb.r.toFixed(1)}`);
+    const menu = await openMenu(row);
+    const m = await menu.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const items = [...el.querySelectorAll('.menu-item')].map((i) => {
+        const b = i.getBoundingClientRect();
+        return { text: i.innerText.trim(), l: b.left, r: b.right };
+      });
+      return { l: r.left, r: r.right, t: r.top, b: r.bottom, vw: innerWidth, vh: innerHeight, items };
+    });
+    const texts = m.items.map((i) => i.text);
+    const all = MENU_ITEMS.every((x) => texts.some((tx) => tx.startsWith(x) || (x === 'Instalar' && /^(Instalar|Instalado|No compatible)/.test(tx))));
+    const fits = m.l >= 0 && m.t >= 0 && m.r <= m.vw && m.b <= m.vh;
+    const lined = new Set(m.items.map((i) => Math.round(i.l))).size === 1 && new Set(m.items.map((i) => Math.round(i.r))).size === 1;
+    check(`${what} ${w}px: right-click menu with its items, whole on screen, lined up`, all && fits && lined, `${texts.join(' | ')} · menu ${m.l.toFixed(0)}-${m.r.toFixed(0)} x ${m.t.toFixed(0)}-${m.b.toFixed(0)} in ${m.vw}x${m.vh}`);
+    await cap(`03-${what}-${w}`, 100);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
     if (sel.bar) {
       const bar = await page.locator(sel.bar).evaluate((el) => {
         const b = el.getBoundingClientRect();
@@ -94,7 +108,6 @@ const rowsFit = async (what, sel) => {
       });
       check(`${what} ${w}px: the toolbar above fits`, bar <= 0.5, `sticks out ${bar.toFixed(1)}px`);
     }
-    await cap(`03-${what}-${w}`, 100);
   }
   await size(1440);
 };
@@ -125,13 +138,20 @@ try {
   await size(1440);
   await page.waitForSelector(MR ? '.mr-inst' : '.inst-card, .group-card', { timeout: 30000 });
 
-  // ---- 1. "No mostrar más" on a result, and Deshacer
+  // ---- 1. Right click → "No mostrar más" on a result, and Deshacer
   await openExplore();
   const first = page.locator(ROW).first();
   const name = (await first.locator(TITLE).innerText()).trim();
-  await first.hover();
-  await cap('01-hide-button');
-  await first.locator('.hide-project').click();
+  check('the rows have no hide button of their own', (await page.locator(`${ROW} .hide-project`).count()) === 0);
+  let menu = await openMenu(first);
+  await cap('01-right-click-menu');
+  // "Copiar enlace": the project's page on its site
+  await menu.locator('.menu-item', { hasText: 'Copiar enlace' }).click();
+  await page.waitForTimeout(400);
+  const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
+  check('"Copiar enlace" copies the project\'s page', /^https:\/\/(www\.curseforge\.com|modrinth\.com)\//.test(copied), copied);
+  menu = await openMenu(first);
+  await menu.locator('.menu-item', { hasText: 'No mostrar más' }).click();
   await page.waitForTimeout(600);
   const titles = await page.locator(`${ROW} ${TITLE}`).allInnerTexts();
   check(`"${name}" leaves the list when hidden`, !titles.map((x) => x.trim()).includes(name), titles.slice(0, 3).join(', '));
@@ -143,12 +163,11 @@ try {
   await page.waitForTimeout(800);
   check('Deshacer brings it back', (await page.locator(`${ROW} ${TITLE}`).allInnerTexts()).map((x) => x.trim()).includes(name) && hidden().length === 0);
 
-  // the button sits beside Instalar, centered with it, inside the row, at every width
-  await rowsFit('explore', { row: ROW, name: TITLE, titleRow: MR ? '.mr-result-title' : '.proj-title-row', author: MR ? '.mr-result-title span' : '.proj-title-row .muted', install: MR ? '.mr-btn' : '.btn' });
-  await size(1440);
+  await rowsFit('explore', { row: ROW, name: TITLE, install: MR ? '.mr-btn' : '.btn' });
 
-  // ---- 2. The project page: "No mostrar más" and back
-  await page.locator(ROW).first().locator(TITLE).click();
+  // ---- 2. "Ver detalles" opens the project page: "No mostrar más" there and back
+  menu = await openMenu(page.locator(ROW).first());
+  await menu.locator('.menu-item', { hasText: 'Ver detalles' }).click();
   await page.waitForSelector('.project-actions', { timeout: 20000 });
   const hideBtn = page.locator('.project-actions button', { hasText: 'No mostrar más' });
   check('the project page offers "No mostrar más"', (await hideBtn.count()) === 1);
@@ -221,11 +240,11 @@ try {
   await page.locator('.logs-toolbar .icon-btn[title="Ajustar líneas"], .logs-toolbar [data-tip="Ajustar líneas"]').first().click();
 
   await page.locator('.recent-logs').click();
-  const menu = page.locator('.recent-menu');
-  await menu.waitFor();
-  check('the recent logs menu has the launcher\'s logs', (await menu.getByText('Del launcher').count()) === 1 && (await menu.locator('.menu-item', { hasText: /^Havi Hub/ }).count()) === 1 && (await menu.getByText('Motor (Prism Launcher)').count()) === 1);
+  const recentMenu = page.locator('.recent-menu');
+  await recentMenu.waitFor();
+  check('the recent logs menu has the launcher\'s logs', (await recentMenu.getByText('Del launcher').count()) === 1 && (await recentMenu.locator('.menu-item', { hasText: /^Havi Hub/ }).count()) === 1 && (await recentMenu.getByText('Motor (Prism Launcher)').count()) === 1);
   await cap('08-recent-menu');
-  await menu.getByText('Motor (Prism Launcher)').click();
+  await recentMenu.getByText('Motor (Prism Launcher)').click();
   await page.locator('.log-line', { hasText: 'Instance failed to start' }).waitFor().catch(() => {});
   await frames();
   const engineText = await area.innerText();
@@ -235,7 +254,7 @@ try {
   check('a note says what it is for', (await page.locator('.log-note', { hasText: 'ni alcanza a iniciarse' }).count()) === 1);
   await cap('09-engine-log');
   await page.locator('.recent-logs').click();
-  await menu.locator('.menu-item', { hasText: /^Havi Hub/ }).click();
+  await recentMenu.locator('.menu-item', { hasText: /^Havi Hub/ }).click();
   await page.waitForTimeout(600);
   await frames();
   check('Havi Hub\'s own log is shown', (await area.innerText()).length > 20);
@@ -251,7 +270,20 @@ try {
   } else await page.locator('.add-content').click();
   await page.waitForSelector(MR ? '.mr-result' : '.ac-row', { timeout: 20000 });
   await page.waitForTimeout(500);
-  await rowsFit('add', MR ? { row: '.mr-result', name: TITLE, titleRow: '.mr-result-title', author: '.mr-result-title span', install: '.mr-btn' } : { row: '.ac-row', name: '.ac-title strong', titleRow: '.ac-title', author: '.ac-by', install: '.ac-install, .ac-action .btn', bar: '.ac-toolbar' });
+  await rowsFit('add', MR ? { row: '.mr-result', name: TITLE, install: '.mr-btn' } : { row: '.ac-row', name: '.ac-title strong', install: '.ac-install, .ac-action .btn', bar: '.ac-toolbar' });
+
+  // ---- 6. The cards of Descubrir (Inicio in Modrinth) have the menu too
+  if (MR) await page.locator('.mr-navbtn[aria-label="Inicio"]').click();
+  else await page.locator('.top-tab', { hasText: 'Descubrir' }).click();
+  const CARD = MR ? '.mr-pop-card' : '.disc-card';
+  await page.waitForSelector(CARD, { timeout: 20000 });
+  const cardName = (await page.locator(CARD).first().locator('strong').first().innerText()).trim();
+  menu = await openMenu(page.locator(CARD).first());
+  await cap('11-card-menu');
+  await menu.locator('.menu-item', { hasText: 'No mostrar más' }).click();
+  await page.waitForTimeout(800);
+  const cardsNow = (await page.locator(`${CARD} strong`).allInnerTexts()).map((x) => x.trim());
+  check(`a card hidden from its menu leaves (${cardName})`, !cardsNow.includes(cardName), cardsNow.slice(0, 3).join(', '));
 } catch (e) {
   console.error('failed:', e.message);
   await cap('zz-failure', 0).catch(() => {});

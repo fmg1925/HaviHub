@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import Icon from '../components/Icon.jsx';
+import { Popover, MenuItem, MenuSeparator, useContextMenu } from '../components/Menu.jsx';
 import { useApp } from '../lib/store.jsx';
 import { InstallTargetDialog } from '../dialogs/InstanceDialogs.jsx';
 import { showInstallResult } from '../lib/actions.js';
@@ -70,6 +71,57 @@ export function useHiddenProjects() {
     [app.refreshState, app.toast, app.showError],
   );
   return { keys, visible, hide, isHidden: (p) => isHidden(keys, p) };
+}
+
+// The menu of a project in a list (right click on its row or card), in
+// both layouts: see it, install it, its page on the site, copy its link, or
+// never see it again. show(e, project, { open, install, installLabel,
+// installed, blocked }); element goes in the page.
+export function useProjectMenu() {
+  const app = useApp();
+  const { hide } = useHiddenProjects();
+  const menu = useContextMenu();
+  const d = menu.data;
+  const p = d && d.p;
+  const a = (d && d.actions) || {};
+  const url = p && typeof p.url === 'string' && /^https:\/\//.test(p.url) ? p.url : '';
+  const site = p && p.source === 'curseforge' ? 'CurseForge' : 'Modrinth';
+  const run = (fn) => () => {
+    menu.close();
+    fn();
+  };
+  const element = p ? (
+    <Popover point={menu.point} open={menu.open} onClose={menu.close} className="menu project-menu">
+      {a.open ? <MenuItem icon="info" label={t('Ver detalles')} onClick={run(a.open)} /> : null}
+      {a.install ? (
+        a.installed ? (
+          <MenuItem icon="check" label={t('Instalado')} disabled />
+        ) : a.blocked ? (
+          <MenuItem icon="xCircle" label={t('No compatible')} disabled />
+        ) : (
+          <MenuItem icon="download" label={a.installLabel || t('Instalar')} onClick={run(a.install)} />
+        )
+      ) : null}
+      {url ? (
+        <>
+          <MenuSeparator />
+          <MenuItem icon="external" label={t('Abrir en {site}', { site })} onClick={run(() => call('app.openExternal', url).catch(app.showError))} />
+          <MenuItem
+            icon="link"
+            label={t('Copiar enlace')}
+            onClick={run(() =>
+              call('app.copyText', url)
+                .then(() => app.toast(t('Enlace copiado: {url}', { url }), { type: 'success' }))
+                .catch(app.showError),
+            )}
+          />
+        </>
+      ) : null}
+      <MenuSeparator />
+      <MenuItem icon="eyeOff" label={t('No mostrar más')} onClick={run(() => hide(p))} />
+    </Popover>
+  ) : null;
+  return { show: (e, project, actions) => menu.show(e, { p: project, actions }), element };
 }
 
 // A list shown after some of its results were left out (already in the
