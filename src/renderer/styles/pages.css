@@ -7043,3 +7043,11 @@ span.season-preset-state:not(.btn) {
   color: var(--text-muted);
   word-break: break-word;
 }
+/* a saved server's name and Havi Hub's notes about it (ServerNotes.jsx) */
+.server-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
