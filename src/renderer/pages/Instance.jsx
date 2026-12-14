@@ -26,8 +26,9 @@ import ModNotes, { ModsNotesSummary, ProposeModNoteDialog } from '../components/
 // the modpack a profile was installed from, as a project of its platform
 const packOf = (instance) => (instance.managed && instance.managed.id ? { name: instance.managed.name || instance.name, source: instance.managed.type === 'flame' ? 'curseforge' : 'modrinth', id: instance.managed.id } : null);
 
-// Havi Hub's notes about the profile: its modpack's own, and its mods' (by kind)
-function ProfileNotes({ instance }) {
+// Havi Hub's notes about the profile: its modpack's own, and its mods' (by
+// kind); in both layouts' profile header (MrInstance.jsx too)
+export function ProfileNotes({ instance }) {
   const app = useApp();
   const [items, setItems] = useState(null);
   useEffect(() => {
