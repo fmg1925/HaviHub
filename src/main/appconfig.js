@@ -73,8 +73,11 @@ const DEFAULTS = {
   // the game runs isolated from the rest of the computer (sandbox.js): network,
   // the Downloads folder (read-only), folders added here ({ path, write }), and
   // profiles left out of it (instance ids). On for everyone; off only when
-  // the person turns it off past the warning (optedOut)
-  sandbox: { enabled: true, optedOut: false, network: true, downloads: true, folders: [], off: [] },
+  // the person turns it off past the warning (optedOut). allow: what each
+  // profile may use besides ({ [id]: { mic, camera, usb, disks, screen,
+  // identity } }, modperms.js); ack: mods the person was told need one of
+  // those and chose to leave without it ({ [id]: { [perm]: [files] } })
+  sandbox: { enabled: true, optedOut: false, network: true, downloads: true, folders: [], off: [], allow: {}, ack: {} },
   privacy: {
     maskServerIps: true,
     streamerMode: false,

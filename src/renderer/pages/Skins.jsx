@@ -20,6 +20,15 @@ import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 
 // 2D front render of a skin texture (for the library cards)
 const frontCache = new Map();
+// "Renovar sesión": a new session without signing in (the account's own
+// refresh token); only if Microsoft refuses it, the sign-in window
+async function renewSession(app, account) {
+  const ok = account ? await call('accounts.renew', account.id).catch(() => false) : false;
+  await app.refreshAccounts();
+  if (ok) app.toast(t('Sesión renovada: {name}', { name: account.name }), { type: 'success' });
+  else app.openDialog(AddAccountDialog, account ? { relogin: account.name, expired: !account.needsLogin } : {});
+}
+
 function renderFront(src, slim) {
   const key = `${src}|${slim}`;
   if (frontCache.has(key)) return Promise.resolve(frontCache.get(key));
@@ -627,7 +636,7 @@ export default function Skins() {
       app.toast(t('¡Skin aplicada! Se verá en el juego la próxima vez que entres.'), { type: 'success' });
     } catch (e) {
       if (e.code === 'TOKEN_EXPIRED') {
-        app.toast(e.message, { type: 'warning', duration: 9000, action: { label: t('Renovar sesión'), onClick: () => app.openDialog(AddAccountDialog, {}) } });
+        app.toast(e.message, { type: 'warning', duration: 9000, action: { label: t('Renovar sesión'), onClick: () => renewSession(app, activeAccount) } });
       } else app.showError(e);
     } finally {
       setApplying(false);
@@ -772,7 +781,7 @@ export default function Skins() {
           <div className="banner info">
             <Icon name="info" size={20} />
             <span>{t('La sesión de {name} expiró. Para aplicar cambios juega una vez o renueva la sesión.', { name: activeAccount.name })}</span>
-            <Button size="sm" variant="secondary" onClick={() => app.openDialog(AddAccountDialog, {})}>
+            <Button size="sm" variant="secondary" onClick={() => renewSession(app, activeAccount)}>
               {t('Renovar sesión')}
             </Button>
           </div>

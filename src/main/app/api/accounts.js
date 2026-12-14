@@ -26,6 +26,20 @@ const handlers = {
     emit('accounts:changed', {});
   },
   'accounts.refresh': async (pid) => need('accounts').refreshProfile(pid),
+  // a new Minecraft session without signing in again (prism/msarenew.js);
+  // false: Microsoft refused it or there is no connection (the page then
+  // offers to sign in again)
+  'accounts.renew': async (pid) => {
+    const ok = await need('accounts')
+      .renew(String(pid || ''))
+      .then(() => true)
+      .catch((e) => {
+        console.warn('session renewal:', e.kind || '', e.message || e);
+        return false;
+      });
+    emit('accounts:changed', {});
+    return ok;
+  },
   // Microsoft sign-in through the engine (resolves when finished or cancelled)
   'accounts.addMicrosoft': async () => {
     if (state.login) state.login.cancel();

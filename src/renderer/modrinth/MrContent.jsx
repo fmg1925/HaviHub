@@ -13,6 +13,7 @@ import { call, pathForFile } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import { showInstallResult } from '../lib/actions.js';
+import { checkModPerms } from '../lib/sandboxPerms.js';
 import { downServices } from '../pages/browseShared.jsx';
 import RefreshButton from '../components/RefreshButton.jsx';
 import { updatesFound } from '../lib/format.js';
@@ -271,6 +272,7 @@ export default function MrContent({ instance }) {
     try {
       const added = await call('content.addFiles', instance.id, kind, { ...(kind === 'datapacks' && world ? { world } : {}), ...(paths ? { paths } : {}) });
       if (added && added.length) app.toast(t('Agregado: {list}', { list: added.join(', ') }), { type: 'success' });
+      if (added && added.length && kind === 'mods') await checkModPerms(app, instance.id);
       reload();
     } catch (e) {
       app.showError(e);

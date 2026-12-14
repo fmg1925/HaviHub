@@ -2,7 +2,8 @@
 // Minecraft, so Havi Hub's engine (Prism Launcher) shows its sign-in window
 // for a moment; the account is then copied into Havi Hub.
 // relogin: the name of an account that has to sign in again (it was signed in
-// with another Microsoft app); signing in replaces it.
+// with another Microsoft app, or expired: Microsoft no longer renews its
+// session); signing in replaces it.
 import { useEffect, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Progress, Spinner, Input } from '../components/ui.jsx';
@@ -10,7 +11,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
 
-export default function AddAccountDialog({ onResolve, relogin }) {
+export default function AddAccountDialog({ onResolve, relogin, expired = false }) {
   const app = useApp();
   const [state, setState] = useState('idle'); // idle | waiting | error
   const [error, setError] = useState('');
@@ -76,7 +77,8 @@ export default function AddAccountDialog({ onResolve, relogin }) {
           </>
         ) : (
           <>
-            {relogin ? <p>{t('Havi Hub ahora inicia sesión con su propia aplicación de Microsoft, así que {name} tiene que entrar una vez más. Usa la misma cuenta de siempre: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
+            {relogin && expired ? <p>{t('Microsoft ya no renueva la sesión de {name} (por ejemplo, si cambiaste la contraseña o pasaron meses sin usarla), así que tiene que entrar una vez más. Usa la misma cuenta de siempre: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
+            {relogin && !expired ? <p>{t('Havi Hub ahora inicia sesión con su propia aplicación de Microsoft, así que {name} tiene que entrar una vez más. Usa la misma cuenta de siempre: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
             <p>{t('Microsoft solo permite iniciar sesión en Minecraft desde aplicaciones aprobadas. Havi Hub usa para esto su motor de juego, que mostrará un momento su ventana de inicio de sesión.')}</p>
             {error ? <div className="form-error">{error}</div> : null}
             <div className="row end">

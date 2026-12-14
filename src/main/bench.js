@@ -17,6 +17,26 @@ const crypto = require('node:crypto');
 const DIR = 'havihub-benchmark';
 const LENGTHS = [5, 30, 60, 120, 300];
 const WARMUPS = [0, 10, 30];
+// the standard test: always measured the same way
+const STANDARD = { warmup: 10, length: 60 };
+
+// The options of a run, from what the page sent: the standard test always
+// measures the same way; the free one takes the person's choices (only the
+// ones offered)
+function runOptions(opts) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const scenario = o.scenario === 'free' ? 'free' : 'standard';
+  const label = String(o.label || '').slice(0, 80);
+  if (scenario === 'standard') return { scenario, mode: 'auto', warmup: STANDARD.warmup, length: STANDARD.length, label, repeat: Number(o.repeat) === 3 ? 3 : 1 };
+  return {
+    scenario,
+    mode: o.mode === 'manual' ? 'manual' : 'auto',
+    warmup: WARMUPS.includes(Number(o.warmup)) ? Number(o.warmup) : 10,
+    length: LENGTHS.includes(Number(o.length)) ? Number(o.length) : 60,
+    label,
+    repeat: 1,
+  };
+}
 
 function newRunId(now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
@@ -220,4 +240,4 @@ function javaLabel(h) {
   return `${name} ${version}`.trim();
 }
 
-module.exports = { DIR, LENGTHS, WARMUPS, newRunId, validRun, controlText, toolOptions, parseSamples, stats, percentile, pickOptions, OPTION_KEYS, RUN_OPTIONS, applyRunOptions, restoreRunOptions, fpsLimiter, modDiff, javaLabel };
+module.exports = { DIR, LENGTHS, WARMUPS, STANDARD, runOptions, newRunId, validRun, controlText, toolOptions, parseSamples, stats, percentile, pickOptions, OPTION_KEYS, RUN_OPTIONS, applyRunOptions, restoreRunOptions, fpsLimiter, modDiff, javaLabel };

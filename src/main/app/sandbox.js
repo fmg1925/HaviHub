@@ -31,47 +31,26 @@ async function status({ fresh = false } = {}) {
   }
   if (fresh || !linuxCheck) linuxCheck = sandbox.checkLinux();
   const r = await linuxCheck;
-  return { supported: true, available: r.ok, platform, reason: r.ok ? '' : r.reason, detail: r.detail || '' };
+  return { supported: true, available: r.ok, platform, reason: r.ok ? '' : r.reason, detail: r.detail || '', install: r.ok ? '' : sandbox.bwrapInstallCommand() };
 }
 
 // The error shown when a game should start sandboxed and can't be
 function unavailableError(st) {
   let e;
   if (st.platform === 'win32') e = new UserError('Falta el programa que aísla el juego (havihub-sandbox.exe). Reinstala Havi Hub o desactiva el aislamiento en Ajustes → Privacidad.');
-  else if (st.reason === 'missing') e = new UserError('El aislamiento del juego necesita bubblewrap, que no está instalado. Instálalo (por ejemplo, con sudo apt install bubblewrap) o desactiva el aislamiento en Ajustes → Privacidad.');
+  else if (st.reason === 'missing') e = new UserError('El aislamiento del juego necesita bubblewrap, que no está instalado. Instálalo con: {cmd} (o desactiva el aislamiento en Ajustes → Privacidad).', { cmd: sandbox.bwrapInstallCommand() });
+  else if (/namespace|uid map|operation not permitted|permission denied/i.test(st.detail || ''))
+    e = new UserError('Este sistema no deja que bubblewrap cree su espacio aislado ({detail}). Suele pasar cuando los espacios de nombres de usuario están desactivados (kernel.unprivileged_userns_clone o user.max_user_namespaces en 0) o los limita AppArmor (Ubuntu 23.10 o más nuevo: kernel.apparmor_restrict_unprivileged_userns). Mientras tanto, puedes desactivar el aislamiento en Ajustes → Privacidad.', { detail: st.detail });
   else e = new UserError('Este sistema no permite que bubblewrap aísle el juego ({detail}). Desactiva el aislamiento en Ajustes → Privacidad.', { detail: st.detail || '?' });
   e.code = 'SANDBOX_UNAVAILABLE';
   return e;
 }
 
-// The profiles that get the microphone (a voice chat mod among their mods),
-// kept in <userData>/sandbox/microphone.json: the profile about to start is
-// looked at again; the others keep what they had at their last start, so a
-// game already starting isn't changed by the next one.
-async function micProfiles(dir, id, usesMicrophone) {
-  const file = path.join(dir, 'microphone.json');
-  const list = await fsp
-    .readFile(file, 'utf8')
-    .then((t) => JSON.parse(t))
-    .catch(() => []);
-  const set = new Set(Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x) : []);
-  if (id && usesMicrophone) {
-    const has = await usesMicrophone(id).catch(() => set.has(id));
-    if (has !== set.has(id)) {
-      if (has) set.add(id);
-      else set.delete(id);
-      await fsp.mkdir(dir, { recursive: true });
-      await fsp.writeFile(file, JSON.stringify([...set].sort())).catch(() => {});
-    }
-  }
-  return [...set].sort();
-}
-
 // The prefix for the engine's wrapper command: '' when the sandbox is off.
 // Writes the Linux launcher script or the Windows policy into
 // <userData>/sandbox (a folder no game can reach). id: the profile about to
-// start; usesMicrophone(id): whether its mods need the microphone.
-async function wrapperFor(exe, { id, usesMicrophone } = {}) {
+// start (what its mods may use is looked at again: sandbox-perms.js).
+async function wrapperFor(exe, { id } = {}) {
   const s = settingsNow();
   if (!s.enabled || !state.ctx || !sandbox.supported()) return '';
   // (a folder that holds Havi Hub's own data is never given, however it got there)
@@ -95,7 +74,9 @@ async function wrapperFor(exe, { id, usesMicrophone } = {}) {
   const dir = path.join(app.getPath('userData'), 'sandbox');
   return sandbox.writeSandbox({
     dir,
-    mic: await micProfiles(dir, id, usesMicrophone),
+    grants: await require('./sandbox-perms')
+      .grantsByProfile(id)
+      .catch(() => ({})),
     helperExe: helperExe(),
     bwrap: process.platform === 'linux' ? (await status()).bwrap || sandbox.findBwrap() : undefined,
     settings: s,
@@ -142,4 +123,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { status, wrapperFor, applyToInstance, checkFolder, helperExe, unavailableError, micProfiles };
+module.exports = { status, wrapperFor, applyToInstance, checkFolder, helperExe, unavailableError };

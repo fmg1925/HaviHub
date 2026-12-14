@@ -30,7 +30,7 @@ const WIN_H = Number(process.env.HAVIHUB_E2E_H || 864);
 
 // the first-start question about the X is covered by e2e-welcome.mjs
 fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, layout: 'curseforge' }));
+fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, layout: 'curseforge', seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) /* this season's notice, already answered */ }));
 
 const app = await electron.launch({
   executablePath: require('electron'),

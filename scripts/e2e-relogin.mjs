@@ -79,7 +79,8 @@ try {
   fs.writeFileSync(accFile, JSON.stringify(acc, null, 4));
   await page.waitForTimeout(1500); // accounts.json is watched
   await page.locator('.play-btn').click();
-  await page.waitForTimeout(2500);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000 && !(fs.existsSync(launchLog) && fs.readFileSync(launchLog, 'utf8').includes('--launch 26.2 Vanilla'))) await page.waitForTimeout(250);
   check('the same account plays once signed in with Havi Hub', fs.existsSync(launchLog) && fs.readFileSync(launchLog, 'utf8').includes('--launch 26.2 Vanilla --profile havikun'));
   check('no sign-in was asked', (await page.locator('.modal', { hasText: 'Iniciar sesión de nuevo' }).count()) === 0);
 } catch (e) {

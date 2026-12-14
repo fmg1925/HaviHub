@@ -8,7 +8,9 @@
 // The policy (written by Havi Hub, src/main/sandbox.js) is UTF-8, one
 // "key<TAB>value" per line:
 //   name <AppContainer name>   net 0|1   ro <folder>   rw <folder>   off <profile id>
-//   mic <profile id> (a profile with a voice chat mod: it gets the microphone)
+//   mic <profile id> (a profile given the microphone: by the person, or a
+//                     verified voice chat mod)
+//   cam <profile id> (a profile the person gave the camera)
 // Besides those folders the game gets its profile folder (INST_DIR) read-only,
 // its game folder (INST_MC_DIR) read-write and its Java read-only.
 //
@@ -69,6 +71,8 @@ static wchar_t *g_off[MAX_OFF];
 static int g_offCount;
 static wchar_t *g_mic[MAX_OFF];
 static int g_micCount;
+static wchar_t *g_cam[MAX_OFF];
+static int g_camCount;
 static wchar_t g_name[128] = L"HaviHub.GameSandbox";  // at most 40 characters
 static BOOL g_net = TRUE;
 
@@ -136,6 +140,7 @@ static BOOL readPolicy(const wchar_t *file) {
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
       else if (!wcscmp(line, L"off") && g_offCount < MAX_OFF) g_off[g_offCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"mic") && g_micCount < MAX_OFF) g_mic[g_micCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"cam") && g_camCount < MAX_OFF) g_cam[g_camCount++] = dupw(v, wcslen(v));
     }
     line = next;
   }
@@ -1211,12 +1216,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   // profiles the person took out of the sandbox run as they are
   BOOL isolate = TRUE;
   BOOL useMic = FALSE;
+  BOOL useCam = FALSE;
   wchar_t *instId = envCopy(L"INST_ID");
   if (instId) {
     for (int i = 0; i < g_offCount; i++)
       if (!wcscmp(instId, g_off[i])) isolate = FALSE;
     for (int i = 0; i < g_micCount; i++)
       if (!wcscmp(instId, g_mic[i])) useMic = TRUE;
+    for (int i = 0; i < g_camCount; i++)
+      if (!wcscmp(instId, g_cam[i])) useCam = TRUE;
   }
 
   wchar_t *cmd = (wchar_t *)calloc(65536, sizeof(wchar_t));
@@ -1227,7 +1235,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   wchar_t *env = NULL;
   SECURITY_CAPABILITIES caps;
   ZeroMemory(&caps, sizeof(caps));
-  SID_AND_ATTRIBUTES capList[5];
+  SID_AND_ATTRIBUTES capList[8]; // the folders, 3 for the network, the microphone, the camera
   PSID capSids[3] = {NULL, NULL, NULL};
 
   if (isolate) {
@@ -1363,13 +1371,21 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
         }
       }
     }
-    // the microphone, only for a profile with a voice chat mod (Simple Voice
-    // Chat, Plasmo Voice): Windows lets an AppContainer record only with this
-    // capability (and still asks the person, in Privacy → Microphone). No
-    // game gets the camera (webcam capability)
+    // the microphone, only for a profile given it (by the person, or a
+    // verified voice chat mod: Simple Voice Chat, Plasmo Voice): Windows lets
+    // an AppContainer record only with this capability (and still asks the
+    // person, in Privacy → Microphone)
     PSID mic = useMic ? sharedCapability(L"microphone") : NULL;
     if (mic) {
       capList[n].Sid = mic;
+      capList[n].Attributes = SE_GROUP_ENABLED;
+      n++;
+    }
+    // the camera, only for a profile the person gave it (webcam capability;
+    // Windows still asks, in Privacy → Camera)
+    PSID cam = useCam ? sharedCapability(L"webcam") : NULL;
+    if (cam) {
+      capList[n].Sid = cam;
       capList[n].Attributes = SE_GROUP_ENABLED;
       n++;
     }

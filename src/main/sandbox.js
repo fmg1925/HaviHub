@@ -15,8 +15,9 @@
 //   - optionally: the network (on by default), the Downloads folder
 //     (read-only, on by default) and folders the person adds;
 //   - sound through a sound server of its own that can't record, and no
-//     camera; the microphone only in profiles with a voice chat mod
-//     (VOICE_MODS);
+//     camera, USB devices, disks or the computer's identity: each of them
+//     only for a profile given it (by the person in its options, or a
+//     verified voice chat mod the microphone: see modperms.js);
 //   - nothing else of the person's home folder, nor other profiles.
 // What the game can't do from inside, the part outside does for it: open the
 // links and folders it asks for (only web pages, its folders, its pictures)
@@ -90,7 +91,9 @@ function settingsOf(config) {
   // on unless the person turned it off, past the warning (optedOut): a
   // setting saved as off by an earlier version doesn't count
   const enabled = !(s.enabled === false && s.optedOut === true);
-  return { ...DEFAULTS, ...s, enabled, network: s.network !== false, downloads: s.downloads === true, folders, off };
+  // what each profile was given (Opciones del perfil → Al iniciar → Permisos)
+  const allow = require('./modperms').cleanAllow(s.allow);
+  return { ...DEFAULTS, ...s, enabled, network: s.network !== false, downloads: s.downloads === true, folders, off, allow };
 }
 
 // What every sandboxed game may read (ro) or change (rw), besides its own
@@ -119,17 +122,6 @@ function allowedPaths({ dataDir, engineExe, ownEngineDir, downloadsDir, settings
   for (const f of settings.folders) (f.write ? rw : ro).push(f.path);
   const norm = (list) => [...new Set(list.map((p) => path.resolve(p)))];
   return { ro: norm(ro), rw: norm(rw) };
-}
-
-// Mods that talk through the microphone (by their mod ID, or their page on
-// CurseForge or Modrinth): only their profiles get it. (A mod that pretends to
-// be one of them gets it too: this keeps the microphone from the rest.)
-const VOICE_MODS = ['voicechat', 'plasmovoice', 'voicemessages'];
-const VOICE_PAGES = ['simple-voice-chat', 'plasmo-voice', 'voice-messages'];
-
-// Whether a profile's mods (Content.list items) need the microphone
-function usesMicrophone(items) {
-  return (items || []).some((m) => m && m.enabled !== false && (VOICE_MODS.includes(String(m.modId || '').toLowerCase()) || (m.meta && VOICE_PAGES.includes(String(m.meta.slug || '').toLowerCase()))));
 }
 
 function isInside(file, dir) {
@@ -221,7 +213,7 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   // not the disks (/sys/block, block, nvme…), the network cards nor the
   // computer's model (dmi)
   for (const c of readdir('/sys/class').filter((c) => SYS_CLASSES.includes(c)).sort()) add('--ro-bind-try', `/sys/class/${c}`, `/sys/class/${c}`);
-  if (files) for (const d of hiddenHardware({ readdir, realpath })) add('--tmpfs', d);
+  if (files) for (const d of hiddenHardware({ readdir, realpath, exists: (p) => Boolean(lstat(p)) })) add('--tmpfs', d);
   // nor the names and serial numbers of the USB devices (a phone, a camera,
   // a memory stick…)
   if (files) {
@@ -293,25 +285,77 @@ const UDEV_KEEP = /^(c13:|c116:|c226:|\+input:|\+sound:|\+drm:|\+hid:|\+pci:)/;
 // computer's model and serial numbers (dmi), the cameras: hidden. For a disk
 // on a controller (NVMe, SATA, USB) the controller's own folder; the virtual
 // disks (zram, loop) and NVMe's subsystems (model, serial number) whole.
-function hiddenHardware({ readdir = safeReaddir, realpath = safeRealpath } = {}) {
-  const out = new Set(['/sys/devices/virtual/dmi', '/sys/devices/virtual/block', '/sys/devices/virtual/nvme-subsystem']);
+function hiddenHardware({ readdir = safeReaddir, realpath = safeRealpath, exists } = {}) {
+  const by = hiddenHardwareByKind({ readdir, realpath, exists });
+  return outermost([...by.disks, ...by.identity, ...by.camera]);
+}
+
+// (a folder inside another hidden one needs nothing of its own)
+function outermost(dirs) {
+  const list = [...new Set(dirs)].filter((d) => d !== '/sys/devices' && d !== '/sys/devices/virtual');
+  return list.filter((d) => !list.some((o) => o !== d && d.startsWith(`${o}/`))).sort();
+}
+
+// The same folders, by what they tell: the disks, the computer's identity
+// (its model, the network cards' addresses) and the cameras; a profile given
+// one of them (sandbox.allow) gets those back
+function hiddenHardwareByKind({ readdir = safeReaddir, realpath = safeRealpath, exists = (p) => Boolean(safeLstat(p)) } = {}) {
+  // (only what this computer has: bubblewrap can't hide a folder that isn't
+  // there, /sys being read-only, and the game wouldn't start. Virtual
+  // machines, ARM boards and containers often have no dmi, nvme-subsystem…)
+  const there = (list) => list.filter((d) => exists(d));
+  const disks = new Set(there(['/sys/devices/virtual/block', '/sys/devices/virtual/nvme-subsystem']));
+  const identity = new Set(there(['/sys/devices/virtual/dmi']));
+  const camera = new Set();
   for (const b of readdir('/sys/block')) {
     const real = realpath(`/sys/block/${b}`);
     if (!real || !real.startsWith('/sys/devices/')) continue;
-    if (real.startsWith('/sys/devices/virtual/')) out.add(real);
-    else if (real.includes('/block/')) out.add(real.slice(0, real.indexOf('/block/')));
-    else out.add(px.dirname(real));
+    if (real.startsWith('/sys/devices/virtual/')) disks.add(real);
+    else if (real.includes('/block/')) disks.add(real.slice(0, real.indexOf('/block/')));
+    else disks.add(px.dirname(real));
   }
   // the network cards (their addresses), the cameras and other disks' classes
-  for (const c of ['/sys/class/net', '/sys/class/video4linux', '/sys/bus/media/devices', '/sys/class/nvme', '/sys/class/scsi_disk', '/sys/class/scsi_device', '/sys/class/scsi_generic', '/sys/class/bsg']) {
+  const classes = [
+    ['/sys/class/net', identity],
+    ['/sys/class/video4linux', camera],
+    ['/sys/bus/media/devices', camera],
+    ['/sys/class/nvme', disks],
+    ['/sys/class/scsi_disk', disks],
+    ['/sys/class/scsi_device', disks],
+    ['/sys/class/scsi_generic', disks],
+    ['/sys/class/bsg', disks],
+  ];
+  for (const [c, set] of classes) {
     for (const n of readdir(c)) {
       const real = realpath(`${c}/${n}`);
-      if (real && real.startsWith('/sys/devices/') && real.split('/').length > 4) out.add(real);
+      if (real && real.startsWith('/sys/devices/') && real.split('/').length > 4) set.add(real);
     }
   }
-  // (a folder inside another hidden one needs nothing of its own)
-  const list = [...out].filter((d) => d !== '/sys/devices' && d !== '/sys/devices/virtual');
-  return list.filter((d) => !list.some((o) => o !== d && d.startsWith(`${o}/`))).sort();
+  return { disks: outermost(disks), identity: outermost(identity), camera: outermost(camera) };
+}
+
+// What a profile given a permission gets back of what linuxArgs hides
+// (bubblewrap arguments, put after linuxArgs': a later mount covers an
+// earlier one). The devices themselves (cameras, USB) are added by the
+// wrapper at each start, as they are then (see linuxScript).
+function grantArgs({ readdir = safeReaddir, realpath = safeRealpath, lstat = safeLstat } = {}) {
+  const by = hiddenHardwareByKind({ readdir, realpath, exists: (p) => Boolean(lstat(p)) });
+  const back = (list) => list.flatMap((d) => ['--ro-bind-try', d, d]);
+  const files = (list) => list.filter((f) => lstat(f)).flatMap((f) => ['--ro-bind-try', f, f]);
+  const udev = (re) => (readdir('/run/udev/data').length ? readdir('/run/udev/data').filter((n) => re.test(n)).sort().flatMap((n) => ['--ro-bind-try', `/run/udev/data/${n}`, `/run/udev/data/${n}`]) : []);
+  const classes = (list) => list.filter((c) => lstat(`/sys/class/${c}`)).flatMap((c) => ['--ro-bind-try', `/sys/class/${c}`, `/sys/class/${c}`]);
+  const usbNames = [];
+  for (const d of readdir('/sys/bus/usb/devices').sort()) {
+    const real = realpath(`/sys/bus/usb/devices/${d}`);
+    if (!real || !real.startsWith('/sys/devices/')) continue;
+    for (const a of ['product', 'manufacturer', 'serial']) if (lstat(`${real}/${a}`)) usbNames.push(`${real}/${a}`);
+  }
+  return {
+    camera: [...back(by.camera), ...classes(['video4linux']), ...udev(/^(c81:|\+video4linux:|\+media:)/)],
+    usb: [...files(usbNames), ...classes(['usbmisc', 'tty']), ...udev(/^(c189:|c180:|c166:|c188:|\+usb:|\+usb-serial:)/)],
+    disks: [...back(by.disks), ...classes(['block', 'nvme', 'nvme-subsystem', 'scsi_disk', 'scsi_device', 'scsi_generic', 'bsg']), ...(lstat('/sys/block') ? ['--ro-bind-try', '/sys/block', '/sys/block'] : []), ...files(['/etc/fstab', '/etc/crypttab', '/proc/partitions', '/proc/swaps', '/proc/diskstats']), ...udev(/^(b\d+:|\+block:|\+scsi:|\+nvme)/)],
+    identity: [...back(by.identity), ...classes(['net', 'dmi']), ...files(['/etc/passwd', '/etc/group', '/etc/machine-id', '/etc/subuid', '/etc/subgid', '/proc/cmdline']), ...udev(/^(n\d+|\+net:|\+dmi:)/)],
+  };
 }
 
 // The files the game sees instead of the system's, written into the sandbox's
@@ -425,10 +469,16 @@ function safeReaddir(p) {
 // see OPEN_SHIM); open: the folders the game may ask to open besides its own;
 // mic: the profiles that may use the microphone (a voice chat mod); wayland:
 // the Wayland helper (WAYLAND_PY).
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '' }) {
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {} }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
-  const micCase = mic.length ? `case "\${INST_ID:-}" in\n  ${mic.map(shq).join('|')}) mic=1 ;;\nesac\n` : '';
+  // the profiles given each permission (grants: profile id → [perms]; mic:
+  // the profiles given the microphone, as before)
+  const given = (perm) => [...new Set([...(perm === 'mic' ? mic : []), ...Object.keys(grants).filter((id) => (grants[id] || []).includes(perm))])];
+  const caseFor = (perm, v) => (given(perm).length ? `case "\${INST_ID:-}" in\n  ${given(perm).map(shq).join('|')}) ${v}=1 ;;\nesac\n` : '');
+  const micCase = caseFor('mic', 'mic');
+  // what linuxArgs hid, back for a profile given it (grantArgs)
+  const back = (perm, v) => (extra[perm] && extra[perm].length ? `[ -n "$${v}" ] && set -- ${extra[perm].map(shq).join(' ')} "$@"\n` : '');
   const openDirs = open.map(shq).join(' ');
   return `#!/bin/sh
 # Havi Hub: runs the game in a sandbox (bubblewrap). Written by Havi Hub at
@@ -546,7 +596,12 @@ open_for_game() {
 # refuses to record, unless the profile has a voice chat mod (mic). Without
 # PipeWire, the person's sound server as it is.
 mic=""
-${micCase}run="\${XDG_RUNTIME_DIR:-}"
+camera=""
+usb=""
+disks=""
+screen=""
+identity=""
+${micCase}${caseFor('camera', 'camera')}${caseFor('usb', 'usb')}${caseFor('disks', 'disks')}${caseFor('screen', 'screen')}${caseFor('identity', 'identity')}run="\${XDG_RUNTIME_DIR:-}"
 case "\${PULSE_SERVER:-}" in
   unix:/*) psock=\${PULSE_SERVER#unix:} ;;
   /*) psock=$PULSE_SERVER ;;
@@ -601,7 +656,16 @@ if [ -z "$sound" ] && [ -S "$psock" ]; then
 fi
 # the microphones' own devices too, for the voice chat mod
 [ -n "$mic" ] && set -- --dev-bind-try /dev/snd /dev/snd "$@"
-# Wayland: a connection of the game's own, that the desktop knows is in a
+# What the person gave this profile (Opciones del perfil → Al iniciar):
+# the cameras, the USB devices, the disks, the computer's identity: the
+# devices as they are now, and what the sandbox hides of them
+if [ -n "$camera" ]; then
+  for d in /dev/video* /dev/media* /dev/v4l; do [ -e "$d" ] && set -- --dev-bind "$d" "$d" "$@"; done
+fi
+if [ -n "$usb" ]; then
+  for d in /dev/bus/usb /dev/hidraw* /dev/ttyUSB* /dev/ttyACM* /dev/usb; do [ -e "$d" ] && set -- --dev-bind "$d" "$d" "$@"; done
+fi
+${back('camera', 'camera')}${back('usb', 'usb')}${back('disks', 'disks')}${back('identity', 'identity')}# Wayland: a connection of the game's own, that the desktop knows is in a
 # sandbox (security-context-v1): it refuses it the clipboard without focus,
 # capturing the screen and typing in other windows. Without it, through the
 # person's own connection, any program can do those.
@@ -611,7 +675,8 @@ wd="\${WAYLAND_DISPLAY:-wayland-0}"
 case "$wd" in /*) wsock=$wd ;; *) wsock="$run/$wd" ;; esac
 helper=${shq(wayland)}
 if [ -n "$run" ] && [ -S "$wsock" ]; then
-  if [ -f "$helper" ] && command -v python3 >/dev/null 2>&1; then
+  # (a profile given the screen and the clipboard: the person's own connection)
+  if [ -z "$screen" ] && [ -f "$helper" ] && command -v python3 >/dev/null 2>&1; then
     wl=$(mktemp -d "$run/havihub-wayland.XXXXXX" 2>/dev/null) || wl=""
   fi
   if [ -n "$wl" ]; then
@@ -628,7 +693,11 @@ if [ -n "$run" ] && [ -S "$wsock" ]; then
       wpid=""
     fi
   fi
-  [ -n "$wl" ] || echo "Havi Hub: this desktop can't limit the game's Wayland connection (security-context-v1): it can read the clipboard and capture the screen." >&2
+  if [ -n "$screen" ]; then
+    echo "Havi Hub: this profile may use the screen and the clipboard (its options): the game gets the desktop's own Wayland connection." >&2
+  elif [ -z "$wl" ]; then
+    echo "Havi Hub: this desktop can't limit the game's Wayland connection (security-context-v1): it can read the clipboard and capture the screen." >&2
+  fi
 fi
 # the game's sound server and Wayland connection end with it, even if this
 # script is stopped first
@@ -687,10 +756,15 @@ for d in mods resourcepacks shaderpacks; do
     [ "$g" = "$f" ] || set -- --ro-bind "$g" "$g" "$@"
   done
 done
-if [ -n "$mic" ]; then
-  echo "Havi Hub: the game runs in a sandbox (bubblewrap), with the microphone for its voice chat mod." >&2
+given=""
+for p in mic camera usb disks screen identity; do
+  eval "v=\\$$p"
+  [ -n "$v" ] && given="$given $p"
+done
+if [ -n "$given" ]; then
+  echo "Havi Hub: the game runs in a sandbox (bubblewrap); this profile may use:$given." >&2
 else
-  echo "Havi Hub: the game runs in a sandbox (bubblewrap), without microphone or camera." >&2
+  echo "Havi Hub: the game runs in a sandbox (bubblewrap), without microphone, camera, USB devices, disks or the computer's identity." >&2
 fi
 ${shq(bwrap)} \\
   ${fixed} \\
@@ -835,6 +909,29 @@ function findBwrap(env = process.env) {
   return '';
 }
 
+// The command that installs bubblewrap on this Linux (by /etc/os-release:
+// its ID and the families it belongs to)
+function bwrapInstallCommand(osRelease = () => fs.readFileSync('/etc/os-release', 'utf8')) {
+  let ids = [];
+  try {
+    const text = osRelease();
+    const val = (k) => ((new RegExp(`^${k}=["']?([^"'\\n]*)`, 'm').exec(text) || [])[1] || '').toLowerCase();
+    ids = [val('ID'), ...val('ID_LIKE').split(/\s+/)].filter(Boolean);
+  } catch {
+    /* unknown */
+  }
+  const is = (...names) => ids.some((i) => names.includes(i));
+  if (is('arch', 'cachyos', 'manjaro', 'endeavouros', 'garuda', 'artix', 'steamos')) return 'sudo pacman -S bubblewrap';
+  if (is('fedora', 'rhel', 'centos', 'rocky', 'almalinux', 'nobara', 'ultramarine')) return 'sudo dnf install bubblewrap';
+  if (is('opensuse', 'opensuse-tumbleweed', 'opensuse-leap', 'suse', 'sles')) return 'sudo zypper install bubblewrap';
+  if (is('gentoo')) return 'sudo emerge sys-apps/bubblewrap';
+  if (is('void')) return 'sudo xbps-install bubblewrap';
+  if (is('alpine')) return 'sudo apk add bubblewrap';
+  if (is('solus')) return 'sudo eopkg install bubblewrap';
+  if (is('nixos')) return 'environment.systemPackages = [ pkgs.bubblewrap ];';
+  return 'sudo apt install bubblewrap';
+}
+
 // Whether bubblewrap can make a sandbox on this computer: installed, and
 // allowed to create user namespaces (some systems turn that off).
 function checkLinux({ bwrap = findBwrap() } = {}) {
@@ -850,13 +947,14 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 
 // ------------------------------------------------------------ Windows
 // The policy the helper reads: one "key<TAB>value" per line.
-function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], name = APPCONTAINER }) {
+function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera = [], name = APPCONTAINER }) {
   const lines = [`name\t${name}`, `net\t${network ? 1 : 0}`];
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
   for (const p of rw) lines.push(`rw\t${p}`);
   for (const id of off) lines.push(`off\t${id}`);
   for (const id of mic) lines.push(`mic\t${id}`);
+  for (const id of camera) lines.push(`cam\t${id}`);
   return `${lines.join('\r\n')}\r\n`;
 }
 
@@ -864,7 +962,9 @@ function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], name = 
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
 // opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given), mic (the profiles that get the microphone) }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [] }) {
+async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {} }) {
+  // grants: profile id → the permissions its game gets (app/sandbox-perms.js)
+  const given = (perm) => [...new Set([...(perm === 'mic' ? mic : []), ...Object.keys(grants).filter((id) => (grants[id] || []).includes(perm))])].sort();
   await fsp.mkdir(dir, { recursive: true });
   if (platform === 'linux') {
     const script = path.join(dir, `${SANDBOX_NAME}.sh`);
@@ -876,13 +976,14 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     await fsp.mkdir(shims, { recursive: true });
     await writeIfChanged(path.join(shims, 'xdg-open'), OPEN_SHIM, 0o755);
     const open = [...paths.ro, ...paths.rw].filter((p) => !(assetsDir && (p === path.dirname(assetsDir) || isInside(p, path.dirname(assetsDir)) || isInside(assetsDir, p))) || settings.folders.some((f) => f.path === p));
-    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off, shims, open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i), mic, wayland: path.join(dir, WAYLAND_HELPER) }), 0o755);
+    const extra = Object.keys(grants).length ? grantArgs() : {};
+    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off, shims, open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i), mic, grants, extra, wayland: path.join(dir, WAYLAND_HELPER) }), 0o755);
     return wrapperPrefix({ launcher: script, platform });
   }
   if (platform === 'win32') {
     if (!helperExe) return '';
     const policy = path.join(dir, `${SANDBOX_NAME}.txt`);
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic }));
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera') }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';
@@ -900,9 +1001,9 @@ async function writeIfChanged(file, text, mode) {
 
 module.exports = {
   SANDBOX_NAME,
-  VOICE_MODS,
-  usesMicrophone,
   hiddenHardware,
+  hiddenHardwareByKind,
+  grantArgs,
   sandboxFiles,
   groupNameOf,
   APPCONTAINER,
@@ -921,6 +1022,7 @@ module.exports = {
   OPEN_SHIM,
   findBwrap,
   checkLinux,
+  bwrapInstallCommand,
   windowsPolicy,
   writeSandbox,
 };

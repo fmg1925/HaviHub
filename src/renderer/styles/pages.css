@@ -2752,6 +2752,60 @@
 .override .field-row .field-control {
   flex: 0 1 380px;
 }
+
+/* Opciones del perfil → Al iniciar: what the isolated game may use */
+.sandbox-perms {
+  gap: 6px;
+}
+.sandbox-perm {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text2);
+}
+.sandbox-perm.on > svg {
+  color: var(--warning);
+}
+.sandbox-perm > svg {
+  margin-top: 2px;
+}
+.sandbox-perm > .toggle,
+.sandbox-perm > .spinner {
+  align-self: center;
+}
+.sandbox-perm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.sandbox-perm-text p {
+  overflow-wrap: anywhere;
+}
+.sandbox-perm-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.perm-tag {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface3);
+}
+.perm-tag.ok {
+  color: var(--success);
+}
+.perm-tag.warn {
+  color: var(--warning);
+}
 .override .field-row .field-control .slider {
   width: 380px;
 }

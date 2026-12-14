@@ -11,6 +11,44 @@ test('run ids are safe file names, and only those are accepted', () => {
   for (const bad of ['../x', '20261213-213005-abcdeg', '', null, '20261213-213005-abcdef/..']) assert.equal(bench.validRun(bad), false);
 });
 
+test("a run's options: the standard test is always the same; the free one keeps the person's choices", () => {
+  assert.deepEqual(bench.runOptions({ scenario: 'standard', mode: 'manual', warmup: 30, length: 5, repeat: 3, label: 'GraalVM' }), { scenario: 'standard', mode: 'auto', warmup: 10, length: 60, label: 'GraalVM', repeat: 3 });
+  assert.deepEqual(bench.runOptions({}), { scenario: 'standard', mode: 'auto', warmup: 10, length: 60, label: '', repeat: 1 });
+  assert.deepEqual(bench.runOptions({ scenario: 'free', mode: 'manual', warmup: 30, length: 120, repeat: 3 }), { scenario: 'free', mode: 'manual', warmup: 30, length: 120, label: '', repeat: 1 });
+  // only the lengths offered
+  assert.deepEqual(bench.runOptions({ scenario: 'free', warmup: 7, length: 9999 }), { scenario: 'free', mode: 'auto', warmup: 10, length: 60, label: '', repeat: 1 });
+  // a plain object, never a promise (the bug where a second function of the
+  // same name took its place: no world, no settings, "undefined s")
+  const o = bench.runOptions({ scenario: 'free', length: 30 });
+  assert.equal(typeof o.then, 'undefined');
+  assert.equal(bench.controlText(o), 'auto 10 30\n');
+});
+
+// Two functions of the same name in one file: the last one silently takes
+// the place of the first everywhere (how the benchmark lost its options)
+test('no file declares the same function twice', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const files = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(c?js|mjs|jsx)$/.test(e.name)) files.push(p);
+    }
+  };
+  walk(path.join(__dirname, '..', 'src'));
+  const twice = [];
+  for (const f of files) {
+    const seen = new Set();
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/gm)) {
+      if (seen.has(m[1])) twice.push(`${path.relative(path.join(__dirname, '..'), f)}: ${m[1]}`);
+      seen.add(m[1]);
+    }
+  }
+  assert.deepEqual(twice, []);
+});
+
 test('the control file: mode, warm-up and length, within limits', () => {
   assert.equal(bench.controlText({ mode: 'auto', warmup: 10, length: 60 }), 'auto 10 60\n');
   assert.equal(bench.controlText({ mode: 'manual', warmup: 0, length: 30, start: true }), 'manual 0 30 start\n');
