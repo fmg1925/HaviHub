@@ -167,6 +167,13 @@ async function poll() {
       try {
         const s = JSON.parse(text);
         a.status = { phase: String(s.phase || ''), left: Number(s.left) || 0, seconds: Number(s.seconds) || 0, fps: Number.isFinite(s.fps) ? s.fps : null, mspt: Number.isFinite(s.mspt) ? s.mspt : null, server: s.server === true, note: s.note ? String(s.note).slice(0, 200) : '' };
+        // the agent runs, but hasn't found the game for minutes: a version
+        // whose FPS it can't read (it would wait for ever)
+        if (a.status.phase !== 'waiting-game') a.seenGame = true;
+        else if (!a.seenGame) {
+          a.waitingSince = a.waitingSince || Date.now();
+          if (Date.now() - a.waitingSince > 180000 && !a.status.note) a.status.note = 'no-game';
+        }
       } catch {
         /* being written */
       }

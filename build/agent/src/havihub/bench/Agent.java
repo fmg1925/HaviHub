@@ -4,7 +4,8 @@
 //   -javaagent:<this jar>=<run id>
 // It changes nothing in the game: once a second it reads
 //   - the frames per second Minecraft counts itself (the "123 fps …" text it
-//     keeps for the F3 screen: a field of the Minecraft object);
+//     keeps for the F3 screen: a field of the Minecraft object; from 26.1,
+//     its static int "fps");
 //   - in singleplayer, the integrated server's last 100 tick times (MSPT);
 //   - Java's memory, garbage collection, CPU and threads.
 // The game's classes have other names in each version and loader (Mojang's,
@@ -52,6 +53,9 @@ public final class Agent implements Runnable {
   private File dir;
   private Object mc;
   private Field fpsField;
+  // or, from 26.1 (no "123 fps" text any more), the count itself: Minecraft's
+  // static int "fps" (its names stay Mojang's from 26.1, with any loader)
+  private Field fpsCount;
   private Field serverField;
   private Field ticksField;
   private final Map<Class<?>, Field> serverTicks = new HashMap<Class<?>, Field>();
@@ -221,6 +225,13 @@ public final class Agent implements Runnable {
             return true;
           }
         }
+        for (Field s : c.getDeclaredFields()) {
+          if (!Modifier.isStatic(s.getModifiers()) || s.getType() != int.class || !"fps".equals(s.getName())) continue;
+          get(s, null);
+          mc = o;
+          fpsCount = s;
+          return true;
+        }
       }
     } catch (Throwable e) {
       // not this one
@@ -230,6 +241,7 @@ public final class Agent implements Runnable {
 
   private int fps() {
     try {
+      if (fpsCount != null) return fpsCount.getInt(null);
       Object v = fpsField.get(mc);
       if (v instanceof String) {
         Matcher m = FPS.matcher((String) v);
