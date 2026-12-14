@@ -111,3 +111,83 @@ test('mods that differ between two runs', () => {
   assert.equal(d.changed.length, 1);
   assert.equal(d.changed[0].b.version, '0.7');
 });
+
+// The standard test's world (src/main/benchworld.js)
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const nbt = require('../src/main/util/nbt');
+const world = require('../src/main/benchworld');
+
+test('standard test: which versions run it, and which open the world by themselves', () => {
+  for (const v of ['1.14', '1.16.5', '1.19.4', '1.20.1', '1.21.11', '24w14a']) assert.equal(world.supported(v), true, v);
+  for (const v of ['1.12.2', '1.13.2', '1.8.9']) assert.equal(world.supported(v), false, v);
+  for (const v of ['1.20', '1.20.1', '1.21.4', '24w14a']) assert.equal(world.quickPlay(v), true, v);
+  for (const v of ['1.19.4', '1.16.5']) assert.equal(world.quickPlay(v), false, v);
+});
+
+test('standard test: the data pack format of each version; a range from 1.21.9', () => {
+  assert.equal(world.packFormat('1.14.4'), 4);
+  assert.equal(world.packFormat('1.20.1'), 15);
+  assert.equal(world.packFormat('1.21.1'), 48);
+  assert.equal(world.packFormat('1.21.4'), 61);
+  assert.equal(world.packFormat('1.12.2'), null);
+  assert.deepEqual(JSON.parse(world.packMeta('1.21.1')).pack.pack_format, 48);
+  const range = JSON.parse(world.packMeta('1.21.10')).pack;
+  assert.equal(range.min_format, 88);
+  assert.ok(range.max_format > 88);
+  assert.equal(range.pack_format, undefined);
+});
+
+test('standard test: level.dat keeps the exact seed, spectator mode, noon and no weather', () => {
+  const raw = nbt.parse(world.levelDat({ now: 0 })).value;
+  // read as a long, not through simplify(): a Number can't hold this seed
+  assert.equal(raw.Data.v.RandomSeed.v, world.SEED);
+  const data = nbt.simplify(raw).Data;
+  assert.equal(data.GameType, 3);
+  assert.equal(data.DayTime, 6000);
+  assert.equal(data.LevelName, world.WORLD_NAME);
+  assert.equal(data.GameRules.doDaylightCycle, 'false');
+  assert.equal(data.GameRules.doWeatherCycle, 'false');
+  assert.equal(data.allowCommands, 1);
+});
+
+test('standard test: the data pack, under both folder names, and the same pen every time', () => {
+  const files = world.datapack('1.21.1');
+  for (const dir of ['function', 'functions']) {
+    for (const f of ['load', 'tick', 'pen']) assert.ok(files[`data/havihub/${dir}/${f}.mcfunction`], `${dir}/${f}`);
+    assert.deepEqual(JSON.parse(files[`data/minecraft/tags/${dir}/tick.json`]).values, ['havihub:tick']);
+  }
+  const pen = world.functions().pen.trim().split('\n');
+  const mobs = Object.values(world.MOBS).reduce((a, b) => a + b, 0);
+  assert.equal(pen.length, 1 + mobs);
+  assert.match(pen[0], /^fill /);
+  assert.equal(pen.filter((l) => l.startsWith('summon ')).length, mobs);
+  assert.equal(world.functions().pen, world.functions().pen);
+});
+
+test('standard test: world folders are only ours', () => {
+  assert.equal(world.worldDir('20261213-213005-abcdef'), 'havihub-bench-20261213-213005-abcdef');
+  assert.equal(world.isWorldDir('havihub-bench-20261213-213005-abcdef'), true);
+  for (const bad of ['New World', 'havihub-bench-x', 'havihub-bench-20261213-213005-abcdef/..', '../havihub-bench-20261213-213005-abcdef']) assert.equal(world.isWorldDir(bad), false, bad);
+});
+
+test('standard test: the world is written into saves, found if left over, and deleted; other worlds stay', async () => {
+  const gameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-benchworld-'));
+  try {
+    const name = await world.writeWorld(gameDir, '20261213-213005-abcdef', '1.21.1');
+    const dir = path.join(gameDir, 'saves', name);
+    assert.ok(fs.existsSync(path.join(dir, 'level.dat')));
+    assert.ok(fs.existsSync(path.join(dir, 'datapacks', 'havihub-bench', 'pack.mcmeta')));
+    fs.mkdirSync(path.join(gameDir, 'saves', 'New World'));
+    assert.deepEqual(await world.leftoverWorlds(gameDir), [name]);
+    assert.equal(await world.removeWorld(gameDir, 'New World'), false);
+    assert.equal(await world.removeWorld(gameDir, name), true);
+    assert.equal(fs.existsSync(dir), false);
+    assert.ok(fs.existsSync(path.join(gameDir, 'saves', 'New World')));
+    assert.deepEqual(await world.leftoverWorlds(gameDir), []);
+  } finally {
+    await fsp.rm(gameDir, { recursive: true, force: true });
+  }
+});

@@ -8,10 +8,11 @@ const { launchInstance } = require('./instances');
 
 module.exports = {
   'bench.available': async () => bench.available(),
-  // opts: { mode: 'auto' | 'manual', warmup, length, label }
+  // opts: { scenario: 'standard' | 'free', repeat: 1 | 3, label; free: mode:
+  // 'auto' | 'manual', warmup, length }
   'bench.start': async (id, opts = {}) =>
     bench.start(String(id || ''), opts && typeof opts === 'object' ? opts : {}, {
-      launch: (i, { extraEnv }) => launchInstance(i, {}, { extraEnv }),
+      launch: (i, { extraEnv, world }) => launchInstance(i, world ? { world } : {}, { extraEnv }),
       launcher: need('launcher'),
       instances: need('instances'),
       content: need('content'),

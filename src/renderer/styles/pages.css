@@ -6576,6 +6576,23 @@ span.season-preset-state:not(.btn) {
 .bench-warn {
   color: var(--warning);
 }
+.bench-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text2);
+  font-size: 11px;
+  font-weight: normal;
+  vertical-align: middle;
+}
+.bench-series td {
+  background: var(--surface2);
+}
+.bench-series td small {
+  color: var(--text-muted);
+}
 .bench-actions {
   display: flex;
   align-items: center;

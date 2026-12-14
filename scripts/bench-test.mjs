@@ -7,6 +7,9 @@
 //   Linux:   needs bubblewrap, a display (xvfb-run) and Java 21 or newer
 //   node scripts/bench-test.mjs [download folder]
 // JAVA_HOME picks the Java (to compare, run it with each).
+// HH_STANDARD=1 measures in the standard test's world instead (made as Havi
+// Hub makes it, opened by quick play), 10 s warm-up and HH_LENGTH seconds;
+// HH_SHOT=folder keeps pictures of the screen while it measures.
 import { spawn, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -139,13 +142,18 @@ if (!fs.existsSync(path.join(worldCache, 'level.dat'))) {
   fs.rmSync(srv, { recursive: true, force: true });
 }
 fs.cpSync(worldCache, path.join(mc, 'saves', 'Bench'), { recursive: true });
+// HH_STANDARD=1: the standard test's own world instead (src/main/benchworld.js),
+// made as Havi Hub makes it; quick play must open it with no screen between
+const standard = process.env.HH_STANDARD === '1';
+const benchworld = require('../src/main/benchworld.js');
 // a profile that has been opened before: no first-start screens (they come
 // before the world); the same settings every run
 fs.writeFileSync(path.join(mc, 'options.txt'), 'version:3955\nonboardAccessibility:false\njoinedFirstServer:true\nrenderDistance:8\nsimulationDistance:8\nmaxFps:260\nenableVsync:false\ntutorialStep:none\nskipMultiplayerWarning:true\n');
 
 const run = bench.newRunId();
+const worldName = standard ? await benchworld.writeWorld(mc, run, VERSION) : 'Bench';
 fs.mkdirSync(path.join(mc, 'havihub-benchmark'), { recursive: true });
-fs.writeFileSync(path.join(mc, 'havihub-benchmark', `${run}.control`), bench.controlText({ mode: 'auto', warmup: 0, length: 5 }));
+fs.writeFileSync(path.join(mc, 'havihub-benchmark', `${run}.control`), bench.controlText(standard ? { mode: 'auto', warmup: 10, length: Number(process.env.HH_LENGTH) || 5 } : { mode: 'auto', warmup: 0, length: 5 }));
 env.JDK_JAVA_OPTIONS = bench.toolOptions(jarIn, run, process.env.JDK_JAVA_OPTIONS);
 
 const args = [
@@ -157,10 +165,10 @@ const args = [
   version.mainClass,
   '--username', 'Havi', '--version', VERSION, '--gameDir', mc, '--assetsDir', assets, '--assetIndex', index.id,
   '--uuid', '00000000000000000000000000000000', '--accessToken', '0', '--userType', 'legacy', '--versionType', 'release',
-  '--width', '854', '--height', '480', '--quickPlaySingleplayer', 'Bench',
+  '--width', '854', '--height', '480', '--quickPlaySingleplayer', worldName,
 ];
 
-console.log(`measuring Minecraft ${VERSION} in a singleplayer world, in the sandbox (${run})`);
+console.log(`measuring Minecraft ${VERSION} in ${standard ? 'the standard test world' : 'a singleplayer world'}, in the sandbox (${run})`);
 const child = spawn(parts[0], args, { cwd: mc, env, stdio: ['pipe', 'pipe', 'pipe'] });
 let log = '';
 child.stdout.on('data', (d) => (log += d));
@@ -169,6 +177,7 @@ child.stdin.end();
 const exited = new Promise((r) => child.on('exit', (code) => r(code)));
 const statusFile = path.join(mc, 'havihub-benchmark', `${run}.status.json`);
 const phases = new Set();
+let shots = 0;
 let status = null;
 const done = await Promise.race([
   new Promise((r) => {
@@ -176,6 +185,11 @@ const done = await Promise.race([
       try {
         status = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
         phases.add(status.phase);
+        // HH_SHOT=folder: a picture of the screen once a second while measuring
+        if (process.env.HH_SHOT && status.phase === 'measuring') {
+          shots++;
+          spawn('import', ['-window', 'root', path.join(process.env.HH_SHOT, `shot-${shots}.png`)], { stdio: 'ignore' }).on('error', () => {});
+        }
         if (status.phase === 'done' || status.phase === 'error') {
           clearInterval(t);
           r(true);
@@ -207,6 +221,10 @@ expect(parsed.samples.length >= 4, `a sample every second (${parsed.samples.leng
 expect(stats.fps && stats.fps.avg > 0, `FPS read from the game (avg ${stats.fps ? stats.fps.avg : '-'}, 1% low ${stats.fps ? stats.fps.low1 : '-'})`);
 expect(stats.mspt && stats.mspt.avg > 0, `the integrated server's tick time read (avg ${stats.mspt ? stats.mspt.avg : '-'} ms, TPS ${stats.tps ? stats.tps.avg : '-'})`);
 expect(stats.heap && stats.heap.max > 0 && stats.cpu, `memory and CPU (${stats.heap ? stats.heap.max : '-'} MB peak, CPU ${stats.cpu ? stats.cpu.avg : '-'}%)`);
+if (standard) {
+  expect(!/Failed to (load|parse) function|Couldn't load function|Unknown function/i.test(log), 'the datapack\'s functions load');
+  expect(!/Failed to load datapacks|Couldn't load data ?pack/i.test(log), 'the datapack loads');
+}
 console.log(JSON.stringify({ java: bench.javaLabel(parsed.header), glDriver: parsed.header && parsed.header.glDriver, ...stats }, null, 1).slice(0, 1500));
 if (failed) console.log('--- game output (end)\n' + log.slice(-5000));
 try {

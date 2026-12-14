@@ -1,7 +1,9 @@
 // The profile's Rendimiento (benchmark) tab in the real app: saved results
 // listed for the profile (and for all of them), two compared side by side
-// with their differences, a result's details, and a start that is refused
-// while the engine is already open. (scripts/bench-test.mjs measures the real
+// with their differences, a result's details, a series of the standard test
+// shown as its average, a warning when two different tests are compared,
+// and a start that is refused while the engine is already open (and leaves
+// no benchmark world behind). (scripts/bench-test.mjs measures the real
 // game; this checks the page.)
 //   xvfb-run -a node scripts/e2e-bench.mjs [outDir] [curseforge|modrinth]
 import fs from 'node:fs';
@@ -64,6 +66,12 @@ const runs = [
   result('20261212-200000-bbbbbb', { label: 'GraalVM 25', java: '25+37-jvmci', vendor: 'GraalVM Community', base: 155, mods: [...mods.slice(0, 1).map((m) => ({ ...m, version: '0.6.0' })), { name: 'FerriteCore', version: '6.0.1', modId: 'ferritecore' }], render: 16 }),
   result('20261213-200000-cccccc', { profileId: 'The Fog', name: 'The Fog', label: '', java: '21.0.9+10', vendor: 'Arch Linux', base: 90, mods, render: 12 }),
 ];
+// a series of three runs of the standard test, on the other profile
+const SERIES = '20261210-100001-ddddd1';
+for (let i = 1; i <= 3; i++) {
+  const r = result(`20261210-10000${i}-ddddd${i}`, { profileId: 'The Fog', name: 'The Fog', label: 'Serie GraalVM', java: '25+37-jvmci', vendor: 'GraalVM Community', base: 100 + i * 4, mods, render: 12 });
+  runs.push({ ...r, scenario: 'standard', scenarioVersion: 1, seed: '7262091305829542011', repeat: { id: SERIES, index: i, total: 3 } });
+}
 for (const r of runs) fs.writeFileSync(path.join(userData, 'benchmarks', `${r.run}.json`), JSON.stringify(r));
 
 const app = await electron.launch({
@@ -99,12 +107,33 @@ try {
   check("this profile's two runs, newest first", rows.length === 2 && /GraalVM 25/.test(rows[0]) && /OpenJDK 21/.test(rows[1]), rows.map((r) => r.replace(/\s+/g, ' ').slice(0, 70)).join(' / '));
   check('with Java, FPS, 1% low, MSPT and TPS', /GraalVM CE 25/.test(rows[0]) && /\b15\d\b/.test(rows[0]) && /20\.0/.test(rows[0]), rows[0].replace(/\s+/g, ' '));
   check('the start options are there', (await page.locator('.bench-card', { hasText: 'Medir rendimiento' }).count()) === 1 && (await page.locator('button', { hasText: /^Medir$/ }).isEnabled()));
+  const startCard = page.locator('.bench-card', { hasText: 'Medir rendimiento' });
+  check('the standard test is the default, with the repeat option', (await startCard.locator('.pill.active, .pill[aria-pressed="true"], .pill[aria-selected="true"]', { hasText: /^Estándar$/ }).count()) === 1 && (await startCard.locator('.checkbox', { hasText: 'Repetir 3 veces' }).count()) === 1, (await startCard.innerText()).replace(/\s+/g, ' ').slice(0, 200));
+  await startCard.locator('.pill', { hasText: /^Libre$/ }).click();
+  await page.waitForTimeout(200);
+  check('the free test asks for warm-up and length', /Calentamiento/.test(await startCard.innerText()) && /Duración/.test(await startCard.innerText()));
+  await startCard.locator('.pill', { hasText: /^Estándar$/ }).click();
+  await page.waitForTimeout(200);
+  check('the standard test does not', !/Calentamiento/.test(await startCard.innerText()));
   await page.screenshot({ path: path.join(out, `bench-list-${LAYOUT}.png`) });
 
   // every profile
   await page.locator('.pill', { hasText: 'Todos los perfiles' }).click();
   await page.waitForTimeout(300);
-  check('"Todos los perfiles" shows the other profile\'s run too', (await page.locator('.bench-table:not(.bench-compare) tbody tr').count()) === 3);
+  check('"Todos los perfiles" shows the other profile\'s runs too, and the series row', (await page.locator('.bench-table:not(.bench-compare) tbody tr').count()) === 7);
+  const seriesRow = page.locator('.bench-table:not(.bench-compare) tbody tr.bench-series');
+  const seriesText = (await seriesRow.count()) === 1 ? await seriesRow.innerText() : '';
+  check('the series: its average and spread', /Media de 3/.test(seriesText) && /±/.test(seriesText), seriesText.replace(/\s+/g, ' ').slice(0, 140));
+  const freeRow = page.locator('.bench-table:not(.bench-compare) tbody tr', { has: page.locator('.bench-name', { hasText: /^OpenJDK 21/ }) });
+  await seriesRow.locator('.checkbox').click();
+  await freeRow.locator('.checkbox').click();
+  await page.waitForSelector('.bench-compare', { timeout: 5000 });
+  const mixed = await page.locator('.bench-card', { hasText: 'Comparación' }).innerText();
+  check('a series against a free run: warned, not the same test', /pruebas distintas/.test(mixed) && /media de 3/.test(mixed) && /±/.test(mixed), mixed.replace(/\s+/g, ' ').slice(0, 200));
+  await page.locator('.bench-card', { hasText: 'Comparación' }).screenshot({ path: path.join(out, `bench-series-${LAYOUT}.png`) });
+  await seriesRow.locator('.checkbox').click();
+  await freeRow.locator('.checkbox').click();
+  await page.waitForTimeout(200);
   await page.locator('.pill', { hasText: 'Este perfil' }).click();
 
   // details of one
@@ -140,8 +169,11 @@ try {
   await page.waitForTimeout(500);
   const msg = await page.locator('.toasts').innerText().catch(() => '');
   check('it ends saying why', /antes de que el medidor arrancara/.test(msg), msg.replace(/\s+/g, ' ').slice(0, 140));
-  check('nothing saved', fs.readdirSync(path.join(userData, 'benchmarks')).length === 3);
-  check('and the game folder keeps nothing of it', !fs.existsSync(path.join(data, 'instances', PROFILE, 'minecraft', 'havihub-benchmark')) && !fs.existsSync(path.join(data, 'instances', PROFILE, '.minecraft', 'havihub-benchmark')));
+  check('nothing saved', fs.readdirSync(path.join(userData, 'benchmarks')).length === runs.length, fs.readdirSync(path.join(userData, 'benchmarks')).join(' '));
+  const gameDirs = ['minecraft', '.minecraft'].map((d) => path.join(data, 'instances', PROFILE, d));
+  check('and the game folder keeps nothing of it', gameDirs.every((d) => !fs.existsSync(path.join(d, 'havihub-benchmark'))));
+  const worlds = gameDirs.flatMap((d) => (fs.existsSync(path.join(d, 'saves')) ? fs.readdirSync(path.join(d, 'saves')) : [])).filter((n) => n.startsWith('havihub-bench-'));
+  check('nor its benchmark world', worlds.length === 0, worlds.join(' '));
 
   // removing one
   await page.keyboard.press('Escape');
