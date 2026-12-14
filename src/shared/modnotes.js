@@ -106,7 +106,7 @@ function notesFor(idx, item) {
   return notes.sort((a, b) => rank(a) - rank(b));
 }
 
-module.exports = { KINDS, SEVERITIES, cleanNotes, indexNotes, notesFor, cleanUrl };
+module.exports = { KINDS, SEVERITIES, cleanNote, cleanNotes, indexNotes, notesFor, cleanUrl };
 
 // A proposed entry for the list, as text to paste in mod-notes.json: a mod
 // or a modpack of Modrinth or CurseForge (source, id, slug) or a mod id

@@ -232,3 +232,60 @@ test("a profile's Safety tab: only the notes of the mods it has", async (t) => {
   assert.deepEqual((await r.list({ profileId: 'p3' })).map((m) => m.name), ['B']);
   assert.deepEqual(await r.list({ profileId: 'empty' }), []);
 });
+
+test('a note the person writes: kept with the others, deleted, kept when emptying, exported', async (t) => {
+  const { dir, r, tick } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // a modpack, without a link
+  const pack = await r.add({ name: 'Pack', source: 'modrinth', id: 'PaCk1', slug: 'pack', pack: true }, { kind: 'missingMods', severity: 'warn', text: { es: 'Pide bajar mods aparte.', en: '' }, evidence: '' });
+  assert.equal(pack.key, 'modrinth:pack1');
+  assert.match(pack.id, /^own:/);
+  // a mod that already has notes from a game: with them (by its project)
+  await r.fromActivity('p1', { items: [item({ kind: 'net', target: 'stats.example.com:443', file: 'a.jar' })] });
+  tick();
+  const own = await r.add({ name: 'Mod A', source: 'modrinth', id: 'aaaa' }, { kind: 'ads', severity: 'info', text: { es: 'Anuncios.' }, evidence: 'https://x.org/a' });
+  assert.equal(own.key, 'id:moda');
+  // what can't be a note, or about nothing: not kept
+  assert.equal(await r.add({ name: 'X', source: 'modrinth', id: 'x' }, { kind: 'nonsense', text: { es: 'a' } }), null);
+  assert.equal(await r.add({ name: 'X' }, { kind: 'ads', text: { es: 'a' } }), null);
+
+  let list = await r.list();
+  assert.deepEqual(
+    list.map((m) => [m.key, m.notes.map((n) => n.own === true)]),
+    [
+      ['id:moda', [false, true]],
+      ['modrinth:pack1', [true]],
+    ],
+  );
+  assert.equal(list[1].pack, true);
+
+  // the entry: the person's note keeps its link, or goes without one; a
+  // game's still needs its source
+  assert.deepEqual((await r.entry('modrinth:pack1')).notes, [{ kind: 'missingMods', severity: 'warn', text: { es: 'Pide bajar mods aparte.' } }]);
+  const a = await r.entry('id:moda');
+  assert.deepEqual(a.notes.map((n) => n.evidence), ['', 'https://x.org/a']);
+
+  // dismissing a whole mod leaves the person's note; emptying too
+  await r.setStatus('id:moda', null, 'dismissed');
+  assert.deepEqual((await r.list()).find((m) => m.key === 'id:moda').notes.map((n) => n.own), [true]);
+  await r.clear();
+  list = await r.list({ all: true });
+  assert.deepEqual(
+    list.map((m) => [m.key, m.notes.length]),
+    [
+      ['id:moda', 1],
+      ['modrinth:pack1', 1],
+    ],
+  );
+
+  // exported as Havi Hub's list: it reads as one
+  const out = await r.exportList();
+  const read = cleanNotes(JSON.parse(JSON.stringify(out)));
+  assert.equal(read.mods.length, 2);
+  assert.equal(read.mods.find((m) => m.name === 'Pack').notes[0].kind, 'missingMods');
+
+  // deleted: only the person's own notes, and the mod goes with its last one
+  assert.equal(await r.remove('id:moda', 'net:stats.example.com'), false);
+  assert.equal(await r.remove('modrinth:pack1', pack.id), true);
+  assert.equal((await r.list({ all: true })).some((m) => m.key === 'modrinth:pack1'), false);
+});

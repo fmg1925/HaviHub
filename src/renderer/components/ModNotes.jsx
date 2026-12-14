@@ -13,6 +13,10 @@ import { KINDS, SEVERITIES, modEntry } from '../../shared/modnotes.js';
 
 const ISSUES = 'https://github.com/havihub/HaviHub/issues/new';
 
+// where a note that isn't in Havi Hub's list comes from: a recorded game,
+// or the person, who wrote it to propose it (main/modreview.js)
+const localLabel = (n) => (n.own ? (n.status === 'copied' ? t('Escrito por ti · copiado') : t('Escrito por ti · sin enviar')) : t('Detectado en tu PC · en revisión'));
+
 function ModNotesDialog({ title, notes, onResolve }) {
   const app = useApp();
   const local = notes.some((n) => n.local);
@@ -39,14 +43,14 @@ function ModNotesDialog({ title, notes, onResolve }) {
               <Icon name={k.icon} size={20} />
               <div>
                 <strong>{k.label()}</strong>
-                {n.local ? <span className="modnote-local">{t('Detectado en tu PC · en revisión')}</span> : null}
+                {n.local ? <span className="modnote-local">{localLabel(n)}</span> : null}
                 {n.with ? <span className="muted"> · {t('con {mods}', { mods: n.with.join(', ') })}</span> : null}
                 <p>{noteText(n)}</p>
                 {n.evidence ? (
                   <button className="link-btn" onClick={() => call('app.openExternal', n.evidence)}>
                     {t('Ver la fuente')}
                   </button>
-                ) : !n.local ? (
+                ) : !n.local || n.own ? (
                   <span className="muted small">{t('Sin enlace: se ve al abrir el modpack.')}</span>
                 ) : null}
               </div>
@@ -83,7 +87,7 @@ export default function ModNotes({ item, title, compact = false, className = '' 
       {kinds.map((n) => {
         const k = NOTE_KIND[n.kind] || NOTE_KIND.other;
         return (
-          <button key={n.kind} type="button" className={`modnote sev-${n.severity} ${n.local ? 'local' : ''} ${compact ? 'compact' : ''}`} data-tip={n.local ? `${t('Detectado en tu PC · en revisión')}: ${noteText(n)}` : noteText(n)} onClick={open} onContextMenu={(e) => e.stopPropagation()}>
+          <button key={n.kind} type="button" className={`modnote sev-${n.severity} ${n.local ? 'local' : ''} ${compact ? 'compact' : ''}`} data-tip={n.local ? `${localLabel(n)}: ${noteText(n)}` : noteText(n)} onClick={open} onContextMenu={(e) => e.stopPropagation()}>
             <Icon name={k.icon} size={14} />
             {compact ? null : k.label()}
           </button>
@@ -123,7 +127,7 @@ function ModsNotesDialog({ title, mods, onResolve }) {
                       <Icon name={k.icon} size={18} />
                       <div>
                         <strong>{k.label()}</strong>
-                        {n.local ? <span className="modnote-local">{t('Detectado en tu PC · en revisión')}</span> : null}
+                        {n.local ? <span className="modnote-local">{localLabel(n)}</span> : null}
                         <p>{noteText(n)}</p>
                         {n.evidence ? (
                           <button className="link-btn" onClick={() => call('app.openExternal', n.evidence)}>
@@ -225,18 +229,38 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
   const [evidence, setEvidence] = useState('');
   const link = evidence.trim();
   const ready = es.trim() && (/^https:\/\/[^\s]+$/.test(link) || (pack && !link));
+  const [busy, setBusy] = useState('');
   const entry = () => modEntry({ ...item, kind, severity, es, en, evidence });
   const SEV = { danger: t('Grave (rojo)'), warn: t('Cuidado (amarillo)'), info: t('Informativo') };
-  const copy = async () => {
-    await call('app.copyText', entry());
-    app.toast(t('Copiado: pégalo en src/shared/mod-notes.json.'), { type: 'success' });
-    onResolve(true);
+  // kept in Havi Hub with the notes in review (Ajustes → Privacidad), sent
+  // or not: it shows on its cards, and can be copied, proposed or exported
+  // later. Copied or proposed now, it is kept as such
+  const keep = (status) =>
+    call('modreview.add', { ...item, pack: Boolean(pack) }, { kind, severity, text: { es: es.trim(), en: en.trim() }, evidence: link }).then((r) => (status && r ? call('modreview.setStatus', r.key, r.id, status) : r));
+  const run = (what, fn) => async () => {
+    setBusy(what);
+    try {
+      await fn();
+      onResolve(true);
+    } catch (e) {
+      app.showError(e);
+      setBusy('');
+    }
   };
-  const propose = async () => {
+  const save = run('save', async () => {
+    await keep(null);
+    app.toast(t('Guardado en Ajustes → Privacidad → Avisos en tu PC.'), { type: 'success' });
+  });
+  const copy = run('copy', async () => {
+    await call('app.copyText', entry());
+    await keep('copied');
+    app.toast(t('Copiado: pégalo en src/shared/mod-notes.json. También quedó guardado en Avisos en tu PC.'), { type: 'success' });
+  });
+  const propose = run('gh', async () => {
     const body = `${t('Aviso propuesto para {mod}.', { mod: item.name })}\n\n\`\`\`json\n${entry()}\n\`\`\`\n`;
     await call('app.openExternal', `${ISSUES}?${new URLSearchParams({ title: t('Aviso para {mod}', { mod: item.name }), body })}`);
-    onResolve(true);
-  };
+    await keep('copied');
+  });
   return (
     <Modal
       title={t('Proponer un aviso para {mod}', { mod: item.name })}
@@ -248,11 +272,14 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
           <Button variant="ghost" onClick={() => onResolve(false)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="flat" icon="copy" disabled={!ready} onClick={copy}>
+          <Button variant="flat" icon="copy" disabled={!ready || Boolean(busy)} loading={busy === 'copy'} onClick={copy}>
             {t('Copiar para la lista')}
           </Button>
-          <Button variant="primary" icon="external" disabled={!ready} onClick={propose}>
+          <Button variant="flat" icon="external" disabled={!ready || Boolean(busy)} loading={busy === 'gh'} onClick={propose}>
             {t('Proponer en GitHub')}
+          </Button>
+          <Button variant="primary" icon="check" disabled={!ready || Boolean(busy)} loading={busy === 'save'} onClick={save}>
+            {t('Guardar')}
           </Button>
         </>
       }
