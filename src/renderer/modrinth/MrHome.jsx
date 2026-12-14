@@ -3,6 +3,7 @@
 // sort, grouping and drag & drop between groups.
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, useMenu } from '../components/Menu.jsx';
 import InstanceImage, { LoaderIcon, GeneratedIcon } from '../components/InstanceImage.jsx';
@@ -157,6 +158,7 @@ function PopularPacks() {
               <small>
                 <Icon name="download" size={14} />
                 {formatCount(p.downloads)}
+                <ModNotes item={p} compact />
               </small>
             </span>
             <button

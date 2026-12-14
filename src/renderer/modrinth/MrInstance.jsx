@@ -15,7 +15,7 @@ import ScreenshotsTab from '../pages/instance/ScreenshotsTab.jsx';
 import BenchTab from '../pages/instance/BenchTab.jsx';
 import HistoryTab from '../pages/instance/HistoryTab.jsx';
 import SafetyTab from '../pages/instance/SafetyTab.jsx';
-import { InstanceKebab } from '../pages/Instance.jsx';
+import { InstanceKebab, ProfileNotes } from '../pages/Instance.jsx';
 import MrContent from './MrContent.jsx';
 import { loaderText } from './MrHome.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -111,6 +111,7 @@ export default function MrInstance() {
               </>
             ) : null}
           </div>
+          <ProfileNotes instance={instance} />
         </div>
         <span className="spacer" />
         <div className="mr-inst-actions">
