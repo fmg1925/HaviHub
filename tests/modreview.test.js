@@ -62,6 +62,38 @@ test('what a recorded game gives each mod', () => {
   assert.equal(found.size, 2);
 });
 
+// What the first real games found and shouldn't have (3D Skin Layers, C2ME,
+// Iris, ModernFix, Sodium): as activity.js now records it
+test('the game\'s own files and the system\'s lookups are not notes', () => {
+  const found = notesFromActivity(
+    {
+      items: [
+        item({ kind: 'read', target: '/home/ana/.config/havihub/launcher/libraries/com/mojang/minecraft/26.4/minecraft-26.4-client.jar', place: 'system', file: 'iris.jar' }),
+        item({ kind: 'read', target: '/home/ana/.config/havihub/launcher/assets/objects/cc/ccd5ac4767ce0a9c71d1dd62f2dc25449789b5dd', place: 'system', file: 'modernfix.jar' }),
+        item({ kind: 'write', target: '/home/ana/.cache/JNA/temp/jna9545501881698152565.tmp', place: 'temp', file: 'c2me.jar' }),
+        item({ kind: 'exec', target: '/sbin/ldconfig -p', file: 'c2me.jar' }),
+        item({ kind: 'exec', target: 'lspci -vmm', file: 'sodium.jar' }),
+      ],
+    },
+    { home },
+  );
+  assert.equal(found.size, 0);
+  // Havi Hub's folder is not by itself where secrets are: its accounts and settings are
+  const secrets = notesFromActivity(
+    {
+      items: [
+        item({ kind: 'read', target: '/home/ana/.config/havihub/launcher/accounts.json', place: 'home', file: 'x.jar' }),
+        item({ kind: 'read', target: '/home/ana/.config/havihub/config.json', place: 'home', file: 'y.jar' }),
+        item({ kind: 'read', target: '/home/ana/.config/havihub/launcher/icons/a.png', place: 'home', file: 'z.jar' }),
+      ],
+    },
+    { home },
+  );
+  assert.equal(secrets.get('x.jar')[0].kind, 'malware');
+  assert.equal(secrets.get('y.jar')[0].kind, 'malware');
+  assert.equal(secrets.get('z.jar')[0].id, 'read:outside');
+});
+
 test('the code\'s worst signs only, and paths and hosts as they may be shown', () => {
   assert.deepEqual(
     notesFromSigns(['webhook', 'exec', 'obfuscated', 'netload']).map((n) => n.id),
@@ -127,6 +159,13 @@ test('kept in review across games, dismissed, and the entry for the list', async
   assert.equal((await again.list()).length, 1);
   await again.clear();
   assert.equal((await again.list({ all: true })).length, 0);
+});
+
+test('what the first rules found is dropped', async (t) => {
+  const { dir, r } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'mod-review.json'), JSON.stringify({ version: 1, mods: { 'id:iris': { key: 'id:iris', name: 'Iris', match: {}, notes: { 'read:sensitive': { id: 'read:sensitive', kind: 'malware', severity: 'danger', text: { es: 'x' }, status: 'pending' } } } } }));
+  assert.deepEqual(await r.list({ all: true }), []);
 });
 
 test('a broken file starts empty, and two games ending together are both kept', async (t) => {

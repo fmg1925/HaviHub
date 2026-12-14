@@ -12,7 +12,9 @@ const os = require('node:os');
 const { hashFile } = require('./util/hash');
 const { cleanText } = require('../shared/limits');
 
-const VERSION = 1;
+// (2: the rules of version 1 took the game's own files and some of the
+// system's lookups for what a mod did; what they found is dropped)
+const VERSION = 2;
 const MAX_MODS = 500;
 const MAX_EXAMPLES = 3;
 
@@ -23,7 +25,10 @@ const UPDATE_HOSTS = ['modrinth.com', 'curseforge.com', 'forgecdn.net', 'github.
 const WEB_PORTS = new Set([80, 443, 8080, 8443]);
 // files no mod has a reason to read: other programs' passwords, keys and
 // accounts (as jarinfo.js STEAL_STRONG/STEAL_WEAK, plus the person's keys)
-const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.dat|launcher_accounts|launcher_profiles\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient|\.feather[\\/]|microsoft_accounts|[\\/]discord(canary|ptb)?[\\/]|Google[\\/]Chrome|BraveSoftware|Opera Software|[\\/]\.mozilla[\\/]|Mozilla[\\/]Firefox|[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]keyrings[\\/]|[\\/]\.aws[\\/]|[\\/]havihub[\\/]|Havi Hub[\\/]|PrismLauncher[\\/]accounts\.json|accounts\.json$/i;
+const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.dat|launcher_accounts|launcher_profiles\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient|\.feather[\\/]|microsoft_accounts|[\\/]discord(canary|ptb)?[\\/]|Google[\\/]Chrome|BraveSoftware|Opera Software|[\\/]\.mozilla[\\/]|Mozilla[\\/]Firefox|[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]keyrings[\\/]|[\\/]\.aws[\\/]|(havihub|Havi Hub)[\\/]config\.json$|accounts\.json$/i;
+// programs that only tell what the computer has (the graphics card, the
+// system's libraries): what mods like Sodium or C2ME ask, nothing to note
+const LOOKUPS = new Set(['lspci', 'ldconfig', 'ldconfig.real', 'uname', 'lsb_release', 'nvidia-smi', 'glxinfo', 'vulkaninfo', 'lscpu', 'getconf', 'sw_vers', 'system_profiler', 'systeminfo', 'systeminfo.exe']);
 // the code signs worth a note by themselves (jarinfo.js SIGNS, the 'high' ones)
 const CODE_SIGNS = {
   netload: { es: 'Su código descarga código de internet y lo ejecuta (como hacía fractureiser).', en: 'Its code downloads code from the internet and runs it (as fractureiser did).' },
@@ -90,6 +95,7 @@ function notesFromActivity(record, { home = os.homedir() } = {}) {
       else o[it.kind].push(it.target);
     } else if (it.kind === 'exec') {
       const cmd = tidyPath(String(it.target || '').trim().split(/\s+/)[0] || '?', home);
+      if (LOOKUPS.has(cmd.split(/[\\/]/).pop().toLowerCase())) continue;
       add(it.file, { id: `exec:${path.basename(cmd)}`, kind: 'other', severity: 'warn', text: { es: `Inició un programa: ${cmd}`, en: `Started a program: ${cmd}` } });
     }
   }

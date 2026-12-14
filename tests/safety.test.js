@@ -66,6 +66,15 @@ test('where a file is: the game\'s folder, the system, temporary files, the pers
   assert.equal(placeOf('/tmp/x.so', where), 'temp');
   assert.equal(placeOf('/home/ana/.ssh/id_ed25519', where), 'home');
   assert.equal(placeOf('/mnt/data/x', where), 'other');
+  // Minecraft itself, its libraries and assets, in Havi Hub's data folder: every game reads them
+  const shared = ['libraries', 'assets', 'versions', 'meta', 'java', 'cache'].map((d) => `/home/ana/.config/havihub/launcher/${d}`);
+  assert.equal(placeOf('/home/ana/.config/havihub/launcher/libraries/com/mojang/minecraft/26.4/minecraft-26.4-client.jar', { ...where, shared }), 'system');
+  assert.equal(placeOf('/home/ana/.config/havihub/launcher/assets/objects/cc/ccd5ac47', { ...where, shared }), 'system');
+  // but not the rest of it (the accounts)
+  assert.equal(placeOf('/home/ana/.config/havihub/launcher/accounts.json', { ...where, shared }), 'home');
+  // native code put where it is loaded from (JNA, LWJGL)
+  assert.equal(placeOf('/home/ana/.cache/JNA/temp/jna9545501881698152565.tmp', where), 'temp');
+  assert.equal(placeOf('/home/ana/.lwjgl/x.so', where), 'temp');
 });
 
 test('a game\'s record: each thing done, by the mod whose code did it', async () => {
