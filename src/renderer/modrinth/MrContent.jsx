@@ -4,6 +4,7 @@
 // remove. Same operations as the CurseForge layout's content tab.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Checkbox, Spinner, Toggle, Select } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../components/Menu.jsx';
 import SwitchVersionDialog from '../dialogs/SwitchVersionDialog.jsx';
@@ -448,6 +449,7 @@ export default function MrContent({ instance }) {
                     </strong>
                     <small>{authorOf(i) || i.baseName}</small>
                   </span>
+                  <ModNotes item={i} title={i.name} compact />
                   {opening === k ? <Spinner size={16} /> : null}
                 </span>
                 <span className="mr-td-version">

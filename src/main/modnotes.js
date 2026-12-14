@@ -1,0 +1,96 @@
+// Havi Hub's notes about mods (../shared/mod-notes.json): the copy inside the
+// app, or a newer one from Havi Hub's GitHub, fetched at most once a day and
+// kept in the cache. What comes from the internet is checked like the rest
+// (shared/modnotes.js: only known kinds, plain text, https links) and only
+// shows text: it never changes what a game may do.
+const fsp = require('fs/promises');
+const path = require('path');
+const http = require('./util/http');
+const { cleanNotes } = require('../shared/modnotes');
+const bundled = require('../shared/mod-notes.json');
+
+const REMOTE = 'https://raw.githubusercontent.com/havihub/HaviHub/main/src/shared/mod-notes.json';
+const DAY = 24 * 3600 * 1000;
+const MAX_BYTES = 2 * 1024 * 1024;
+
+class ModNotes {
+  // cacheDir: where the downloaded copy is kept; fetchRemote: false to use only the app's own
+  constructor({ cacheDir, url = REMOTE, fetchRemote = true, now = () => Date.now() } = {}) {
+    this.file = cacheDir ? path.join(cacheDir, 'mod-notes.json') : '';
+    this.url = url;
+    this.fetchRemote = fetchRemote;
+    this.now = now;
+    this.list = cleanNotes(bundled) || { version: 0, updated: '', mods: [] };
+    this.loaded = null;
+    this.refreshing = null;
+  }
+
+  // the newer of two lists (the app's own wins a tie: it is the one checked)
+  pick(other) {
+    if (other && other.version > this.list.version) this.list = other;
+  }
+
+  async load() {
+    if (!this.loaded) {
+      this.loaded = (async () => {
+        if (!this.file) return null;
+        const raw = await fsp.readFile(this.file, 'utf8').catch(() => '');
+        let saved = null;
+        try {
+          saved = raw ? JSON.parse(raw) : null;
+        } catch {
+          saved = null;
+        }
+        if (saved) this.pick(cleanNotes(saved.data));
+        return saved;
+      })();
+    }
+    return this.loaded;
+  }
+
+  // the list to show now; a newer one is fetched in the background, at most once a day
+  async get() {
+    const saved = await this.load();
+    const at = saved && Number(saved.at);
+    if (this.fetchRemote && !(at && this.now() - at < DAY)) this.refresh(saved).catch(() => {});
+    return this.list;
+  }
+
+  async refresh(saved) {
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = (async () => {
+      try {
+        const headers = saved && saved.etag ? { 'If-None-Match': saved.etag } : {};
+        const res = await http.request(this.url, { headers, timeout: 15000, retries: 1 });
+        let data = saved ? saved.data : null;
+        let etag = saved ? saved.etag : '';
+        if (res.status === 200) {
+          const len = Number(res.headers.get('content-length')) || 0;
+          if (len > MAX_BYTES) throw new Error('too big');
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length > MAX_BYTES) throw new Error('too big');
+          const parsed = JSON.parse(buf.toString('utf8'));
+          if (!cleanNotes(parsed)) throw new Error('not a list of notes');
+          data = parsed;
+          etag = res.headers.get('etag') || '';
+          this.pick(cleanNotes(parsed));
+        } else if (res.status !== 304) {
+          // (not there yet, or GitHub down: tried again tomorrow)
+          await res.body?.cancel?.().catch?.(() => {});
+        }
+        if (this.file) {
+          await fsp.mkdir(path.dirname(this.file), { recursive: true });
+          const tmp = `${this.file}.${process.pid}.tmp`;
+          await fsp.writeFile(tmp, JSON.stringify({ at: this.now(), etag, data }));
+          await fsp.rename(tmp, this.file);
+        }
+        this.loaded = Promise.resolve({ at: this.now(), etag, data });
+      } finally {
+        this.refreshing = null;
+      }
+    })();
+    return this.refreshing;
+  }
+}
+
+module.exports = { ModNotes, REMOTE };

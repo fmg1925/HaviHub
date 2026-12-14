@@ -2920,3 +2920,65 @@ html[data-quiet] .sleigh-run {
     animation: none;
   }
 }
+
+/* Havi Hub's notes about a mod (components/ModNotes.jsx): telemetry, ads,
+   incompatible… on its card, in the searches and in a profile's list */
+.modnotes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.modnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid currentColor;
+  background: transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 8px;
+  cursor: pointer;
+  color: var(--text2);
+  white-space: nowrap;
+}
+.modnote.compact {
+  padding: 3px 5px;
+}
+.modnote.sev-warn {
+  color: var(--warning);
+}
+.modnote.sev-danger {
+  color: var(--danger);
+}
+.modnote:hover {
+  background: var(--surface2);
+}
+.modnotes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.modnote-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.modnote-item > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.modnote-item.sev-warn > svg {
+  color: var(--warning);
+}
+.modnote-item.sev-danger > svg {
+  color: var(--danger);
+}
+.modnote-item p {
+  margin: 4px 0;
+}
