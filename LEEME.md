@@ -544,6 +544,35 @@ Las direcciones de los servidores pueden cambiar con el tiempo: si uno aparece s
 ### Mis servidores
 Los servidores guardados en todos tus perfiles, con **Entrar**, editar y quitar.
 
+### Avisos de los servidores
+Algunos servidores llevan etiquetas de aviso junto a su nombre, en **Descubrir** y en **Mis servidores**: **Estafa**, **Pagar para ganar**, **Apuestas** (cajas o ruletas que se compran con dinero real), **Pide tus datos**, **No verifica cuentas**, **Muchos tramposos**, **Mala moderación**, **Anuncios**, **Necesita un mod**, **Cerrado** o **Aviso**. Al pasar el ratón ves el aviso y, con un clic, todos, cada uno con **Ver la fuente**. No impiden entrar; con un aviso grave (en rojo, como una estafa), **Jugar** y **Entrar** te lo muestran antes y preguntan.
+
+Salen de dos sitios:
+
+- la lista escrita a mano en [`src/shared/server-notes.json`](src/shared/server-notes.json), que Havi Hub busca en GitHub una vez al día, como la de los mods. Cada aviso necesita una fuente (su tienda, sus reglas, una noticia);
+- lo que el servidor dice de sí mismo en Modrinth: si marca **Sin cuenta premium**, sale **No verifica cuentas**, con su página como fuente.
+
+El icono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el tipo y la gravedad, escribes qué pasa y pegas la fuente. Después puedes **copiar la entrada** para la lista o **proponerla en GitHub**, que abre una incidencia que lees antes de enviarla. La propuesta lleva la dirección del servidor. El formato:
+
+```json
+{
+  "name": "Nombre del servidor",
+  "match": { "address": ["ejemplo.net"], "modrinth": ["id o slug de su página"] },
+  "notes": [
+    {
+      "kind": "payToWin",
+      "severity": "warn",
+      "text": { "es": "Qué pasa, en una o dos frases.", "en": "What happens, in a sentence or two." },
+      "evidence": "https://enlace-a-la-prueba"
+    }
+  ]
+}
+```
+
+- `address`: un dominio también vale para sus subdominios y puertos (`ejemplo.net` cubre `mc.ejemplo.net:25566`); una IP solo vale para ella misma.
+- `kind`: `scam`, `payToWin`, `gambling`, `privacy`, `noAuth`, `cheating`, `moderation`, `ads`, `needsMod`, `closed` u `other`.
+- `severity`: `danger` (rojo), `warn` (amarillo) o `info`. Al cambiar la lista, sube `version` en uno.
+
 ## 14. Temas
 
 ### Tamaño de la interfaz

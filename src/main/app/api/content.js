@@ -26,6 +26,8 @@ const handlers = {
   // ---- content ----
   // Havi Hub's notes about mods (telemetry, ads, incompatible…), for the cards
   'modnotes.list': async () => need('modnotes').get(),
+  // and about servers (pay to win, scams…), for the server lists
+  'servernotes.list': async () => need('servernotes').get(),
   'content.list': async (id, kind, opts) => need('content').list(id, kind, opts),
   // "provider:projectId" of what a profile has, including the files that came
   // without metadata (a modpack's), recognized by their hash (platforms/adopt.js)

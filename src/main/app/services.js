@@ -219,6 +219,8 @@ async function initPrism() {
   services.jarinfo = jars;
   // Havi Hub's notes about mods (modnotes.js)
   services.modnotes = new (require('../modnotes').ModNotes)({ cacheDir: path.join(app.getPath('userData'), 'cache') });
+  // and about servers (pay to win, scams…)
+  services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: path.join(app.getPath('userData'), 'cache') });
   // and the ones found here, from what the games did, waiting to be reviewed (modreview.js)
   services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get() });
   services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning });
