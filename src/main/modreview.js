@@ -11,7 +11,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { hashFile } = require('./util/hash');
 const { cleanText } = require('../shared/limits');
-const { indexNotes, notesFor } = require('../shared/modnotes');
+const { indexNotes, notesFor, cleanNote } = require('../shared/modnotes');
 
 // (2: the rules of version 1 took the game's own files and some of the
 // system's lookups for what a mod did; what they found is dropped)
@@ -283,27 +283,98 @@ class ModReview {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  // a note (or every note of a mod, with no id) dismissed, or back to review
+  // a note (or every note of a mod, with no id) dismissed, or back to review;
+  // dismissing a whole mod leaves the notes the person wrote
   setStatus(key, id, status) {
     return this.serial(async () => {
       const data = await this.load();
       const mod = data.mods[key];
       if (!mod || !['pending', 'dismissed', 'copied'].includes(status)) return false;
-      for (const n of Object.values(mod.notes)) if (!id || n.id === id) n.status = status;
+      for (const n of Object.values(mod.notes)) if (id ? n.id === id : !(n.own && status === 'dismissed')) n.status = status;
       await this.save();
       return true;
     });
   }
 
+  // A note the person wrote (to propose for Havi Hub's list) about a mod or
+  // a modpack (item: { name, source, id, slug, modId, pack }; note: { kind,
+  // severity, text: { es, en }, evidence }), kept here with the ones found
+  // in games: shown on its cards, to copy, propose or export later. With
+  // the mod's other notes when it already has some (by project or mod id).
+  // Gives { key, id }
+  add(item, note) {
+    return this.serial(async () => {
+      const data = await this.load();
+      const clean = cleanNote(note);
+      if (!clean) return null;
+      const source = item && (item.source === 'modrinth' || item.source === 'curseforge') ? item.source : null;
+      const match = {};
+      const keys = source ? [item.id, item.slug].map((x) => cleanText(x, 128)).filter(Boolean) : [];
+      if (keys.length) match[source] = [...new Set(keys)];
+      const modId = cleanText(item && item.modId, 128);
+      if (modId) match.modId = [modId];
+      if (!Object.keys(match).length) return null;
+      const lower = (v) => String(v).toLowerCase();
+      const same = (m) => Object.entries(match).some(([k, vs]) => (m.match[k] || []).some((v) => vs.some((x) => lower(x) === lower(v))));
+      let mod = Object.values(data.mods).find(same);
+      if (!mod) {
+        if (Object.keys(data.mods).length >= MAX_MODS) return null;
+        const key = source && keys.length ? `${source}:${lower(keys[0])}` : `id:${lower(modId)}`;
+        mod = data.mods[key] = { key, name: cleanText(item.name, 64) || keys[0] || modId, match: {}, notes: {} };
+      }
+      for (const k of Object.keys(match)) mod.match[k] = [...new Set([...(mod.match[k] || []), ...match[k]])].slice(0, 10);
+      if (item.pack) mod.pack = true;
+      const at = this.now();
+      let id = `own:${at.toString(36)}`;
+      for (let i = 2; mod.notes[id]; i++) id = `own:${at.toString(36)}-${i}`;
+      if (Object.keys(mod.notes).length >= 50) return null;
+      mod.notes[id] = { id, ...clean, own: true, status: 'pending', first: at, last: at };
+      await this.save();
+      return { key: mod.key, id };
+    });
+  }
+
+  // takes away a note the person wrote (the ones found in games are dismissed)
+  remove(key, id) {
+    return this.serial(async () => {
+      const data = await this.load();
+      const mod = data.mods[key];
+      if (!mod || !mod.notes[id] || !mod.notes[id].own) return false;
+      delete mod.notes[id];
+      if (!Object.keys(mod.notes).length) delete data.mods[key];
+      await this.save();
+      return true;
+    });
+  }
+
+  // empties what the games found; the notes the person wrote stay
   clear() {
     return this.serial(async () => {
-      this.data = { version: VERSION, mods: {} };
+      const data = await this.load();
+      for (const [key, mod] of Object.entries(data.mods)) {
+        for (const [id, n] of Object.entries(mod.notes)) if (!n.own) delete mod.notes[id];
+        if (!Object.keys(mod.notes).length) delete data.mods[key];
+      }
       await this.save();
     });
   }
 
-  // a mod's entry for Havi Hub's list (shared/mod-notes.json), its notes
-  // still needing their source: what is measured here doesn't link anywhere
+  // every note not dismissed, as Havi Hub's list (shared/mod-notes.json):
+  // to keep, pass on or send in one file
+  async exportList() {
+    const data = await this.load();
+    const mods = [];
+    for (const m of Object.values(data.mods)) {
+      const e = await this.entry(m.key);
+      if (e && e.notes.length) mods.push(e);
+    }
+    return { version: 1, about: 'Havi Hub: avisos sobre mods y modpacks anotados en este PC (en revisión, sin enviar).', mods };
+  }
+
+  // a mod's entry for Havi Hub's list (shared/mod-notes.json): the notes
+  // found in games still need their source (what is measured here doesn't
+  // link anywhere: an empty one); the ones the person wrote keep theirs,
+  // or none (a modpack's may go without)
   async entry(key, ids) {
     const data = await this.load();
     const mod = data.mods[key];
@@ -312,7 +383,7 @@ class ModReview {
     return {
       name: mod.name,
       match: mod.match,
-      notes: notes.map((n) => ({ kind: n.kind, severity: n.severity, text: n.text, evidence: '' })),
+      notes: notes.map((n) => ({ kind: n.kind, severity: n.severity, text: n.text, ...(n.with ? { with: n.with } : {}), ...(n.own ? (n.evidence ? { evidence: n.evidence } : {}) : { evidence: '' }) })),
     };
   }
 }

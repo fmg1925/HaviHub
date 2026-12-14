@@ -2421,5 +2421,21 @@ export default {
  "Si hay algo que lo pruebe (una incidencia, un video, su página), pégalo. Si solo se ve al abrir el modpack, déjalo vacío. En GitHub la propuesta la lees antes de enviarla.": "If something proves it (an issue, a video, its page), paste it. If it only shows when you open the modpack, leave it empty. On GitHub you read the proposal before sending it.",
  "Sin enlace: se ve al abrir el modpack.": "No link: it shows when you open the modpack.",
  "Ver el modpack en CurseForge": "View the modpack on CurseForge",
- "Ver el modpack en Modrinth": "View the modpack on Modrinth"
+ "Ver el modpack en Modrinth": "View the modpack on Modrinth",
+ "Avisos en tu PC": "Notes on your PC",
+ "Borrar tu aviso": "Delete your note",
+ "Copiado: pégalo en src/shared/mod-notes.json. También quedó guardado en Avisos en tu PC.": "Copied: paste it into src/shared/mod-notes.json. It was also saved in Notes on your PC.",
+ "Escrito el {when}": "Written on {when}",
+ "Escrito por ti": "Written by you",
+ "Escrito por ti · copiado": "Written by you · copied",
+ "Escrito por ti · sin enviar": "Written by you · not sent",
+ "Exportados: {file}": "Exported: {file}",
+ "Exportar todos…": "Export all…",
+ "Guardado en Ajustes → Privacidad → Avisos en tu PC.": "Saved in Settings → Privacy → Notes on your PC.",
+ "Los avisos que escribes tú con «Proponer un aviso», de un mod o de un modpack, también quedan aquí, enviados o no. Exportar todos los guarda en un archivo con el formato de la lista de Havi Hub, para pasarlo a otro PC o enviarlo.": "The notes you write with “Propose a note”, about a mod or a modpack, stay here too, sent or not. Export all saves them in a file in the format of Havi Hub's list, to move to another PC or to send.",
+ "No hay avisos que exportar.": "There are no notes to export.",
+ "No se pudo guardar el aviso.": "The note couldn't be saved.",
+ "Se borra el aviso que escribiste sobre {mod}. No se puede deshacer.": "The note you wrote about {mod} is deleted. This can't be undone.",
+ "Se borran todos los avisos detectados en las partidas, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida. Los que escribiste tú se quedan.": "All the notes found in games are deleted, the dismissed ones too. They come back if the mods do the same in another game. The ones you wrote stay.",
+ "sin enlace": "no link"
 };

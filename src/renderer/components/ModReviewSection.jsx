@@ -1,6 +1,7 @@
-// Ajustes → Privacidad → "Avisos detectados en tu PC": the notes about mods
-// Havi Hub found in recorded games (main/modreview.js), to dismiss or to
-// propose for Havi Hub's list (shared/mod-notes.json). Nothing is sent by
+// Ajustes → Privacidad → "Avisos en tu PC": the notes about mods Havi Hub
+// found in recorded games (main/modreview.js), to dismiss, and the ones the
+// person wrote (Proponer un aviso), to delete; all to propose for Havi Hub's
+// list (shared/mod-notes.json) or to export in one file. Nothing is sent by
 // itself: copying gives the entry, and GitHub opens with it filled in, for
 // the person to read and send. In a profile's Safety tab (profileId), only
 // the mods that profile has.
@@ -58,10 +59,19 @@ export default function ModReviewSection({ profileId = null }) {
       await call('modreview.setStatus', m.key, null, 'copied');
     });
   const dismiss = (m, n) => act(`d:${m.key}:${n ? n.id : ''}`, () => call('modreview.setStatus', m.key, n ? n.id : null, 'dismissed'));
+  const remove = async (m, n) => {
+    const ok = await app.confirm({ title: t('Borrar tu aviso'), message: t('Se borra el aviso que escribiste sobre {mod}. No se puede deshacer.', { mod: m.name }), confirmLabel: t('Borrar'), danger: true });
+    if (ok) act(`r:${m.key}:${n.id}`, () => call('modreview.remove', m.key, n.id));
+  };
   const clearAll = async () => {
-    const ok = await app.confirm({ title: t('Vaciar los avisos detectados'), message: t('Se borran todos los avisos en revisión, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida.'), confirmLabel: t('Vaciar'), danger: true });
+    const ok = await app.confirm({ title: t('Vaciar los avisos detectados'), message: t('Se borran todos los avisos detectados en las partidas, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida. Los que escribiste tú se quedan.'), confirmLabel: t('Vaciar'), danger: true });
     if (ok) act('clear', () => call('modreview.clear'));
   };
+  const exportAll = () =>
+    act('export', async () => {
+      const dest = await call('modreview.export');
+      if (dest) app.toast(t('Exportados: {file}', { file: dest }), { type: 'success' });
+    });
 
   // the list of mods and their notes (withClear: the button to empty it all)
   const body = (withClear) =>
@@ -83,9 +93,11 @@ export default function ModReviewSection({ profileId = null }) {
                 <Button size="sm" icon="external" loading={busy === `gh:${m.key}`} onClick={() => propose(m)}>
                   {t('Proponer en GitHub')}
                 </Button>
-                <Button size="sm" variant="ghost" icon="x" onClick={() => dismiss(m, null)}>
-                  {t('Descartar todo')}
-                </Button>
+                {m.notes.some((n) => !n.own) ? (
+                  <Button size="sm" variant="ghost" icon="x" onClick={() => dismiss(m, null)}>
+                    {t('Descartar todo')}
+                  </Button>
+                ) : null}
               </div>
               {m.notes.map((n) => {
                 const k = NOTE_KIND[n.kind] || NOTE_KIND.other;
@@ -94,22 +106,52 @@ export default function ModReviewSection({ profileId = null }) {
                     <Icon name={k.icon} size={18} />
                     <div className="modreview-text">
                       <strong>{k.label()}</strong>
+                      {n.own ? <span className="modnote-local">{t('Escrito por ti')}</span> : null}
                       {n.status === 'copied' ? <span className="modnote-local">{t('Copiado')}</span> : null}
                       <p>{noteText(n)}</p>
-                      <span className="muted small">{n.seen > 1 ? t('Visto en {n} partidas, la última el {when}', { n: n.seen, when: formatDateTime(n.last) }) : t('Visto el {when}', { when: formatDateTime(n.last) })}</span>
+                      {n.own ? (
+                        <span className="muted small">
+                          {t('Escrito el {when}', { when: formatDateTime(n.first) })}
+                          {n.evidence ? (
+                            <>
+                              {' · '}
+                              <button className="link-btn" onClick={() => call('app.openExternal', n.evidence)}>
+                                {t('Ver la fuente')}
+                              </button>
+                            </>
+                          ) : (
+                            ` · ${t('sin enlace')}`
+                          )}
+                        </span>
+                      ) : (
+                        <span className="muted small">{n.seen > 1 ? t('Visto en {n} partidas, la última el {when}', { n: n.seen, when: formatDateTime(n.last) }) : t('Visto el {when}', { when: formatDateTime(n.last) })}</span>
+                      )}
                     </div>
-                    <Button size="sm" variant="ghost" onClick={() => dismiss(m, n)}>
-                      {t('Descartar')}
-                    </Button>
+                    {n.own ? (
+                      <Button size="sm" variant="ghost" loading={busy === `r:${m.key}:${n.id}`} onClick={() => remove(m, n)}>
+                        {t('Borrar')}
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => dismiss(m, n)}>
+                        {t('Descartar')}
+                      </Button>
+                    )}
                   </div>
                 );
               })}
             </div>
           ))}
           {withClear ? (
-            <button className="link-btn" onClick={clearAll}>
-              {t('Vaciar los avisos detectados')}
-            </button>
+            <div className="row wrap">
+              <Button size="sm" icon="download" loading={busy === 'export'} onClick={exportAll}>
+                {t('Exportar todos…')}
+              </Button>
+              {mods.some((m) => m.notes.some((n) => !n.own)) ? (
+                <button className="link-btn" onClick={clearAll}>
+                  {t('Vaciar los avisos detectados')}
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       );
@@ -135,10 +177,11 @@ export default function ModReviewSection({ profileId = null }) {
 
   return (
     <section className="set-section" ref={ref}>
-      <h3>{t('Avisos detectados en tu PC')}</h3>
+      <h3>{t('Avisos en tu PC')}</h3>
       <p className="muted set-desc">
         {t('Con la actividad de un perfil activada (pestaña Seguridad del perfil), Havi Hub mira al terminar cada partida a qué sitios se conectó cada mod, qué archivos leyó o escribió fuera de la carpeta del juego y qué programas inició, y las señales graves de su código. De ahí saca avisos que quedan aquí en revisión y se ven en las tarjetas con borde discontinuo. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}
       </p>
+      <p className="muted set-desc">{t('Los avisos que escribes tú con «Proponer un aviso», de un mod o de un modpack, también quedan aquí, enviados o no. Exportar todos los guarda en un archivo con el formato de la lista de Havi Hub, para pasarlo a otro PC o enviarlo.')}</p>
       {body(true)}
     </section>
   );

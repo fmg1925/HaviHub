@@ -8,6 +8,10 @@ const { emit } = require('../events');
 const { UserError } = require('../../../shared/usertext');
 const firewall = require('../firewall');
 const lan = require('../lan');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const { app, shell } = require('electron');
+const { saveDialog } = require('../helpers');
 
 const str = (v, n = 256) => String(v == null ? '' : v).slice(0, n);
 const POINT = /^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$/;
@@ -29,6 +33,28 @@ module.exports = {
   'modreview.clear': async () => {
     await need('modreview').clear();
     emit('modreview:changed', {});
+  },
+  // a note the person wrote about a mod or modpack, kept with the others
+  'modreview.add': async (item, note) => {
+    const r = await need('modreview').add(item && typeof item === 'object' ? item : {}, note && typeof note === 'object' ? note : {});
+    if (!r) throw new UserError('No se pudo guardar el aviso.');
+    emit('modreview:changed', {});
+    return r;
+  },
+  'modreview.remove': async (key, id) => {
+    const r = await need('modreview').remove(str(key), str(id, 64));
+    emit('modreview:changed', {});
+    return r;
+  },
+  // every note in review, as one file in the list's format; gives its path
+  'modreview.export': async () => {
+    const list = await need('modreview').exportList();
+    if (!list.mods.length) throw new UserError('No hay avisos que exportar.');
+    const dest = await saveDialog({ defaultPath: path.join(app.getPath('downloads'), 'havihub-avisos.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (!dest) return '';
+    await fsp.writeFile(dest, JSON.stringify(list, null, 2) + '\n');
+    shell.showItemInFolder(dest);
+    return dest;
   },
   // a mod's entry for Havi Hub's list (shared/mod-notes.json), as text
   'modreview.entry': async (key) => {
