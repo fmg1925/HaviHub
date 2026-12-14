@@ -225,3 +225,36 @@ test('standard test: the world is written into saves, found if left over, and de
     await fsp.rm(gameDir, { recursive: true, force: true });
   }
 });
+
+test('a run: unlimited FPS, no VSync, no idle cap; afterwards the profile gets its own back', () => {
+  const text = 'version:5023\nmaxFps:120\nenableVsync:true\ninactivityFpsLimit:"afk"\nrenderDistance:16\n';
+  const { text: run, changed } = bench.applyRunOptions(text, '26.3');
+  assert.match(run, /^maxFps:260$/m);
+  assert.match(run, /^enableVsync:false$/m);
+  assert.match(run, /^inactivityFpsLimit:"minimized"$/m);
+  assert.match(run, /^renderDistance:16$/m);
+  assert.deepEqual(changed.maxFps, ['120', '260']);
+  assert.equal(bench.restoreRunOptions(run, changed), text);
+  // changed in the game during the run: that stays
+  const meanwhile = run.replace('enableVsync:false', 'enableVsync:true').replace('maxFps:260', 'maxFps:60');
+  assert.match(bench.restoreRunOptions(meanwhile, changed), /^maxFps:60$/m);
+  // what the profile already had isn't touched; Windows line ends stay
+  const crlf = 'maxFps:260\r\nenableVsync:false\r\n';
+  const r = bench.applyRunOptions(crlf, '1.20.1');
+  assert.deepEqual(r.changed, {});
+  assert.equal(r.text, crlf);
+  // a version that has the idle cap but a file without it (Havi Hub wrote it): added, and removed after
+  const added = bench.applyRunOptions('version:999999\nmaxFps:260\nenableVsync:false\n', '1.21.4');
+  assert.deepEqual(added.changed, { inactivityFpsLimit: [null, '"minimized"'] });
+  assert.equal(bench.restoreRunOptions(added.text, added.changed), 'version:999999\nmaxFps:260\nenableVsync:false\n');
+  // what comes back from the game folder is checked: only these keys, one line each
+  assert.equal(bench.restoreRunOptions('maxFps:260\n', { maxFps: ['30\nenableVsync:true', '260'], fov: ['1', '2'] }), 'maxFps:260\n');
+});
+
+test('the mods that lower the FPS in the background are found, by id or name', () => {
+  assert.equal(bench.fpsLimiter({ modId: 'dynamic_fps', name: 'Dynamic FPS' }), true);
+  assert.equal(bench.fpsLimiter({ modId: 'fpsreducer', name: 'FPS Reducer' }), true);
+  assert.equal(bench.fpsLimiter({ modId: '', name: 'Dynamic FPS' }), true);
+  assert.equal(bench.fpsLimiter({ modId: 'sodium', name: 'Sodium' }), false);
+  assert.equal(bench.fpsLimiter({ modId: 'lambdynlights', name: 'LambDynamicLights' }), false);
+});

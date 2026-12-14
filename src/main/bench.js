@@ -104,11 +104,82 @@ function stats(samples) {
 }
 
 // options.txt settings that change performance (the rest don't go in a run)
-const OPTION_KEYS = ['renderDistance', 'simulationDistance', 'graphicsMode', 'fancyGraphics', 'maxFps', 'enableVsync', 'fullscreen', 'renderClouds', 'entityDistanceScaling', 'biomeBlendRadius', 'mipmapLevels', 'particles', 'ao', 'entityShadows', 'prioritizeChunkUpdates', 'guiScale', 'overrideWidth', 'overrideHeight'];
+const OPTION_KEYS = ['renderDistance', 'simulationDistance', 'graphicsMode', 'fancyGraphics', 'maxFps', 'enableVsync', 'inactivityFpsLimit', 'fullscreen', 'renderClouds', 'entityDistanceScaling', 'biomeBlendRadius', 'mipmapLevels', 'particles', 'ao', 'entityShadows', 'prioritizeChunkUpdates', 'guiScale', 'overrideWidth', 'overrideHeight'];
 function pickOptions(lines) {
   const out = {};
   for (const k of OPTION_KEYS) if (lines.has(k)) out[k] = String(lines.get(k));
   return out;
+}
+
+// For a run Minecraft draws as fast as it can: no FPS cap (260 is
+// "Unlimited"), no VSync, and not the cap for nobody touching anything (from
+// 1.21.2, by default: 30 FPS after a minute, 10 after ten), which a test that
+// asks not to touch anything would always hit. Only for a run: Havi Hub puts
+// the profile's own back afterwards (restoreRunOptions).
+const RUN_OPTIONS = { maxFps: '260', enableVsync: 'false', inactivityFpsLimit: '"minimized"' };
+
+function optionsEol(text) {
+  return /\r\n/.test(text) ? '\r\n' : '\n';
+}
+
+// options.txt with the run's settings: { text, changed: { key: [before,
+// after] } } (before null: the file didn't have it). inactivityFpsLimit is
+// added only where the game knows it (1.21.2 on; a name we can't read too:
+// a snapshot, most likely newer)
+function applyRunOptions(text, mcVersion) {
+  const eol = optionsEol(text);
+  const lines = String(text).split(/\r?\n/);
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  const changed = {};
+  const seen = new Set();
+  const out = lines.map((line) => {
+    const i = line.indexOf(':');
+    const k = i > 0 ? line.slice(0, i) : '';
+    if (!Object.prototype.hasOwnProperty.call(RUN_OPTIONS, k) || seen.has(k)) return line;
+    seen.add(k);
+    const before = line.slice(i + 1);
+    if (before === RUN_OPTIONS[k]) return line;
+    changed[k] = [before, RUN_OPTIONS[k]];
+    return `${k}:${RUN_OPTIONS[k]}`;
+  });
+  const v = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(String(mcVersion || ''));
+  const knowsInactivity = !v || Number(v[1]) > 1 || Number(v[2]) > 21 || (Number(v[2]) === 21 && Number(v[3] || 0) >= 2);
+  if (!seen.has('inactivityFpsLimit') && knowsInactivity) {
+    out.push(`inactivityFpsLimit:${RUN_OPTIONS.inactivityFpsLimit}`);
+    changed.inactivityFpsLimit = [null, RUN_OPTIONS.inactivityFpsLimit];
+  }
+  return { text: out.join(eol) + eol, changed };
+}
+
+// And back: each setting the run changed gets the profile's value again,
+// unless it was changed meanwhile (in the game, during the run: that stays)
+function restoreRunOptions(text, changed) {
+  const eol = optionsEol(text);
+  const ok = (x) => x === null || (typeof x === 'string' && !/[\r\n]/.test(x));
+  const back = {};
+  for (const [k, pair] of Object.entries(changed || {})) {
+    if (Object.prototype.hasOwnProperty.call(RUN_OPTIONS, k) && Array.isArray(pair) && pair.length === 2 && ok(pair[0]) && typeof pair[1] === 'string' && ok(pair[1])) back[k] = pair;
+  }
+  const lines = String(text).split(/\r?\n/);
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  const out = [];
+  for (const line of lines) {
+    const i = line.indexOf(':');
+    const k = i > 0 ? line.slice(0, i) : '';
+    if (!back[k] || line.slice(i + 1) !== back[k][1]) out.push(line);
+    else if (back[k][0] !== null) out.push(`${k}:${back[k][0]}`);
+  }
+  return out.join(eol) + eol;
+}
+
+// Mods that lower the FPS on their own when the game is in the background or
+// idle: Dynamic FPS (by default 1 FPS when its window isn't the active one),
+// FPS Reducer. With the game in front and in use they do nothing, so a run
+// pauses them (one that asks not to touch anything would always meet them)
+function fpsLimiter(m) {
+  const id = String((m && m.modId) || '').toLowerCase();
+  if (['dynamic_fps', 'dynamicfps', 'fpsreducer', 'fps_reducer'].includes(id)) return true;
+  return !id && /^(dynamic ?fps|fps ?reducer)\b/i.test(String((m && m.name) || ''));
 }
 
 // Two lists of mods ({ name, version, file }): what is only in one, and what
@@ -149,4 +220,4 @@ function javaLabel(h) {
   return `${name} ${version}`.trim();
 }
 
-module.exports = { DIR, LENGTHS, WARMUPS, newRunId, validRun, controlText, toolOptions, parseSamples, stats, percentile, pickOptions, OPTION_KEYS, modDiff, javaLabel };
+module.exports = { DIR, LENGTHS, WARMUPS, newRunId, validRun, controlText, toolOptions, parseSamples, stats, percentile, pickOptions, OPTION_KEYS, RUN_OPTIONS, applyRunOptions, restoreRunOptions, fpsLimiter, modDiff, javaLabel };
