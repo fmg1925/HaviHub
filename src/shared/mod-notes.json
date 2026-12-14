@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "updated": "2026-12-14",
   "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso lleva un enlace a su prueba. Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
   "mods": [
@@ -295,6 +295,38 @@
             "raw.githubusercontent.com"
           ],
           "evidence": "https://gitlab.com/CDAGaming/UniLib/-/blob/main/common/src/main/java/com/gitlab/cdagaming/unilib/core/CoreUtils.java"
+        }
+      ]
+    },
+    {
+      "name": "Distant Horizons",
+      "match": {
+        "modrinth": [
+          "uCdwusMi",
+          "distanthorizons"
+        ],
+        "modId": [
+          "distanthorizons"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "cpu",
+          "severity": "warn",
+          "text": {
+            "es": "Genera y dibuja el terreno lejano en segundo plano, y eso carga el procesador. Si el juego da tirones, su propia guía aconseja bajar «CPU load» o desactivar «Distant Generation» en sus opciones, o bajar su «Graphics Preset».",
+            "en": "It generates and draws far terrain in the background, which loads the processor. If the game stutters, its own guide advises lowering \"CPU load\" or turning off \"Distant Generation\" in its options, or lowering its \"Graphics Preset\"."
+          },
+          "evidence": "https://modrinth.com/mod/distanthorizons"
+        },
+        {
+          "kind": "memory",
+          "severity": "warn",
+          "text": {
+            "es": "Necesita más memoria que el juego solo. Si da tirones, su propia guía aconseja darle al juego 6–8 GB con un procesador de 4–8 núcleos, o 12–16 GB con 10 núcleos o más, y usar un recolector como ZGC (Java 21 o más nuevo).",
+            "en": "It needs more memory than the game alone. If it stutters, its own guide advises giving the game 6–8 GB with a 4–8 core processor, or 12–16 GB with 10 cores or more, and using a collector such as ZGC (Java 21 or newer)."
+          },
+          "evidence": "https://modrinth.com/mod/distanthorizons"
         }
       ]
     }
