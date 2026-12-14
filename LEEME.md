@@ -403,10 +403,12 @@ La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-no
 }
 ```
 
-- `kind`: `malware`, `corruption`, `telemetry`, `ads`, `incompatible` (con `"with": ["otro mod"]`), `cpu`, `memory`, `abandoned`, `needsConfig` u `other`.
+- `kind`: `malware`, `corruption`, `telemetry`, `ads`, `incompatible` (con `"with": ["otro mod"]`), `missingMods` (un modpack que obliga a descargar aparte mods que no trae), `cpu`, `memory`, `abandoned`, `needsConfig` u `other`.
 - `severity`: `danger` (rojo), `warn` (amarillo) o `info`.
 - `hosts` (opcional): los servidores a los que el aviso explica que se conecta el mod, como `["data-v2.polyfrost.org"]`. Sus conexiones a ellos (y a sus subdominios) ya no salen como avisos detectados en tu PC.
 - Al cambiar la lista, sube `version` en uno: Havi Hub solo cambia a una lista con un número mayor.
+
+**Modpacks.** Un modpack puede tener sus propios avisos en la misma lista (con su proyecto de Modrinth o CurseForge en `match`), por ejemplo **Le faltan mods** si para jugarlo hay que descargar aparte mods que no trae. Salen en su tarjeta, en su página y en la cabecera del perfil instalado desde él. Además, se ven los avisos de los mods que trae: en la página del modpack, **Ver los avisos de sus mods** lee su contenido; al instalarlo con **Elegir el contenido**, cada mod lleva sus avisos y arriba sale un resumen. En la cabecera de cada perfil, un tag por tipo de aviso dice cuántos de sus mods lo tienen, y con un clic los ves mod por mod. Para proponer un aviso, **Proponer un aviso** en la página de un mod o modpack, o **Proponer un aviso para el modpack…** en el menú ⋮ del perfil: eliges el tipo, escribes qué pasa y pegas la fuente, y lo copias o lo propones en GitHub.
 
 **Avisos detectados en tu PC.** Si activas la **Actividad** de un perfil (pestaña **Seguridad**), al terminar cada partida Havi Hub mira lo que hizo cada mod y saca avisos por su cuenta:
 

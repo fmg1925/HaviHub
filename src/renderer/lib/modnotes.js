@@ -61,7 +61,11 @@ export function useModNotes() {
 // the notes of one project or installed mod, worst first: Havi Hub's, then
 // the ones in review of a kind Havi Hub's list doesn't already have for it
 export function useNotesFor(item) {
-  const idx = useModNotes();
+  return notesOf(useModNotes(), item);
+}
+
+// the same, with the indexes at hand (for many items at once)
+export function notesOf(idx, item) {
   if (!idx || !item) return [];
   const remote = notesFor(idx.remote, item);
   const kinds = new Set(remote.map((n) => n.kind));
@@ -74,6 +78,7 @@ export const NOTE_KIND = {
   telemetry: { icon: 'eye', label: () => t('Telemetría') },
   ads: { icon: 'tag', label: () => t('Anuncios') },
   incompatible: { icon: 'xCircle', label: () => t('Incompatible') },
+  missingMods: { icon: 'download', label: () => t('Le faltan mods') },
   cpu: { icon: 'fire', label: () => t('Usa mucho procesador') },
   memory: { icon: 'memory', label: () => t('Usa mucha memoria') },
   abandoned: { icon: 'clock', label: () => t('Abandonado') },
@@ -86,3 +91,18 @@ export function noteText(n) {
   const lang = getLanguage();
   return (lang === 'es' ? n.text.es || n.text.en : n.text.en || n.text.es) || '';
 }
+
+// what each kind means, for whoever proposes a note (a mod or a modpack)
+export const NOTE_HINT = {
+  malware: () => t('Su código roba datos, descarga y ejecuta programas o hace daño a propósito.'),
+  corruption: () => t('Puede romper o borrar mundos o partidas guardadas.'),
+  telemetry: () => t('Envía datos tuyos o de tu PC a un servidor.'),
+  ads: () => t('Muestra publicidad en el juego o en sus menús.'),
+  incompatible: () => t('El juego no arranca o falla con otro mod concreto.'),
+  missingMods: () => t('Para jugarlo hay que descargar aparte mods que el modpack no trae.'),
+  cpu: () => t('Usa mucho procesador.'),
+  memory: () => t('Necesita mucha memoria.'),
+  abandoned: () => t('Ya no se actualiza ni se arreglan sus fallos.'),
+  needsConfig: () => t('Hay que cambiar sus opciones para que vaya bien.'),
+  other: () => t('Otro aviso, con su fuente.'),
+};
