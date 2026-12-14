@@ -61,6 +61,14 @@ const TEXT = {
     stopped: 'El juego se detuvo desde Havi Hub.',
     crashed: 'El juego se cerró por un error. Detalles en: {file}',
     failed: 'El juego no llegó a iniciar.',
+    javaOld: 'La Java elegida ({java}, Java {have}) es demasiado antigua para esta versión: se usa Java {now}, instalada por Havi Hub.',
+    javaRefused:
+      'La comprobación de Java del motor no acepta la Java elegida ({java}, Java {have}) para esta versión: se usa Java {now}, instalada por Havi Hub. Para usar la tuya, activa "Ignorar comprobación de compatibilidad de Java" en Opciones del perfil.',
+    whyIncompatible:
+      'El motor no aceptó Java {have} ({java}): esta versión solo se inicia con Java {list}. Elige otra Java en Opciones del perfil, o activa "Ignorar comprobación de compatibilidad de Java".',
+    whyMissing: 'La Java elegida no está: {java}. Elige otra en Opciones del perfil.',
+    whyUnknown:
+      'El motor se detuvo antes de abrir Java y no dijo por qué. El juego no llegó a correr: el latest.log de la pestaña de registros es de una partida anterior. Para ver el motivo, activa "Abrir la consola al iniciar el juego" en Ajustes → Consola del juego e inícialo otra vez.',
   },
   en: {
     engine: 'engine',
@@ -90,6 +98,14 @@ const TEXT = {
     stopped: 'The game was stopped from Havi Hub.',
     crashed: 'The game closed because of an error. Details in: {file}',
     failed: 'The game did not get to start.',
+    javaOld: 'The chosen Java ({java}, Java {have}) is too old for this version: using Java {now}, set up by Havi Hub.',
+    javaRefused:
+      'The launcher\'s Java check does not accept the chosen Java ({java}, Java {have}) for this version: using Java {now}, set up by Havi Hub. To use yours, turn on "Skip Java compatibility check" in Profile Options.',
+    whyIncompatible:
+      'The launcher refused Java {have} ({java}): this version only starts with Java {list}. Choose another Java in Profile Options, or turn on "Skip Java compatibility check".',
+    whyMissing: 'The chosen Java is not there: {java}. Choose another in Profile Options.',
+    whyUnknown:
+      'The launcher stopped before starting Java and did not say why. The game never ran, so the latest.log in the Logs tab is from an earlier game. To see the reason, turn on "Open the console when the game starts" in Settings → Game console and start it again.',
   },
 };
 
@@ -97,6 +113,14 @@ const pad = (n) => String(n).padStart(2, '0');
 const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 // a line as the game's own log writes them, so the viewer colours it the same
 const line = (msg, level = 'INFO', who = 'Havi Hub') => `[${clock()}] [${who}/${level}]: ${msg}`;
+const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined ? m : String(vars[k])));
+
+// why a start failed (javacheck.js javaProblem), in words
+function whyText(T, why) {
+  if (why && why.kind === 'incompatible') return fill(T.whyIncompatible, { have: why.have, java: why.java, list: (why.accepted || []).join(', ') });
+  if (why && why.kind === 'missing') return fill(T.whyMissing, { java: why.java });
+  return T.whyUnknown;
+}
 
 // a setting of the profile, or the launcher-wide one when it does not override it
 function effective(inst, global, key, override) {
@@ -171,7 +195,7 @@ class GameConsole {
     return TEXT[this.language() === 'en' ? 'en' : 'es'];
   }
 
-  async header(id, game, root, { server, world, offline, offlineName } = {}) {
+  async header(id, game, root, { server, world, offline, offlineName, javaReplaced } = {}) {
     const T = this.text();
     const inst = await this.instances.get(id);
     const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
@@ -191,6 +215,10 @@ class GameConsole {
     const javaPath = effective(icfg, gcfg, 'JavaPath', 'OverrideJavaLocation');
     const autoJava = String(icfg.get('AutomaticJava', gcfg.get('AutomaticJava', ''))) === 'true' || !javaPath;
     out.push(line(`${T.java}: ${autoJava ? T.javaAuto : javaPath}`));
+    if (javaReplaced) {
+      const r = javaReplaced;
+      out.push(line(fill(r.major && r.major < r.now ? T.javaOld : T.javaRefused, { java: r.java, have: r.major || '?', now: r.now }), 'WARN'));
+    }
     const min = effective(icfg, gcfg, 'MinMemAlloc', 'OverrideMemory');
     const max = effective(icfg, gcfg, 'MaxMemAlloc', 'OverrideMemory');
     if (min || max) out.push(line(`${T.memory}: ${min ? `${T.min} ${min} MB` : ''}${min && max ? ' · ' : ''}${max ? `${T.max} ${max} MB` : ''}`));
@@ -306,6 +334,8 @@ class GameConsole {
     for (const src of [s.latest]) if (src.rest) await fsp.appendFile(s.file, `${src.rest}\n`).catch(() => {});
     const T = this.text();
     const r = result || {};
+    // a start that failed: why, before saying it failed
+    if (r.kind === 'failed') await fsp.appendFile(s.file, `${line(r.error ? String(r.error) : whyText(T, r.why), 'ERROR')}\n`).catch(() => {});
     const msg =
       r.kind === 'crash' ? line(T.crashed.replace('{file}', r.file || ''), 'ERROR') : r.kind === 'failed' ? line(T.failed, 'ERROR') : r.kind === 'stopped' ? line(T.stopped) : line(T.closed.replace('{code}', r.code ?? 0));
     await fsp.appendFile(s.file, `${msg}\n`).catch(() => {});
@@ -317,4 +347,4 @@ class GameConsole {
   }
 }
 
-module.exports = { GameConsole, CONSOLE_FILE: FILE, consoleFile, headOf, engineLineForTests: engineLine };
+module.exports = { GameConsole, CONSOLE_FILE: FILE, consoleFile, headOf, engineLineForTests: engineLine, whyTextForTests: whyText };

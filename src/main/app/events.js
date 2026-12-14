@@ -16,6 +16,8 @@ function emit(channel, payloadIn) {
   // a first game may just have been downloaded: its textures can be used now
   const mcAssets = gameAssets.currentMcAssets();
   if (channel === 'instance:running' && mcAssets && !mcAssets.lastKey) mcAssets.recheck().catch(() => {});
+  // a benchmark run: how its game ended (a crash is a result too)
+  if (channel === 'instance:running' && payload && payload.running === false) require('./bench').onGameEnded(payload);
   if (!rendererReady) {
     // the window is asleep (or just waking up): keep what its page must still
     // hear about (a game that closed or crashed, a request to open something)

@@ -56,6 +56,14 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // Havi Hub's own log (only the copy that stays open writes it)
   applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
+  // The main process stalls (downloads, the window and the tray all wait on
+  // it): how long, in the log, to tell such a hang from a frozen page (window.js)
+  let tick = Date.now();
+  setInterval(() => {
+    const late = Date.now() - tick - 1000;
+    tick = Date.now();
+    if (late > 2000) applog.write('WARN', [`[main] busy for ${(late / 1000).toFixed(1)} s`]);
+  }, 1000).unref();
   app.on('second-instance', (event, argv) => {
     if (launchFromArgs(argv) || openPackFromArgs(argv)) return;
     showWindow();

@@ -46,7 +46,7 @@ const mb = (bytes) => (bytes / 1024 / 1024).toLocaleString(getLanguage() === 'en
 
 // The window's own bar: the welcome covers the app's, so it brings one
 function WindowBar() {
-  const { maximized } = useApp();
+  const { maximized, appState } = useApp();
   return (
     <div className="titlebar welcome-bar">
       <div className="titlebar-left">
@@ -55,9 +55,11 @@ function WindowBar() {
       </div>
       <div className="titlebar-drag" />
       <div className="titlebar-controls">
-        <button className="tb-ctl" onClick={() => call('app.window', 'minimize')} title={t('Minimizar')}>
-          <Icon name="minimize" size={16} />
-        </button>
+        {appState && appState.canMinimize === false ? null : (
+          <button className="tb-ctl" onClick={() => call('app.window', 'minimize')} title={t('Minimizar')}>
+            <Icon name="minimize" size={16} />
+          </button>
+        )}
         <button className="tb-ctl" onClick={() => call('app.window', 'maximize')} title={maximized ? t('Restaurar') : t('Maximizar')}>
           <Icon name={maximized ? 'restore' : 'maximize'} size={15} />
         </button>

@@ -79,6 +79,21 @@ test('a start that failed says so', async () => {
     await gc.end('pack', { kind: 'crash', file: 'crash-reports/crash-1.txt' });
     const all = fs.readFileSync(await gc.fileFor('pack'), 'utf8');
     assert.match(all, /\[Havi Hub\/ERROR\]: El juego se cerró por un error\. Detalles en: crash-reports\/crash-1\.txt/);
+    // one that never ran: why (the engine's Java check), then that it failed
+    await gc.start('pack', {});
+    await gc.end('pack', { kind: 'failed', code: 1, why: { kind: 'incompatible', java: '/usr/lib/jvm/java-17/bin/java', have: 17, accepted: [8] } });
+    let text = fs.readFileSync(await gc.fileFor('pack'), 'utf8');
+    assert.match(text, /\[Havi Hub\/ERROR\]: El motor no aceptó Java 17 \(\/usr\/lib\/jvm\/java-17\/bin\/java\): esta versión solo se inicia con Java 8\./);
+    assert.match(text, /\[Havi Hub\/ERROR\]: El juego no llegó a iniciar\.$/m);
+    // nobody knows why: it says so, and that latest.log is an old one
+    await gc.start('pack', {});
+    await gc.end('pack', { kind: 'failed', code: 1, why: null });
+    text = fs.readFileSync(await gc.fileFor('pack'), 'utf8');
+    assert.match(text, /no dijo por qué\. El juego no llegó a correr: el latest\.log/);
+    // an error from before the engine ran (a Java download that failed) is shown as it is
+    await gc.start('pack', {});
+    await gc.end('pack', { kind: 'failed', error: 'No se pudo descargar Java 8.' });
+    assert.match(fs.readFileSync(await gc.fileFor('pack'), 'utf8'), /\[Havi Hub\/ERROR\]: No se pudo descargar Java 8\./);
   } finally {
     await fsp.rm(base, { recursive: true, force: true });
   }

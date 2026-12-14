@@ -368,5 +368,5 @@ test('key bindings: modern names, LWJGL 2 codes for 1.12 and older', async () =>
   assert.match(text, /^key_key\.inventory:key\.keyboard\.e$/m, 'not customized: untouched');
   const drop = /^key_key\.drop:(.+)$/m.exec(text)[1];
   assert.equal(drop, keyForOptions('key.keyboard.x', target.mcVersion));
-  assert.match(text, /^key_key\.sneak:/m, 'sneak default from Havi Hub written');
+  assert.doesNotMatch(text, /^key_key\.(sneak|sprint):/m, "Havi Hub has no keys of its own: Minecraft's stay");
 });
