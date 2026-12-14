@@ -108,6 +108,23 @@ test('a mod that loads code from the web, sends to a webhook and reads browsers:
   assert.ok(r.packages.includes('com.evil'));
 });
 
+// Crash Assistant's settings name "Discord/GitHub" twice in their texts:
+// words, not Discord's folder (where its tokens are), which is a path
+test('Discord named in a text is not its folder', async () => {
+  const f = path.join(tmp, 'texts.jar');
+  await jar(f, {
+    'fabric.mod.json': JSON.stringify({ id: 'texts', version: '1.0' }),
+    'a/Config.class': classFile('a/Config', { strings: ['Discord/GitHub', 'Notifies if in your community (Discord/GitHub) piracy is not supported.', 'If you have some long text in the discord/github name', 'lunarclient'] }),
+  });
+  assert.ok(!(await inspect(f)).signs.includes('stealer'));
+  const g = path.join(tmp, 'grab.jar');
+  await jar(g, {
+    'fabric.mod.json': JSON.stringify({ id: 'grab', version: '1.0' }),
+    'a/Grab.class': classFile('a/Grab', { strings: ['/.config/discord/Local State', 'AppData/Roaming/discordcanary/'] }),
+  });
+  assert.ok((await inspect(g)).signs.includes('stealer'));
+});
+
 test('what ordinary mods do is not malware: local class loaders, links, one browser name', async () => {
   const f = path.join(tmp, 'ok.jar');
   await jar(f, {

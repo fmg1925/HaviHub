@@ -126,6 +126,22 @@ test('a game\'s record: each thing done, by the mod whose code did it', async ()
     assert.deepEqual(fs.readdirSync(gameDir).filter((f) => f === 'havihub-benchmark'), []);
     assert.equal((await act.list('p')).length, 1);
     assert.equal(modOf(['org.other.X'], new Map()), null);
+    // a library's helper called by the mod that needs it: that mod's
+    const idx = new Map([
+      ['io.github.cdagaming.unicore.utils', [{ file: 'UniLib.jar', name: 'UniLib' }]],
+      ['com.gitlab.cdagaming.craftpresence.core.integrations.discord.assets', [{ file: 'CraftPresence.jar', name: 'CraftPresence' }]],
+      ['net.fabricmc.fabric.impl.event', [{ file: 'fabric-api.jar', name: 'Fabric API' }]],
+      ['com.mod.b', [{ file: 'b.jar', name: 'B' }]],
+    ]);
+    idx.needs = new Map([
+      ['CraftPresence.jar', new Set(['UniLib.jar'])],
+      ['b.jar', new Set(['fabric-api.jar'])],
+    ]);
+    assert.equal(modOf(['io.github.cdagaming.unicore.utils.UrlUtils', 'io.github.cdagaming.unicore.utils.FileUtils', 'com.gitlab.cdagaming.craftpresence.core.integrations.discord.assets.DiscordAssetUtils'], idx).name, 'CraftPresence');
+    // a mod's handler called by a library's event: still the mod's
+    assert.equal(modOf(['com.mod.b.Handler', 'net.fabricmc.fabric.impl.event.Invoker'], idx).name, 'B');
+    // without the dependency, the first one
+    assert.equal(modOf(['com.mod.b.Handler', 'io.github.cdagaming.unicore.utils.UrlUtils'], idx).name, 'B');
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
