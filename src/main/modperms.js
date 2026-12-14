@@ -19,7 +19,6 @@
 // the platforms.
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
-const yauzl = require('yauzl');
 
 // The permissions, in the order the profile's options show them.
 // platforms: where the sandbox can keep it from the game (Windows' sandbox
@@ -141,6 +140,8 @@ const MAX_NESTED = 64 * 1024 * 1024;
 const MAX_DEPTH = 3;
 
 function openBuffer(buf) {
+  // (loaded here: the list of permissions needs nothing installed)
+  const yauzl = require('yauzl');
   return new Promise((resolve, reject) => yauzl.fromBuffer(buf, { lazyEntries: true, decodeStrings: true, strictFileNames: false }, (e, z) => (e ? reject(e) : resolve(z))));
 }
 
