@@ -4,6 +4,7 @@
 // controls, then one wide row per project with its stats and an Install button.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Button, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -85,6 +86,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, is
           {p.author ? <span className="ac-by">| {t('por {a}', { a: p.author })}</span> : null}
         </div>
         <p className="ac-desc">{p.description}</p>
+        <ModNotes item={p} />
         {p.categories && p.categories.length ? (
           <div className="ac-cats">
             {p.categories.slice(0, 4).map((c) => (

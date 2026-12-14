@@ -1,6 +1,7 @@
 // Browse: search CurseForge / Modrinth / both with filters, install into an instance.
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Button, Tabs, Pills, Select, Spinner, Empty, SourceBadge, Checkbox, useDebounced, SearchInput, EnvBadge } from '../components/ui.jsx';
 import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -22,6 +23,7 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, a
         </div>
         <p className="proj-desc">{p.description}</p>
         <div className="proj-meta">
+          <ModNotes item={p} />
           {p.type === 'mod' && p.env ? <EnvBadge env={p.env} compact /> : null}
           <span>
             <Icon name="download" size={16} />

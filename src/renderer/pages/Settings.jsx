@@ -492,7 +492,7 @@ export default function Settings() {
           {section === 'privacy' ? (
             <>
               <h1>{t('Privacidad')}</h1>
-              <Section desc={t('Havi Hub no envía estadísticas ni datos de uso, y no tiene servidores propios: tus cuentas, perfiles y ajustes quedan en tu PC. Se conecta solo a: Microsoft y Mojang (cuentas, skins y archivos del juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (versiones del motor), los servidores de Minecraft que agregas o abres, y las redes de Havikun que se muestran en Inicio.')}>
+              <Section desc={t('Havi Hub no envía estadísticas ni datos de uso, y no tiene servidores propios: tus cuentas, perfiles y ajustes quedan en tu PC. Se conecta solo a: Microsoft y Mojang (cuentas, skins y archivos del juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (versiones del motor y, una vez al día, la lista de avisos sobre mods), los servidores de Minecraft que agregas o abres, y las redes de Havikun que se muestran en Inicio.')}>
                 <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
                   {t('Ver la política de privacidad')}
                 </button>

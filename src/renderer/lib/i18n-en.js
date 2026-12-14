@@ -2307,5 +2307,20 @@ export default {
  "Red del juego": "Game network",
  "Se aplica la próxima vez que abras el perfil.": "Applies the next time you open the profile.",
  "elegida para este perfil": "chosen for this profile",
- "la de Ajustes → Privacidad": "the one in Settings → Privacy"
+ "la de Ajustes → Privacidad": "the one in Settings → Privacy",
+ "Abandonado": "Abandoned",
+ "Anuncios": "Ads",
+ "Aviso": "Note",
+ "Avisos escritos a mano por Havi Hub, cada uno con su fuente. No impiden instalar ni usar el mod.": "Notes written by hand by Havi Hub, each with its source. They don't stop you from installing or using the mod.",
+ "Avisos sobre {mod}": "Notes about {mod}",
+ "Hay que configurarlo": "Needs configuring",
+ "Incompatible": "Incompatible",
+ "Malware": "Malware",
+ "Puede dañar mundos": "Can damage worlds",
+ "Telemetría": "Telemetry",
+ "Usa mucha memoria": "Uses a lot of memory",
+ "Usa mucho procesador": "Uses a lot of CPU",
+ "Ver la fuente": "See the source",
+ "con {mods}": "with {mods}",
+ "Havi Hub no envía estadísticas ni datos de uso, y no tiene servidores propios: tus cuentas, perfiles y ajustes quedan en tu PC. Se conecta solo a: Microsoft y Mojang (cuentas, skins y archivos del juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (versiones del motor y, una vez al día, la lista de avisos sobre mods), los servidores de Minecraft que agregas o abres, y las redes de Havikun que se muestran en Inicio.": "Havi Hub sends no statistics or usage data, and has no servers of its own: your accounts, profiles and settings stay on your PC. It only connects to: Microsoft and Mojang (accounts, skins and game files), Modrinth and CurseForge (search and downloads), GitHub and Prism Launcher (engine versions and, once a day, the list of notes about mods), the Minecraft servers you add or open, and Havikun's socials shown on Home."
 };

@@ -1,6 +1,7 @@
 // Content table for mods / resource packs / shaders / data packs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
+import ModNotes from '../../components/ModNotes.jsx';
 import { Button, IconButton, Toggle, Checkbox, Spinner, Empty, Select, EnvBadge, ExpandingSearch } from '../../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../../components/Menu.jsx';
 import { useApp } from '../../lib/store.jsx';
@@ -517,6 +518,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                           <strong title={item.description || item.name}>{item.name}</strong>
                           <small title={item.fileName}>{item.baseName}</small>
                         </span>
+                        <ModNotes item={item} title={item.name} compact />
                         {opening === item.fileName ? <Spinner size={18} /> : null}
                       </span>
                       {cols.action ? <span className="cell-action">{actionOf(item)}</span> : null}
@@ -583,6 +585,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                 </button>
                 <div className="ctile-body">
                   <strong className="ctile-name">{item.name}</strong>
+                  <ModNotes item={item} title={item.name} compact />
                   {author ? <span className="ctile-by">{t('Por {author}', { author })}</span> : <span className="ctile-by muted">{item.baseName}</span>}
                 </div>
               </div>
@@ -608,6 +611,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                       {item.name}
                     </button>
                     {author ? <span className="clist-by">{t('por {author}', { author })}</span> : null}
+                    <ModNotes item={item} title={item.name} />
                     {opening === item.fileName ? <Spinner size={16} /> : null}
                   </div>
                   <div className="clist-file">

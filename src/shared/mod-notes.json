@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "updated": "2026-12-14",
+  "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso lleva un enlace a su prueba. Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
+  "mods": [
+    {
+      "name": "Essential",
+      "match": {
+        "modrinth": [
+          "k2ZPuTBm",
+          "essential"
+        ],
+        "curseforge": [
+          "546670",
+          "essential-mod"
+        ],
+        "modId": [
+          "essential",
+          "essential-container"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "telemetry",
+          "severity": "warn",
+          "text": {
+            "es": "Según su política de privacidad, recoge datos de tu cuenta, tu cuenta de Minecraft (UUID), cuándo lo usas, tu zona horaria, idioma, resolución de pantalla y la configuración de tu equipo.",
+            "en": "By its privacy policy, it collects your account details, your Minecraft account (UUID), when you use it, your time zone, language, screen resolution and device settings."
+          },
+          "evidence": "https://essential.gg/privacy"
+        }
+      ]
+    },
+    {
+      "name": "ModListReporter",
+      "match": {
+        "modrinth": [
+          "xOj7FXwC",
+          "modlistreporter"
+        ],
+        "modId": [
+          "modlistreporter"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "telemetry",
+          "severity": "info",
+          "text": {
+            "es": "Envía la lista de tus mods y paquetes de recursos a cada servidor al que entras (si el servidor tiene su complemento).",
+            "en": "Sends the list of your mods and resource packs to every server you join (if the server has its plugin)."
+          },
+          "evidence": "https://modrinth.com/mod/modlistreporter"
+        }
+      ]
+    },
+    {
+      "name": "ClientBridge",
+      "match": {
+        "modrinth": [
+          "abEWwXBF",
+          "clientbridge"
+        ],
+        "modId": [
+          "clientbridge"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "telemetry",
+          "severity": "info",
+          "text": {
+            "es": "Envía la lista de tus mods activos a los servidores a los que entras (si el servidor tiene su complemento).",
+            "en": "Sends the list of your active mods to the servers you join (if the server has its plugin)."
+          },
+          "evidence": "https://modrinth.com/mod/clientbridge"
+        }
+      ]
+    }
+  ]
+}

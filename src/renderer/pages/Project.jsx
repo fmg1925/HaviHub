@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { renderBody } from '../lib/richText.js';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Button, Tabs, Spinner, Empty, SourceBadge, Select, EnvBadge } from '../components/ui.jsx';
 import { compareVersions } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
@@ -143,6 +144,7 @@ export default function Project() {
             {p.license ? <span>{p.license}</span> : null}
           </div>
           <p className="project-summary">{p.description}</p>
+          <ModNotes item={p} />
           <div className="row wrap">
             <SourceBadge source={p.source} />
             {p.type === 'mod' ? <EnvBadge env={p.env} /> : null}
