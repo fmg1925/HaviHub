@@ -380,6 +380,31 @@ Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hu
 
 El mismo clic derecho, en Explorar, Descubrir, el Inicio (diseño Modrinth) y Agregar contenido, también trae **Ver detalles**, **Instalar**, **Abrir en CurseForge/Modrinth** y **Copiar enlace**.
 
+### Avisos de los mods
+
+Algunos mods llevan etiquetas de aviso en su tarjeta, en Explorar, Descubrir, Agregar contenido, su página y la lista de mods del perfil: **Telemetría** (envía datos tuyos), **Anuncios**, **Usa mucho procesador**, **Usa mucha memoria**, **Incompatible**, **Puede dañar mundos**, **Abandonado** o **Hay que configurarlo**. Al pasar el ratón ves el aviso; con un clic, todos, cada uno con **Ver la fuente**. Son solo información: no impiden instalar ni usar el mod.
+
+La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-notes.json): cada aviso necesita una fuente que lo pruebe (el código del mod, su política de privacidad, una incidencia), y sin ella no se acepta. Havi Hub trae una copia y, una vez al día, busca una más nueva en GitHub (si no hay red, usa la suya). Para proponer un aviso, abre una solicitud de cambios que lo agregue con su fuente. El formato:
+
+```json
+{
+  "name": "Nombre del mod",
+  "match": { "modrinth": ["id", "slug"], "curseforge": ["id", "slug"], "modId": ["id del archivo"] },
+  "notes": [
+    {
+      "kind": "telemetry",
+      "severity": "warn",
+      "text": { "es": "Qué hace, en una o dos frases.", "en": "What it does, in a sentence or two." },
+      "evidence": "https://enlace-a-la-prueba"
+    }
+  ]
+}
+```
+
+- `kind`: `malware`, `corruption`, `telemetry`, `ads`, `incompatible` (con `"with": ["otro mod"]`), `cpu`, `memory`, `abandoned`, `needsConfig` u `other`.
+- `severity`: `danger` (rojo), `warn` (amarillo) o `info`.
+- Al cambiar la lista, sube `version` en uno: Havi Hub solo cambia a una lista con un número mayor.
+
 ### Instalar desde Descubrir (sin abrir un perfil)
 
 1. Presiona **Instalar** en un mod, shader, etc. En el diseño CurseForge, el botón aparece al pasar el mouse por la tarjeta.

@@ -1,6 +1,7 @@
 // Discover: featured carousel + rows, from CurseForge, Modrinth or both.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Button, Pills, Spinner, Empty, SourceBadge, Tabs } from '../components/ui.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
@@ -89,6 +90,7 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
             <span>
               <Icon name="history" size={16} /> {timeAgo(x.updated)}
             </span>
+            <ModNotes item={x} />
           </div>
         </div>
         <Button
@@ -185,6 +187,7 @@ function Row({ title, items, onOpen, onInstall, onContext, busy, onMore, mr }) {
                   <span className="muted small">
                     <Icon name="download" size={14} /> {formatCount(p.downloads)}
                   </span>
+                  <ModNotes item={p} compact />
                 </div>
               </div>
               <Button

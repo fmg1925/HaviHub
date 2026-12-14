@@ -217,6 +217,8 @@ async function initPrism() {
   };
   const isRunning = (id) => Boolean(services.launcher && (services.launcher.isRunning(id) || services.launcher.starting.has(id)));
   services.jarinfo = jars;
+  // Havi Hub's notes about mods (modnotes.js)
+  services.modnotes = new (require('../modnotes').ModNotes)({ cacheDir: path.join(app.getPath('userData'), 'cache') });
   services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning });
   services.security = new Security({
     content,
