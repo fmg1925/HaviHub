@@ -2415,5 +2415,11 @@ export default {
  "Su código roba datos, descarga y ejecuta programas o hace daño a propósito.": "Its code steals data, downloads and runs programs or does harm on purpose.",
  "Usa mucho procesador.": "It uses a lot of processor.",
  "Ver los avisos de sus mods": "See its mods' notes",
- "Ya no se actualiza ni se arreglan sus fallos.": "It's no longer updated and its bugs aren't fixed."
+ "Ya no se actualiza ni se arreglan sus fallos.": "It's no longer updated and its bugs aren't fixed.",
+ "Avisos escritos a mano por Havi Hub. No impiden instalar ni usar el mod.": "Notes written by hand by Havi Hub. They don't stop you from installing or using the mod.",
+ "Fuente (enlace https, opcional)": "Source (https link, optional)",
+ "Si hay algo que lo pruebe (una incidencia, un video, su página), pégalo. Si solo se ve al abrir el modpack, déjalo vacío. En GitHub la propuesta la lees antes de enviarla.": "If something proves it (an issue, a video, its page), paste it. If it only shows when you open the modpack, leave it empty. On GitHub you read the proposal before sending it.",
+ "Sin enlace: se ve al abrir el modpack.": "No link: it shows when you open the modpack.",
+ "Ver el modpack en CurseForge": "View the modpack on CurseForge",
+ "Ver el modpack en Modrinth": "View the modpack on Modrinth"
 };

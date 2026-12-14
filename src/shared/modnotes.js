@@ -117,7 +117,8 @@ function modEntry({ name, source, id, slug, modId, kind, severity, es, en, evide
   if (String(modId || '').trim()) match.modId = [String(modId).trim()];
   const text = { es: String(es || '').trim() };
   if (String(en || '').trim()) text.en = String(en).trim();
-  return JSON.stringify({ name: String(name || ''), match, notes: [{ kind, severity, text, evidence: String(evidence || '').trim() }] }, null, 2);
+  const link = String(evidence || '').trim();
+  return JSON.stringify({ name: String(name || ''), match, notes: [{ kind, severity, text, ...(link ? { evidence: link } : {}) }] }, null, 2);
 }
 
 module.exports.modEntry = modEntry;

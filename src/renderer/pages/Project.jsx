@@ -151,7 +151,7 @@ export default function Project() {
                 {t('Ver los avisos de sus mods')}
               </button>
             ) : null}
-            <button className="link-btn" onClick={() => app.openDialog(ProposeModNoteDialog, { item: { name: p.title, source: p.source, id: p.id, slug: p.slug } })}>
+            <button className="link-btn" onClick={() => app.openDialog(ProposeModNoteDialog, { item: { name: p.title, source: p.source, id: p.id, slug: p.slug }, pack: p.type === 'modpack' })}>
               {t('Proponer un aviso')}
             </button>
           </div>
