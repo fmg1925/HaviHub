@@ -8,6 +8,7 @@ const os = require('node:os');
 const { DIR_NAME } = require('../migrate');
 const { startWindowHelper } = require('../winhelper');
 const env = require('./env');
+const { canMinimize } = require('../util/desktop');
 
 function defaultDataDir() {
   return path.join(app.getPath('userData'), 'launcher');
@@ -111,4 +112,4 @@ function appIconBitmap(size) {
   }
 }
 
-module.exports = { defaultDataDir, engineDir, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap };
+module.exports = { defaultDataDir, engineDir, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap, canMinimize };

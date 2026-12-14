@@ -15,6 +15,7 @@ const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
+const { acceptedJavaMajors, skipsJavaCheck, javaProblem } = require('../prism/javacheck');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
@@ -35,6 +36,7 @@ const { defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitm
 const { keyMark, CF_BUILD_KEY } = require('./curseforge-key');
 const events = require('./events');
 const sandbox = require('./sandbox');
+const { usesMicrophone } = require('../sandbox');
 
 // the Microsoft app the engine signs in with: the person's own, if they set
 // one in Ajustes → Avanzado, or Havi Hub's
@@ -47,7 +49,7 @@ function msaClientIdNow() {
 // game (exe: the engine about to start it) the game sandbox. dir: another
 // data folder than Havi Hub's (the one of a Microsoft sign-in).
 let preparedKey = '';
-async function prepareEngineData(dir, { exe } = {}) {
+async function prepareEngineData(dir, { exe, id } = {}) {
   const c = state.config.get();
   const folders = state.sharing ? await state.sharing.activeDirs() : null;
   // the engine's own requests to CurseForge carry the same key as Havi Hub's
@@ -57,7 +59,7 @@ async function prepareEngineData(dir, { exe } = {}) {
   const mtime = async () => (await fsp.stat(cfgFile).catch(() => ({ mtimeMs: 0 }))).mtimeMs;
   // the sandbox's wrapper only before a game; at other times the wrapper
   // command is left as it is
-  const wrapper = !dir && exe ? await sandbox.wrapperFor(exe) : undefined;
+  const wrapper = !dir && exe ? await sandbox.wrapperFor(exe, { id, usesMicrophone: async (i) => usesMicrophone((await need('content').list(i, 'mods')).items) }) : undefined;
   const key = JSON.stringify([target, c.themePreset, c.palette, c.language, folders, msaClientIdNow(), keyMark(flameKey.value), wrapper, c.downloads]);
   if (!dir && preparedKey && preparedKey === `${key}|${await mtime()}`) return wrapper; // nothing changed since the last game
   const r = await prepareData(dir || state.ctx.dataDir, { palette: resolvePalette(c.themePreset, c.palette), language: engineLanguage(c.language, systemLocale()), folders, msaClientId: msaClientIdNow(), flameKey, sandbox: wrapper, downloads: c.downloads });
@@ -156,7 +158,7 @@ async function initPrism() {
     launcher: state.services && state.services.launcher ? state.services.launcher : new Launcher(() => state.ctx, events.emit, {
           engine: state.engine,
           prepare: async (exe, id) => {
-            const wrapper = await prepareEngineData(undefined, { exe });
+            const wrapper = await prepareEngineData(undefined, { exe, id });
             lastWrapper = wrapper || '';
             // a profile with its own wrapper command gets the sandbox too
             if (id) await sandbox.applyToInstance(await need('instances').locate(id), wrapper || '');
@@ -180,8 +182,14 @@ async function initPrism() {
             if (config.get().autoJava === false) return null;
             const inst = await need('instances').get(id);
             const instCfg = await IniFile.load(path.join(inst.root, 'instance.cfg'));
-            return javaInstaller.ensureFor(instCfg, inst.mcVersion);
+            // what the engine's own Java check will accept (javacheck.js)
+            const dataDir = state.ctx && state.ctx.dataDir;
+            const globalCfg = dataDir ? await IniFile.load(path.join(dataDir, 'prismlauncher.cfg')) : null;
+            const accepted = await acceptedJavaMajors(inst.root, dataDir);
+            return javaInstaller.ensureFor(instCfg, inst.mcVersion, { accepted, skipCheck: skipsJavaCheck(instCfg, globalCfg) });
           },
+          // a start that ended before the game ran: why, when it can be told
+          whyFailed: async (id) => javaProblem(await need('instances').locate(id), state.ctx && state.ctx.dataDir),
         }),
     modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit }),
     serverpack: new ServerPack({ instances, tasks }),

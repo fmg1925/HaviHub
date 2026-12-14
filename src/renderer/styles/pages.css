@@ -6531,3 +6531,228 @@ span.season-preset-state:not(.btn) {
 .hidden-project-text .muted {
   font-size: 13px;
 }
+
+/* ---------------------------------------------------------------- Rendimiento (BenchTab) */
+.bench-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+}
+.bench-card {
+  background: var(--surface);
+  border-radius: 2px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.bench-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+}
+.bench-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.bench-head h3 {
+  margin-right: auto;
+}
+.bench-text {
+  margin: 0;
+  color: var(--text2);
+  line-height: 1.45;
+}
+.bench-note {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.bench-warn {
+  color: var(--warning);
+}
+.bench-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text2);
+  font-size: 11px;
+  font-weight: normal;
+  vertical-align: middle;
+}
+.bench-series td {
+  background: var(--surface2);
+}
+.bench-series td small {
+  color: var(--text-muted);
+}
+.bench-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bench-live {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bench-stat {
+  background: var(--surface2);
+  border-radius: 3px;
+  padding: 8px 14px;
+  min-width: 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bench-stat span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.bench-stat b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.bench-table th,
+.bench-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-top: 1px solid var(--bg);
+  vertical-align: middle;
+}
+.bench-table thead th {
+  border-top: 0;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+.bench-table tbody tr:not(.bench-detail):hover {
+  background: var(--surface2);
+}
+.bench-name {
+  cursor: pointer;
+  min-width: 180px;
+}
+.bench-name b,
+.bench-name small {
+  display: block;
+}
+.bench-name small {
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.bench-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.bench-detail > td {
+  background: var(--surface2);
+}
+.bench-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bench-detail-body dl {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.bench-detail-body dl > div {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 10px;
+}
+.bench-detail-body dt {
+  color: var(--text-muted);
+}
+.bench-detail-body dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.bench-mods {
+  columns: 3 220px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.bench-mods small,
+.bench-compare small {
+  color: var(--text-muted);
+}
+.bench-chart {
+  display: flex;
+  gap: 8px;
+}
+.bench-axis-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 160px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.bench-plot {
+  flex: 1;
+  min-width: 0;
+}
+.bench-plot svg {
+  width: 100%;
+  height: 160px;
+  display: block;
+}
+.bench-axis-x {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+.bench-table td:first-child {
+  width: 34px;
+}
+.bench-grid {
+  stroke: var(--surface3);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.bench-compare th:first-child {
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.bench-compare td {
+  overflow-wrap: anywhere;
+}
+.bench-differs td {
+  color: var(--warning);
+}
+.bench-compare small.bench-better {
+  color: var(--success);
+}
+.bench-compare small.bench-worse,
+.bench-worse {
+  color: var(--danger);
+}
+.bench-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}

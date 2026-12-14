@@ -40,7 +40,7 @@ const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse']);
 function crumbsFor(route, app) {
   const inst = route.instanceId || route.id ? app.instances.find((i) => i.id === (route.instanceId || route.id)) : null;
   const TYPE = { modpack: t('Modpacks'), mod: t('Mods'), resourcepack: t('Resource Packs'), shader: t('Shaders'), datapack: t('Data Packs'), world: t('Mundos') };
-  const TAB = { worlds: t('Mundos'), logs: t('Registros'), screenshots: t('Capturas') };
+  const TAB = { worlds: t('Mundos'), logs: t('Registros'), screenshots: t('Capturas'), bench: t('Rendimiento') };
   switch (route.page) {
     case 'instance':
       return [{ label: t('Biblioteca'), to: { page: 'library' } }, { label: inst ? inst.name : route.id, to: { page: 'instance', id: route.id } }, ...(route.tab && TAB[route.tab] ? [{ label: TAB[route.tab] }] : [])];
@@ -142,9 +142,11 @@ function TitleBar() {
         </Popover>
       </div>
       <div className="mr-window">
-        <button className="mr-win-btn" onClick={() => call('app.window', 'minimize')} aria-label={t('Minimizar')}>
-          <Icon name="minimize" size={15} />
-        </button>
+        {app.appState && app.appState.canMinimize === false ? null : (
+          <button className="mr-win-btn" onClick={() => call('app.window', 'minimize')} aria-label={t('Minimizar')}>
+            <Icon name="minimize" size={15} />
+          </button>
+        )}
         <button className="mr-win-btn" onClick={() => call('app.window', 'maximize')} aria-label={maximized ? t('Restaurar') : t('Maximizar')}>
           <Icon name={maximized ? 'restore' : 'maximize'} size={14} />
         </button>

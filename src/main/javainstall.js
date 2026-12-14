@@ -164,18 +164,28 @@ class JavaInstaller {
 
   // Before starting a profile: the Java it needs, installed if missing, and
   // set on the profile. A Java the person chose stays, unless it is too old to
-  // run this Minecraft at all. One set up by Havi Hub or the engine for the
-  // version the profile had before (a clone moved to 26.x, say) follows the
-  // new version.
-  async ensureFor(cfg, mcVersion) {
-    const major = requiredJavaMajor(mcVersion);
-    if (!major) return null;
+  // run this Minecraft at all, or the engine would refuse it: its check only
+  // starts a Java its components accept (accepted, from javacheck.js: [8] for
+  // 1.14.2), unless the profile skips that check (skipCheck). One set up by
+  // Havi Hub or the engine for the version the profile had before (a clone
+  // moved to 26.x, say) follows the new version.
+  // Returns null (nothing changed) or { major, java, replaced }, replaced being
+  // { java, major } when a Java the person chose had to go.
+  async ensureFor(cfg, mcVersion, { accepted = [], skipCheck = false } = {}) {
+    const needed = requiredJavaMajor(mcVersion);
+    if (!needed) return null;
+    const allowed = skipCheck ? [] : accepted.filter((m) => Number.isInteger(m) && m > 0);
+    const fits = (have) => !have || !allowed.length || allowed.includes(have);
+    // the one to install: what Minecraft needs, when the engine accepts it
+    const major = !allowed.length || allowed.includes(needed) ? needed : Math.max(...allowed);
+    let replaced = null;
     if (cfg.get('OverrideJavaLocation', false) === true || String(cfg.get('OverrideJavaLocation', '')) === 'true') {
       const chosen = cfg.get('JavaPath', '');
       if (chosen && (await exists(chosen))) {
         const have = await majorAt(chosen);
         if (!(await this.managed(chosen))) {
-          if (!have || have >= major) return null;
+          if ((!have || have >= needed) && fits(have)) return null;
+          replaced = { java: chosen, major: have };
         } else if (have === major) return null;
       }
     }
@@ -188,7 +198,7 @@ class JavaInstaller {
       cfg.set('AutomaticJava', false);
       await cfg.save();
     }
-    return { major, java };
+    return { major, java, replaced };
   }
 }
 

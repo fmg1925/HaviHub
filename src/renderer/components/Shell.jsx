@@ -21,7 +21,7 @@ export function Logo({ size = 22 }) {
 }
 
 export function Titlebar() {
-  const { back, forward, history, maximized } = useApp();
+  const { back, forward, history, maximized, appState } = useApp();
   return (
     <div className="titlebar">
       <div className="titlebar-left">
@@ -36,9 +36,11 @@ export function Titlebar() {
       </div>
       <div className="titlebar-drag" />
       <div className="titlebar-controls">
-        <button className="tb-ctl" onClick={() => call('app.window', 'minimize')} title={t('Minimizar')}>
-          <Icon name="minimize" size={16} />
-        </button>
+        {appState && appState.canMinimize === false ? null : (
+          <button className="tb-ctl" onClick={() => call('app.window', 'minimize')} title={t('Minimizar')}>
+            <Icon name="minimize" size={16} />
+          </button>
+        )}
         <button className="tb-ctl" onClick={() => call('app.window', 'maximize')} title={maximized ? t('Restaurar') : t('Maximizar')}>
           <Icon name={maximized ? 'restore' : 'maximize'} size={15} />
         </button>

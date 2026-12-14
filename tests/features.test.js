@@ -75,6 +75,22 @@ test('a profile moved to a newer Minecraft gets the Java it needs, unless the pe
     cfg = await profile(mine21);
     assert.equal(await installer.ensureFor(cfg, '1.21.4'), null);
     assert.equal(cfg.get('JavaPath'), mine21);
+
+    // one the engine's own Java check would refuse (1.14.2 starts only with
+    // Java 8) gives way to Havi Hub's Java 8, and says which it replaced...
+    const java8 = await jre(path.join(own, 'temurin-8'), '1.8.0_472');
+    const mine17 = await jre(path.join(tmp, 'Program Files', 'MyJava17'), '17.0.13');
+    cfg = await profile(mine17);
+    const r = await installer.ensureFor(cfg, '1.14.2', { accepted: [8] });
+    assert.deepEqual(r, { major: 8, java: java8, replaced: { java: mine17, major: 17 } });
+    assert.equal(cfg.get('JavaPath'), java8);
+    // ...unless the profile skips that check
+    cfg = await profile(mine17);
+    assert.equal(await installer.ensureFor(cfg, '1.14.2', { accepted: [8], skipCheck: true }), null);
+    assert.equal(cfg.get('JavaPath'), mine17);
+    // a Java the engine accepts stays
+    cfg = await profile(mine21);
+    assert.equal(await installer.ensureFor(cfg, '1.21.4', { accepted: [21, 25] }), null);
   } finally {
     await fsp.rm(tmp, { recursive: true, force: true });
   }

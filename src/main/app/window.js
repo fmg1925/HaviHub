@@ -7,6 +7,7 @@ const env = require('./env');
 const applog = require('../applog');
 const events = require('./events');
 const tray = require('./tray');
+const { canMinimize } = require('./system');
 
 // How big everything is drawn. The size chosen in Settings is the one of a
 // window that fills the screen. A smaller window draws its contents a little
@@ -100,6 +101,17 @@ function createWindow(resume = null) {
   });
   const win = state.win;
   applog.watchPage(win.webContents);
+  // a window that stops answering (and answers again): in Havi Hub's log, to
+  // tell a frozen page from a busy main process (main.js) when it hangs
+  let frozenAt = 0;
+  win.on('unresponsive', () => {
+    frozenAt = Date.now();
+    applog.write('WARN', ['[window] not responding']);
+  });
+  win.on('responsive', () => {
+    applog.write('INFO', [`[window] responding again${frozenAt ? ` after ${Math.round((Date.now() - frozenAt) / 1000)} s` : ''}`]);
+    frozenAt = 0;
+  });
   win.once('ready-to-show', () => {
     if (resume && resume.maximized) state.win.maximize();
     state.win.show();
@@ -167,4 +179,13 @@ function createWindow(resume = null) {
   if (env.isDev) win.webContents.openDevTools({ mode: 'detach' });
 }
 
-Object.assign(module.exports, { createWindow, applyZoom, rezoom });
+// Minimize, where the desktop can (system.js canMinimize): elsewhere the window
+// would stay on the screen, frozen. Returns whether it was minimized.
+function minimizeWindow() {
+  const win = state.win;
+  if (!win || win.isDestroyed() || !canMinimize()) return false;
+  win.minimize();
+  return true;
+}
+
+Object.assign(module.exports, { createWindow, applyZoom, rezoom, minimizeWindow });
