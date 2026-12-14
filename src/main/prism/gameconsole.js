@@ -67,6 +67,10 @@ const TEXT = {
     whyIncompatible:
       'El motor no aceptó Java {have} ({java}): esta versión solo se inicia con Java {list}. Elige otra Java en Opciones del perfil, o activa "Ignorar comprobación de compatibilidad de Java".',
     whyMissing: 'La Java elegida no está: {java}. Elige otra en Opciones del perfil.',
+    whyVmOption:
+      'Java {have} ({java}) no arranca con la opción {option} de {where}: es de otra versión de Java. Quítala de ahí, o pon en este perfil sus propios argumentos sin ella (Opciones del perfil → Java y memoria → Argumentos de la JVM → Personalizado).',
+    whereOwn: 'los argumentos de Java de este perfil',
+    whereGlobal: 'los argumentos de Java globales (Ajustes → Java y memoria), que este perfil usa',
     whyUnknown:
       'El motor se detuvo antes de abrir Java y no dijo por qué. El juego no llegó a correr: el latest.log de la pestaña de registros es de una partida anterior. Para ver el motivo, activa "Abrir la consola al iniciar el juego" en Ajustes → Consola del juego e inícialo otra vez.',
   },
@@ -104,6 +108,10 @@ const TEXT = {
     whyIncompatible:
       'The launcher refused Java {have} ({java}): this version only starts with Java {list}. Choose another Java in Profile Options, or turn on "Skip Java compatibility check".',
     whyMissing: 'The chosen Java is not there: {java}. Choose another in Profile Options.',
+    whyVmOption:
+      "Java {have} ({java}) won't start with the option {option} in {where}: it belongs to another Java version. Remove it there, or give this profile its own arguments without it (Profile Options → Java and memory → JVM arguments → Custom).",
+    whereOwn: "this profile's Java arguments",
+    whereGlobal: 'the global Java arguments (Settings → Java and memory), which this profile uses',
     whyUnknown:
       'The launcher stopped before starting Java and did not say why. The game never ran, so the latest.log in the Logs tab is from an earlier game. To see the reason, turn on "Open the console when the game starts" in Settings → Game console and start it again.',
   },
@@ -119,6 +127,7 @@ const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === u
 function whyText(T, why) {
   if (why && why.kind === 'incompatible') return fill(T.whyIncompatible, { have: why.have, java: why.java, list: (why.accepted || []).join(', ') });
   if (why && why.kind === 'missing') return fill(T.whyMissing, { java: why.java });
+  if (why && why.kind === 'vmOption') return fill(T.whyVmOption, { have: why.have, java: why.java, option: why.option, where: why.own ? T.whereOwn : T.whereGlobal });
   return T.whyUnknown;
 }
 
