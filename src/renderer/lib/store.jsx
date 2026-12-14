@@ -468,7 +468,11 @@ export function AppProvider({ children }) {
             ? t('{name} no se pudo iniciar: esta versión solo se inicia con Java {list}, y el perfil usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
             : why && why.kind === 'missing'
               ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
-              : t('{name} no se pudo iniciar.', { name });
+              : why && why.kind === 'vmOption'
+                ? why.own
+                  ? t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java de este perfil.', { name, have: why.have, option: why.option })
+                  : t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java globales.', { name, have: why.have, option: why.option })
+                : t('{name} no se pudo iniciar.', { name });
         toast(text, { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
       }
     };

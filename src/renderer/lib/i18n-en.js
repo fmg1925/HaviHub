@@ -2393,5 +2393,7 @@ export default {
  "Ocultar": "Hide",
  "Ver los de todos los perfiles": "See every profile's",
  "argumentos propios": "own arguments",
- "variables propias": "own variables"
+ "variables propias": "own variables",
+ "{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java de este perfil.": "{name} couldn't start: Java {have} doesn't accept the option {option} in this profile's Java arguments.",
+ "{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java globales.": "{name} couldn't start: Java {have} doesn't accept the option {option} in the global Java arguments."
 };
