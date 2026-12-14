@@ -125,8 +125,17 @@ async function begin(id, inst, o, repeat, deps) {
     if (m && e.isFile()) await cleanup({ gameDir, run: m[1] }).catch(() => {});
   }
   for (const w of await benchworld.leftoverWorlds(gameDir).catch(() => [])) await benchworld.removeWorld(gameDir, w).catch(() => {});
+  await restoreRun(gameDir).catch(() => {});
+  pendingRestore.delete(id);
   await gamefs.writeFile(gameDir, path.join(dir, `${run}.control`), bench.controlText(o));
+  // the run's settings (unlimited FPS...) before what was measured is read;
+  // the mods that lower the FPS are paused after it (they count as the
+  // profile's: they do nothing to a game in front and in use)
+  const options = await runOptions(gameDir, inst.mcVersion).catch(() => null);
   const context = await gather(inst, deps).catch((e) => ({ profile: { id, name: inst.name, mcVersion: inst.mcVersion || '' }, error: String(e.message || e) }));
+  const paused = await pauseMods(gameDir, (context.mods || []).filter(bench.fpsLimiter)).catch(() => []);
+  if (paused.length) context.paused = paused.map((m) => ({ name: m.name, version: m.version }));
+  if (options || paused.length) await gamefs.writeFile(gameDir, path.join(dir, RESTORE_FILE), JSON.stringify({ options: options || {}, mods: paused.map((m) => m.file) }));
   active = { run, id, inst, gameDir, opts: { ...o }, startedAt: Date.now(), status: { phase: 'starting' }, context, launcher: deps.launcher, deps, world: null, repeat };
   emit('bench:status', publicStatus());
   try {
@@ -139,6 +148,8 @@ async function begin(id, inst, o, repeat, deps) {
     active = null;
     await cleanup(a).catch(() => {});
     if (a.world) await benchworld.removeWorld(gameDir, a.world).catch(() => {});
+    if (!deps.launcher.isRunning(id)) await restoreRun(gameDir).catch(() => {});
+    else pendingRestore.set(id, gameDir);
     emit('bench:status', null);
     throw e;
   }
@@ -148,6 +159,12 @@ async function begin(id, inst, o, repeat, deps) {
 
 // The engine tells how the game ended (launch.js): a crash is a result too
 function onGameEnded(p) {
+  // a run's game that stayed open after it: its settings go back now
+  if (p && pendingRestore.has(p.id) && !(active && active.id === p.id)) {
+    const gameDir = pendingRestore.get(p.id);
+    pendingRestore.delete(p.id);
+    restoreRun(gameDir).catch(() => {});
+  }
   if (!active || !p || p.id !== active.id || active.ended) return;
   active.ended = { crashed: Boolean(p.crashed), crash: p.crash && p.crash.file ? path.basename(String(p.crash.file)) : '', code: p.code === undefined ? null : p.code };
   if (!active.finishing) poll().catch(() => {});
@@ -270,6 +287,9 @@ async function finish(reason) {
       await closeGame(a);
       await benchworld.removeWorld(a.gameDir, a.world).catch(() => {});
     }
+    // the profile's own settings back: now, or when its game closes
+    if (!a.launcher.isRunning(a.id)) await restoreRun(a.gameDir).catch(() => {});
+    else pendingRestore.set(a.id, a.gameDir);
     next = Boolean(a.repeat && saved && result.end === 'complete' && !a.repeat.cancelled && a.repeat.index < a.repeat.total);
   } finally {
     await cleanup(a).catch(() => {});
@@ -296,6 +316,77 @@ async function closeGame(a) {
   a.launcher.stop(a.id);
   const until = Date.now() + CLOSE_WAIT;
   while (a.launcher.isRunning(a.id) && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+}
+
+// ------------------------------------------------------------ the run's settings
+// What a run changed in the profile: options.txt (bench.RUN_OPTIONS) and the
+// mods it paused (bench.fpsLimiter), kept in the benchmark folder until they
+// go back: also after Havi Hub closed mid-run (the next run of the profile
+// puts them back first)
+const RESTORE_FILE = 'run-restore.json';
+// profiles whose game stayed open after the run: id → game folder
+const pendingRestore = new Map();
+const MOD_FILE = /^[^/\\]+\.jar$/i;
+
+// options.txt with the run's settings; what changed, or null
+async function runOptions(gameDir, mcVersion) {
+  const file = path.join(gameDir, 'options.txt');
+  const st = await fsp.lstat(file).catch(() => null);
+  if (!st || !st.isFile()) return null;
+  const text = await gamefs.readText(gameDir, file, { max: 4 * 1024 * 1024 });
+  if (!text) return null;
+  const { text: next, changed } = bench.applyRunOptions(text, mcVersion);
+  if (!Object.keys(changed).length) return null;
+  await gamefs.writeFile(gameDir, file, next);
+  return changed;
+}
+
+// mods/x.jar → mods/x.jar.disabled (as the Mods tab disables one); the ones
+// paused
+async function pauseMods(gameDir, mods) {
+  const dir = path.join(gameDir, 'mods');
+  if (!mods.length || !(await gamefs.safeDir(gameDir, dir))) return [];
+  const done = [];
+  for (const m of mods) {
+    if (!MOD_FILE.test(String(m.file || ''))) continue;
+    const from = path.join(dir, m.file);
+    const st = await fsp.lstat(from).catch(() => null);
+    if (!st || !st.isFile() || (await fsp.lstat(`${from}.disabled`).catch(() => null))) continue;
+    await fsp.rename(from, `${from}.disabled`).then(() => done.push(m), () => {});
+  }
+  return done;
+}
+
+async function restoreRun(gameDir) {
+  const dir = path.join(gameDir, bench.DIR);
+  if (!(await gamefs.safeDir(gameDir, dir))) return;
+  const saved = path.join(dir, RESTORE_FILE);
+  const kept = await gamefs.readText(gameDir, saved, { max: 64 * 1024 });
+  if (kept === null || kept === undefined) return;
+  let r = null;
+  try {
+    r = JSON.parse(kept);
+  } catch {
+    /* broken: nothing to put back */
+  }
+  if (r && r.options && typeof r.options === 'object') {
+    const file = path.join(gameDir, 'options.txt');
+    const st = await fsp.lstat(file).catch(() => null);
+    const text = st && st.isFile() ? await gamefs.readText(gameDir, file, { max: 4 * 1024 * 1024 }) : null;
+    if (text) await gamefs.writeFile(gameDir, file, bench.restoreRunOptions(text, r.options));
+  }
+  // the paused mods back on (unless the user did something with them meanwhile)
+  const mods = path.join(gameDir, 'mods');
+  if (r && Array.isArray(r.mods) && (await gamefs.safeDir(gameDir, mods))) {
+    for (const f of r.mods) {
+      if (!MOD_FILE.test(String(f))) continue;
+      const to = path.join(mods, f);
+      const st = await fsp.lstat(`${to}.disabled`).catch(() => null);
+      if (st && st.isFile() && !(await fsp.lstat(to).catch(() => null))) await fsp.rename(`${to}.disabled`, to).catch(() => {});
+    }
+  }
+  await fsp.unlink(saved).catch(() => {});
+  if (!(await fsp.readdir(dir).catch(() => ['x'])).length) await fsp.rmdir(dir).catch(() => {});
 }
 
 // the run's files in the game folder (only plain files of its own folder)

@@ -2000,5 +2000,7 @@ export default {
  "código": "code",
  "media de {n}": "average of {n}",
  "semilla": "seed",
- "El medidor arrancó pero no encuentra el juego. Si Minecraft ya está abierto, el medidor no sabe leer esta versión: cancela la prueba.": "The meter started but can’t find the game. If Minecraft is already open, the meter can’t read this version: cancel the test."
+ "El medidor arrancó pero no encuentra el juego. Si Minecraft ya está abierto, el medidor no sabe leer esta versión: cancela la prueba.": "The meter started but can’t find the game. If Minecraft is already open, the meter can’t read this version: cancel the test.",
+ "Mientras mide, el juego va sin límite de FPS ni VSync, y los mods que bajan los FPS en segundo plano (Dynamic FPS, FPS Reducer) quedan en pausa. Al terminar, todo vuelve a estar como antes.": "While it measures, the game runs with no FPS cap or VSync, and mods that lower FPS in the background (Dynamic FPS, FPS Reducer) are paused. When it ends, everything goes back to how it was.",
+ "En pausa durante la prueba": "Paused during the test"
 };

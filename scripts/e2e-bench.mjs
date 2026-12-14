@@ -3,8 +3,9 @@
 // with their differences, a result's details, a series of the standard test
 // shown as its average, a warning when two different tests are compared,
 // and a start that is refused while the engine is already open (and leaves
-// no benchmark world behind). (scripts/bench-test.mjs measures the real
-// game; this checks the page.)
+// no benchmark world behind; the FPS cap and Dynamic FPS, lifted for the
+// run, are put back). (scripts/bench-test.mjs measures the real game; this
+// checks the page.)
 //   xvfb-run -a node scripts/e2e-bench.mjs [outDir] [curseforge|modrinth]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,20 @@ fs.mkdirSync(out, { recursive: true });
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-bench-'));
 const data = path.join(work, 'PrismLauncher');
 execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
+// the profile caps its FPS and has Dynamic FPS: a run lifts both, and puts
+// them back
+const profileDir = ['minecraft', '.minecraft'].map((d) => path.join(data, 'instances', '1.21.8 PVP', d)).find((d) => fs.existsSync(d));
+const optionsFile = path.join(profileDir, 'options.txt');
+const ownOptions = (fs.existsSync(optionsFile) ? fs.readFileSync(optionsFile, 'utf8').replace(/^(maxFps|enableVsync|inactivityFpsLimit):.*\n/gm, '') : 'version:4440\n') + 'maxFps:120\nenableVsync:true\ninactivityFpsLimit:"afk"\n';
+fs.writeFileSync(optionsFile, ownOptions);
+const dynamicFps = path.join(profileDir, 'mods', 'dynamic-fps-3.11.10+minecraft-1.21.8-fabric.jar');
+fs.mkdirSync(path.dirname(dynamicFps), { recursive: true });
+await new Promise((resolve, reject) => {
+  const zip = new (require('yazl').ZipFile)();
+  zip.addBuffer(Buffer.from(JSON.stringify({ schemaVersion: 1, id: 'dynamic_fps', version: '3.11.10', name: 'Dynamic FPS', environment: 'client' })), 'fabric.mod.json');
+  zip.end();
+  zip.outputStream.pipe(fs.createWriteStream(dynamicFps)).on('close', resolve).on('error', reject);
+});
 const userData = path.join(work, 'userdata');
 fs.mkdirSync(path.join(userData, 'benchmarks'), { recursive: true });
 fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, language: 'es', layout: LAYOUT, themePreset: LAYOUT === 'modrinth' ? 'modrinth' : 'forge' }));
@@ -164,6 +179,9 @@ try {
   await page.locator('button', { hasText: /^Medir$/ }).click();
   await page.waitForSelector('.bench-run', { timeout: 10000 });
   check('the run shows while the game starts', /Abriendo el juego/.test(await page.locator('.bench-run').innerText()));
+  const during = fs.readFileSync(optionsFile, 'utf8');
+  check('while it runs: unlimited FPS, no VSync, no idle cap', /^maxFps:260$/m.test(during) && /^enableVsync:false$/m.test(during) && /^inactivityFpsLimit:"minimized"$/m.test(during), during.replace(/\n/g, ' ').slice(-120));
+  check('and Dynamic FPS paused', !fs.existsSync(dynamicFps) && fs.existsSync(`${dynamicFps}.disabled`));
   await page.screenshot({ path: path.join(out, `bench-run-${LAYOUT}.png`) });
   await page.waitForSelector('.bench-run', { state: 'detached', timeout: 20000 });
   await page.waitForTimeout(500);
@@ -171,6 +189,8 @@ try {
   check('it ends saying why', /antes de que el medidor arrancara/.test(msg), msg.replace(/\s+/g, ' ').slice(0, 140));
   check('nothing saved', fs.readdirSync(path.join(userData, 'benchmarks')).length === runs.length, fs.readdirSync(path.join(userData, 'benchmarks')).join(' '));
   const gameDirs = ['minecraft', '.minecraft'].map((d) => path.join(data, 'instances', PROFILE, d));
+  check("afterwards the profile's own settings are back", fs.readFileSync(optionsFile, 'utf8') === ownOptions);
+  check('and Dynamic FPS is on again', fs.existsSync(dynamicFps) && !fs.existsSync(`${dynamicFps}.disabled`));
   check('and the game folder keeps nothing of it', gameDirs.every((d) => !fs.existsSync(path.join(d, 'havihub-benchmark'))));
   const worlds = gameDirs.flatMap((d) => (fs.existsSync(path.join(d, 'saves')) ? fs.readdirSync(path.join(d, 'saves')) : [])).filter((n) => n.startsWith('havihub-bench-'));
   check('nor its benchmark world', worlds.length === 0, worlds.join(' '));
