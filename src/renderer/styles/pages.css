@@ -7051,3 +7051,29 @@ span.season-preset-state:not(.btn) {
   gap: 8px;
   min-width: 0;
 }
+/* Performance tab: the profile's Java, memory and variables (LaunchSettings.jsx) */
+.launch-settings-head {
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  gap: 12px;
+}
+.launch-settings-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.launch-settings-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

@@ -9,6 +9,7 @@ import { call, on } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDateTime } from '../../lib/format.js';
 import LabPanel from './LabPanel.jsx';
+import { LaunchSettingsCard } from '../../components/LaunchSettings.jsx';
 
 const PHASES = {
   starting: () => t('Abriendo el juego…'),
@@ -212,6 +213,8 @@ export default function BenchTab({ instance, lab }) {
           </div>
         </section>
       )}
+
+      <LaunchSettingsCard instance={instance} disabled={mine} />
 
       <LabPanel instance={instance} focus={lab} />
 
