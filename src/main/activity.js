@@ -29,24 +29,31 @@ function newRun(now = new Date()) {
 }
 
 // Where a path is, for the page: the game's own folder, Java and the
-// system's files, or somewhere else of the person's
-function placeOf(target, { gameDir, javaHome, home }) {
+// system's files, or somewhere else of the person's. shared: the folders
+// every game reads from (Minecraft itself, its libraries and assets, in
+// Havi Hub's data folder), which count as the system's.
+function placeOf(target, { gameDir, javaHome, home, shared = [] }) {
   const t = String(target || '');
   const norm = (p) => path.resolve(p).toLowerCase();
   const tt = path.isAbsolute(t) ? norm(t) : norm(path.join(gameDir, t));
   const under = (dir) => dir && (tt === norm(dir) || tt.startsWith(norm(dir) + path.sep));
   if (under(gameDir)) return 'game';
   if (javaHome && under(javaHome)) return 'system';
+  if (shared.some(under)) return 'system';
   if (/^\/(proc|sys|dev|usr|lib|lib64|etc|run|nix|opt|bin|sbin)(\/|$)/.test(t) || /^[a-z]:\\windows\\/i.test(t)) return 'system';
   if (/^\/tmp(\/|$)/.test(t) || /\\temp\\/i.test(t)) return 'temp';
+  // where libraries put their native code before loading it (JNA, LWJGL)
+  if (/[\\/]\.cache[\\/](JNA|lwjgl)[\\/]|[\\/]\.lwjgl\d*[\\/]/i.test(t)) return 'temp';
   if (home && under(home)) return 'home';
   return 'other';
 }
 
 class Activity {
   // dir: <userData>/activity; content, instances (locate/getSettings), cache: jarinfo cache
-  constructor({ dir, content, instances, cache, agent }) {
+  constructor({ dir, content, instances, cache, agent, dataDir = () => '' }) {
     this.dir = dir;
+    // Havi Hub's data folder (the engine's: libraries, assets, Java…)
+    this.dataDir = dataDir;
     this.content = content;
     this.instances = instances;
     this.cache = cache;
@@ -120,7 +127,9 @@ class Activity {
       }
     }
     const index = await this.index(id).catch(() => new Map());
-    const where = { gameDir: p.gameDir, javaHome: '', home: require('node:os').homedir() };
+    const data = this.dataDir() || '';
+    const shared = data ? ['libraries', 'assets', 'versions', 'meta', 'java', 'cache'].map((d) => path.join(data, d)) : [];
+    const where = { gameDir: p.gameDir, javaHome: '', home: require('node:os').homedir(), shared };
     const merged = new Map();
     let dropped = 0;
     for (const r of reports) {
