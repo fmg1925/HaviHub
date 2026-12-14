@@ -83,6 +83,10 @@ if (!app.requestSingleInstanceLock()) {
     if (process.env.HAVIHUB_TEST_CF_KEY) await config.update({ curseforgeApiKey: process.env.HAVIHUB_TEST_CF_KEY });
     registerProtocol();
     await initPrism().catch((e) => console.error('initPrism', e));
+    // the games' questions about sites (Linux sandbox, app/firewall.js), and
+    // what an earlier run left of a profile passed over the network
+    if (process.platform === 'linux') require('./app/firewall').start().catch((e) => console.error('firewall', e.message));
+    require('./app/lan').cleanup().catch(() => {});
     // YouTube's player refuses to play ("error 153") when the page that embeds
     // it does not say who it is, and a page of an app has no address to give.
     // So the player's own requests say it for it: the app's identifier, the
@@ -135,6 +139,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     state.quitting = true;
     require('./app/discord-presence').shutdown();
+    require('./app/lan').stopShare().catch(() => {});
+    require('./app/lan').stopListening();
   });
   app.on('window-all-closed', () => {
     if (sleep.isAsleep() || BrowserWindow.getAllWindows().length) return; // put away in the tray, not closed

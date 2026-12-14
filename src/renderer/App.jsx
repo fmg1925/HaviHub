@@ -28,6 +28,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import TooltipLayer from './components/Tooltip.jsx';
 import WelcomeGate from './components/Welcome.jsx';
 import Tour from './components/Tour.jsx';
+import SafetyHost from './components/SafetyHost.jsx';
 import { needsWelcome } from './lib/welcome.js';
 import MrShell from './modrinth/MrShell.jsx';
 import MrHome from './modrinth/MrHome.jsx';
@@ -327,6 +328,7 @@ function Shell() {
   return (
     <>
       {tree}
+      <SafetyHost />
       <WelcomeGate after={app.config && app.config.welcomeDone ? <Tour /> : null} />
     </>
   );

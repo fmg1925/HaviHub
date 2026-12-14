@@ -8,6 +8,7 @@ import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDateTime } from '../../lib/format.js';
+import LabPanel from './LabPanel.jsx';
 
 const PHASES = {
   starting: () => t('Abriendo el juego…'),
@@ -73,7 +74,7 @@ function seriesResult(id, members) {
 const num = (v, d = 0) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(d));
 const java = (r) => r.java || (r.header && r.header['java.version']) || '?';
 
-export default function BenchTab({ instance }) {
+export default function BenchTab({ instance, lab }) {
   const app = useApp();
   const [available, setAvailable] = useState(true);
   const [status, setStatus] = useState(null);
@@ -97,9 +98,13 @@ export default function BenchTab({ instance }) {
 
   useEffect(() => {
     call('bench.available').then(setAvailable).catch(() => setAvailable(false));
-    call('bench.status').then(setStatus).catch(() => {});
+    call('bench.status')
+      .then((s) => setStatus(s && s.internal ? null : s))
+      .catch(() => {});
     load();
     const off1 = on('bench:status', (s) => {
+      // (Havi Hub's own tests, app/lab.js, show in their panel)
+      if (s && s.internal) return setStatus(null);
       if (s && s.phase === 'finished') {
         setStatus(null);
         if (s.reason === 'repeat-failed') app.toast(t('La siguiente prueba de la serie no pudo empezar: {error}', { error: s.error || '?' }), { type: 'error' });
@@ -207,6 +212,8 @@ export default function BenchTab({ instance }) {
           </div>
         </section>
       )}
+
+      <LabPanel instance={instance} focus={lab} />
 
       <section className="bench-card">
         <div className="bench-head">

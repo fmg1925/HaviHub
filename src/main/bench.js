@@ -46,8 +46,9 @@ function newRunId(now = new Date()) {
 const validRun = (id) => typeof id === 'string' && /^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$/.test(id);
 
 // what the agent reads: "auto|manual <warm-up s> <length s>" (+ " start"/" stop")
+// ("menu": Havi Hub's own tests, app/lab.js: the game counts once it draws)
 function controlText({ mode = 'auto', warmup = 10, length = 60, start = false, stop = false } = {}) {
-  const m = mode === 'manual' ? 'manual' : 'auto';
+  const m = mode === 'manual' || mode === 'menu' ? mode : 'auto';
   const w = Math.max(0, Math.min(600, Math.round(Number(warmup) || 0)));
   const l = Math.max(5, Math.min(3600, Math.round(Number(length) || 60)));
   return `${m} ${w} ${l}${start ? ' start' : ''}${stop ? ' stop' : ''}\n`;
