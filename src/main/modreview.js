@@ -11,6 +11,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { hashFile } = require('./util/hash');
 const { cleanText } = require('../shared/limits');
+const { indexNotes, notesFor } = require('../shared/modnotes');
 
 // (2: the rules of version 1 took the game's own files and some of the
 // system's lookups for what a mod did; what they found is dropped)
@@ -28,7 +29,7 @@ const WEB_PORTS = new Set([80, 443, 8080, 8443]);
 const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.dat|launcher_accounts|launcher_profiles\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient|\.feather[\\/]|microsoft_accounts|[\\/]discord(canary|ptb)?[\\/]|Google[\\/]Chrome|BraveSoftware|Opera Software|[\\/]\.mozilla[\\/]|Mozilla[\\/]Firefox|[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]keyrings[\\/]|[\\/]\.aws[\\/]|(havihub|Havi Hub)[\\/]config\.json$|accounts\.json$/i;
 // programs that only tell what the computer has (the graphics card, the
 // system's libraries): what mods like Sodium or C2ME ask, nothing to note
-const LOOKUPS = new Set(['lspci', 'ldconfig', 'ldconfig.real', 'uname', 'lsb_release', 'nvidia-smi', 'glxinfo', 'vulkaninfo', 'lscpu', 'getconf', 'sw_vers', 'system_profiler', 'systeminfo', 'systeminfo.exe']);
+const LOOKUPS = new Set(['lspci', 'ldconfig', 'ldconfig.real', 'ldd', 'id', 'uname', 'lsb_release', 'nvidia-smi', 'glxinfo', 'vulkaninfo', 'lscpu', 'getconf', 'sw_vers', 'system_profiler', 'systeminfo', 'systeminfo.exe']);
 // the code signs worth a note by themselves (jarinfo.js SIGNS, the 'high' ones)
 const CODE_SIGNS = {
   netload: { es: 'Su código descarga código de internet y lo ejecuta (como hacía fractureiser).', en: 'Its code downloads code from the internet and runs it (as fractureiser did).' },
@@ -109,6 +110,14 @@ function notesFromActivity(record, { home = os.homedir() } = {}) {
   return new Map([...byMod].map(([f, m]) => [f, [...m.values()]]));
 }
 
+// A connection note (net:<host> or net:<host>:<port>) to a server, or a
+// subdomain of one, that Havi Hub's list explains (its note's hosts)
+function explainedNet(id, hosts) {
+  if (!id.startsWith('net:') || !hosts.length) return false;
+  const host = id.slice(4).replace(/:\d+$/, '');
+  return hosts.some((h) => host === h || host.endsWith(`.${h}`));
+}
+
 // The notes the code of one jar gives (jarinfo.js signs)
 function notesFromSigns(signs) {
   return (signs || []).filter((s) => CODE_SIGNS[s]).map((s) => ({ id: `code:${s}`, kind: 'malware', severity: 'danger', text: CODE_SIGNS[s] }));
@@ -133,8 +142,10 @@ function matchOf(item) {
 
 class ModReview {
   // file: <userData>/mod-review.json; content: prism/content.js; cache: jarinfo cache
-  constructor({ file, content, cache, home = os.homedir(), now = () => Date.now() }) {
+  // known(): Havi Hub's list of notes (modnotes.js), whose servers are already explained
+  constructor({ file, content, cache, known = async () => null, home = os.homedir(), now = () => Date.now() }) {
     this.file = file;
+    this.known = known;
     this.content = content;
     this.cache = cache;
     this.home = home;
@@ -178,21 +189,29 @@ class ModReview {
       const { items } = await this.content.list(profileId, 'mods');
       const byFile = new Map(items.filter((i) => !i.isDir).map((i) => [i.baseName, i]));
       const found = notesFromActivity(record, { home: this.home });
+      const explained = await this.explainedHosts();
       // the worst signs in each mod's code, for every mod of the profile
+      // (and the ones its code no longer gives, after a better check: gone)
+      const scanned = new Map(); // file → the code notes it gives now
       if (this.cache) {
         for (const it of items) {
           if (it.isDir || !it.enabled || !/\.jar$/i.test(it.baseName)) continue;
           const sha1 = await hashFile(it.path, 'sha1').catch(() => null);
           const info = sha1 ? await this.cache.get(it.path, sha1).catch(() => null) : null;
           const notes = notesFromSigns(info && info.signs);
+          if (info) scanned.set(it.baseName, new Set(notes.map((n) => n.id)));
           if (notes.length) found.set(it.baseName, [...(found.get(it.baseName) || []), ...notes]);
         }
       }
       let added = 0;
       const at = this.now();
-      for (const [file, notes] of found) {
+      for (let [file, notes] of found) {
         const item = byFile.get(file);
         if (!item) continue;
+        // a server Havi Hub's list already explains for this mod
+        const hosts = explained(item);
+        notes = notes.filter((n) => !explainedNet(n.id, hosts));
+        if (!notes.length) continue;
         const key = item.modId ? `id:${item.modId.toLowerCase()}` : `file:${file.toLowerCase()}`;
         if (!data.mods[key] && Object.keys(data.mods).length >= MAX_MODS) continue;
         const mod = data.mods[key] || (data.mods[key] = { key, name: cleanText(item.name || file, 64), match: {}, notes: {} });
@@ -212,16 +231,39 @@ class ModReview {
           }
         }
       }
-      if (found.size) await this.save();
+      let dropped = 0;
+      for (const mod of Object.values(data.mods)) {
+        const now = mod.file && scanned.get(mod.file);
+        if (!now) continue;
+        for (const [id, n] of Object.entries(mod.notes)) {
+          if (id.startsWith('code:') && !now.has(id) && n.status === 'pending') {
+            delete mod.notes[id];
+            dropped++;
+          }
+        }
+      }
+      if (found.size || dropped) await this.save();
       return added;
     });
   }
 
-  // the mods with notes (dismissed ones only when asked for)
+  // item → the servers Havi Hub's list explains for it
+  async explainedHosts() {
+    const list = await Promise.resolve(this.known()).catch(() => null);
+    const idx = list ? indexNotes(list) : null;
+    return (item) => (idx ? notesFor(idx, item).flatMap((n) => n.hosts || []) : []);
+  }
+
+  // the mods with notes (dismissed ones only when asked for, and not the
+  // connections Havi Hub's list explains, found before it did)
   async list({ all = false } = {}) {
     const data = await this.load();
+    const explained = await this.explainedHosts();
+    const first = (m, k) => (m.match[k] || [])[0];
+    const asItem = (m) => ({ modId: first(m, 'modId'), source: m.match.modrinth ? 'modrinth' : 'curseforge', id: first(m, 'modrinth') || first(m, 'curseforge'), slug: (m.match.modrinth || m.match.curseforge || [])[1] });
+    const covered = (m, n) => explainedNet(n.id, explained(asItem(m)));
     return Object.values(data.mods)
-      .map((m) => ({ ...m, notes: Object.values(m.notes).filter((n) => all || n.status !== 'dismissed') }))
+      .map((m) => ({ ...m, notes: Object.values(m.notes).filter((n) => (all || n.status !== 'dismissed') && !covered(m, n)) }))
       .filter((m) => m.notes.length)
       .sort((a, b) => a.name.localeCompare(b.name));
   }

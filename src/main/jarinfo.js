@@ -14,7 +14,8 @@ const path = require('node:path');
 const yauzl = require('yauzl');
 const TOML = require('smol-toml');
 
-const VERSION = 1;
+// (2: Discord's folder only as a path, not "Discord/GitHub" in a text)
+const VERSION = 2;
 // how much of a jar is read: big jars (a whole library) are read in part
 const MAX_CLASS = 4 * 1024 * 1024;
 const MAX_TOTAL = 256 * 1024 * 1024;
@@ -158,7 +159,7 @@ const NET_METHODS = /^java\/net\/(URL\.(openConnection|openStream)|Socket\.(conn
 const CLASSLOAD = /^(java\/net\/URLClassLoader\.(<init>|newInstance)|java\/lang\/ClassLoader\.defineClass|java\/lang\/invoke\/MethodHandles\$Lookup\.defineClass|sun\/misc\/Unsafe\.define|jdk\/internal\/misc\/Unsafe\.define|java\/security\/SecureClassLoader\.defineClass)/;
 const WEBHOOK = /discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|hooks\.slack\.com\/services/i;
 const STEAL_STRONG = /Local Storage[\\/]leveldb|Login Data|Network[\\/]Cookies|wallet\.dat|launcher_accounts(_microsoft_store)?\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient[\\/]settings[\\/]game[\\/]accounts|\.feather[\\/]accounts|essential[\\/]microsoft_accounts/i;
-const STEAL_WEAK = /\bdiscord(canary|ptb)?\b[\\/]|Google[\\/]Chrome[\\/]User Data|BraveSoftware|Opera Software|Mozilla[\\/]Firefox[\\/]Profiles|launcher_profiles\.json|AppData[\\/]Roaming/i;
+const STEAL_WEAK = /[\\/.]discord(canary|ptb)?[\\/](?!api\/webhooks)|Google[\\/]Chrome[\\/]User Data|BraveSoftware|Opera Software|Mozilla[\\/]Firefox[\\/]Profiles|launcher_profiles\.json|AppData[\\/]Roaming/i;
 const SESSION = /\.(getAccessToken|getSessionId|method_1674|method_1675|func_148254_d|func_111286_b)$/;
 const EXEC = /^(java\/lang\/ProcessBuilder\.(start|<init>)|java\/lang\/Runtime\.exec)/;
 const ATTACH = /^(com\/sun\/tools\/attach\/|java\/lang\/instrument\/)/;
