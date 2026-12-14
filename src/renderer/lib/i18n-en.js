@@ -2341,5 +2341,6 @@ export default {
  "Se borran todos los avisos en revisión, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida.": "All notes in review are deleted, dismissed ones too. They come back if the mods do the same in another game.",
  "Vaciar los avisos detectados": "Clear the notes found",
  "Visto el {when}": "Seen on {when}",
- "Visto en {n} partidas, la última el {when}": "Seen in {n} games, last on {when}"
+ "Visto en {n} partidas, la última el {when}": "Seen in {n} games, last on {when}",
+ "Ya está instalado (desde {source})": "Already installed (from {source})"
 };

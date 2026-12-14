@@ -11,7 +11,7 @@ import { showInstallResult } from '../lib/actions.js';
 import { checkModPerms } from '../lib/sandboxPerms.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
-import { appendPage } from '../../shared/sameProject.js';
+import { appendPage, installedNameKeys, projectNameKeys } from '../../shared/sameProject.js';
 
 export const TYPE_TABS = () => [
   { value: 'modpack', label: t('Modpacks') },
@@ -161,7 +161,7 @@ export function useInstalled(instanceId, type, world) {
     // what has metadata, at once; then everything, also the files without
     // it (a modpack's), recognized by their hash, which can take a moment
     call('content.list', instanceId, kind, opts)
-      .then((r) => !gone && !full && setInstalled(new Set(r.items.filter((i) => i.meta).map((i) => `${i.meta.provider}:${i.meta.projectId}`))))
+      .then((r) => !gone && !full && setInstalled(new Set([...r.items.filter((i) => i.meta).map((i) => `${i.meta.provider}:${i.meta.projectId}`), ...r.items.flatMap(installedNameKeys)])))
       .catch(() => !gone && !full && setInstalled(new Set()));
     call('content.installedKeys', instanceId, kind, opts)
       .then((keys) => {
@@ -182,7 +182,8 @@ export function isInstalled(installed, p) {
   if (!p) return false;
   if (installed.has(`${p.source}:${p.id}`)) return true;
   if (p.alsoOn && installed.has(`${p.alsoOn.source}:${p.alsoOn.id}`)) return true;
-  return false;
+  // the same mod, installed from the other service or from a modpack
+  return projectNameKeys(p).some((k) => installed.has(k));
 }
 
 // Install a project: modpacks create a new instance, everything else goes into
