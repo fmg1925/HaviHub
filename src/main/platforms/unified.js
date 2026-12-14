@@ -21,7 +21,7 @@ const { alternativeUrl, blockedEntry } = require('./blocked');
 const { adoptUnknown, installedKeys } = require('./adopt');
 const { UserError, tr } = require('../../shared/usertext');
 const RANK = { release: 0, beta: 1, alpha: 2 };
-const { norm, isSameProject } = require('../../shared/sameProject');
+const { norm, isSameProject, installedNameKeys, projectNameKeys } = require('../../shared/sameProject');
 
 // ---------- helpers ----------
 function time(d) {
@@ -403,15 +403,20 @@ class Platforms {
       if (!byProject.has(key)) byProject.set(key, { provider: id.source, projectId: id.projectId, fileId: id.versionId, filename: file, name: file, metaFile: null });
     }
     let names = [];
-    if (kind === 'mods') {
-      try {
-        const { items } = await this.content.list(instance.id, kind, { world });
-        names = items.map((i) => ({ modId: norm(i.modId), name: norm(i.name), fileName: i.fileName, baseName: i.baseName }));
-      } catch {
-        names = [];
+    // what is installed, by name (shared/sameProject.js): key → the file
+    const byName = new Map();
+    const files = new Set();
+    try {
+      const { items } = await this.content.list(instance.id, kind, { world });
+      if (kind === 'mods') names = items.map((i) => ({ modId: norm(i.modId), name: norm(i.name), fileName: i.fileName, baseName: i.baseName }));
+      for (const i of items) {
+        files.add(String(i.baseName).toLowerCase());
+        for (const k of installedNameKeys(i)) if (!byName.has(k)) byName.set(k, i);
       }
+    } catch {
+      names = [];
     }
-    return { byProject, names, folder, indexDir };
+    return { byProject, names, byName, files, folder, indexDir };
   }
 
   async installOne({ source, projectId, versionId, instance, kind, world, title, result, seen, task, isDep, replaceFile }) {
@@ -451,6 +456,19 @@ class Platforms {
       proj = null;
     }
     const projTitle = (proj && proj.title) || title || file.filename;
+
+    // the same mod already here from the other service (or a modpack), or
+    // its very file: not a second copy (two copies of a mod stop the game,
+    // and two metadata files for one file made it change service each time)
+    if (!existing && !replaceFile) {
+      const same = projectNameKeys({ title: projTitle, slug: proj && proj.slug }).map((k) => idx.byName.get(k)).find(Boolean);
+      const sameFile = idx.files.has(file.filename.toLowerCase());
+      if (same || sameFile) {
+        const from = same && same.meta ? (same.meta.provider === 'curseforge' ? 'CurseForge' : same.meta.provider === 'modrinth' ? 'Modrinth' : '') : '';
+        result.skipped.push({ title: projTitle, reason: from ? tr('Ya está instalado (desde {source})', { source: from }) : tr('Ya está instalado') });
+        return;
+      }
+    }
 
     // its author doesn't let other apps download it: another allowed source, or it's fetched from CurseForge's own page (blocked.js)
     const fileUrl = file.url || (source === 'curseforge' ? await alternativeUrl(version, file) : null);

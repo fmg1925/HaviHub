@@ -10,6 +10,7 @@ const { curseforge } = require('./curseforge');
 const { hashFile, curseFingerprint } = require('../util/hash');
 const { writeMetadata } = require('../prism/content');
 const { isPlainFileName } = require('../util/safepath');
+const { installedNameKeys } = require('../../shared/sameProject');
 
 // what no platform knows is asked again after a day (a file just published
 // may not be listed yet); key: "path|size|mtime"
@@ -169,6 +170,8 @@ async function installedKeys(deps, instanceId, kind, opts = {}) {
   const keys = new Set(items.filter((i) => i.meta && i.meta.provider && i.meta.projectId).map((i) => `${i.meta.provider}:${i.meta.projectId}`));
   const found = await adoptUnknown(deps, instanceId, kind, { ...opts, items }).catch(() => new Map());
   for (const id of found.values()) keys.add(`${id.source}:${id.projectId}`);
+  // and by name, for the same mod from the other service (shared/sameProject.js)
+  for (const i of items) for (const k of installedNameKeys(i)) keys.add(k);
   return [...keys];
 }
 
