@@ -160,20 +160,28 @@ class Activity {
     return record;
   }
 
-  // package → [{ file, name }] of the profile's mods
+  // package → [{ file, name }] of the profile's mods; map.needs: file → the
+  // files (libraries) it needs (jarinfo.js dependents)
   async index(id) {
     const { items } = await this.content.list(id, 'mods');
     const map = new Map();
+    const infos = [];
     for (const it of items) {
       if (it.isDir || !/\.jar$/i.test(it.baseName)) continue;
       const sha1 = await hashFile(it.path, 'sha1').catch(() => null);
       if (!sha1) continue;
       const info = await this.cache.get(it.path, sha1).catch(() => null);
+      if (info) infos.push({ file: it.baseName, info });
       for (const pkg of (info && info.packages) || []) {
         if (!map.has(pkg)) map.set(pkg, []);
         const list = map.get(pkg);
         if (list.length < 4 && !list.some((x) => x.file === it.baseName)) list.push({ file: it.baseName, name: it.name || it.baseName });
       }
+    }
+    try {
+      map.needs = require('./jarinfo').dependents(infos).needs;
+    } catch {
+      map.needs = new Map();
     }
     return map;
   }
@@ -204,15 +212,21 @@ function safeId(id) {
   return s;
 }
 
-// the first class in the call that one of the profile's mods has
+// the first class in the call that one of the profile's mods has; but a
+// library's code called by a mod that needs it counts for that mod
+// (CraftPresence reaching Discord through UniLib's helpers is CraftPresence)
 function modOf(frames, index) {
+  let found = null;
   for (const c of frames) {
     const cls = c.split('$')[0];
     const pkg = cls.includes('.') ? cls.slice(0, cls.lastIndexOf('.')) : '';
     const list = index.get(pkg);
-    if (list && list.length) return list.length === 1 ? list[0] : { file: list[0].file, name: list.map((x) => x.name).join(' / ') };
+    if (!list || !list.length) continue;
+    const mod = list.length === 1 ? list[0] : { file: list[0].file, name: list.map((x) => x.name).join(' / ') };
+    if (!found) found = mod;
+    else if (mod.file !== found.file && index.needs && (index.needs.get(mod.file) || new Set()).has(found.file)) found = mod;
   }
-  return null;
+  return found;
 }
 
 module.exports = { Activity, placeOf, modOf, newRun };

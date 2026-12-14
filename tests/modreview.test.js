@@ -73,6 +73,8 @@ test('the game\'s own files and the system\'s lookups are not notes', () => {
         item({ kind: 'write', target: '/home/ana/.cache/JNA/temp/jna9545501881698152565.tmp', place: 'temp', file: 'c2me.jar' }),
         item({ kind: 'exec', target: '/sbin/ldconfig -p', file: 'c2me.jar' }),
         item({ kind: 'exec', target: 'lspci -vmm', file: 'sodium.jar' }),
+        item({ kind: 'exec', target: 'ldd --version', file: 'krypton.jar' }),
+        item({ kind: 'exec', target: 'id -u', file: 'crashassistant.jar' }),
       ],
     },
     { home },
@@ -176,4 +178,40 @@ test('a broken file starts empty, and two games ending together are both kept', 
   await Promise.all([r.fromActivity('p1', { items: [item({ kind: 'net', target: 'one.example.com:443', file: 'a.jar' })] }), r.fromActivity('p2', { items: [item({ kind: 'net', target: 'two.example.com:443', file: 'a.jar' })] })]);
   const fresh = new ModReview({ file: path.join(dir, 'mod-review.json'), content: null, cache: null, home });
   assert.equal((await fresh.list())[0].notes.length, 2);
+});
+
+test('a server Havi Hub\'s list explains for a mod is not noted again', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const items = [{ baseName: 'OneConfig.jar', name: 'OneConfig', modId: 'oneconfig', enabled: true, path: '/nope', meta: { provider: 'modrinth', projectId: 'AibBIVmj', slug: 'oneconfig' } }];
+  const known = { version: 3, mods: [{ name: 'OneConfig', match: { modrinth: ['aibbivmj'], modId: ['oneconfig'] }, notes: [{ kind: 'other', severity: 'info', text: { es: 'x' }, hosts: ['polyfrost.org'] }] }] };
+  const game = { items: [item({ kind: 'net', target: 'data-v2.polyfrost.org:443', file: 'OneConfig.jar' }), item({ kind: 'net', target: 'other.example.com:443', file: 'OneConfig.jar' })] };
+  // found before the list explained it: left out of the list
+  const before = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache: null, home });
+  await before.fromActivity('p', game);
+  assert.equal((await before.list())[0].notes.length, 2);
+  const r = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache: null, home, known: async () => known });
+  assert.deepEqual(
+    (await r.list())[0].notes.map((n) => n.id),
+    ['net:other.example.com'],
+  );
+  // and not noted again
+  const fresh = new ModReview({ file: path.join(dir, 'r2.json'), content: { list: async () => ({ items }) }, cache: null, home, known: async () => known });
+  assert.equal(await fresh.fromActivity('p', game), 1);
+});
+
+test('a sign its code no longer gives (a better check) leaves the review', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const jarFile = path.join(dir, 'ca.jar');
+  fs.writeFileSync(jarFile, 'x');
+  const items = [{ baseName: 'ca.jar', name: 'Crash Assistant', modId: 'crash_assistant', enabled: true, path: jarFile, meta: null }];
+  let signs = ['stealer'];
+  const cache = { get: async () => ({ signs }) };
+  const r = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache, home });
+  await r.fromActivity('p', { items: [] });
+  assert.deepEqual((await r.list())[0].notes.map((n) => n.id), ['code:stealer']);
+  signs = ['exec', 'native'];
+  await r.fromActivity('p', { items: [] });
+  assert.deepEqual(await r.list(), []);
 });

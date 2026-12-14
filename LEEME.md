@@ -403,6 +403,7 @@ La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-no
 
 - `kind`: `malware`, `corruption`, `telemetry`, `ads`, `incompatible` (con `"with": ["otro mod"]`), `cpu`, `memory`, `abandoned`, `needsConfig` u `other`.
 - `severity`: `danger` (rojo), `warn` (amarillo) o `info`.
+- `hosts` (opcional): los servidores a los que el aviso explica que se conecta el mod, como `["data-v2.polyfrost.org"]`. Sus conexiones a ellos (y a sus subdominios) ya no salen como avisos detectados en tu PC.
 - Al cambiar la lista, sube `version` en uno: Havi Hub solo cambia a una lista con un número mayor.
 
 **Avisos detectados en tu PC.** Si activas la **Actividad** de un perfil (pestaña **Seguridad**), al terminar cada partida Havi Hub mira lo que hizo cada mod y saca avisos por su cuenta:

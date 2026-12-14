@@ -36,9 +36,15 @@ function cleanNote(n) {
   const out = { kind: n.kind, severity: SEVERITIES.includes(n.severity) ? n.severity : 'info', text };
   const evidence = cleanUrl(n.evidence);
   if (evidence) out.evidence = evidence;
+  // the servers it explains (the mod's connections to them are not noted
+  // again on this computer: main/modreview.js)
+  if (Array.isArray(n.hosts)) {
+    const h = n.hosts.map((x) => String(x || '').toLowerCase()).filter((x) => /^[a-z0-9.-]{3,253}$/.test(x)).slice(0, 20);
+    if (h.length) out.hosts = h;
+  }
   // incompatible: with these mods (names, as written)
   if (Array.isArray(n.with)) {
-    const w = n.with.map((x) => cleanText(x, 64)).filter(Boolean).slice(0, 20);
+    const w = n.with.map((x) => cleanText(x, 64)).filter(Boolean).slice(0, 30);
     if (w.length) out.with = w;
   }
   return out;
