@@ -23,7 +23,8 @@ module.exports = {
   'bench.list': async () => bench.list(),
   'bench.get': async (run) => bench.get(String(run || '')),
   'bench.remove': async (run) => bench.remove(String(run || '')),
-  'bench.rename': async (run, label) => bench.rename(String(run || ''), label),
+  // run: a run's id, or the ids of a series' runs
+  'bench.rename': async (run, label) => bench.rename(Array.isArray(run) ? run.map((r) => String(r || '')) : String(run || ''), typeof label === 'string' ? label : ''),
   'bench.openFolder': async () => {
     await fsp.mkdir(bench.resultsDir(), { recursive: true });
     return shell.openPath(bench.resultsDir());

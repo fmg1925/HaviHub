@@ -161,6 +161,8 @@ async function initPrism() {
             lastWrapper = wrapper || '';
             // a profile with its own wrapper command gets the sandbox too
             if (id) await sandbox.applyToInstance(await need('instances').locate(id), wrapper || '');
+            // no Java agents in a sandboxed game (app/sandbox.js)
+            if (id && wrapper) await sandbox.checkJavaAgents(id, await need('instances').locate(id));
             // the game settings changed in Havi Hub (mouse sensitivity, FOV, volume…) into its options.txt
             if (id) await need('instances').syncGameSettings(id).catch(() => {});
           },
@@ -190,7 +192,7 @@ async function initPrism() {
           // a start that ended before the game ran: why, when it can be told
           whyFailed: async (id) => javaProblem(await need('instances').locate(id), state.ctx && state.ctx.dataDir),
         }),
-    modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit }),
+    modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit, content }),
     serverpack: new ServerPack({ instances, tasks }),
     meta: new Meta(path.join(app.getPath('userData'), 'cache'), () => state.metaUrl),
     importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),

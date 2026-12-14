@@ -277,16 +277,38 @@ test('a run: unlimited FPS, no VSync, no idle cap; afterwards the profile gets i
   const meanwhile = run.replace('enableVsync:false', 'enableVsync:true').replace('maxFps:260', 'maxFps:60');
   assert.match(bench.restoreRunOptions(meanwhile, changed), /^maxFps:60$/m);
   // what the profile already had isn't touched; Windows line ends stay
-  const crlf = 'maxFps:260\r\nenableVsync:false\r\n';
+  const crlf = 'maxFps:260\r\nenableVsync:false\r\nfullscreen:true\r\n';
   const r = bench.applyRunOptions(crlf, '1.20.1');
   assert.deepEqual(r.changed, {});
   assert.equal(r.text, crlf);
   // a version that has the idle cap but a file without it (Havi Hub wrote it): added, and removed after
-  const added = bench.applyRunOptions('version:999999\nmaxFps:260\nenableVsync:false\n', '1.21.4');
+  const added = bench.applyRunOptions('version:999999\nmaxFps:260\nenableVsync:false\nfullscreen:true\n', '1.21.4');
   assert.deepEqual(added.changed, { inactivityFpsLimit: [null, '"minimized"'] });
-  assert.equal(bench.restoreRunOptions(added.text, added.changed), 'version:999999\nmaxFps:260\nenableVsync:false\n');
+  assert.equal(bench.restoreRunOptions(added.text, added.changed), 'version:999999\nmaxFps:260\nenableVsync:false\nfullscreen:true\n');
   // what comes back from the game folder is checked: only these keys, one line each
   assert.equal(bench.restoreRunOptions('maxFps:260\n', { maxFps: ['30\nenableVsync:true', '260'], fov: ['1', '2'] }), 'maxFps:260\n');
+});
+
+test('a run fills the whole screen at its own resolution; afterwards the profile gets its window back', () => {
+  const text = 'version:3955\nfullscreen:false\nfullscreenResolution:1280x720@60:24\nrenderDistance:12\n';
+  const { text: run, changed } = bench.applyRunOptions(text, '1.21.1');
+  assert.match(run, /^fullscreen:true$/m);
+  assert.doesNotMatch(run, /fullscreenResolution/);
+  assert.deepEqual(changed.fullscreen, ['false', 'true']);
+  assert.deepEqual(changed.fullscreenResolution, ['1280x720@60:24', null]);
+  const back = bench.restoreRunOptions(run, changed);
+  assert.match(back, /^fullscreen:false$/m);
+  assert.match(back, /^fullscreenResolution:1280x720@60:24$/m);
+  // a resolution chosen in the game during the run stays
+  const chosen = bench.restoreRunOptions(`${run}fullscreenResolution:1920x1080@144:24\n`, changed);
+  assert.match(chosen, /^fullscreenResolution:1920x1080@144:24$/m);
+  assert.doesNotMatch(chosen, /1280x720/);
+  // a file without fullscreen gets it for the run, and loses it afterwards
+  const none = bench.applyRunOptions('maxFps:260\nenableVsync:false\n', '1.20.1');
+  assert.deepEqual(none.changed, { fullscreen: [null, 'true'] });
+  assert.equal(bench.restoreRunOptions(none.text, none.changed), 'maxFps:260\nenableVsync:false\n');
+  // only a plain value comes back
+  assert.equal(bench.restoreRunOptions('maxFps:260\n', { fullscreenResolution: ['a\nmaxFps:1', null] }), 'maxFps:260\n');
 });
 
 test('the mods that lower the FPS in the background are found, by id or name', () => {

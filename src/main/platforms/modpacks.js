@@ -14,6 +14,7 @@ const { IniFile } = require('../util/ini');
 const { safeName, uniqueDirName, exists, writeJson, readJson } = require('../util/fsx');
 const { gameDirOf, LOADER_UIDS } = require('../prism/instances');
 const { writeMetadata, readMetadata, readModInfo } = require('../prism/content');
+const { adoptUnknown } = require('./adopt');
 const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepath');
 const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
 const { hasSandbox, stripSandbox } = require('../sandbox');
@@ -52,7 +53,9 @@ async function modIdOf(file) {
 }
 
 class Modpacks {
-  constructor({ ctxProvider, instances, tasks, appConfig, emit }) {
+  constructor({ ctxProvider, instances, tasks, appConfig, emit, content }) {
+    // (to recognize the pack's files afterwards: adopt.js)
+    this.content = content || null;
     this.ctxProvider = ctxProvider;
     this.instances = instances;
     this.tasks = tasks;
@@ -266,6 +269,16 @@ class Modpacks {
     if (list.length && root) await writeJson(path.join(root, '.havihub-pack-excluded.json'), list).catch(() => {});
   }
 
+  // The pack's files that came without metadata (all of a .mrpack's, and the
+  // jars in its overrides) are recognized by their hash on Modrinth and
+  // CurseForge: the catalog shows them installed, and they can be updated.
+  // Offline, it happens later (the catalog asks again).
+  async adoptPackFiles(id, task) {
+    if (!this.content) return;
+    if (task) task.progress(0.95, tr('Reconociendo los mods del modpack…'));
+    for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) await adoptUnknown({ content: this.content, appConfig: this.appConfig }, id, kind).catch(() => {});
+  }
+
   async createShell({ name, mcVersion, loader, loaderVersion, group, iconPng, managed, managedType }) {
     const extra = {};
     if (managed) {
@@ -367,6 +380,7 @@ class Modpacks {
       await this.dropExcluded(game, skip, root);
       await this.instances.writeDefaultOptions(game);
       await this.recordPack(root, file, managed);
+      await this.adoptPackFiles(id, task);
       const keys = await this.packKeys(id, file, ['overrides/', 'client-overrides/'], packName);
       this.emit('instances:changed', {});
       return { id, failed, blocked: [], keys };
@@ -456,6 +470,7 @@ class Modpacks {
     await this.dropExcluded(game, skip, root);
     await this.instances.writeDefaultOptions(game);
     await this.recordPack(root, file, managed);
+    await this.adoptPackFiles(id, task);
     const keys = await this.packKeys(id, file, [overrides], packName);
     this.emit('instances:changed', {});
     return { id, blocked, failed, keys };

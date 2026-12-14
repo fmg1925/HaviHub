@@ -13,6 +13,32 @@ public class Probe {
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
     String line = in.readLine();
     System.out.println("stdin=" + (line == null ? "" : line));
+    // the rest of the engine's lines (a sandbox without web pages adds its proxy before "launch")
+    StringBuilder all = new StringBuilder(line == null ? "" : line);
+    for (int i = 0; i < 50 && line != null && !line.equals("launch"); i++) {
+      line = in.readLine();
+      if (line != null) all.append('|').append(line);
+    }
+    System.out.println("stdin-all=" + all);
+    // what the kernel says of this process: its system call filter (2: a
+    // filter), no_new_privs, its capabilities, and its cgroup
+    try (BufferedReader st = new BufferedReader(new FileReader("/proc/self/status"))) {
+      for (String l; (l = st.readLine()) != null; ) {
+        if (l.startsWith("Seccomp:")) System.out.println("status-seccomp=" + l.substring(8).trim());
+        if (l.startsWith("NoNewPrivs:")) System.out.println("status-nnp=" + l.substring(11).trim());
+        if (l.startsWith("CapEff:")) System.out.println("status-capeff=" + l.substring(7).trim());
+      }
+    } catch (Exception e) {
+      System.out.println("status-seccomp=" + e.getClass().getSimpleName());
+    }
+    try (BufferedReader cg = new BufferedReader(new FileReader("/proc/self/cgroup"))) {
+      System.out.println("cgroup=" + cg.readLine());
+    } catch (Exception e) {
+      System.out.println("cgroup=" + e.getClass().getSimpleName());
+    }
+    // a key of the person's for another service, in the environment
+    String token = System.getenv("GITHUB_TOKEN");
+    System.out.println("env-token=" + (token == null ? "none" : token));
     Map<String, String> files = new LinkedHashMap<>();
     Matcher m = Pattern.compile("\"(\\w+)\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(json);
     while (m.find()) files.put(m.group(1), m.group(2).replace("\\\\", "\\").replace("\\\"", "\""));
@@ -30,13 +56,14 @@ public class Probe {
     System.out.println("real-appdata=" + (appData == null ? "none" : projected(java.nio.file.Paths.get(appData, ".minecraft", "assets"))));
     System.out.println("real-tmp=" + projected(java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "mod-cache")));
     System.out.println("real-home=" + projected(java.nio.file.Paths.get(System.getProperty("user.home"), ".minecraft")));
-    Matcher p = Pattern.compile("\"port\":(\\d+)").matcher(json);
-    if (p.find()) {
+    for (String[] k : new String[][] {{"port", "loopback"}, {"webPort", "web"}}) {
+      Matcher p = Pattern.compile("\"" + k[0] + "\":(\\d+)").matcher(json);
+      if (!p.find()) continue;
       try (Socket s = new Socket()) {
         s.connect(new InetSocketAddress("127.0.0.1", Integer.parseInt(p.group(1))), 3000);
-        System.out.println("loopback=connected");
+        System.out.println(k[1] + "=connected");
       } catch (Exception e) {
-        System.out.println("loopback=" + e.getClass().getSimpleName());
+        System.out.println(k[1] + "=" + e.getClass().getSimpleName());
       }
     }
     System.out.flush();

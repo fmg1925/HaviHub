@@ -438,6 +438,8 @@ async function update(mp, id, versionId, task) {
     // an empty backup is taken out
     const left = await fsp.readdir(backup).catch(() => []);
     if (!left.length) await fsp.rm(backup, { recursive: true, force: true }).catch(() => {});
+    // the new version's files, recognized on the platforms (adopt.js)
+    if (mp.adoptPackFiles) await mp.adoptPackFiles(id, task).catch(() => {});
     mp.emit('instances:changed', {});
     return { id, from: managed.versionName || '', to: pack.managed.versionName || '', added: todo.length, removed, kept, failed: [], blocked, backup: left.length ? BACKUP : null };
   } finally {
