@@ -107,7 +107,16 @@ function settingsOf(config) {
   const allow = require('./modperms').cleanAllow(s.allow);
   // (a setting from before the network modes: on or off)
   const networkMode = NET_MODES.includes(s.networkMode) ? s.networkMode : s.network === false ? 'none' : 'all';
-  return { ...DEFAULTS, ...s, enabled, networkMode, network: networkMode !== 'none', limits: s.limits !== false, downloads: s.downloads === true, folders, off, allow };
+  // a profile's own network, instead of the general one (Opciones del perfil)
+  const netProfile = {};
+  for (const [id, m] of Object.entries(s.netProfile && typeof s.netProfile === 'object' ? s.netProfile : {})) if (id && NET_MODES.includes(m)) netProfile[id] = m;
+  return { ...DEFAULTS, ...s, enabled, networkMode, network: networkMode !== 'none', netProfile, limits: s.limits !== false, downloads: s.downloads === true, folders, off, allow };
+}
+
+// The network a profile's game gets: its own, or the general one
+function netModeOf(settings, id) {
+  const own = settings && settings.netProfile && id ? settings.netProfile[id] : null;
+  return NET_MODES.includes(own) ? own : (settings && settings.networkMode) || 'all';
 }
 
 // What every sandboxed game may read (ro) or change (rw), besides its own
@@ -574,7 +583,7 @@ fi
 // PROXY_PY) or 'none'; limits: the game's memory, tasks and processor
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
 // performance meter, the only Java agent allowed.
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', guard = '', proxy = '', limits = false, benchDir = '', netDir = '' }) {
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '' }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -585,6 +594,11 @@ function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], m
   // what linuxArgs hid, back for a profile given it (grantArgs)
   const back = (perm, v) => (extra[perm] && extra[perm].length ? `[ -n "$${v}" ] && set -- ${extra[perm].map(shq).join(' ')} "$@"\n` : '');
   const openDirs = open.map(shq).join(' ');
+  // the network of this game: the general one, or its profile's own
+  const byMode = (m) => Object.keys(netProfile).filter((id) => netProfile[id] === m && NET_MODES.includes(m)).sort();
+  const netCase = NET_MODES.filter((m) => byMode(m).length).map((m) => `  ${byMode(m).map(shq).join('|')}) netmode=${m} ;;`).join('\n');
+  const netSelect = `netmode=${NET_MODES.includes(netMode) ? netMode : 'all'}\n${netCase ? `case "\${INST_ID:-}" in\n${netCase}\nesac\n` : ''}`;
+  const anyGames = netMode === 'games' || byMode('games').length > 0;
   return `#!/bin/sh
 # Havi Hub: runs the game in a sandbox (bubblewrap). Written by Havi Hub at
 # every start; changes made here are lost.
@@ -612,7 +626,12 @@ for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do
     exit 1
   fi
 done
-${netMode === 'games' ? GAMES_SH(guard, proxy, netDir) : 'prpid=""\npdir=""\nproxyport=""\n'}# the Java being started (and the folder it really is in, behind links)
+# the network: everything, servers and LAN without web pages, or none
+# (Ajustes > Privacidad > Red, or the profile's own in Opciones del perfil)
+${netSelect}prpid=""
+pdir=""
+proxyport=""
+${anyGames ? `if [ "$netmode" = games ]; then\n${GAMES_SH(guard, proxy, netDir)}fi\n` : ''}# the Java being started (and the folder it really is in, behind links)
 java=""
 for a in "$@"; do
   case "$a" in */bin/java|*/bin/javaw) java="$a"; break ;; esac
@@ -907,6 +926,8 @@ if [ -n "$sc" ]; then
   fi
   set -- --seccomp 10 "$@"
 fi
+# no network at all: a network of its own, empty
+[ "$netmode" = none ] && set -- --unshare-net "$@"
 $scope ${shq(bwrap)} \\
   ${fixed} \\
   --ro-bind "$ireal" "$ireal" \\
@@ -1509,8 +1530,12 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 
 // ------------------------------------------------------------ Windows
 // The policy the helper reads: one "key<TAB>value" per line.
-function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera = [], limits = false, name = APPCONTAINER }) {
+// netOn / netOff: the profiles with a network of their own, different from
+// the general one ('games' is Linux only: it counts as the whole network)
+function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera = [], netOn = [], netOff = [], limits = false, name = APPCONTAINER }) {
   const lines = [`name\t${name}`, `net\t${network ? 1 : 0}`];
+  for (const id of netOn) lines.push(`neton\t${id}`);
+  for (const id of netOff) lines.push(`netoff\t${id}`);
   if (limits) lines.push('limits\t1');
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
@@ -1534,7 +1559,8 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     const user = os.userInfo();
     const files = await sandboxFiles(dir, { user, groupName: groupNameOf(user.gid) });
     await writeIfChanged(path.join(dir, WAYLAND_HELPER), WAYLAND_PY, 0o644);
-    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home, protect: [...protect, path.dirname(dir)], files });
+    // (the network is chosen in the script, by profile: netmode)
+    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: true, assetsDir, env, home, protect: [...protect, path.dirname(dir)], files });
     const shims = path.join(dir, 'bin');
     await fsp.mkdir(shims, { recursive: true });
     await writeIfChanged(path.join(shims, 'xdg-open'), OPEN_SHIM, 0o755);
@@ -1566,6 +1592,7 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
         wayland: path.join(dir, WAYLAND_HELPER),
         seccomp: filter,
         netMode: settings.networkMode,
+        netProfile: settings.netProfile || {},
         guard: path.join(dir, GUARD_HELPER),
         proxy: path.join(dir, PROXY_HELPER),
         limits: settings.limits,
@@ -1579,7 +1606,10 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
   if (platform === 'win32') {
     if (!helperExe) return '';
     const policy = path.join(dir, `${SANDBOX_NAME}.txt`);
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), limits: settings.limits }));
+    const own = settings.netProfile || {};
+    const netOn = Object.keys(own).filter((id) => own[id] !== 'none').sort();
+    const netOff = Object.keys(own).filter((id) => own[id] === 'none').sort();
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netOff, limits: settings.limits }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';
@@ -1629,6 +1659,7 @@ module.exports = {
   prefixOf,
   withSandbox,
   settingsOf,
+  netModeOf,
   allowedPaths,
   isInside,
   linuxArgs,

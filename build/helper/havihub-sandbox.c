@@ -73,6 +73,11 @@ static wchar_t *g_mic[MAX_OFF];
 static int g_micCount;
 static wchar_t *g_cam[MAX_OFF];
 static int g_camCount;
+// profiles with a network of their own (Opciones del perfil): with it, without it
+static wchar_t *g_netOn[MAX_OFF];
+static int g_netOnCount;
+static wchar_t *g_netOff[MAX_OFF];
+static int g_netOffCount;
 static wchar_t g_name[128] = L"HaviHub.GameSandbox";  // at most 40 characters
 static BOOL g_net = TRUE;
 // limits for the game's memory, processes and processor (policy "limits\t1")
@@ -198,6 +203,8 @@ static BOOL readPolicy(const wchar_t *file) {
       else if (!wcscmp(line, L"off") && g_offCount < MAX_OFF) g_off[g_offCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"mic") && g_micCount < MAX_OFF) g_mic[g_micCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"cam") && g_camCount < MAX_OFF) g_cam[g_camCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"neton") && g_netOnCount < MAX_OFF) g_netOn[g_netOnCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"netoff") && g_netOffCount < MAX_OFF) g_netOff[g_netOffCount++] = dupw(v, wcslen(v));
     }
     line = next;
   }
@@ -1282,6 +1289,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       if (!wcscmp(instId, g_mic[i])) useMic = TRUE;
     for (int i = 0; i < g_camCount; i++)
       if (!wcscmp(instId, g_cam[i])) useCam = TRUE;
+    // the profile's own network, instead of the general one
+    for (int i = 0; i < g_netOnCount; i++)
+      if (!wcscmp(instId, g_netOn[i])) g_net = TRUE;
+    for (int i = 0; i < g_netOffCount; i++)
+      if (!wcscmp(instId, g_netOff[i])) g_net = FALSE;
   }
 
   wchar_t *cmd = (wchar_t *)calloc(65536, sizeof(wchar_t));
