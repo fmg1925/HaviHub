@@ -11,13 +11,15 @@ import { call, on, platform } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDateTime, formatSize } from '../../lib/format.js';
 import { RISK_LABEL, PLACE_LABEL, signText } from '../../lib/safety.js';
+import { NET_LABEL, netModeOf, profileNetMode, sandboxOn } from '../../lib/sandbox.js';
+import * as actions from '../../lib/actions.js';
 
 export default function SafetyTab({ instance }) {
   return (
     <div className="bench-tab safety-tab">
       <UnknownMods instance={instance} />
       <Activity instance={instance} />
-      {platform === 'linux' ? <Sites instance={instance} /> : null}
+      <Network instance={instance} />
     </div>
   );
 }
@@ -170,6 +172,34 @@ function Activity({ instance }) {
         </>
       )}
     </section>
+  );
+}
+
+// the network this profile's game gets (its own, or the general one), and
+// with "servers and LAN only", the sites it asked for
+function Network({ instance }) {
+  const app = useApp();
+  const sb = (app.config && app.config.sandbox) || {};
+  if (!sandboxOn(sb) || (platform !== 'linux' && platform !== 'win32') || (sb.off || []).includes(instance.id)) return null;
+  const mode = netModeOf(sb, instance.id);
+  const own = profileNetMode(sb, instance.id);
+  return (
+    <>
+      <section className="bench-card">
+        <div className="bench-head">
+          <h3>
+            <Icon name="globe" size={20} /> {t('Red del juego')}
+          </h3>
+          <Button size="sm" onClick={() => actions.profileOptions(app, instance, 'launch')}>
+            {t('Cambiar')}
+          </Button>
+        </div>
+        <p className="bench-text">
+          <b>{NET_LABEL[mode]()}</b> · {own ? t('elegida para este perfil') : t('la de Ajustes → Privacidad')}
+        </p>
+      </section>
+      {platform === 'linux' && mode === 'games' ? <Sites instance={instance} /> : null}
+    </>
   );
 }
 

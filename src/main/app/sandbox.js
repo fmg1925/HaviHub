@@ -66,8 +66,8 @@ async function wrapperFor(exe, { id } = {}) {
   const st = await status();
   if (!st.available) throw unavailableError(st);
   // servers and LAN without web pages: Linux only (Landlock, ../sandbox.js)
-  if (s.networkMode === 'games' && process.platform !== 'linux') {
-    const e = new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux. Elige otra opción de red en Ajustes → Privacidad.');
+  if (sandbox.netModeOf(s, id) === 'games' && process.platform !== 'linux') {
+    const e = new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux. Elige otra opción de red en Ajustes → Privacidad o en las opciones del perfil.');
     e.code = 'SANDBOX_UNAVAILABLE';
     throw e;
   }

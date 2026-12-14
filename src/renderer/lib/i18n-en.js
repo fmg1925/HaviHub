@@ -2298,5 +2298,14 @@ export default {
  "Vaciar el historial de este perfil": "Empty this profile's history",
  "Vaciar el historial": "Empty the history",
  "Se borran todos los puntos de {name} y las copias que solo usaban ellos. El perfil no cambia.": "All of {name}'s points are deleted, along with the copies only they used. The profile doesn't change.",
- "Vaciar": "Empty"
+ "Vaciar": "Empty",
+ "Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Al iniciar).": "Each profile can have its own in its options (⋮ → Profile Options → On launch).",
+ "Como en Ajustes ({mode})": "As in Settings ({mode})",
+ "Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux.": "Keeping the game off web pages (servers and LAN only) only works on Linux.",
+ "Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux. Elige otra opción de red en Ajustes → Privacidad o en las opciones del perfil.": "Keeping the game off web pages (servers and LAN only) only works on Linux. Choose another network option in Settings → Privacy or in Profile Options.",
+ "Opción de red desconocida": "Unknown network option",
+ "Red del juego": "Game network",
+ "Se aplica la próxima vez que abras el perfil.": "Applies the next time you open the profile.",
+ "elegida para este perfil": "chosen for this profile",
+ "la de Ajustes → Privacidad": "the one in Settings → Privacy"
 };
