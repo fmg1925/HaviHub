@@ -198,6 +198,8 @@ Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo 
 
 La pestaña **Rendimiento** de un perfil mide cómo anda el juego, para comparar: dos modpacks, un mod más o uno menos, dos versiones de Java (por ejemplo **OpenJDK 25** contra **GraalVM 25**), otros ajustes de video o de memoria.
 
+Hay dos pruebas. La **Estándar** es igual en todos los perfiles: Havi Hub crea un mundo nuevo con una semilla fija, de día y sin lluvia, y la cámara vuela en modo espectador hacia el este generando terreno nuevo todo el tiempo. La semilla se eligió para que la ruta vaya sobre tierra (bosques, llanuras y colinas, casi sin mar) en las dos formas de generar el mundo: la de 1.14 a 1.17 y la de 1.18 en adelante (comprobada hasta la 1.21.4). Arriba, fuera de la vista, un corral con 150 animales le da al servidor el mismo trabajo cada vez. Calienta 10 s y mide 60 s; después cierra el juego y borra el mundo. Necesita Minecraft 1.14 o más nuevo, y los mods que cambian la generación del mundo (Biomes O' Plenty, Terralith…) cambian también el terreno. La **Libre** mide lo que hagas tú:
+
 1. Cierra los juegos que tengas abiertos (la medición abre el juego desde cero).
 2. Elige cuándo empieza: **Al entrar en un mundo** (de un jugador: mide también los TPS, y para si sales) o **Cuando yo diga** (con el botón **Empezar ahora**; sirve también en un servidor, pero ahí solo hay FPS).
 3. Elige el **calentamiento** (segundos sin medir mientras el mundo termina de cargar), la **duración** y, si quieres, un **nombre** («GraalVM 25», «sin Sodium»…). Pulsa **Medir**.
