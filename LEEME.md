@@ -405,6 +405,15 @@ La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-no
 - `severity`: `danger` (rojo), `warn` (amarillo) o `info`.
 - Al cambiar la lista, sube `version` en uno: Havi Hub solo cambia a una lista con un número mayor.
 
+**Avisos detectados en tu PC.** Si activas la **Actividad** de un perfil (pestaña **Seguridad**), al terminar cada partida Havi Hub mira lo que hizo cada mod y saca avisos por su cuenta:
+
+- se conectó a una web que no es de Minecraft ni de Microsoft: **Telemetría**;
+- se conectó a Modrinth, CurseForge o GitHub (suele ser para buscar actualizaciones), o a otro puerto: **Aviso**;
+- leyó o escribió archivos fuera de la carpeta del juego, o inició un programa: **Aviso**;
+- leyó contraseñas, cuentas o claves de otros programas, o su código tiene señales graves (descarga código y lo ejecuta, un webhook de Discord…): **Malware**.
+
+Quedan **en revisión** en **Ajustes → Privacidad → Avisos detectados en tu PC** y se ven en las tarjetas con borde discontinuo. Pueden ser normales para ese mod: **Descartar** los quita (y no vuelven aunque el mod lo repita); **Copiar para la lista** copia la entrada lista para `mod-notes.json`, y **Proponer en GitHub** abre una incidencia con ella, que lees antes de enviarla. En los dos casos falta la fuente (`evidence`) de cada aviso: lo que se mide en tu PC no enlaza a ningún sitio. En los textos, tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`. Nada se envía solo.
+
 ### Instalar desde Descubrir (sin abrir un perfil)
 
 1. Presiona **Instalar** en un mod, shader, etc. En el diseño CurseForge, el botón aparece al pasar el mouse por la tarjeta.

@@ -1,0 +1,140 @@
+// Notes about mods found on this computer (src/main/modreview.js): what a
+// recorded game gives each mod, kept in review, dismissed, and the entry
+// for Havi Hub's list
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { ModReview, notesFromActivity, notesFromSigns, tidyPath, isLocal } = require('../src/main/modreview');
+const { cleanNotes } = require('../src/shared/modnotes');
+
+const home = '/home/ana';
+const item = (o) => ({ n: 1, bytes: 0, ...o });
+
+test('what a recorded game gives each mod', () => {
+  const record = {
+    items: [
+      // Minecraft's own, this computer and the local network: nothing
+      item({ kind: 'net', target: 'sessionserver.mojang.com:443', file: 'a.jar' }),
+      item({ kind: 'net', target: 'login.live.com:443', file: 'a.jar' }),
+      item({ kind: 'net', target: '192.168.1.20:25565', file: 'a.jar' }),
+      item({ kind: 'net', target: '127.0.0.1:8080', file: 'a.jar' }),
+      // where updates come from: a note to review, not telemetry
+      item({ kind: 'net', target: 'api.modrinth.com:443', file: 'a.jar', n: 2, bytes: 4096 }),
+      // a web site: telemetry to review
+      item({ kind: 'net', target: 'stats.example.com:443', file: 'a.jar', n: 5, bytes: 2048 }),
+      item({ kind: 'net', target: 'game.example.net:25565', file: 'b.jar' }),
+      // files: the game's own and the system's are not counted
+      item({ kind: 'read', target: '/home/ana/.minecraft/x', place: 'game', file: 'a.jar' }),
+      item({ kind: 'read', target: '/usr/lib/libGL.so', place: 'system', file: 'a.jar' }),
+      item({ kind: 'read', target: '/home/ana/Documentos/notas.txt', place: 'home', file: 'b.jar' }),
+      item({ kind: 'read', target: '/home/ana/.config/google-chrome/Default/Login Data', place: 'home', file: 'b.jar' }),
+      item({ kind: 'read', target: '/home/ana/.ssh/id_ed25519', place: 'home', file: 'b.jar' }),
+      item({ kind: 'write', target: '/run/media/ana/USB/x.bin', place: 'other', file: 'b.jar' }),
+      item({ kind: 'exec', target: '/usr/bin/curl -s https://x', file: 'b.jar' }),
+      // nobody's mod (Minecraft or Java): nothing
+      item({ kind: 'net', target: 'evil.example.com:443', file: '' }),
+      // a host name that isn't one: left out
+      item({ kind: 'net', target: '<script>:443', file: 'a.jar' }),
+    ],
+  };
+  const found = notesFromActivity(record, { home });
+  const a = found.get('a.jar');
+  assert.deepEqual(
+    a.map((n) => [n.id, n.kind, n.severity]),
+    [
+      ['net:api.modrinth.com', 'other', 'info'],
+      ['net:stats.example.com', 'telemetry', 'warn'],
+    ],
+  );
+  assert.match(a[1].text.es, /stats\.example\.com durante la partida \(5 veces, 2 KB\)/);
+  const b = Object.fromEntries(found.get('b.jar').map((n) => [n.id, n]));
+  assert.equal(b['net:game.example.net:25565'].kind, 'other');
+  assert.equal(b['exec:curl'].text.es, 'Inició un programa: /usr/bin/curl');
+  assert.equal(b['read:sensitive'].kind, 'malware');
+  assert.equal(b['read:sensitive'].severity, 'danger');
+  assert.match(b['read:sensitive'].text.es, /~\/\.config\/google-chrome\/Default\/Login Data, ~\/\.ssh\/id_ed25519/);
+  assert.match(b['read:outside'].text.es, /\(1\), como ~\/Documentos\/notas\.txt/);
+  // the person's name doesn't go in the notes
+  assert.match(b['write:outside'].text.es, /\/run\/media\/<usuario>\/USB\/x\.bin/);
+  for (const n of found.get('b.jar')) assert.doesNotMatch(JSON.stringify(n.text), /ana\b/);
+  assert.equal(found.size, 2);
+});
+
+test('the code\'s worst signs only, and paths and hosts as they may be shown', () => {
+  assert.deepEqual(
+    notesFromSigns(['webhook', 'exec', 'obfuscated', 'netload']).map((n) => n.id),
+    ['code:webhook', 'code:netload'],
+  );
+  assert.equal(tidyPath('/home/ana/x', '/home/ana'), '~/x');
+  assert.equal(tidyPath('/home/anabel/x', '/home/ana'), '/home/anabel/x');
+  assert.equal(tidyPath('C:\\Users\\ana\\x', 'C:\\Users\\ana'), '~\\x');
+  for (const h of ['localhost', '10.0.0.2', '172.20.1.1', 'fe80::1', '::1', 'casa.local']) assert.ok(isLocal(h), h);
+  for (const h of ['172.32.0.1', '8.8.8.8', 'example.com']) assert.ok(!isLocal(h), h);
+});
+
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  const items = [
+    { baseName: 'a.jar', name: 'Mod A', modId: 'moda', enabled: true, path: '/nope/a.jar', meta: { provider: 'modrinth', projectId: 'AAAA', slug: 'mod-a' } },
+    { baseName: 'b.jar', name: 'Mod B', modId: '', enabled: true, path: '/nope/b.jar', meta: null },
+  ];
+  const content = { list: async () => ({ items }) };
+  let now = 1000;
+  const r = new ModReview({ file: path.join(dir, 'mod-review.json'), content, cache: null, home, now: () => now });
+  return { dir, r, tick: () => (now += 1000) };
+}
+
+test('kept in review across games, dismissed, and the entry for the list', async (t) => {
+  const { dir, r, tick } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const game = { items: [item({ kind: 'net', target: 'stats.example.com:443', file: 'a.jar' }), item({ kind: 'exec', target: 'sh', file: 'b.jar' })] };
+  assert.equal(await r.fromActivity('p1', game), 2);
+  tick();
+  // the same again: nothing new, seen twice
+  assert.equal(await r.fromActivity('p1', game), 0);
+  let list = await r.list();
+  assert.deepEqual(
+    list.map((m) => [m.key, m.name, m.notes.length]),
+    [
+      ['id:moda', 'Mod A', 1],
+      ['file:b.jar', 'Mod B', 1],
+    ],
+  );
+  assert.equal(list[0].notes[0].seen, 2);
+  assert.deepEqual(list[0].match, { modrinth: ['AAAA', 'mod-a'], modId: ['moda'] });
+
+  // the entry for Havi Hub's list: valid once its source is added
+  const entry = await r.entry('id:moda');
+  assert.equal(entry.notes[0].evidence, '');
+  assert.equal(cleanNotes({ version: 1, mods: [entry] }).mods.length, 1);
+  assert.equal(cleanNotes({ version: 1, mods: [{ ...entry, notes: entry.notes.map((n) => ({ ...n, evidence: 'https://x.org' })) }] }).mods[0].notes[0].evidence, 'https://x.org/');
+
+  // dismissed: out of the list, and it stays so when seen again
+  await r.setStatus('file:b.jar', null, 'dismissed');
+  await r.fromActivity('p1', game);
+  list = await r.list();
+  assert.deepEqual(
+    list.map((m) => m.key),
+    ['id:moda'],
+  );
+  assert.equal((await r.list({ all: true })).length, 2);
+  assert.equal(await r.setStatus('file:b.jar', null, 'whatever'), false);
+
+  // kept on disk: another start finds it
+  const again = new ModReview({ file: path.join(dir, 'mod-review.json'), content: { list: async () => ({ items: [] }) }, cache: null, home });
+  assert.equal((await again.list()).length, 1);
+  await again.clear();
+  assert.equal((await again.list({ all: true })).length, 0);
+});
+
+test('a broken file starts empty, and two games ending together are both kept', async (t) => {
+  const { dir, r } = setup();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'mod-review.json'), '{broken');
+  assert.deepEqual(await r.list(), []);
+  await Promise.all([r.fromActivity('p1', { items: [item({ kind: 'net', target: 'one.example.com:443', file: 'a.jar' })] }), r.fromActivity('p2', { items: [item({ kind: 'net', target: 'two.example.com:443', file: 'a.jar' })] })]);
+  const fresh = new ModReview({ file: path.join(dir, 'mod-review.json'), content: null, cache: null, home });
+  assert.equal((await fresh.list())[0].notes.length, 2);
+});

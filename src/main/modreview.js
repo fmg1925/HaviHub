@@ -1,0 +1,257 @@
+// Notes about mods found on this computer, waiting to be reviewed: from what
+// each mod did in a recorded game (activity.js: the sites it reached, the
+// files it read and wrote outside the game, the programs it started) and
+// from the worst signs in its code (jarinfo.js). They stay here, as "en
+// revisión", until the person dismisses them or copies one for Havi Hub's
+// list (shared/mod-notes.json): nothing is sent anywhere by itself.
+//
+// <userData>/mod-review.json
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const { hashFile } = require('./util/hash');
+const { cleanText } = require('../shared/limits');
+
+const VERSION = 1;
+const MAX_MODS = 500;
+const MAX_EXAMPLES = 3;
+
+// Minecraft's own (accounts, skins, Realms): what every game reaches
+const GAME_HOSTS = ['mojang.com', 'minecraft.net', 'minecraftservices.com', 'minecraft-services.net', 'microsoft.com', 'live.com', 'xboxlive.com', 'microsoftonline.com', 'msauth.net', 'msftauth.net'];
+// where mods usually look for updates or download their own files
+const UPDATE_HOSTS = ['modrinth.com', 'curseforge.com', 'forgecdn.net', 'github.com', 'githubusercontent.com', 'minecraftforge.net', 'neoforged.net', 'fabricmc.net', 'quiltmc.org'];
+const WEB_PORTS = new Set([80, 443, 8080, 8443]);
+// files no mod has a reason to read: other programs' passwords, keys and
+// accounts (as jarinfo.js STEAL_STRONG/STEAL_WEAK, plus the person's keys)
+const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.dat|launcher_accounts|launcher_profiles\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient|\.feather[\\/]|microsoft_accounts|[\\/]discord(canary|ptb)?[\\/]|Google[\\/]Chrome|BraveSoftware|Opera Software|[\\/]\.mozilla[\\/]|Mozilla[\\/]Firefox|[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]keyrings[\\/]|[\\/]\.aws[\\/]|[\\/]havihub[\\/]|Havi Hub[\\/]|PrismLauncher[\\/]accounts\.json|accounts\.json$/i;
+// the code signs worth a note by themselves (jarinfo.js SIGNS, the 'high' ones)
+const CODE_SIGNS = {
+  netload: { es: 'Su código descarga código de internet y lo ejecuta (como hacía fractureiser).', en: 'Its code downloads code from the internet and runs it (as fractureiser did).' },
+  memload: { es: 'Su código ejecuta código escondido dentro del propio archivo.', en: 'Its code runs code hidden inside its own file.' },
+  webhook: { es: 'Su código tiene la dirección de un webhook de Discord, Telegram o Slack, la forma más usada para enviar datos robados.', en: 'Its code has a Discord, Telegram or Slack webhook address, the most common way to send stolen data.' },
+  stealer: { es: 'Su código busca contraseñas, cookies, carteras o cuentas de otros launchers.', en: 'Its code looks for passwords, cookies, wallets or other launchers\' accounts.' },
+};
+
+const hostOf = (target) => {
+  const m = /^(.*):(\d+)$/.exec(String(target || ''));
+  const host = (m ? m[1].replace(/^\[|\]$/g, '') : String(target || '')).toLowerCase();
+  // (written by the agent in the game folder: only what a host name can have)
+  return { host: /^[a-z0-9.:_-]{1,253}$/.test(host) ? host : '?', port: m ? Number(m[2]) : 0 };
+};
+const within = (host, list) => list.some((d) => host === d || host.endsWith(`.${d}`));
+// this computer, the local network
+function isLocal(host) {
+  if (!host || host === '?' || host === 'localhost' || host.endsWith('.local') || host.endsWith('.lan')) return true;
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return true;
+  const m = /^172\.(\d+)\./.exec(host);
+  if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+  return host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe80:/.test(host);
+}
+
+// a path as it may be shown and shared: the person's folder as ~
+function tidyPath(p, home) {
+  let s = String(p || '');
+  if (home && (s === home || s.startsWith(`${home}/`) || s.startsWith(`${home}\\`))) s = `~${s.slice(home.length)}`;
+  // (the person's name, as a folder anywhere else: /run/media/<name>, C:\\Users\\<name>)
+  const user = String(home || '').split(/[\\/]/).filter(Boolean).pop() || '';
+  if (user) s = s.split(/([\\/])/).map((part) => (part === user ? '<usuario>' : part)).join('');
+  return cleanText(s, 200);
+}
+
+const kb = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+// The notes one recorded game gives each mod: file name → [note]
+// (note: { id, kind, severity, text: { es, en } })
+function notesFromActivity(record, { home = os.homedir() } = {}) {
+  const byMod = new Map();
+  const add = (file, note) => {
+    if (!byMod.has(file)) byMod.set(file, new Map());
+    const m = byMod.get(file);
+    if (!m.has(note.id)) m.set(note.id, note);
+  };
+  const outside = new Map(); // file → { read: {paths, sensitive}, write: {paths} }
+  for (const it of (record && record.items) || []) {
+    if (!it || !it.file) continue;
+    if (it.kind === 'net') {
+      const { host, port } = hostOf(it.target);
+      if (isLocal(host) || within(host, GAME_HOSTS)) continue;
+      const traffic = it.bytes ? `, ${kb(it.bytes)}` : '';
+      if (within(host, UPDATE_HOSTS)) {
+        add(it.file, { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${it.n} veces${traffic}): suele ser para buscar actualizaciones o descargar sus archivos.`, en: `Connects to ${host} (${it.n} times${traffic}): usually to look for updates or download its files.` } });
+      } else if (WEB_PORTS.has(port)) {
+        add(it.file, { id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${it.n} veces${traffic}). Revisa qué envía.`, en: `Connected to ${host} during the game (${it.n} times${traffic}). Check what it sends.` } });
+      } else {
+        add(it.file, { id: `net:${host}:${port}`, kind: 'other', severity: 'info', text: { es: `Se conectó a ${host}, puerto ${port} (${it.n} veces${traffic}).`, en: `Connected to ${host}, port ${port} (${it.n} times${traffic}).` } });
+      }
+    } else if ((it.kind === 'read' || it.kind === 'write') && (it.place === 'home' || it.place === 'other')) {
+      if (!outside.has(it.file)) outside.set(it.file, { read: [], write: [], sensitive: [] });
+      const o = outside.get(it.file);
+      if (it.kind === 'read' && SENSITIVE.test(it.target)) o.sensitive.push(it.target);
+      else o[it.kind].push(it.target);
+    } else if (it.kind === 'exec') {
+      const cmd = tidyPath(String(it.target || '').trim().split(/\s+/)[0] || '?', home);
+      add(it.file, { id: `exec:${path.basename(cmd)}`, kind: 'other', severity: 'warn', text: { es: `Inició un programa: ${cmd}`, en: `Started a program: ${cmd}` } });
+    }
+  }
+  for (const [file, o] of outside) {
+    const ex = (list) => [...new Set(list)].slice(0, MAX_EXAMPLES).map((p) => tidyPath(p, home)).join(', ');
+    const n = (list) => new Set(list).size;
+    if (o.sensitive.length) add(file, { id: 'read:sensitive', kind: 'malware', severity: 'danger', text: { es: `Leyó archivos con contraseñas, cuentas o claves de otros programas (${n(o.sensitive)}): ${ex(o.sensitive)}`, en: `Read files with other programs' passwords, accounts or keys (${n(o.sensitive)}): ${ex(o.sensitive)}` } });
+    if (o.read.length) add(file, { id: 'read:outside', kind: 'other', severity: 'warn', text: { es: `Leyó archivos fuera de la carpeta del juego (${n(o.read)}), como ${ex(o.read)}`, en: `Read files outside the game folder (${n(o.read)}), such as ${ex(o.read)}` } });
+    if (o.write.length) add(file, { id: 'write:outside', kind: 'other', severity: 'warn', text: { es: `Escribió archivos fuera de la carpeta del juego (${n(o.write)}), como ${ex(o.write)}`, en: `Wrote files outside the game folder (${n(o.write)}), such as ${ex(o.write)}` } });
+  }
+  return new Map([...byMod].map(([f, m]) => [f, [...m.values()]]));
+}
+
+// The notes the code of one jar gives (jarinfo.js signs)
+function notesFromSigns(signs) {
+  return (signs || []).filter((s) => CODE_SIGNS[s]).map((s) => ({ id: `code:${s}`, kind: 'malware', severity: 'danger', text: CODE_SIGNS[s] }));
+}
+
+// How Havi Hub's list would find this mod (shared/modnotes.js match)
+function matchOf(item) {
+  const match = {};
+  const push = (k, v) => {
+    const s = v === undefined || v === null ? '' : String(v).trim();
+    if (!s) return;
+    if (!match[k]) match[k] = [];
+    if (!match[k].includes(s)) match[k].push(s);
+  };
+  if (item.meta && (item.meta.provider === 'modrinth' || item.meta.provider === 'curseforge')) {
+    push(item.meta.provider, item.meta.projectId);
+    push(item.meta.provider, item.meta.slug);
+  }
+  push('modId', item.modId);
+  return match;
+}
+
+class ModReview {
+  // file: <userData>/mod-review.json; content: prism/content.js; cache: jarinfo cache
+  constructor({ file, content, cache, home = os.homedir(), now = () => Date.now() }) {
+    this.file = file;
+    this.content = content;
+    this.cache = cache;
+    this.home = home;
+    this.now = now;
+    this.data = null;
+    this.queue = Promise.resolve();
+  }
+
+  async load() {
+    if (!this.data) {
+      try {
+        const d = JSON.parse(await fsp.readFile(this.file, 'utf8'));
+        this.data = d && d.version === VERSION && d.mods && typeof d.mods === 'object' ? d : null;
+      } catch {
+        this.data = null;
+      }
+      if (!this.data) this.data = { version: VERSION, mods: {} };
+    }
+    return this.data;
+  }
+
+  async save() {
+    await fsp.mkdir(path.dirname(this.file), { recursive: true });
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify(this.data));
+    await fsp.rename(tmp, this.file);
+  }
+
+  // one change at a time (games of two profiles can end together)
+  serial(fn) {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  // a profile's recorded game (activity.js record): its mods' notes, merged
+  // with what earlier games found; returns how many notes are new
+  fromActivity(profileId, record) {
+    return this.serial(async () => {
+      const data = await this.load();
+      const { items } = await this.content.list(profileId, 'mods');
+      const byFile = new Map(items.filter((i) => !i.isDir).map((i) => [i.baseName, i]));
+      const found = notesFromActivity(record, { home: this.home });
+      // the worst signs in each mod's code, for every mod of the profile
+      if (this.cache) {
+        for (const it of items) {
+          if (it.isDir || !it.enabled || !/\.jar$/i.test(it.baseName)) continue;
+          const sha1 = await hashFile(it.path, 'sha1').catch(() => null);
+          const info = sha1 ? await this.cache.get(it.path, sha1).catch(() => null) : null;
+          const notes = notesFromSigns(info && info.signs);
+          if (notes.length) found.set(it.baseName, [...(found.get(it.baseName) || []), ...notes]);
+        }
+      }
+      let added = 0;
+      const at = this.now();
+      for (const [file, notes] of found) {
+        const item = byFile.get(file);
+        if (!item) continue;
+        const key = item.modId ? `id:${item.modId.toLowerCase()}` : `file:${file.toLowerCase()}`;
+        if (!data.mods[key] && Object.keys(data.mods).length >= MAX_MODS) continue;
+        const mod = data.mods[key] || (data.mods[key] = { key, name: cleanText(item.name || file, 64), match: {}, notes: {} });
+        mod.name = cleanText(item.name || mod.name, 64);
+        const m = matchOf(item);
+        for (const k of Object.keys(m)) mod.match[k] = [...new Set([...(mod.match[k] || []), ...m[k]])].slice(0, 10);
+        mod.file = file;
+        for (const n of notes) {
+          const cur = mod.notes[n.id];
+          if (cur) {
+            cur.text = n.text;
+            cur.seen = (cur.seen || 1) + 1;
+            cur.last = at;
+          } else {
+            mod.notes[n.id] = { ...n, status: 'pending', seen: 1, first: at, last: at };
+            added++;
+          }
+        }
+      }
+      if (found.size) await this.save();
+      return added;
+    });
+  }
+
+  // the mods with notes (dismissed ones only when asked for)
+  async list({ all = false } = {}) {
+    const data = await this.load();
+    return Object.values(data.mods)
+      .map((m) => ({ ...m, notes: Object.values(m.notes).filter((n) => all || n.status !== 'dismissed') }))
+      .filter((m) => m.notes.length)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // a note (or every note of a mod, with no id) dismissed, or back to review
+  setStatus(key, id, status) {
+    return this.serial(async () => {
+      const data = await this.load();
+      const mod = data.mods[key];
+      if (!mod || !['pending', 'dismissed', 'copied'].includes(status)) return false;
+      for (const n of Object.values(mod.notes)) if (!id || n.id === id) n.status = status;
+      await this.save();
+      return true;
+    });
+  }
+
+  clear() {
+    return this.serial(async () => {
+      this.data = { version: VERSION, mods: {} };
+      await this.save();
+    });
+  }
+
+  // a mod's entry for Havi Hub's list (shared/mod-notes.json), its notes
+  // still needing their source: what is measured here doesn't link anywhere
+  async entry(key, ids) {
+    const data = await this.load();
+    const mod = data.mods[key];
+    if (!mod) return null;
+    const notes = Object.values(mod.notes).filter((n) => n.status !== 'dismissed' && (!ids || ids.includes(n.id)));
+    return {
+      name: mod.name,
+      match: mod.match,
+      notes: notes.map((n) => ({ kind: n.kind, severity: n.severity, text: n.text, evidence: '' })),
+    };
+  }
+}
+
+module.exports = { ModReview, notesFromActivity, notesFromSigns, matchOf, tidyPath, isLocal };
