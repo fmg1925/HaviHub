@@ -76,3 +76,45 @@ test('the console says why in words, and something useful when nobody knows', ()
   assert.equal(whyText(T, { kind: 'missing', java: '/j' }), 'gone: /j');
   assert.equal(whyText(T, null), 'unknown');
 });
+
+test('a Java that refuses an option of the Java arguments: which one, and whose arguments', async () => {
+  const java21 = jre('java-21', '21.0.9');
+  const args = '-XX:+UseZGC -Xms8192m -Xmx8192m -javaagent:/x/agent.jar -XX:+UseCompactObjectHeaders "-Dname=a b" @/tmp/more.txt';
+  const calls = [];
+  const run = async (java, argv) => {
+    calls.push({ java, argv });
+    return "Unrecognized VM option 'UseCompactObjectHeaders'\nError: Could not create the Java Virtual Machine.\n";
+  };
+  // the launcher-wide arguments (the profile doesn't have its own)
+  // (written as the engine writes it: QSettings quotes the value and escapes its quotes)
+  write(path.join(data, 'prismlauncher.cfg'), `[General]\nIgnoreJavaCompatibility=false\nJvmArgs="${args.replace(/"/g, '\\"')}"\n`);
+  const own = { OverrideJavaLocation: 'true', JavaPath: java21 };
+  assert.deepEqual(await javaProblem(profile('vm1', own, [['net.minecraft', '9.9']]), data, { run }), { kind: 'vmOption', java: java21, have: 21, option: 'UseCompactObjectHeaders', own: false });
+  // tried without what loads code or memory, and only asking its version
+  assert.equal(calls[0].java, java21);
+  assert.deepEqual(calls[0].argv, ['-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '-Dname=a b', '-version']);
+  // the profile's own arguments
+  const mine = { ...own, OverrideJavaArgs: 'true', JvmArgs: '--add-modules jdk.nope' };
+  const run2 = async () => 'Error occurred during initialization of boot layer\njava.lang.module.FindException: Module jdk.nope not found\n';
+  assert.deepEqual(await javaProblem(profile('vm2', mine, [['net.minecraft', '9.9']]), data, { run: run2 }), { kind: 'vmOption', java: java21, have: 21, option: 'jdk.nope', own: true });
+  // a Java that starts with them: no reason found; no arguments: not tried
+  assert.equal(await javaProblem(profile('vm3', mine, [['net.minecraft', '9.9']]), data, { run: async () => 'openjdk version "21"' }), null);
+  let tried = false;
+  assert.equal(await javaProblem(profile('vm4', { ...own, OverrideJavaArgs: 'true', JvmArgs: '-Xmx2g' }, [['net.minecraft', '9.9']]), data, { run: async () => ((tried = true), '') }), null);
+  assert.equal(tried, false);
+  write(path.join(data, 'prismlauncher.cfg'), '[General]\nIgnoreJavaCompatibility=false\n');
+});
+
+test('the console names the option Java refused', () => {
+  const T = { whyVmOption: 'Java {have} ({java}) refuses {option} in {where}', whereOwn: 'its own', whereGlobal: 'the global ones', whyUnknown: 'unknown' };
+  assert.equal(whyText(T, { kind: 'vmOption', java: '/j', have: 17, option: 'UseCompactObjectHeaders', own: false }), 'Java 17 (/j) refuses UseCompactObjectHeaders in the global ones');
+  assert.equal(whyText(T, { kind: 'vmOption', java: '/j', have: 17, option: 'X', own: true }), 'Java 17 (/j) refuses X in its own');
+});
+
+test('a real Java 17, when there is one: it refuses a Java 24 option', { skip: !fs.existsSync('/usr/lib/jvm/java-17-openjdk/bin/java') }, async () => {
+  const j = '/usr/lib/jvm/java-17-openjdk/bin/java';
+  const root = profile('real17', { OverrideJavaLocation: 'true', JavaPath: j, OverrideJavaArgs: 'true', JvmArgs: '-XX:+UseZGC -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders' }, [['net.minecraft', '9.9']]);
+  const why = await javaProblem(root, data);
+  assert.equal(why.kind, 'vmOption');
+  assert.equal(why.option, 'UseCompactObjectHeaders');
+});

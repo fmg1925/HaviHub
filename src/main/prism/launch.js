@@ -105,7 +105,7 @@ class Launcher {
       this.running.delete(id);
       const done = (end) => {
         this.closeConsole(id, { ...end, code });
-        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [] } : null;
+        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own) } : null;
         this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', why, startedAt, endedAt: Date.now() });
       };
       if (entry.stopped) done({ kind: 'stopped' });
