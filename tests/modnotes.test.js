@@ -155,4 +155,10 @@ test('a proposed note for a mod or a modpack is an entry the list accepts', () =
   assert.equal(notesFor(indexNotes(list), { source: 'modrinth', id: 'abc123' })[0].kind, 'missingMods');
   const cf = JSON.parse(modEntry({ name: 'X', source: 'curseforge', id: '123', slug: '', modId: 'xmod', kind: 'ads', severity: 'info', es: 'a', evidence: 'https://x.org' }));
   assert.deepEqual(cf.match, { curseforge: ['123'], modId: ['xmod'] });
+  // a modpack's note without a link: no empty "evidence", and the list keeps it
+  const bare = JSON.parse(modEntry({ name: 'Pack', source: 'modrinth', id: 'AbC123', kind: 'missingMods', severity: 'warn', es: 'Pide bajar mods aparte.', evidence: '  ' }));
+  assert.equal('evidence' in bare.notes[0], false);
+  const kept = cleanNotes({ version: 1, mods: [bare] });
+  assert.equal(kept.mods[0].notes.length, 1);
+  assert.equal(kept.mods[0].notes[0].evidence, undefined);
 });

@@ -64,7 +64,14 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
     <Popover anchor={anchor} open={open} onClose={onClose} align="right" className="menu kebab-menu">
       <MenuItem icon="puzzle" label={t('Agregar contenido')} onClick={go(() => app.navigate({ page: 'browse', type: 'mod', instanceId: instance.id }))} />
       {instance.managed && instance.managed.id ? <MenuItem icon="download" label={t('Actualizar modpack…')} onClick={go(() => actions.updateModpack(app, instance))} /> : null}
-      {packOf(instance) ? <MenuItem icon="tag" label={t('Proponer un aviso para el modpack…')} onClick={go(() => app.openDialog(ProposeModNoteDialog, { item: packOf(instance) }))} /> : null}
+      {packOf(instance) ? (
+        <MenuItem
+          icon="compass"
+          label={packOf(instance).source === 'curseforge' ? t('Ver el modpack en CurseForge') : t('Ver el modpack en Modrinth')}
+          onClick={go(() => app.navigate({ page: 'project', source: packOf(instance).source, id: packOf(instance).id }))}
+        />
+      ) : null}
+      {packOf(instance) ? <MenuItem icon="tag" label={t('Proponer un aviso para el modpack…')} onClick={go(() => app.openDialog(ProposeModNoteDialog, { item: packOf(instance), pack: true }))} /> : null}
       <MenuItem icon="shareBox" label={t('Crear acceso directo')} onClick={go(() => actions.createShortcut(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={go(() => call('instances.openFolder', instance.id))} />
