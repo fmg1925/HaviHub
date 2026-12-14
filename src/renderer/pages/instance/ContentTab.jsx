@@ -8,6 +8,7 @@ import { call, pathForFile } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatSize, formatDate } from '../../lib/format.js';
 import { showInstallResult } from '../../lib/actions.js';
+import { checkModPerms } from '../../lib/sandboxPerms.js';
 import SwitchVersionDialog from '../../dialogs/SwitchVersionDialog.jsx';
 import { updateProjects } from '../../lib/updateProjects.js';
 import { downServices } from '../browseShared.jsx';
@@ -288,6 +289,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     try {
       const added = await call('content.addFiles', instance.id, kind, { ...opts, ...(paths ? { paths } : {}) });
       if (added && added.length) app.toast(t('Agregado: {list}', { list: added.join(', ') }), { type: 'success' });
+      if (added && added.length && kind === 'mods') await checkModPerms(app, instance.id);
       load();
     } catch (e) {
       app.showError(e);

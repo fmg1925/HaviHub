@@ -36,7 +36,6 @@ const { defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitm
 const { keyMark, CF_BUILD_KEY } = require('./curseforge-key');
 const events = require('./events');
 const sandbox = require('./sandbox');
-const { usesMicrophone } = require('../sandbox');
 
 // the Microsoft app the engine signs in with: the person's own, if they set
 // one in Ajustes → Avanzado, or Havi Hub's
@@ -59,7 +58,7 @@ async function prepareEngineData(dir, { exe, id } = {}) {
   const mtime = async () => (await fsp.stat(cfgFile).catch(() => ({ mtimeMs: 0 }))).mtimeMs;
   // the sandbox's wrapper only before a game; at other times the wrapper
   // command is left as it is
-  const wrapper = !dir && exe ? await sandbox.wrapperFor(exe, { id, usesMicrophone: async (i) => usesMicrophone((await need('content').list(i, 'mods')).items) }) : undefined;
+  const wrapper = !dir && exe ? await sandbox.wrapperFor(exe, { id }) : undefined;
   const key = JSON.stringify([target, c.themePreset, c.palette, c.language, folders, msaClientIdNow(), keyMark(flameKey.value), wrapper, c.downloads]);
   if (!dir && preparedKey && preparedKey === `${key}|${await mtime()}`) return wrapper; // nothing changed since the last game
   const r = await prepareData(dir || state.ctx.dataDir, { palette: resolvePalette(c.themePreset, c.palette), language: engineLanguage(c.language, systemLocale()), folders, msaClientId: msaClientIdNow(), flameKey, sandbox: wrapper, downloads: c.downloads });
@@ -211,6 +210,28 @@ async function initPrism() {
   await refreshPrismCfgCache();
   await setupWatchers();
   await repairEnvOnce(instances).catch((e) => console.error('env repair', e));
+  startSessionRenewal();
+}
+
+// Minecraft sessions last a day: the Microsoft accounts' sessions are renewed
+// before they end (prism/accounts.js renewDue), so nobody has to sign in
+// again every day. Not while a game or the engine is open: the engine keeps
+// the accounts in memory and would write its own copy back over the new one.
+let renewTimer = null;
+function startSessionRenewal() {
+  if (renewTimer) return;
+  const run = async () => {
+    const s = state.services;
+    if (!s || !s.accounts || !state.ctx) return;
+    if (s.launcher && s.launcher.anyEngineRunning && s.launcher.anyEngineRunning()) return;
+    if (state.login) return; // signing in right now
+    const r = await s.accounts.renewDue().catch((e) => ({ renewed: 0, failed: [{ message: String(e.message || e) }] }));
+    for (const f of r.failed) console.warn(`session renewal${f.name ? ` (${f.name})` : ''}: ${f.kind || ''} ${f.message}`);
+    if (r.renewed || r.failed.some((f) => f.kind === 'signin')) events.emit('accounts:changed', {});
+  };
+  setTimeout(() => run().catch(() => {}), 8000).unref();
+  renewTimer = setInterval(() => run().catch(() => {}), 20 * 60 * 1000);
+  renewTimer.unref();
 }
 
 // Once per data folder: the variables an earlier import hid in each profile

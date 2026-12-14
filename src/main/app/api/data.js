@@ -144,6 +144,34 @@ const handlers = {
     emit('config:changed');
     return state.config.snapshot();
   },
+  // What each profile may use besides (microphone, camera, USB, disks,
+  // screen, identity: modperms.js): what it was given, and its mods that use each
+  'sandbox.profilePerms': async (id) => require('../sandbox-perms').report(String(id || '')),
+  'sandbox.setPerm': async (id, perm, on) => {
+    id = String(id || '');
+    if (!id || !require('../../modperms').PERM_IDS.includes(perm)) throw new UserError('Permiso desconocido');
+    const sb = state.config.get().sandbox || {};
+    const allow = { ...((sb.allow && typeof sb.allow === 'object' && sb.allow) || {}) };
+    allow[id] = { ...((allow[id] && typeof allow[id] === 'object' && allow[id]) || {}), [perm]: on === true };
+    await state.config.update({ sandbox: { allow } });
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  // the mods of a profile that won't work as they are (they use something it
+  // doesn't give them), and the person's answer to leave them so
+  'sandbox.checkMods': async (id) => require('../sandbox-perms').missing(String(id || '')),
+  'sandbox.ackMods': async (id, perm, files) => {
+    id = String(id || '');
+    if (!id || !require('../../modperms').PERM_IDS.includes(perm)) return false;
+    const list = (Array.isArray(files) ? files : []).filter((f) => typeof f === 'string' && f && f.length < 512).slice(0, 2000);
+    const sb = state.config.get().sandbox || {};
+    const ack = { ...((sb.ack && typeof sb.ack === 'object' && sb.ack) || {}) };
+    const mine = { ...((ack[id] && typeof ack[id] === 'object' && ack[id]) || {}) };
+    mine[perm] = [...new Set([...(Array.isArray(mine[perm]) ? mine[perm] : []), ...list])];
+    ack[id] = mine;
+    await state.config.update({ sandbox: { ack } });
+    return true;
+  },
 };
 
 module.exports = handlers;

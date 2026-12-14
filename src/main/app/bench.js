@@ -18,8 +18,6 @@ const env = require('./env');
 const { emit } = require('./events');
 const { osLabel } = require('./system');
 
-// the standard test: always measured the same way
-const STANDARD = { warmup: 10, length: 60 };
 // how long the engine may take to tell how a game ended, and a closed game
 // to be gone
 const ENDED_WAIT = 6000;
@@ -78,22 +76,6 @@ function publicStatus() {
   };
 }
 
-// The options of a run: the standard test always measures the same way
-function runOptions(opts) {
-  const o = opts && typeof opts === 'object' ? opts : {};
-  const scenario = o.scenario === 'free' ? 'free' : 'standard';
-  const label = String(o.label || '').slice(0, 80);
-  if (scenario === 'standard') return { scenario, mode: 'auto', warmup: STANDARD.warmup, length: STANDARD.length, label, repeat: Number(o.repeat) === 3 ? 3 : 1 };
-  return {
-    scenario,
-    mode: o.mode === 'manual' ? 'manual' : 'auto',
-    warmup: bench.WARMUPS.includes(Number(o.warmup)) ? Number(o.warmup) : 10,
-    length: bench.LENGTHS.includes(Number(o.length)) ? Number(o.length) : 60,
-    label,
-    repeat: 1,
-  };
-}
-
 // launch: (id, { extraEnv, world }) => the start (api/instances.js
 // launchInstance); launcher: the Launcher (what is running, and stopping the
 // game at the end of a standard run)
@@ -102,7 +84,7 @@ async function start(id, opts, deps) {
   if (!available()) throw new UserError('Esta versión de Havi Hub no trae el medidor de rendimiento.');
   if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
   if (!state.ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
-  const o = runOptions(opts);
+  const o = bench.runOptions(opts);
   const inst = await deps.instances.get(id);
   if (o.scenario === 'standard' && !benchworld.supported(inst.mcVersion)) throw new UserError('La prueba estándar necesita Minecraft 1.14 o más nuevo; usa el modo libre.');
   const repeat = o.repeat > 1 ? { id: null, index: 1, total: o.repeat } : null;
@@ -131,7 +113,7 @@ async function begin(id, inst, o, repeat, deps) {
   // the run's settings (unlimited FPS...) before what was measured is read;
   // the mods that lower the FPS are paused after it (they count as the
   // profile's: they do nothing to a game in front and in use)
-  const options = await runOptions(gameDir, inst.mcVersion).catch(() => null);
+  const options = await applyRunSettings(gameDir, inst.mcVersion).catch(() => null);
   const context = await gather(inst, deps).catch((e) => ({ profile: { id, name: inst.name, mcVersion: inst.mcVersion || '' }, error: String(e.message || e) }));
   const paused = await pauseMods(gameDir, (context.mods || []).filter(bench.fpsLimiter)).catch(() => []);
   if (paused.length) context.paused = paused.map((m) => ({ name: m.name, version: m.version }));
@@ -328,8 +310,9 @@ const RESTORE_FILE = 'run-restore.json';
 const pendingRestore = new Map();
 const MOD_FILE = /^[^/\\]+\.jar$/i;
 
-// options.txt with the run's settings; what changed, or null
-async function runOptions(gameDir, mcVersion) {
+// options.txt with the run's settings; what changed, or null. (Not named
+// runOptions: that is bench.runOptions, the options a run is started with)
+async function applyRunSettings(gameDir, mcVersion) {
   const file = path.join(gameDir, 'options.txt');
   const st = await fsp.lstat(file).catch(() => null);
   if (!st || !st.isFile()) return null;

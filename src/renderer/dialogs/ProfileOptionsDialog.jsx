@@ -8,7 +8,7 @@ import { LoaderIcon } from '../components/InstanceImage.jsx';
 import { call, platform } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
-import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
+import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn } from '../lib/sandbox.js';
 import { LIMITS } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
@@ -49,11 +49,44 @@ function OverrideBlock({ title, enabled, onToggle, children, hint }) {
 
 // The game sandbox for this profile (Ajustes → Privacidad): on for every
 // profile, or this one left out of it (kept in Havi Hub's settings, which
-// the game can't reach, not in the profile's own files)
+// the game can't reach, not in the profile's own files). While on, what
+// the game may use besides (micrófono, cámara, USB…), one by one
 function ProfileSandbox({ app, id, name }) {
   const sb = (app.config && app.config.sandbox) || {};
-  if (!sandboxOn(sb) || (platform !== 'linux' && platform !== 'win32')) return null;
+  const shown = sandboxOn(sb) && (platform === 'linux' || platform === 'win32');
   const isolated = !(sb.off || []).includes(id);
+  const [perms, setPerms] = useState(null);
+  const [busy, setBusy] = useState('');
+  const allowKey = JSON.stringify((sb.allow && sb.allow[id]) || {});
+
+  useEffect(() => {
+    if (!shown || !isolated) return undefined;
+    let live = true;
+    call('sandbox.profilePerms', id)
+      .then((r) => live && setPerms((r && r.perms) || []))
+      .catch(() => live && setPerms([]));
+    return () => {
+      live = false;
+    };
+  }, [id, shown, isolated, allowKey]);
+
+  if (!shown) return null;
+
+  const setPerm = async (p, on) => {
+    if (on && !(await confirmPermOn(app, p.id, { name, mods: p.mods.filter((m) => !m.verified).map((m) => m.name) }))) return;
+    setBusy(p.id);
+    try {
+      await call('sandbox.setPerm', id, p.id, on);
+      setPerms((list) => (list || []).map((x) => (x.id === p.id ? { ...x, allowed: on, auto: !on && x.mods.some((m) => m.verified) } : x)));
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const ordered = perms ? PERM_ORDER.map((pid) => perms.find((p) => p.id === pid)).filter(Boolean) : null;
+
   return (
     <div className="override on">
       <div className="override-head">
@@ -69,6 +102,38 @@ function ProfileSandbox({ app, id, name }) {
           }}
         />
       </div>
+      {isolated ? (
+        <div className="override-body sandbox-perms">
+          <p className="muted small">{t('Bloqueado para este perfil. Activa solo lo que un mod de confianza necesite: cada permiso te muestra antes sus riesgos.')}</p>
+          {!ordered ? (
+            <div className="center-spinner">
+              <Spinner />
+            </div>
+          ) : (
+            ordered.map((p) => {
+              const info = permInfo(p.id);
+              const verified = p.mods.filter((m) => m.verified);
+              const others = p.mods.filter((m) => !m.verified);
+              return (
+                <div key={p.id} className={`sandbox-perm ${p.allowed || p.auto ? 'on' : ''}`}>
+                  <Icon name={info.icon} size={18} />
+                  <div className="sandbox-perm-text">
+                    <div className="sandbox-perm-title">
+                      <strong>{info.label}</strong>
+                      {p.auto ? <span className="perm-tag ok">{t('Permitido para mods verificados')}</span> : null}
+                      {p.allowed ? <span className="perm-tag warn">{t('Permitido')}</span> : null}
+                    </div>
+                    <p className="muted small">{info.desc}</p>
+                    {verified.length ? <p className="muted small">{t('Verificados (siempre lo tienen): {mods}', { mods: verified.map((m) => m.name).join(', ') })}</p> : null}
+                    {others.length ? <p className={`small ${p.allowed ? 'muted' : 'warn-text'}`}>{p.allowed ? t('Lo usan: {mods}', { mods: others.map((m) => m.name).join(', ') }) : t('No funcionará hasta que lo permitas: {mods}', { mods: others.map((m) => m.name).join(', ') })}</p> : null}
+                  </div>
+                  {busy === p.id ? <Spinner /> : <Toggle checked={Boolean(p.allowed)} onChange={(v) => setPerm(p, v)} />}
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

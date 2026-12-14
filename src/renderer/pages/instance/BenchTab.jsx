@@ -258,8 +258,10 @@ export default function BenchTab({ instance }) {
 
 function RunPanel({ status }) {
   const s = status;
-  const total = s.phase === 'warmup' ? s.warmup : s.length;
-  const value = s.phase === 'warmup' || s.phase === 'measuring' ? (total - (s.left || 0)) / Math.max(1, total) : 0;
+  // (a status without its length, from an older Havi Hub: no "undefined")
+  const length = Number.isFinite(s.length) ? s.length : null;
+  const total = (s.phase === 'warmup' ? s.warmup : length) || 0;
+  const value = s.phase === 'warmup' || s.phase === 'measuring' ? Math.max(0, Math.min(1, (total - (s.left || 0)) / Math.max(1, total))) : 0;
   const phase = PHASES[s.phase] ? PHASES[s.phase](s) : t('Esperando a que cargue Minecraft…');
   return (
     <section className="bench-card bench-run">
@@ -275,7 +277,7 @@ function RunPanel({ status }) {
       <div className="bench-live">
         <Stat label="FPS" value={s.fps === null || s.fps === undefined || s.fps < 0 ? '—' : s.fps} />
         <Stat label="MSPT" value={s.mspt === null || s.mspt === undefined ? '—' : num(s.mspt, 1)} />
-        <Stat label={t('Medido')} value={`${s.seconds || 0} / ${s.length} s`} />
+        <Stat label={t('Medido')} value={length === null ? `${s.seconds || 0} s` : `${s.seconds || 0} / ${length} s`} />
         {s.phase === 'warmup' || s.phase === 'measuring' ? <Stat label={t('Quedan')} value={`${s.left || 0} s`} /> : null}
       </div>
       <div className="bench-actions">

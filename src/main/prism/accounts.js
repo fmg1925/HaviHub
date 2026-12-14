@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { readJson, writeJson, parseLenientJson } = require('../util/fsx');
 const http = require('../util/http');
 const { UserError } = require('../../shared/usertext');
+const msarenew = require('./msarenew');
 
 const MC_API = 'https://api.minecraftservices.com/minecraft/profile';
 
@@ -30,6 +31,10 @@ class Accounts {
   constructor(ctx, opts = {}) {
     this.ctx = ctx;
     this.msaClientId = opts.msaClientId || (() => '');
+    // accounts whose session could not be renewed: profile id -> { kind, message, at }
+    // ('signin': only signing in again helps; 'network': tried again later)
+    this.renewFailed = new Map();
+    this.renewing = new Map(); // profile id -> the renewal under way
   }
 
   async raw() {
@@ -50,6 +55,11 @@ class Accounts {
         active: Boolean(a.active),
         tokenValid: Boolean(a.ygg && a.ygg.token && (!a.ygg.exp || a.ygg.exp > now + 60)),
         needsLogin: (a.type || 'MSA') === 'MSA' && Boolean(clientId) && String(a['msa-client-id'] || '').toLowerCase() !== clientId,
+        // the session renews itself (msarenew.js) while Microsoft accepts it;
+        // refused: Microsoft no longer accepts it (the engine still tries when
+        // the game starts, and asks to sign in if it has to)
+        renews: msarenew.canRenew(a, clientId),
+        renewRefused: this.refused(p.id, a),
         skin: {
           id: skin.id || '',
           url: skin.url || '',
@@ -125,6 +135,80 @@ class Accounts {
     await writeJson(this.ctx.accountsFile(), data, 4);
   }
 
+  // Microsoft refused to renew this account (with the refresh token it has now)
+  refused(id, acc) {
+    const f = this.renewFailed.get(id);
+    return Boolean(f && f.kind === 'signin' && acc && acc.msa && f.refresh === acc.msa.refresh_token);
+  }
+
+  // A new Minecraft session for a Microsoft account (msarenew.js), written
+  // into accounts.json; the account as it is now. One at a time per account.
+  async renew(profileId) {
+    if (this.renewing.has(profileId)) return this.renewing.get(profileId);
+    const job = (async () => {
+      const { acc } = await this.findRaw(profileId);
+      const clientId = String(this.msaClientId() || '');
+      if (!msarenew.canRenew(acc, clientId)) throw new UserError('Esta cuenta tiene que iniciar sesión de nuevo.');
+      let next;
+      try {
+        next = await msarenew.renewAccount(acc, { clientId });
+      } catch (e) {
+        // (with the refresh token refused: signing in again gives another one,
+        // and then this no longer counts)
+        this.renewFailed.set(profileId, { kind: e.kind || 'network', message: String(e.message || e), at: Date.now(), refresh: acc.msa.refresh_token });
+        throw e;
+      }
+      // read again just before writing: anything else changed meanwhile
+      // (another account added, this one made active) stays
+      const data = await this.rawStrict();
+      const i = (data.accounts || []).findIndex((a) => a.profile && a.profile.id === profileId);
+      if (i < 0) throw new UserError('Cuenta no encontrada');
+      const now = data.accounts[i];
+      const merged = { ...now, 'msa-client-id': next['msa-client-id'], msa: next.msa, utoken: next.utoken, 'xrp-mc': next['xrp-mc'], ygg: next.ygg };
+      data.accounts[i] = merged;
+      await writeJson(this.ctx.accountsFile(), data, 4);
+      this.renewFailed.delete(profileId);
+      return merged;
+    })();
+    this.renewing.set(profileId, job);
+    try {
+      return await job;
+    } finally {
+      this.renewing.delete(profileId);
+    }
+  }
+
+  // Every Microsoft account whose session ends soon (or ended) is renewed.
+  // Accounts Microsoft refused aren't tried again until they sign in again;
+  // ones that failed for the network, after a while. Returns how many were
+  // renewed and which failed.
+  async renewDue({ now = Date.now(), retryAfter = 15 * 60 * 1000 } = {}) {
+    let data;
+    try {
+      data = await this.rawStrict();
+    } catch {
+      return { renewed: 0, failed: [] };
+    }
+    const clientId = String(this.msaClientId() || '');
+    let renewed = 0;
+    const failed = [];
+    for (const a of data.accounts || []) {
+      const id = a.profile && a.profile.id;
+      if (!id || !msarenew.canRenew(a, clientId) || !msarenew.needsRenewal(a, now)) continue;
+      const f = this.renewFailed.get(id);
+      // (a refused one that signed in again has another refresh token)
+      if (this.refused(id, a)) continue;
+      if (f && f.kind !== 'signin' && now - f.at < retryAfter) continue;
+      try {
+        await this.renew(id);
+        renewed++;
+      } catch (e) {
+        failed.push({ id, name: (a.profile && a.profile.name) || '', kind: e.kind || 'network', message: String(e.message || e) });
+      }
+    }
+    return { renewed, failed };
+  }
+
   async token(profileId) {
     const { acc } = await this.findRaw(profileId);
     if (acc.type === 'Offline') {
@@ -132,8 +216,14 @@ class Accounts {
       e.code = 'OFFLINE';
       throw e;
     }
-    const t = acc.ygg && acc.ygg.token;
-    if (!t || (acc.ygg.exp && acc.ygg.exp < Date.now() / 1000 + 30)) throw tokenError();
+    let t = acc.ygg && acc.ygg.token;
+    if (!t || (acc.ygg.exp && acc.ygg.exp < Date.now() / 1000 + 30)) {
+      // an expired session is renewed first; only if Microsoft refuses it
+      // does the person have to sign in again
+      const renewed = await this.renew(profileId).catch(() => null);
+      t = renewed && renewed.ygg && renewed.ygg.token;
+      if (!t) throw tokenError();
+    }
     return t;
   }
 

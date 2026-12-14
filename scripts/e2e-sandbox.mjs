@@ -85,7 +85,7 @@ try {
   await page.locator('.options-nav-item', { hasText: 'Al iniciar' }).click();
   const row = page.locator('.override', { hasText: 'Aislar el juego del resto del PC' });
   await row.waitFor();
-  await row.locator('[role="switch"]').click();
+  await row.locator('.override-head [role="switch"]').click();
   const pd = page.locator('.modal', { hasText: '¿Abrir este perfil sin aislamiento?' });
   await pd.waitFor();
   check('D: a profile left out asks first too', /tendrán el mismo acceso que tú/.test(await pd.innerText()));
