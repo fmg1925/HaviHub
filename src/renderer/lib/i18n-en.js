@@ -1999,5 +1999,6 @@ export default {
  "Terminar y no repetir": "Finish and don’t repeat",
  "código": "code",
  "media de {n}": "average of {n}",
- "semilla": "seed"
+ "semilla": "seed",
+ "El medidor arrancó pero no encuentra el juego. Si Minecraft ya está abierto, el medidor no sabe leer esta versión: cancela la prueba.": "The meter started but can’t find the game. If Minecraft is already open, the meter can’t read this version: cancel the test."
 };

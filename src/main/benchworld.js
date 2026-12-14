@@ -98,7 +98,8 @@ function packMeta(mcVersion) {
   return JSON.stringify({ pack: f >= 82 ? { description, min_format: f, max_format: 1000 } : { pack_format: f, description } }, null, 2) + '\n';
 }
 
-// The world's level.dat, as 1.12.2 writes it (DataVersion 1343)
+// The world's level.dat, as 1.12.2 writes it (DataVersion 1343), for 1.14
+// to 1.21.x: they bring it up to date with no question
 function levelDat({ name = WORLD_NAME, seed = SEED, now = Date.now() } = {}) {
   const { tag, T } = nbt;
   const rules = {
@@ -152,6 +153,85 @@ function levelDat({ name = WORLD_NAME, seed = SEED, now = Date.now() } = {}) {
   return nbt.serialize({ name: '', value: { Data: tag.compound(data) } }, { gzip: true });
 }
 
+// From 26.1 Minecraft keeps a world in another layout: most of level.dat
+// moved to data/minecraft/*.dat. A world in the old layout must be upgraded
+// first, and Minecraft asks before it does (quick play too), so for 26.1 and
+// newer the world is written in the new one, as 26.3 writes it, and stamped
+// with the newest of these data versions the game is: an older one is brought
+// up to date with no question (a newer one would be a "downgrade"; under
+// 26.2's 4899 too, a file layout upgrade again). Snapshots, whose names we
+// can't read, get the old layout: they ask anyway (a snapshot world).
+const NEW_LAYOUT = [
+  ['26.1', 4786],
+  ['26.2', 4903],
+  ['26.3', 5023],
+];
+
+// [version, data version] to stamp the world with, or null: the old layout
+function newLayout(mcVersion) {
+  if (!parseVersion(mcVersion)) return null;
+  let r = null;
+  for (const [from, id] of NEW_LAYOUT) if (atLeast(mcVersion, from)) r = [from, id];
+  return r;
+}
+
+// The world's files in the new layout (path → contents)
+function newLayoutFiles(stamp, { name = WORLD_NAME, seed = SEED, now = Date.now() } = {}) {
+  const { tag, T } = nbt;
+  const [vname, id] = stamp;
+  const file = (data) => nbt.serialize({ name: '', value: { data: tag.compound(data), DataVersion: tag.int(id) } }, { gzip: true });
+  const level = {
+    DataVersion: tag.int(id),
+    Version: tag.compound({ Id: tag.int(id), Name: tag.string(vname), Series: tag.string('main'), Snapshot: tag.byte(0) }),
+    version: tag.int(19133),
+    initialized: tag.byte(1),
+    LevelName: tag.string(name),
+    GameType: tag.int(3),
+    allowCommands: tag.byte(1),
+    WasModded: tag.byte(0),
+    Time: tag.long(0),
+    LastPlayed: tag.long(now),
+    difficulty_settings: tag.compound({ difficulty: tag.string('peaceful'), hardcore: tag.byte(0), locked: tag.byte(1) }),
+    spawn: tag.compound({ pos: { t: T.IntArray, v: [ROUTE.x, ROUTE.y, ROUTE.z] }, dimension: tag.string('minecraft:overworld'), yaw: { t: T.Float, v: 0 }, pitch: { t: T.Float, v: 0 } }),
+  };
+  const noise = (settings, biomes) => tag.compound({ type: tag.string('minecraft:noise'), settings: tag.string(settings), biome_source: tag.compound(biomes) });
+  const multi = (preset) => ({ type: tag.string('minecraft:multi_noise'), preset: tag.string(preset) });
+  const gen = {
+    seed: tag.long(seed),
+    generate_structures: tag.byte(1),
+    bonus_chest: tag.byte(0),
+    dimensions: tag.compound({
+      'minecraft:overworld': tag.compound({ type: tag.string('minecraft:overworld'), generator: noise('minecraft:overworld', multi('minecraft:overworld')) }),
+      'minecraft:the_nether': tag.compound({ type: tag.string('minecraft:the_nether'), generator: noise('minecraft:nether', multi('minecraft:nether')) }),
+      'minecraft:the_end': tag.compound({ type: tag.string('minecraft:the_end'), generator: noise('minecraft:end', { type: tag.string('minecraft:the_end') }) }),
+    }),
+  };
+  const rules = {};
+  for (const [k, v] of Object.entries(RULES)) rules[`minecraft:${k}`] = typeof v === 'number' ? tag.int(v) : tag.byte(v ? 1 : 0);
+  return {
+    'level.dat': nbt.serialize({ name: '', value: { Data: tag.compound(level) } }, { gzip: true }),
+    'data/minecraft/world_gen_settings.dat': file(gen),
+    'data/minecraft/game_rules.dat': file(rules),
+    'data/minecraft/weather.dat': file({ clear_weather_time: tag.int(1000000), rain_time: tag.int(0), thunder_time: tag.int(0), raining: tag.byte(0), thundering: tag.byte(0) }),
+  };
+}
+
+// The game rules, by their 26.1 names (the old ones in levelDat)
+const RULES = {
+  advance_time: false,
+  advance_weather: false,
+  spawn_mobs: false,
+  spawn_phantoms: false,
+  spawn_patrols: false,
+  spawn_wandering_traders: false,
+  send_command_feedback: false,
+  command_block_output: false,
+  log_admin_commands: false,
+  show_advancement_messages: false,
+  max_entity_cramming: 0,
+  spectators_generate_chunks: true,
+};
+
 // The data pack's functions. Every command is one that 1.14 to the newest
 // version read the same way: a function with a line its version can't read
 // isn't loaded at all.
@@ -204,7 +284,9 @@ const isWorldDir = (name) => /^havihub-bench-\d{8}-\d{6}-[0-9a-f]{6}$/.test(Stri
 async function writeWorld(gameDir, run, mcVersion) {
   const saves = path.join(gameDir, 'saves');
   const dir = path.join(saves, worldDir(run));
-  await gamefs.writeFile(gameDir, path.join(dir, 'level.dat'), levelDat());
+  const stamp = newLayout(mcVersion);
+  const files = stamp ? newLayoutFiles(stamp) : { 'level.dat': levelDat() };
+  for (const [rel, buf] of Object.entries(files)) await gamefs.writeFile(gameDir, path.join(dir, ...rel.split('/')), buf);
   for (const [rel, text] of Object.entries(datapack(mcVersion))) await gamefs.writeFile(gameDir, path.join(dir, 'datapacks', 'havihub-bench', ...rel.split('/')), text);
   return worldDir(run);
 }
@@ -228,4 +310,4 @@ async function leftoverWorlds(gameDir) {
   return (await gamefs.readdir(gameDir, saves)).filter((e) => e.isDirectory() && isWorldDir(e.name)).map((e) => e.name);
 }
 
-module.exports = { SCENARIO_VERSION, SEED, WORLD_NAME, MIN_VERSION, QUICK_PLAY, ROUTE, MOBS, parseVersion, atLeast, supported, quickPlay, packFormat, packMeta, levelDat, functions, datapack, worldDir, isWorldDir, writeWorld, removeWorld, leftoverWorlds };
+module.exports = { SCENARIO_VERSION, SEED, WORLD_NAME, MIN_VERSION, QUICK_PLAY, ROUTE, MOBS, parseVersion, atLeast, supported, quickPlay, packFormat, packMeta, levelDat, newLayout, newLayoutFiles, functions, datapack, worldDir, isWorldDir, writeWorld, removeWorld, leftoverWorlds };
