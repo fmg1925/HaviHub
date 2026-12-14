@@ -176,7 +176,7 @@ export default function BenchTab({ instance, lab }) {
           </Field>
           {scenario === 'standard' ? (
             <>
-              <p className="bench-text">{t('Havi Hub crea un mundo de prueba, siempre el mismo: la misma semilla, de día y sin lluvia, con un corral de animales para que el mundo trabaje. La cámara vuela en modo espectador por la misma ruta en cada prueba. Calienta 10 s y mide 60 s; después cierra el juego y borra el mundo. Así las mediciones de distintos perfiles, Javas o equipos se pueden comparar.')}</p>
+              <p className="bench-text">{t('Havi Hub crea un mundo de prueba, siempre el mismo: la misma semilla, de día y sin lluvia. La cámara vuela en modo espectador hacia el este por la misma ruta en cada prueba, sobre tierra (bosques, llanuras y colinas) y generando terreno nuevo todo el tiempo. Arriba, fuera de la vista, un corral con 150 animales le da al servidor el mismo trabajo cada vez. Calienta 10 s y mide 60 s; después cierra el juego y borra el mundo. Así las mediciones de distintos perfiles, Javas o equipos se pueden comparar.')}</p>
               <p className="bench-note">{t('No toques el ratón ni el teclado ni cambies de ventana durante la prueba. Los mods que cambian la generación del mundo cambian también el terreno.')}</p>
               <Checkbox checked={repeat} onChange={setRepeat} label={t('Repetir 3 veces y dar la media (unos 5 minutos)')} />
             </>
