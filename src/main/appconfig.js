@@ -93,6 +93,8 @@ const DEFAULTS = {
   inGameDefaults: {
     enabled: true,
     fullscreen: true,
+    // fullscreen again at every start, whatever was chosen in the game
+    forceFullscreen: false,
     bobView: true,
     guiScale: 2,
     gamma: 1.0,

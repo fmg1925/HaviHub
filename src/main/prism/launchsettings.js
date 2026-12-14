@@ -34,6 +34,32 @@ function riskyLaunchSettings(cfg) {
   return found;
 }
 
+// Java options that load code into Java besides the game and its mods
+// (agents, a boot class path) or run a command: what a game in the sandbox
+// may not start with, in its Java arguments or in the variables Java reads
+// them from. The sandbox doesn't count on Java's Security Manager to hold
+// them back: it is deprecated (JEP 411) and gone from Java 24 (JEP 486), and
+// an agent runs before it anyway.
+const AGENT_ENV = /^(JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS)$/i;
+const RISKY_JVM_ALL = new RegExp(RISKY_JVM.source, 'gi');
+
+// [{ key, value }]: such options in what this profile starts with (its own
+// settings, or the general ones it uses: icfg instance.cfg, gcfg the engine's
+// prismlauncher.cfg). value: the options found, not the whole setting
+function javaAgents(icfg, gcfg) {
+  const on = (cfg, key) => String(cfg.get(key, '')) === 'true';
+  const pick = (key, override) => String((on(icfg, override) ? icfg.get(key, '') : gcfg.get(key, '')) || '');
+  const found = [];
+  const options = (text) => [...String(text).matchAll(RISKY_JVM_ALL)].map((m) => m[2]);
+  const args = pick('JvmArgs', 'OverrideJavaArgs');
+  for (const o of new Set(options(args))) found.push({ key: 'JvmArgs', value: o });
+  for (const r of parseEnv(pick('Env', 'OverrideEnv'))) {
+    if (!AGENT_ENV.test(r.name)) continue;
+    for (const o of new Set(options(r.value))) found.push({ key: `Env ${r.name}`, value: o });
+  }
+  return found;
+}
+
 // Takes them out; the rest of the profile's settings stay. Returns how many.
 function dropLaunchSettings(cfg) {
   const found = riskyLaunchSettings(cfg);
@@ -72,4 +98,4 @@ function dropPersonalSettings(cfg) {
   return n;
 }
 
-module.exports = { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings };
+module.exports = { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings, javaAgents, RISKY_JVM };

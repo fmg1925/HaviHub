@@ -27,6 +27,7 @@ import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/
 import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
+import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -538,7 +539,10 @@ export default function Settings() {
                 <div className={igd.enabled ? '' : 'disabled-block'}>
                   <h4 className="set-sub">{t('Video')}</h4>
                   <Field label={t('Pantalla completa')}>
-                    <Toggle checked={igd.fullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
+                    <Toggle checked={igd.fullscreen || igd.forceFullscreen} disabled={igd.forceFullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
+                  </Field>
+                  <Field label={t('Siempre en pantalla completa')} hint={t('Cada vez que inicias un juego, aunque la hayas quitado dentro del juego. Útil en Wayland y escritorios en mosaico (Hyprland, Sway…), que si no le dan a la ventana solo una parte de la pantalla.')}>
+                    <Toggle checked={Boolean(igd.forceFullscreen)} onChange={(v) => setIgd(v ? { forceFullscreen: true, fullscreen: true } : { forceFullscreen: false })} />
                   </Field>
                   <Field label={t('Movimiento de cámara al caminar')}>
                     <Toggle checked={igd.bobView} onChange={(v) => setIgd({ bobView: v })} />
@@ -614,7 +618,7 @@ export default function Settings() {
                   <div className="row end">
                     <Button
                       variant="outline"
-                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: {}, lang: igd.lang || '' })}
+                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, forceFullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: {}, lang: igd.lang || '' })}
                     >
                       {t('Restablecer valores')}
                     </Button>
@@ -715,6 +719,7 @@ export default function Settings() {
               </Section>
               <Section title={t('Argumentos adicionales por defecto')}>
                 <CommitInput mono area value={pget('JvmArgs', '')} placeholder={t('Ejemplo: -XX:+UseG1GC')} onCommit={(v) => pset('JvmArgs', v)} />
+                <JavaArgsWarning args={pget('JvmArgs', '')} />
               </Section>
               <Section title={t('Comandos personalizados')} desc={t('Variables disponibles: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
                 <span className="label">{t('Antes de iniciar')}</span>
@@ -1438,6 +1443,13 @@ function SeasonOpacity({ title, desc, value, usual, cssVar, none, onCommit }) {
 
 // The game sandbox (src/main/sandbox.js): mods see only their profile and
 // what is allowed here. Applies from the next game started.
+// What each network option of the sandbox lets the game reach (main/sandbox.js)
+const NET_HINTS = {
+  all: () => t('El juego se conecta a lo que quiera, como fuera del aislamiento.'),
+  games: () => t('Entra a servidores y partidas LAN, pero no a páginas web: un mod no puede descargar nada ni enviar tus datos a un sitio web. Lo de Minecraft (iniciar sesión en servidores, skins, Realms) pasa solo hacia Mojang y Microsoft. No se descargan los paquetes de recursos que envían algunos servidores. Necesita Linux 6.7 o más nuevo y Python 3.'),
+  none: () => t('Sin red no puedes entrar a servidores ni cargar skins.'),
+};
+
 function SandboxSection({ app, config, cset }) {
   const [st, setSt] = useState(null);
   useEffect(() => {
@@ -1449,6 +1461,8 @@ function SandboxSection({ app, config, cset }) {
   const add = (write) => call('sandbox.addFolder', write).catch(app.showError);
   const supported = st ? st.supported : platform === 'linux' || platform === 'win32';
   const on = sandboxOn(sb);
+  // (a setting from before the network modes: on or off)
+  const netMode = ['all', 'games', 'none'].includes(sb.networkMode) ? sb.networkMode : sb.network === false ? 'none' : 'all';
   const toggle = async (v) => {
     if (v) return set({ enabled: true, optedOut: false });
     if (await confirmSandboxOff(app)) set({ enabled: false, optedOut: true });
@@ -1477,8 +1491,19 @@ function SandboxSection({ app, config, cset }) {
       </Field>
       {on ? (
         <>
-          <Field label={t('Permitir la conexión a internet')} hint={t('Sin internet no puedes entrar a servidores ni cargar skins.')}>
-            <Toggle checked={sb.network !== false} onChange={(v) => set({ network: v })} />
+          <Field label={t('Red')} hint={NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''}>
+            <Select
+              value={netMode}
+              onChange={(v) => set({ networkMode: v, network: v !== 'none' })}
+              options={[
+                { value: 'all', label: t('Internet completo') },
+                ...(platform === 'linux' || netMode === 'games' ? [{ value: 'games', label: t('Solo servidores y LAN, sin páginas web') }] : []),
+                { value: 'none', label: t('Sin red') },
+              ]}
+            />
+          </Field>
+          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del PC: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>
+            <Toggle checked={sb.limits !== false} onChange={(v) => set({ limits: v })} />
           </Field>
           <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, paquetes de recursos o schematics desde ahí.')}>
             <Toggle checked={sb.downloads === true} onChange={(v) => set({ downloads: v })} />

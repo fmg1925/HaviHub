@@ -25,6 +25,9 @@ const handlers = {
   'store.prune': async (all = false) => store.prune(all ? 0 : undefined),
   // ---- content ----
   'content.list': async (id, kind, opts) => need('content').list(id, kind, opts),
+  // "provider:projectId" of what a profile has, including the files that came
+  // without metadata (a modpack's), recognized by their hash (platforms/adopt.js)
+  'content.installedKeys': async (id, kind, opts) => need('platforms').installedKeys(id, kind, { world: opts && typeof opts.world === 'string' ? opts.world : undefined }),
   'content.setEnabled': async (id, kind, files, enabled, opts) => {
     for (const f of [].concat(files)) await need('content').setEnabled(id, kind, f, enabled, opts);
   },

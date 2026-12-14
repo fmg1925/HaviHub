@@ -73,22 +73,35 @@ execFileSync(bin('javac'), ['--release', '8', '-d', classes, path.join(work, 'Pr
 const server = net.createServer((s) => s.end('hello\n'));
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
+// and one on a web port (8080, or another of them): not reachable for a game without web pages
+const webServer = net.createServer((s) => s.end('HTTP/1.0 200 OK\r\n\r\n'));
+let webPort = 0;
+for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
+  const ok = await new Promise((r) => {
+    webServer.once('error', () => r(false));
+    webServer.listen(p, '127.0.0.1', () => r(true));
+  });
+  if (ok) {
+    webPort = p;
+    break;
+  }
+}
 
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {} }) {
-  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, downloads: downloadsOn, off, folders } });
+async function run({ network, networkMode, limits = false, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [] }) {
+  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, limits, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
-  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants });
+  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub') });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
-  const args = [...parts.slice(1), java, '-cp', classes, 'Probe', JSON.stringify({ port, files: { ...probeFiles(), ...also } })];
+  const args = [...parts.slice(1), java, ...jvm, '-cp', classes, 'Probe', JSON.stringify({ port, webPort, files: { ...probeFiles(), ...also } })];
   const child = spawn(parts[0], args, {
     cwd: profile.mc,
-    env: { ...process.env, INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java },
+    env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let out = '';
@@ -96,7 +109,7 @@ async function run({ network, downloadsOn, off = [], folders = [], profile = me,
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (err += d));
   // the engine hands the game its settings through standard input
-  child.stdin.end('launch-params from the engine\n');
+  child.stdin.end(stdin);
   const code = await new Promise((r) => child.on('exit', r));
   const res = {};
   for (const line of out.split(/\r?\n/)) {
@@ -273,8 +286,55 @@ try {
 
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);
+
+  if (!win) {
+    // the process itself: a system call filter, no_new_privs, no capabilities,
+    // and none of the person's keys for other services from the environment
+    expect(a.res['status-seccomp'] === '2', `the game runs with a system call filter (Seccomp: ${a.res['status-seccomp']})`);
+    expect(a.res['status-nnp'] === '1', `and no_new_privs (${a.res['status-nnp']})`);
+    expect(/^0+$/.test(a.res['status-capeff'] || ''), `and no capabilities (${a.res['status-capeff']})`);
+    expect(a.res['env-token'] === 'none', `the environment's keys for other services don't reach it (${a.res['env-token']})`);
+    expect(a.res.web === 'connected', `with the whole network, a web port can be reached (${a.res.web})`);
+
+    // a Java agent in the game's arguments: not started
+    const j = await run({ network: true, downloadsOn: true, jvm: [`-javaagent:${path.join(work, 'agent.jar')}`] });
+    expect(j.code !== 7 && /javaagent/.test(j.err), `a game with a Java agent isn't started (${j.code})`);
+    // nor one in the variables Java reads its options from
+    process.env._JAVA_OPTIONS = '-agentlib:jdwp=transport=dt_socket,server=y,address=5005';
+    const j2 = await run({ network: true, downloadsOn: true });
+    delete process.env._JAVA_OPTIONS;
+    expect(j2.code !== 7 && /_JAVA_OPTIONS/.test(j2.err), `nor one with an agent in _JAVA_OPTIONS (${j2.code})`);
+    // Havi Hub's own performance meter is the one agent allowed (app/bench.js)
+    process.env.JDK_JAVA_OPTIONS = `-javaagent:${path.join(libs, 'havihub', 'havihub-bench-0123456789ab.jar')}=20261214-001122-a1b2c3`;
+    const j3 = await run({ network: true, downloadsOn: true });
+    process.env.JDK_JAVA_OPTIONS = `${process.env.JDK_JAVA_OPTIONS} -javaagent:/tmp/evil.jar`;
+    const j4 = await run({ network: true, downloadsOn: true });
+    delete process.env.JDK_JAVA_OPTIONS;
+    expect(!/doesn't allow/.test(j3.err), `Havi Hub's performance meter may be loaded (${j3.code})`);
+    expect(j4.code !== 7 && /JDK_JAVA_OPTIONS/.test(j4.err), `but not another agent beside it (${j4.code})`);
+
+    // the limits (cgroups through systemd), where systemd's user session is
+    const l = await run({ network: true, downloadsOn: true, limits: true, jvm: ['-Xmx512m'] });
+    if (/not limited/.test(l.err)) console.log('(no systemd user session: the limits are not tested)');
+    // (from inside, the game sees its own cgroup as the root: a cgroup namespace)
+    else expect(l.code === 7 && l.res.cgroup === '0::/' && /up to 2816 MB of memory, 4096 tasks/.test(l.err), `the game runs with limits of its own (${l.res.cgroup}; ${(l.err.match(/may use up to [^\n]*/) || [''])[0]})`);
+
+    // servers and LAN, no web pages (Landlock, Linux 6.7 or newer, and python3)
+    const w = await run({ networkMode: 'games', downloadsOn: true, stdin: 'param --demo\nlaunch\n' });
+    if (/needs Linux 6\.7|needs Python 3/.test(w.err)) console.log(`(no web pages: not available here: ${w.err.trim().split('\n').pop()})`);
+    else {
+      if (w.code !== 7) console.log('--- stdout\n' + w.out + '\n--- stderr\n' + w.err);
+      expect(w.code === 7 && w.res.loopback === 'connected', `without web pages, a server on another port is reached (${w.code}, ${w.res.loopback})`);
+      expect(!webPort || (w.res.web && w.res.web !== 'connected'), `and a web port is not (${webPort}: ${w.res.web})`);
+      expect(/^param --demo\|param --proxyHost\|param 127\.0\.0\.1\|param --proxyPort\|param \d+\|launch$/.test(w.res['stdin-all'] || ''), `Minecraft gets the proxy to Mojang (${w.res['stdin-all']})`);
+      // the old games' launcher doesn't know those options
+      const w2 = await run({ networkMode: 'games', downloadsOn: true, stdin: 'launcher legacy\nlaunch\n' });
+      expect(w2.res['stdin-all'] === 'launcher legacy|launch', `an old game gets its lines as they are (${w2.res['stdin-all']})`);
+    }
+  }
 } finally {
   server.close();
+  webServer.close();
   fs.rmSync(work, { recursive: true, force: true });
 }
 console.log(failed ? `${failed} failed` : 'all passed');

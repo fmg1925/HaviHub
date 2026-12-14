@@ -13,6 +13,7 @@ const bench = require('../bench');
 const benchworld = require('../benchworld');
 const gamefs = require('../util/gamefs');
 const { UserError } = require('../../shared/usertext');
+const { cleanText } = require('../../shared/limits');
 const state = require('./state');
 const env = require('./env');
 const { emit } = require('./events');
@@ -479,13 +480,23 @@ async function remove(run) {
   return true;
 }
 
-async function rename(run, label) {
-  const r = await readResult(run);
-  if (!r) return false;
-  r.label = String(label || '').slice(0, 80);
-  await fsp.writeFile(path.join(resultsDir(), `${run}.json`), JSON.stringify(r));
-  emit('bench:changed', { run });
-  return true;
+// A result's name (empty: it goes back to showing its date). runs: one run,
+// or every run of a series, named together
+async function rename(runs, label) {
+  const name = cleanText(label, 80);
+  let done = 0;
+  for (const run of [].concat(runs).slice(0, 20)) {
+    const r = await readResult(String(run || ''));
+    if (!r) continue;
+    r.label = name;
+    const file = path.join(resultsDir(), `${run}.json`);
+    const tmp = `${file}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify(r));
+    await fsp.rename(tmp, file);
+    done++;
+  }
+  if (done) emit('bench:changed', { run: null });
+  return done > 0;
 }
 
 module.exports = { available, start, control, onGameEnded, status: publicStatus, list, get: readResult, remove, rename, resultsDir, installAgent };

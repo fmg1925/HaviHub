@@ -18,6 +18,7 @@ const { Worlds } = require('../prism/worlds');
 const KIND_BY_TYPE = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks' };
 const { modLoadersFor, versionCompatible, typeAllowed, TYPE_OF_KIND } = require('../../shared/compat.js');
 const { alternativeUrl, blockedEntry } = require('./blocked');
+const { adoptUnknown, installedKeys } = require('./adopt');
 const { UserError, tr } = require('../../shared/usertext');
 const RANK = { release: 0, beta: 1, alpha: 2 };
 const { norm, isSameProject } = require('../../shared/sameProject');
@@ -390,9 +391,17 @@ class Platforms {
   }
 
   async installedIndex(instance, kind, world) {
+    // files without metadata (a modpack's) that are on a platform: found by
+    // their hash first, so they are replaced instead of installed twice
+    const found = await withDeadline(adoptUnknown({ content: this.content, appConfig: this.appConfig }, instance.id, kind, { world }), SEARCH_DEADLINE).catch(() => new Map());
     const { meta, folder, indexDir } = await this.content.metadataFor(instance.id, kind, { world });
     const byProject = new Map();
     for (const m of meta.values()) byProject.set(`${m.provider}:${m.projectId}`, m);
+    // (no metadata written: Ajustes → without Prism's metadata)
+    for (const [file, id] of found) {
+      const key = `${id.source}:${id.projectId}`;
+      if (!byProject.has(key)) byProject.set(key, { provider: id.source, projectId: id.projectId, fileId: id.versionId, filename: file, name: file, metaFile: null });
+    }
     let names = [];
     if (kind === 'mods') {
       try {
@@ -470,7 +479,7 @@ class Platforms {
         }
       }
     }
-    if (existing) await fsp.rm(existing.metaFile, { force: true });
+    if (existing && existing.metaFile) await fsp.rm(existing.metaFile, { force: true });
 
     const dest = await resolveInside(idx.folder, file.filename + (wasDisabled ? '.disabled' : ''));
     task.progress(0, tr('Descargando {file}', { file: file.filename }));
@@ -820,6 +829,11 @@ class Platforms {
       }
     }
     return out;
+  }
+
+  // "provider:projectId" of what a profile has, metadata or not (adopt.js)
+  async installedKeys(instanceId, kind, { world } = {}) {
+    return withDeadline(installedKeys({ content: this.content, appConfig: this.appConfig }, instanceId, kind, { world }), UPDATE_DEADLINE);
   }
 
   // Look up platform info (author, env) for installed files that only have metadata

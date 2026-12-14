@@ -138,6 +138,13 @@ export default function BenchTab({ instance }) {
     setPicked((p) => p.filter((x) => x !== r.run));
   };
 
+  // a run, or every run of a series (r.members), gets the name typed
+  const rename = async (r) => {
+    const name = await app.prompt({ title: t('Renombrar medición'), label: t('Nombre'), value: r.label || '', placeholder: formatDateTime(r.startedAt), maxLength: 80, confirmLabel: t('Renombrar') });
+    if (name === null || name === undefined) return;
+    await call('bench.rename', r.members ? r.members : r.run, name).catch(app.showError);
+  };
+
   const mine = status && status.id === instance.id;
   const busy = Boolean(status) && !mine;
 
@@ -241,8 +248,8 @@ export default function BenchTab({ instance }) {
                 const head = id && groups.has(id) && !shown.slice(0, i).some((x) => x.repeat && x.repeat.id === id);
                 return (
                   <Fragment key={r.run}>
-                    {head ? <SeriesRow r={seriesResult(id, groups.get(id))} checked={picked.includes(`series:${id}`)} onCheck={toggle(`series:${id}`)} showProfile={scope === 'all'} /> : null}
-                    <ResultRow r={r} checked={picked.includes(r.run)} onCheck={toggle(r.run)} open={open === r.run} onOpen={() => setOpen(open === r.run ? null : r.run)} onRemove={() => remove(r)} showProfile={scope === 'all'} />
+                    {head ? <SeriesRow r={seriesResult(id, groups.get(id))} checked={picked.includes(`series:${id}`)} onCheck={toggle(`series:${id}`)} onRename={() => rename({ ...seriesResult(id, groups.get(id)), members: groups.get(id).map((x) => x.run) })} showProfile={scope === 'all'} /> : null}
+                    <ResultRow r={r} checked={picked.includes(r.run)} onCheck={toggle(r.run)} open={open === r.run} onOpen={() => setOpen(open === r.run ? null : r.run)} onRename={() => rename(r)} onRemove={() => remove(r)} showProfile={scope === 'all'} />
                   </Fragment>
                 );
               })}
@@ -305,7 +312,7 @@ function Stat({ label, value }) {
   );
 }
 
-function ResultRow({ r, checked, onCheck, open, onOpen, onRemove, showProfile }) {
+function ResultRow({ r, checked, onCheck, open, onOpen, onRename, onRemove, showProfile }) {
   const s = r.stats || {};
   const name = (r.context && r.context.profile && r.context.profile.name) || '';
   return (
@@ -333,6 +340,7 @@ function ResultRow({ r, checked, onCheck, open, onOpen, onRemove, showProfile })
         <td>{r.context && r.context.mods ? r.context.mods.length : '—'}</td>
         <td className="bench-row-actions">
           <IconButton icon={open ? 'chevronUp' : 'chevronDown'} title={t('Detalles')} onClick={onOpen} />
+          <IconButton icon="edit" title={t('Renombrar')} onClick={onRename} />
           <IconButton icon="trash" title={t('Eliminar')} onClick={onRemove} />
         </td>
       </tr>
@@ -348,7 +356,7 @@ function ResultRow({ r, checked, onCheck, open, onOpen, onRemove, showProfile })
 }
 
 // A series' average, above its runs
-function SeriesRow({ r, checked, onCheck, showProfile }) {
+function SeriesRow({ r, checked, onCheck, onRename, showProfile }) {
   const s = r.stats;
   const d = r.spread;
   const pm = (p, n) => `${num(at(s, p), n)} ± ${num(at(d, p), n)}`;
@@ -373,7 +381,9 @@ function SeriesRow({ r, checked, onCheck, showProfile }) {
       <td>{pm('mspt.avg', 1)}</td>
       <td>{pm('tps.avg', 1)}</td>
       <td>{r.context && r.context.mods ? r.context.mods.length : '—'}</td>
-      <td />
+      <td className="bench-row-actions">
+        <IconButton icon="edit" title={t('Renombrar serie')} onClick={onRename} />
+      </td>
     </tr>
   );
 }
