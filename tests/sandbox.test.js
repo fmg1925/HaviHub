@@ -58,7 +58,9 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
 });
 
 test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: false, folders: [], off: [] });
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: false, folders: [], off: [], allow: {} });
+  // what each profile was given: only the known permissions, only when on
+  assert.deepEqual(sb.settingsOf({ sandbox: { allow: { a: { mic: true, camera: false, root: true }, b: { usb: 'yes' }, c: null } } }).allow, { a: { mic: true } });
   // off only when turned off past the warning, not as saved by an earlier version
   assert.equal(sb.settingsOf({ sandbox: { enabled: false } }).enabled, true);
   assert.equal(sb.settingsOf({ sandbox: { enabled: false, optedOut: true } }).enabled, false);
@@ -181,7 +183,7 @@ test('files shared with other profiles (store hard links) are mounted read-only 
   assert.match(script, /set -- --ro-bind "\$f" "\$f" "\$@"/);
 });
 
-test('no game gets the microphones nor the cameras, except a profile with a voice chat mod', () => {
+test('no game gets the microphones nor the cameras, except a profile given them', () => {
   const dirs = { '/dev': ['video0', 'video1', 'media0', 'dri', 'null'], '/dev/snd': ['by-id', 'controlC0', 'controlC2', 'pcmC0D0c', 'pcmC0D0p', 'pcmC0D3p', 'pcmC2D0c', 'seq', 'timer'] };
   const args = sb.linuxArgs({ ro: [], rw: [], network: true, env: { XDG_RUNTIME_DIR: '/run/user/1000', PIPEWIRE_REMOTE: '/run/user/1000/pipewire-0' }, home: '/home/ana', lstat: () => null, readdir: (d) => dirs[d] || [], realpath: () => '' });
   const devs = args.flatMap((a, i) => (a === '--dev-bind-try' ? [args[i + 1]] : []));
@@ -209,15 +211,6 @@ test('no game gets the microphones nor the cameras, except a profile with a voic
   assert.ok(!sb.windowsPolicy({ ro: [], rw: [], network: true }).includes('mic\t'));
 });
 
-test('a voice chat mod is found by its mod ID or its page, and only while it is on', () => {
-  assert.equal(sb.usesMicrophone([{ modId: 'sodium' }, { modId: 'voicechat', enabled: true }]), true);
-  assert.equal(sb.usesMicrophone([{ modId: 'plasmovoice' }]), true);
-  assert.equal(sb.usesMicrophone([{ modId: '', meta: { slug: 'simple-voice-chat' } }]), true);
-  assert.equal(sb.usesMicrophone([{ modId: 'voicechat', enabled: false }]), false);
-  assert.equal(sb.usesMicrophone([{ modId: 'sodium' }, { modId: 'iris', meta: { slug: 'iris' } }]), false);
-  assert.equal(sb.usesMicrophone([]), false);
-});
-
 test("the game sees only the person's own user, a machine ID of its own, and nothing of the disks or how the system starts", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-sbfiles-'));
   try {
@@ -232,7 +225,7 @@ test("the game sees only the person's own user, a machine ID of its own, and not
     assert.equal(fs.readFileSync(files.machineId, 'utf8'), id, 'made up once, then kept');
     assert.equal(sb.groupNameOf(1000, () => 'root:x:0:\nwheel:x:10:ana\nana:x:1000:\n'), 'ana');
 
-    const exists = new Set(['/etc/machine-id', '/etc/fstab', '/proc/cmdline', '/proc/partitions', '/proc/swaps', '/sys/devices/pci0/usb1/1-6/product', '/sys/devices/pci0/usb1/1-6/serial']);
+    const exists = new Set(['/etc/machine-id', '/etc/fstab', '/proc/cmdline', '/proc/partitions', '/proc/swaps', '/sys/devices/pci0/usb1/1-6/product', '/sys/devices/pci0/usb1/1-6/serial', '/sys/devices/virtual/block', '/sys/devices/virtual/nvme-subsystem', '/sys/devices/virtual/dmi']);
     const dirs = { '/sys/class': ['block', 'drm', 'dmi', 'input', 'net', 'nvme', 'sound'], '/sys/block': ['nvme0n1', 'sda', 'zram0'], '/sys/class/net': ['wlan0'], '/sys/class/video4linux': ['video0'], '/sys/bus/usb/devices': ['1-6', 'usb1'], '/run/udev/data': ['b259:0', 'c13:64', 'c116:3', 'c189:1', 'c226:0', 'n2', '+usb:1-6', '+input:input5', '+dmi:id'] };
     const links = {
       '/sys/block/nvme0n1': '/sys/devices/pci0/nvme/nvme0/nvme0n1',
@@ -255,6 +248,14 @@ test("the game sees only the person's own user, a machine ID of its own, and not
     // the disks' controllers, the virtual disks, NVMe subsystems, network cards, cameras and the model hidden
     for (const d of ['/sys/devices/pci0/nvme/nvme0', '/sys/devices/pci0/ata1/host0/target0:0:0/0:0:0:0', '/sys/devices/virtual/block', '/sys/devices/virtual/nvme-subsystem', '/sys/devices/virtual/dmi', '/sys/devices/pci0/net/wlan0', '/sys/devices/pci0/usb1/1-6/1-6:1.0/video4linux/video0']) assert.ok(tmpfs.includes(d), d);
     assert.ok(!tmpfs.includes('/sys/devices/virtual/block/zram0'), 'already inside a hidden folder');
+    // a computer without some of them (a virtual machine, an ARM board): only
+    // what it has, or bubblewrap can't start the game (/sys is read-only)
+    exists.delete('/sys/devices/virtual/dmi');
+    exists.delete('/sys/devices/virtual/nvme-subsystem');
+    const fewer = sb.linuxArgs({ ro: [], rw: [], network: true, env: {}, home: '/home/ana', lstat: (p) => (exists.has(p) ? {} : null), readdir: (d) => dirs[d] || [], realpath: (p) => links[p] || '', files });
+    const fewerTmpfs = fewer.flatMap((a, i) => (a === '--tmpfs' ? [fewer[i + 1]] : []));
+    assert.ok(!fewerTmpfs.includes('/sys/devices/virtual/dmi') && !fewerTmpfs.includes('/sys/devices/virtual/nvme-subsystem'), 'nothing hidden that is not there');
+    assert.ok(fewerTmpfs.includes('/sys/devices/virtual/block') && fewerTmpfs.includes('/sys/devices/pci0/net/wlan0'));
     // udev's notes: the screen's, sound's and controllers' only
     assert.ok(tmpfs.includes('/run/udev/data'));
     assert.deepEqual(tries.filter((p) => p.startsWith('/run/udev/data/')), ['/run/udev/data/+input:input5', '/run/udev/data/c116:3', '/run/udev/data/c13:64', '/run/udev/data/c226:0']);
@@ -278,4 +279,68 @@ test('the wrapper is valid shell, whatever it is given, and starts the Wayland h
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a profile given the camera, USB, disks, screen or identity gets just that back', () => {
+  const dirs = {
+    '/sys/block': ['nvme0n1', 'sda'],
+    '/sys/class/net': ['enp3s0'],
+    '/sys/class/video4linux': ['video0'],
+    '/sys/bus/usb/devices': ['1-2'],
+    '/run/udev/data': ['b259:0', 'c81:0', 'c189:1', 'c226:0', 'n2', '+usb:1-2'],
+  };
+  const real = {
+    '/sys/block/nvme0n1': '/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0/nvme0n1',
+    '/sys/block/sda': '/sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host6/target6:0:0/6:0:0:0/block/sda',
+    '/sys/class/net/enp3s0': '/sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0',
+    '/sys/class/video4linux/video0': '/sys/devices/pci0000:00/0000:00:14.0/usb1/1-5/1-5:1.0/video4linux/video0',
+    '/sys/bus/usb/devices/1-2': '/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2',
+  };
+  const exists = new Set(['/etc/fstab', '/proc/partitions', '/etc/passwd', '/etc/machine-id', '/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/serial', '/sys/class/net', '/sys/block', '/sys/class/video4linux', '/sys/class/block', '/sys/devices/virtual/dmi']);
+  const opts = { readdir: (d) => dirs[d] || [], realpath: (p) => real[p] || '', lstat: (p) => (exists.has(p) ? { isSymbolicLink: () => false, isDirectory: () => true } : null), exists: (p) => exists.has(p) };
+  const by = sb.hiddenHardwareByKind(opts);
+  assert.deepEqual(by.camera, ['/sys/devices/pci0000:00/0000:00:14.0/usb1/1-5/1-5:1.0/video4linux/video0']);
+  assert.deepEqual(by.identity, ['/sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0', '/sys/devices/virtual/dmi']);
+  assert.ok(by.disks.includes('/sys/devices/pci0000:00/0000:00:1d.0/0000:3d:00.0/nvme/nvme0'));
+  assert.deepEqual(sb.hiddenHardware(opts).sort(), [...by.camera, ...by.identity, ...by.disks].sort(), 'what is hidden for everyone is the same as before');
+  const g = sb.grantArgs(opts);
+  const pairs = (list) => list.filter((a, i) => i % 3 === 1);
+  assert.ok(pairs(g.camera).includes('/run/udev/data/c81:0'));
+  assert.ok(!pairs(g.camera).some((p) => /nvme|net|serial/.test(p)), 'the camera gives nothing else');
+  assert.ok(pairs(g.usb).includes('/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/serial'));
+  assert.ok(pairs(g.usb).includes('/run/udev/data/c189:1'));
+  assert.ok(pairs(g.disks).includes('/etc/fstab') && pairs(g.disks).includes('/proc/partitions') && pairs(g.disks).includes('/run/udev/data/b259:0'));
+  assert.ok(!pairs(g.disks).includes('/etc/passwd'));
+  assert.ok(pairs(g.identity).includes('/etc/passwd') && pairs(g.identity).includes('/etc/machine-id') && pairs(g.identity).includes('/run/udev/data/n2'));
+
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], grants: { cam: ['camera'], all: ['mic', 'camera', 'usb', 'disks', 'screen', 'identity'] }, extra: g });
+  assert.ok(script.includes(`case "\${INST_ID:-}" in\n  'cam'|'all') camera=1 ;;`));
+  assert.ok(script.includes(`case "\${INST_ID:-}" in\n  'all') mic=1 ;;`));
+  assert.ok(script.includes(`case "\${INST_ID:-}" in\n  'all') screen=1 ;;`));
+  assert.match(script, /for d in \/dev\/video\* \/dev\/media\* \/dev\/v4l; do \[ -e "\$d" \] && set -- --dev-bind "\$d" "\$d" "\$@"; done/);
+  assert.match(script, /for d in \/dev\/bus\/usb \/dev\/hidraw\*/);
+  assert.match(script, /\[ -n "\$disks" \] && set -- .*'--ro-bind-try' '\/etc\/fstab' '\/etc\/fstab'.* "\$@"/);
+  assert.match(script, /if \[ -z "\$screen" \] && \[ -f "\$helper" \]/, 'given the screen: no Wayland security context');
+  // nobody given anything: none of it
+  const none = sb.linuxScript({ bwrap: 'bwrap', args: [] });
+  assert.doesNotMatch(none, /camera=1|usb=1|disks=1|screen=1|identity=1|mic=1/);
+
+  // Windows: the camera capability only for profiles given it
+  const text = sb.windowsPolicy({ ro: [], rw: [], network: true, camera: ['cam'] });
+  assert.ok(text.includes('cam\tcam\r\n'));
+  assert.ok(!sb.windowsPolicy({ ro: [], rw: [], network: true }).includes('cam\t'));
+});
+
+test('bubblewrap missing: the install command of this Linux', () => {
+  const cmd = (text) => sb.bwrapInstallCommand(() => text);
+  assert.equal(cmd('NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n'), 'sudo pacman -S bubblewrap');
+  assert.equal(cmd('ID=steamos\nID_LIKE=arch\n'), 'sudo pacman -S bubblewrap');
+  assert.equal(cmd('ID=ubuntu\nID_LIKE=debian\n'), 'sudo apt install bubblewrap');
+  assert.equal(cmd('ID=linuxmint\nID_LIKE="ubuntu debian"\n'), 'sudo apt install bubblewrap');
+  assert.equal(cmd('ID=bazzite\nID_LIKE="fedora"\n'), 'sudo dnf install bubblewrap');
+  assert.equal(cmd('ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n'), 'sudo zypper install bubblewrap');
+  assert.equal(cmd('ID=void\n'), 'sudo xbps-install bubblewrap');
+  assert.equal(sb.bwrapInstallCommand(() => {
+    throw new Error('no file');
+  }), 'sudo apt install bubblewrap');
 });

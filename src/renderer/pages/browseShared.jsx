@@ -8,6 +8,7 @@ import { Popover, MenuItem, MenuSeparator, useContextMenu } from '../components/
 import { useApp } from '../lib/store.jsx';
 import { InstallTargetDialog } from '../dialogs/InstanceDialogs.jsx';
 import { showInstallResult } from '../lib/actions.js';
+import { checkModPerms } from '../lib/sandboxPerms.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
 import { appendPage } from '../../shared/sameProject.js';
@@ -213,6 +214,7 @@ export function useInstaller() {
         const r = await call('platforms.install', { source: project.source, projectId: project.id, versionId, instanceId: target, type: project.type, title: project.title, world });
         await showInstallResult(app, r);
         app.bumpContent();
+        if (project.type === 'mod') await checkModPerms(app, target);
       } catch (e) {
         app.showError(e);
       } finally {

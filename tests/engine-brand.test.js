@@ -126,7 +126,7 @@ test('Windows: description, icon and signature of the engine program', async () 
     for (let i = 0; i < w * w; i++) px.writeUInt32LE(i < w ? 0x00000000 : 0xff3c83f0, i * 4); // top row transparent
     assert.equal(await brand.isBranded(tmp, 'win32'), false);
     const report = await brand.brandEngine(tmp, { platform: 'win32', iconBitmap: (n) => (n === w ? px : null) });
-    assert.deepEqual(report.files['prismlauncher.exe'], { name: 1, loginPage: 1, sentences: 0, logos: 0, versionInfo: 2, icons: 1 });
+    assert.deepEqual(report.files['prismlauncher.exe'], { name: 1, loginPage: 1, deviceLink: 0, sentences: 0, logos: 0, versionInfo: 2, icons: 1 });
     assert.equal(await brand.isBranded(tmp, 'win32'), true);
     assert.equal(fs.existsSync(path.join(tmp, 'prismlauncher_updater.exe')), false, 'the engine\'s own updater is removed');
     const out = await fsp.readFile(path.join(tmp, 'prismlauncher.exe'));
@@ -173,6 +173,7 @@ for (const [platform, dir, rel] of REAL) {
       const c = report.files[rel];
       assert.equal(c.name, 1);
       assert.equal(c.loginPage, 1);
+      assert.equal(c.deviceLink, 1, 'the sign-in link without "?otc="');
       assert.ok(c.logos >= 10, JSON.stringify(c));
       assert.ok(c.sentences >= 3);
       if (platform === 'linux') {
@@ -184,6 +185,8 @@ for (const [platform, dir, rel] of REAL) {
       }
       const out = await fsp.readFile(path.join(tmp, rel));
       assert.equal(out.includes(z('Prism Launcher')), false);
+      assert.equal(out.includes(z('?otc=%1')), false);
+      assert.ok(out.includes(Buffer.from('\0#%1\0')));
       assert.equal(out.includes(Buffer.from('Prism Launcher Logo')), false);
       assert.ok(out.includes(Buffer.from('Prism Launcher Contributors')), 'the copyright notice stays');
     } finally {
@@ -191,6 +194,27 @@ for (const [platform, dir, rel] of REAL) {
     }
   });
 }
+
+test('the sign-in link: "?otc=<code>" (refused by Microsoft) becomes "#<code>", the same length', () => {
+  const buf = Buffer.from('\0pack\0?otc=%1\0<a href\0');
+  const before = buf.length;
+  assert.equal(brand.patchCString(buf, '?otc=%1', '#%1'), 1);
+  assert.equal(buf.length, before);
+  assert.ok(buf.includes(Buffer.from('\0#%1\0\0\0\0\0<a href')));
+  assert.equal(brand.patchCString(buf, '?otc=%1', '#%1'), 0, 'patched once');
+});
+
+// an engine branded before the sign-in link was fixed is branded again
+test('engines branded before the sign-in link fix are patched again', async () => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-brand-v2-'));
+  try {
+    await fsp.writeFile(path.join(tmp, 'havihub-brand.json'), JSON.stringify({ version: 2 }));
+    assert.equal(await brand.isBranded(tmp, 'win32'), false);
+    assert.equal(await brand.isBranded(tmp, 'linux'), false);
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+});
 
 test('an engine patched with the short address (+ padding) gets the full-length address', () => {
   const old = 'http://127.0.0.1:47219/havihub';
@@ -209,7 +233,7 @@ test('Linux: an engine patched with the old name ("havi-hub") is patched again w
     const room = 'org.prismlauncher.PrismLauncher'.length;
     const before = Buffer.concat([Buffer.from('ELF?\0'), Buffer.from('havi-hub'), Buffer.alloc(room - 'havi-hub'.length + 1), Buffer.from('tail\0')]);
     await fsp.writeFile(bin, before);
-    await fsp.writeFile(path.join(tmp, 'havihub-brand.json'), JSON.stringify({ version: 2 }));
+    await fsp.writeFile(path.join(tmp, 'havihub-brand.json'), JSON.stringify({ version: 3 }));
     assert.equal(await brand.isBranded(tmp, 'linux'), false, 'a Linux engine patched with the old name is patched again');
     assert.equal(await brand.isBranded(tmp, 'win32'), true, 'a Windows one is left as it is');
     const report = await brand.brandEngine(tmp, { platform: 'linux' });

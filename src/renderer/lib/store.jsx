@@ -399,6 +399,14 @@ export function AppProvider({ children }) {
       if (launchingNow.current.has(id) || launching.has(id)) return; // a double click starts it once
       launchingNow.current.add(id);
       setTimeout(() => launchingNow.current.delete(id), 4000);
+      // a mod that won't work in its isolated profile is said before it starts
+      // (loaded here: it uses the dialogs, which use this store)
+      try {
+        const { checkModPerms } = await import('./sandboxPerms.js');
+        await checkModPerms({ config, instances, confirm, showError }, id);
+      } catch {
+        // starts all the same
+      }
       setLaunching((prev) => new Set(prev).add(id));
       const inst = instances.find((i) => i.id === id);
       toast(t('Iniciando {name}…', { name: inst ? inst.name : id }), { type: 'success' });
@@ -421,7 +429,7 @@ export function AppProvider({ children }) {
         } else showError(e);
       }
     },
-    [instances, launching, toast, showError, navigate, openDialog],
+    [config, instances, launching, toast, showError, confirm, navigate, openDialog],
   );
 
   // A game that crashed: Havi Hub comes to the front (main process) and opens

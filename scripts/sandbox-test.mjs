@@ -77,12 +77,12 @@ const port = server.address().port;
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, downloadsOn, off = [], folders = [], profile = me, also = {} }) {
+async function run({ network, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {} }) {
   const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
-  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work });
+  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
   const args = [...parts.slice(1), java, '-cp', classes, 'Probe', JSON.stringify({ port, files: { ...probeFiles(), ...also } })];
@@ -261,6 +261,15 @@ try {
   write(path.join(mc, 'mods', 'own.jar'), 'mine');
   const s2 = await run({ network: true, downloadsOn: true, also: { sharedOwn: path.join(mc, 'mods', 'own.jar') } });
   expect(s2.res.sharedOwn === 'read,written', `a file of its own only can still be changed by the game (${s2.res.sharedOwn})`);
+
+  // a profile given everything it can be given (Opciones del perfil → Al
+  // iniciar) still starts, and still can't reach what is not a permission
+  const all = require('../src/main/modperms.js').permsFor();
+  const g = await run({ network: true, downloadsOn: true, grants: { 'Mi perfil': all } });
+  expect(g.code === 7 && g.res.accounts === 'denied' && g.res.ssh === 'denied', `given ${all.join(', ')}: starts, and accounts and keys stay out of reach (${g.code}, ${g.res.accounts}, ${g.res.ssh})${g.code === 7 ? '' : '\n' + g.err}`);
+  // and another profile at the same time keeps none of it
+  const g2 = await run({ network: true, downloadsOn: true, profile: them, grants: { 'Mi perfil': all } });
+  expect(g2.code === 7 && g2.err.includes('without microphone'), `another profile meanwhile gets none of it (${g2.code})`);
 
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);

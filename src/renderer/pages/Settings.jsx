@@ -1467,7 +1467,7 @@ function SandboxSection({ app, config, cset }) {
             {st.platform === 'win32'
               ? t('Falta el programa que aísla el juego (havihub-sandbox.exe). Reinstala Havi Hub.')
               : st.reason === 'missing'
-                ? t('Para aislar el juego en Linux hace falta bubblewrap, y sin él los perfiles no se abren. Instálalo con el gestor de paquetes de tu distribución (por ejemplo: sudo apt install bubblewrap) y vuelve a abrir esta página.')
+                ? t('Para aislar el juego en Linux hace falta bubblewrap, y sin él los perfiles no se abren. Instálalo con: {cmd} y vuelve a abrir esta página.', { cmd: st.install || 'sudo apt install bubblewrap' })
                 : t('Este sistema no permite que bubblewrap aísle el juego: {detail}', { detail: st.detail || '?' })}
           </span>
         </div>
@@ -1507,7 +1507,7 @@ function SandboxSection({ app, config, cset }) {
               {t('Agregar carpeta (lectura y escritura)')}
             </Button>
           </div>
-          <p className="muted small">{t('El juego aislado no tiene acceso a la cámara ni al micrófono. Solo los perfiles con un mod de chat de voz (Simple Voice Chat, Plasmo Voice) pueden usar el micrófono.')}</p>
+          <p className="muted small">{t('El juego aislado no tiene acceso al micrófono, la cámara, el USB ni los datos de tus discos. Cada perfil puede permitir uno por separado en Opciones del perfil → Al iniciar. Los mods de chat de voz verificados (Simple Voice Chat, Plasmo Voice) usan el micrófono sin que hagas nada.')}</p>
           <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.')}</p>
           <p className="muted small">
             {platform === 'win32'
@@ -1734,11 +1734,11 @@ function AccountsSection({ app }) {
               <div className="grow">
                 <strong>{a.name}</strong>
                 <small className="muted">
-                  {a.type === 'Offline' ? t('Cuenta offline') : t('Cuenta de Microsoft')} · {a.needsLogin ? t('tiene que iniciar sesión de nuevo') : a.tokenValid ? t('sesión activa') : t('sesión expirada (se renueva al jugar)')}
+                  {a.type === 'Offline' ? t('Cuenta offline') : t('Cuenta de Microsoft')} · {a.needsLogin || a.renewRefused ? t('tiene que iniciar sesión de nuevo') : a.tokenValid ? (a.renews ? t('sesión activa (se renueva sola)') : t('sesión activa')) : a.renews ? t('sesión vencida: se renueva sola al conectarte a internet') : t('sesión expirada (se renueva al jugar)')}
                 </small>
               </div>
-              {a.needsLogin ? (
-                <Button size="sm" variant="primary" icon="microsoft" onClick={() => app.openDialog(AddAccountDialog, { relogin: a.name })}>
+              {a.needsLogin || a.renewRefused ? (
+                <Button size="sm" variant="primary" icon="microsoft" onClick={() => app.openDialog(AddAccountDialog, { relogin: a.name, expired: !a.needsLogin })}>
                   {t('Iniciar sesión')}
                 </Button>
               ) : null}

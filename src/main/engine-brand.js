@@ -12,6 +12,9 @@
 //   "org.prismlauncher.PrismLauncher" (Linux)     -> "havihub"    (the desktop shows
 //                                                     Havi Hub's name and icon;
 //                                                     formerly "havi-hub")
+//   "?otc=%1"                                     -> "#%1"        (the sign-in window's
+//                                                     microsoft.com/link and its QR:
+//                                                     see DEVICE_LINK)
 //
 // On Windows the program's description (what the Task Manager shows) changes
 // too, and its digital signature, no longer valid once the file changed, is
@@ -22,10 +25,10 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 
-const BRAND_VERSION = 2; // raise when the list below changes: engines get patched again
+const BRAND_VERSION = 3; // raise when the list below changes: engines get patched again
 // Linux engines are patched once more: the desktop name "havi-hub" became
 // "havihub" (the name of Havi Hub's menu entry)
-const BRAND_VERSION_LINUX = 3;
+const BRAND_VERSION_LINUX = 4;
 const brandVersion = (platform) => (platform === 'linux' ? BRAND_VERSION_LINUX : BRAND_VERSION);
 const LOGIN_PAGE_PORT = 47219;
 // The engine keeps this address together with its length, so ours must be
@@ -52,10 +55,19 @@ function repairLoginUrl(buf) {
 }
 const MARKER = 'havihub-brand.json';
 
+// The sign-in window's "Open https://www.microsoft.com/link" and its QR
+// code: the engine adds "?otc=<code>" to that address, and Microsoft answers
+// it with "We're unable to complete your request… The application is a first
+// party application… invalid_request" instead of asking for the code. As
+// "#<code>" the code stays out of what the browser sends: Microsoft's page
+// opens as usual and asks for the code the window shows.
+const DEVICE_LINK = { id: 'deviceLink', from: '?otc=%1', to: '#%1' };
+
 function cStringPatches(platform) {
   const list = [
     { id: 'name', from: 'Prism Launcher', to: 'Havi Hub' },
     { id: 'loginPage', from: LOGIN_PAGE_ORIGINAL, to: LOGIN_PAGE_URL },
+    DEVICE_LINK,
   ];
   if (platform === 'linux') {
     list.push({ id: 'appId', from: 'org.prismlauncher.PrismLauncher', to: 'havihub' });
