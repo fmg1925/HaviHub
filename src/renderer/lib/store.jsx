@@ -407,6 +407,22 @@ export function AppProvider({ children }) {
       } catch {
         // starts all the same
       }
+      // its mods, still what was installed (src/main/security.js); a check
+      // that takes long doesn't hold the game
+      if (!opts.skipCheck) {
+        const found = await Promise.race([call('security.check', id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 10000))]);
+        if (found && (found.changed.length || found.since.length || found.suspicious.length)) {
+          const inst = instances.find((i) => i.id === id);
+          const { default: ModCheckDialog } = await import('../dialogs/ModCheckDialog.jsx');
+          const answer = await openDialog(ModCheckDialog, { name: inst ? inst.name : id, found });
+          if (answer === 'history') navigate({ page: 'instance', id, tab: 'history' });
+          if (answer !== 'play') {
+            launchingNow.current.delete(id);
+            return;
+          }
+          await call('security.accept', id, [...found.changed, ...found.since, ...found.suspicious].map((m) => m.sha1)).catch(() => {});
+        }
+      }
       setLaunching((prev) => new Set(prev).add(id));
       const inst = instances.find((i) => i.id === id);
       toast(t('Iniciando {name}…', { name: inst ? inst.name : id }), { type: 'success' });
@@ -438,11 +454,13 @@ export function AppProvider({ children }) {
   useEffect(() => {
     const onCrash = (e) => {
       const { id, crash, failed, why } = e.detail;
+      // (a crash Havi Hub caused on purpose, in one of its tests: app/lab.js)
+      if (window.havihubLab && window.havihubLab.id === id) return;
       const inst = instances.find((i) => i.id === id);
       const name = inst ? inst.name : id;
       if (crash) {
         navigate({ page: 'instance', id, tab: 'logs', logFile: crash.file });
-        toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000 });
+        toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000, action: inst && inst.loader ? { label: t('Buscar el mod culpable'), onClick: () => navigate({ page: 'instance', id, tab: 'bench', lab: 'bisect' }) } : undefined });
       } else if (failed) {
         // the engine's Java check said no (it says so only in its own console, kept closed)
         const text =

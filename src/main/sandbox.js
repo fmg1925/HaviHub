@@ -480,7 +480,7 @@ function safeReaddir(p) {
 // outside the sandbox, and the guard in front of the game inside it (Python's
 // own: GUARD_PY, PROXY_PY). What it can't make, it doesn't start the game
 // without.
-const GAMES_SH = (guard, proxy) => `# No web pages for this game (Ajustes > Privacidad > Red): the proxy to
+const GAMES_SH = (guard, proxy, netDir) => `# No web pages for this game (Ajustes > Privacidad > Red): the proxy to
 # Mojang and Microsoft, here outside the sandbox, and the guard in front of
 # the game inside it
 prpid=""
@@ -496,7 +496,7 @@ if [ ! -f ${shq(guard)} ] || [ ! -f ${shq(proxy)} ]; then
 fi
 pdir=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-proxy.XXXXXX" 2>/dev/null) || pdir=""
 if [ -n "$pdir" ]; then
-  "$py" -I -S ${shq(proxy)} "$pdir/port" ${MOJANG_DOMAINS.map(shq).join(' ')} </dev/null >/dev/null &
+  "$py" -I -S ${shq(proxy)} "$pdir/port"${netDir ? ` --ask ${shq(path.join(netDir, 'ask'))} --allow ${shq(path.join(netDir, 'allow'))}/"$INST_ID.txt" --profile "$INST_ID"` : ''} ${MOJANG_DOMAINS.map(shq).join(' ')} </dev/null >/dev/null &
   prpid=$!
   i=0
   while [ ! -s "$pdir/port" ] && [ "$i" -lt 50 ] && kill -0 "$prpid" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
@@ -574,7 +574,7 @@ fi
 // PROXY_PY) or 'none'; limits: the game's memory, tasks and processor
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
 // performance meter, the only Java agent allowed.
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', guard = '', proxy = '', limits = false, benchDir = '' }) {
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', guard = '', proxy = '', limits = false, benchDir = '', netDir = '' }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -612,7 +612,7 @@ for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do
     exit 1
   fi
 done
-${netMode === 'games' ? GAMES_SH(guard, proxy) : 'prpid=""\npdir=""\nproxyport=""\n'}# the Java being started (and the folder it really is in, behind links)
+${netMode === 'games' ? GAMES_SH(guard, proxy, netDir) : 'prpid=""\npdir=""\nproxyport=""\n'}# the Java being started (and the folder it really is in, behind links)
 java=""
 for a in "$@"; do
   case "$a" in */bin/java|*/bin/javaw) java="$a"; break ;; esac
@@ -1150,18 +1150,114 @@ const PROXY_PY = `# Havi Hub: the only way to the web for a game that may not re
 # taken from what the game sends first, the TLS server name (SNI) or the
 # HTTP Host, and the proxy connects to that name itself. Written by Havi
 # Hub; changes made here are lost.
-#   python3 -I -S havihub-proxy.py <port file> <allowed domain>...
-import os, socket, struct, sys, threading, time
+# A name that isn't theirs can be asked about: the proxy writes a request in
+# Havi Hub's folder (--ask), Havi Hub asks the person, and the answer comes
+# back next to it; the names the person allowed for this profile for good are
+# in its own list (--allow, one per line), read again when it changes.
+#   python3 -I -S havihub-proxy.py <port file> [--ask <folder> --allow <file> --profile <id>] <allowed domain>...
+import json, os, socket, struct, sys, threading, time
 
 PORTS = (80, 443)
 MAX_CONN = 48
 IDLE = 300
 
+ASK_WAIT = 60
+MAX_ASKING = 5
+
+def plain_host(host):
+    h = (host or '').lower().rstrip('.')
+    if not h or len(h) > 253 or '.' not in h or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for c in h):
+        return ''
+    return h
+
 def allowed(host, domains):
-    h = host.lower().rstrip('.')
-    if not h or len(h) > 253 or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for c in h):
-        return False
-    return any(h == d or h.endswith('.' + d) for d in domains)
+    h = plain_host(host)
+    return bool(h) and any(h == d or h.endswith('.' + d) for d in domains)
+
+class Asker:
+    # the person's answers: for good (their list), or for this game
+    def __init__(self, askdir, allowfile, profile):
+        self.askdir = askdir
+        self.allowfile = allowfile
+        self.profile = profile
+        self.lock = threading.RLock()
+        self.answers = {}
+        self.cache = {'m': None, 'h': set()}
+
+    def listed(self, host):
+        try:
+            m = os.stat(self.allowfile).st_mtime_ns
+        except OSError:
+            return False
+        with self.lock:
+            if self.cache['m'] != m:
+                try:
+                    with open(self.allowfile, encoding='utf-8') as f:
+                        self.cache['h'] = set(x.strip().lower() for x in f if x.strip())
+                except OSError:
+                    self.cache['h'] = set()
+                self.cache['m'] = m
+            return host in self.cache['h']
+
+    def may(self, host, port):
+        h = plain_host(host)
+        if not h:
+            return False
+        if self.listed(h):
+            return True
+        if not self.askdir or not os.path.isdir(self.askdir):
+            return False
+        with self.lock:
+            a = self.answers.get(h)
+            if a in ('allow', 'deny'):
+                return a == 'allow'
+            mine = a is None
+            if mine:
+                if sum(1 for v in self.answers.values() if isinstance(v, threading.Event)) >= MAX_ASKING:
+                    return False
+                a = threading.Event()
+                self.answers[h] = a
+        if mine:
+            result = self.ask(h, port)
+            with self.lock:
+                self.answers[h] = result
+            a.set()
+        else:
+            a.wait(ASK_WAIT + 5)
+        with self.lock:
+            ok = self.answers.get(h) == 'allow'
+        return ok or self.listed(h)
+
+    def ask(self, host, port):
+        name = os.urandom(8).hex()
+        req = os.path.join(self.askdir, name + '.req')
+        ans = os.path.join(self.askdir, name + '.ans')
+        try:
+            with open(req + '.tmp', 'w', encoding='utf-8') as f:
+                json.dump({'profile': self.profile, 'host': host, 'port': port, 'at': int(time.time() * 1000)}, f)
+            os.rename(req + '.tmp', req)
+        except OSError:
+            return 'deny'
+        result = 'deny'
+        until = time.time() + ASK_WAIT
+        while time.time() < until:
+            try:
+                with open(ans, encoding='utf-8') as f:
+                    a = f.read().strip()
+                result = 'allow' if a in ('once', 'always') else 'deny'
+                break
+            except OSError:
+                pass
+            if self.listed(host):
+                result = 'allow'
+                break
+            time.sleep(0.25)
+        for p in (req, ans):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+        return result
 
 def recv_exact(s, n):
     b = b''
@@ -1241,7 +1337,7 @@ def pipe(a, b):
         except OSError:
             pass
 
-def serve(c, domains, slots):
+def serve(c, domains, slots, asker):
     up = None
     try:
         c.settimeout(30)
@@ -1278,8 +1374,8 @@ def serve(c, domains, slots):
             if len(data) > 65536:
                 return
             host = sni_of(data) if port == 443 else host_of(data)
-        if not allowed(host, domains):
-            sys.stderr.write('Havi Hub: refused a connection from the game to %s:%d (only Mojang and Microsoft)\\n' % (host or '?', port))
+        if not allowed(host, domains) and not (asker and asker.may(host, port)):
+            sys.stderr.write('Havi Hub: refused a connection from the game to %s:%d (only Mojang, Microsoft and what you allowed)\\n' % (host or '?', port))
             return
         up = socket.create_connection((host, port), timeout=20)
         up.sendall(data)
@@ -1302,7 +1398,15 @@ def serve(c, domains, slots):
 
 def main():
     portfile = sys.argv[1]
-    domains = [d.lower() for d in sys.argv[2:]]
+    args = sys.argv[2:]
+    opts = {}
+    while args and args[0] in ('--ask', '--allow', '--profile') and len(args) > 1:
+        opts[args[0]] = args[1]
+        args = args[2:]
+    domains = [d.lower() for d in args]
+    asker = None
+    if '--allow' in opts:
+        asker = Asker(opts.get('--ask', ''), opts['--allow'], opts.get('--profile', ''))
     ls = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     ls.bind(('127.0.0.1', 0))
     ls.listen(64)
@@ -1323,7 +1427,7 @@ def main():
         if not slots.acquire(blocking=False):
             c.close()
             continue
-        threading.Thread(target=serve, args=(c, domains, slots), daemon=True).start()
+        threading.Thread(target=serve, args=(c, domains, slots, asker), daemon=True).start()
 
 main()
 `;
@@ -1444,6 +1548,10 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     }
     await writeIfChanged(path.join(dir, GUARD_HELPER), GUARD_PY, 0o644);
     await writeIfChanged(path.join(dir, PROXY_HELPER), PROXY_PY, 0o644);
+    // where the proxy asks Havi Hub about a site, and each profile's allowed
+    // sites (app/firewall.js)
+    const netDir = path.join(dir, 'net');
+    for (const d of ['ask', 'allow']) await fsp.mkdir(path.join(netDir, d), { recursive: true, mode: 0o700 });
     await writeIfChanged(
       script,
       linuxScript({
@@ -1462,6 +1570,7 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
         proxy: path.join(dir, PROXY_HELPER),
         limits: settings.limits,
         benchDir,
+        netDir,
       }),
       0o755,
     );

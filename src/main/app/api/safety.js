@@ -1,0 +1,138 @@
+// A profile's history and its safety: points to go back to (history.js), the
+// check of its mods before playing (security.js), what its games did
+// (activity.js), the sites its games asked for (app/firewall.js), the tests
+// Havi Hub runs by itself (app/lab.js), a profile made from a server
+// (serverprofile.js) and profiles passed over the local network (app/lan.js)
+const { need } = require('../services');
+const { emit } = require('../events');
+const { UserError } = require('../../../shared/usertext');
+const firewall = require('../firewall');
+const lan = require('../lan');
+
+const str = (v, n = 256) => String(v == null ? '' : v).slice(0, n);
+const POINT = /^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$/;
+const point = (p) => {
+  const s = str(p, 64);
+  if (!POINT.test(s)) throw new UserError('Ese punto del historial ya no existe.');
+  return s;
+};
+
+module.exports = {
+  // ---- history
+  'history.list': async (id) => need('history').list(str(id)),
+  'history.preview': async (id, p) => need('history').preview(str(id), point(p)),
+  'history.save': async (id, label) => {
+    const r = await need('history').snapshot(str(id), { reason: 'manual', label: str(label, 80), force: true });
+    emit('history:changed', { id: str(id) });
+    return r;
+  },
+  'history.rename': async (id, p, label) => need('history').rename(str(id), point(p), str(label, 80)),
+  'history.remove': async (id, p) => {
+    await need('history').remove(str(id), point(p));
+    // the copies only that point had
+    need('history').gc().catch(() => {});
+    emit('history:changed', { id: str(id) });
+    return true;
+  },
+  'history.restore': async (id, p) => {
+    const r = await need('history').restore(str(id), point(p));
+    emit('content:changed', { instanceId: str(id) });
+    emit('history:changed', { id: str(id) });
+    return r;
+  },
+  'history.clear': async (id) => {
+    await need('history').clear(str(id));
+    emit('history:changed', { id: str(id) });
+    return true;
+  },
+  'history.size': async () => need('history').size(),
+
+  // ---- the check before playing, and the mods no platform knows
+  'security.check': async (id) => need('security').check(str(id)),
+  'security.accept': async (id, sha1s) => {
+    await need('security').accept(str(id), (Array.isArray(sha1s) ? sha1s : []).slice(0, 2000));
+    return true;
+  },
+  'security.unknown': async (id) => need('security').unknownFiles(str(id)),
+
+  // ---- what the games did
+  'activity.enabled': async (id) => need('activity').enabled(str(id)),
+  'activity.setEnabled': async (id, on) => {
+    await need('activity').setEnabled(str(id), on === true);
+    return on === true;
+  },
+  'activity.list': async (id) => need('activity').list(str(id)),
+  'activity.clear': async (id) => {
+    await need('activity').clear(str(id));
+    return true;
+  },
+
+  // ---- the firewall (Linux, network "Solo servidores y LAN")
+  'firewall.answer': async (req, decision) => firewall.answer(str(req, 32), str(decision, 8)),
+  'firewall.report': async (id) => firewall.report(str(id)),
+  'firewall.setAllowed': async (id, host, on) => firewall.setAllowed(str(id), str(host), on === true),
+
+  // ---- tests Havi Hub runs by itself
+  'lab.status': async () => need('lab').status(),
+  // kind: 'bisect' (opts.test: 'menu' | 'world'), 'fpsCost' (opts.files), 'javaTune'
+  'lab.start': async (kind, id, opts = {}) => need('lab').start(str(kind, 16), str(id), opts && typeof opts === 'object' ? opts : {}),
+  'lab.cancel': async () => need('lab').cancel(),
+  'lab.dismiss': async () => need('lab').dismiss(),
+  'lab.applyJava': async (id, cfg) => need('lab').applyJava(str(id), cfg && typeof cfg === 'object' ? cfg : {}),
+  // the crash's mod, turned off (its file renamed to .disabled)
+  'lab.disableMod': async (id, file) => {
+    id = str(id);
+    const f = str(file, 512);
+    if (!/\.jar$/i.test(f) || /[\\/]/.test(f)) throw new UserError('Ese mod ya no está.');
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes.');
+    await need('content').setEnabled(id, 'mods', f, false);
+    emit('content:changed', { instanceId: id, kind: 'mods' });
+    return true;
+  },
+
+  // ---- a profile for a modded server
+  'servers.planProfile': async (address) => {
+    const a = str(address, 300).trim();
+    if (!a) throw new UserError('Escribe la dirección del servidor.');
+    const { plan } = require('../../serverprofile');
+    return plan(a, { modrinth: require('../../platforms/modrinth'), curseforge: require('../../platforms/curseforge'), meta: need('meta') });
+  },
+  // plan: what planProfile returned, with the mods the person kept
+  'servers.makeProfile': async (p = {}) => {
+    const mc = str(p.mcVersion, 32);
+    const loader = ['forge', 'neoforge', 'fabric', 'quilt'].includes(p.loader) ? p.loader : null;
+    if (!mc || !loader) throw new UserError('No se sabe qué versión usa este servidor.');
+    const name = str(p.name, 64).trim() || str(p.address, 64);
+    const id = await need('instances').create({ name, mcVersion: mc, loader, loaderVersion: str(p.loaderVersion, 64) });
+    // the server in the profile's list (servers.dat), to join it from the game
+    if (p.address) {
+      try {
+        await need('worlds').addServer(id, { name, ip: str(p.address, 300) });
+      } catch {
+        /* the list is a convenience */
+      }
+    }
+    emit('instances:changed', {});
+    const mods = (Array.isArray(p.mods) ? p.mods : []).filter((m) => m && m.source && m.projectId && m.versionId).slice(0, 500);
+    const failed = [];
+    for (const m of mods) {
+      try {
+        await need('platforms').install({ source: m.source === 'curseforge' ? 'curseforge' : 'modrinth', projectId: str(m.projectId, 64), versionId: str(m.versionId, 64), instanceId: id, type: 'mod', title: str(m.title, 128) });
+      } catch (e) {
+        failed.push({ title: str(m.title, 128), why: str(e && e.message, 300) });
+      }
+    }
+    emit('content:changed', { instanceId: id, kind: 'mods' });
+    return { id, failed };
+  },
+
+  // ---- passing a profile over the local network
+  'lan.share': async (id, opts = {}) => lan.startShare(str(id), { includeWorlds: Boolean(opts && opts.includeWorlds) }),
+  'lan.stopShare': async () => lan.stopShare(),
+  'lan.shareStatus': async () => lan.shareStatus(),
+  'lan.listen': async () => lan.listen(),
+  'lan.stopListening': async () => lan.stopListening(),
+  'lan.found': async () => lan.listShares(),
+  'lan.receive': async (key, code) => lan.receive(str(key, 32), str(code, 8)),
+  'lan.discard': async (file) => lan.discard(str(file, 1024)),
+};

@@ -35,6 +35,8 @@ const handlers = {
     id = String(id || '');
     if (typeof versionId !== 'string' || !versionId || versionId.length > 64) throw new UserError('Elige una versión del modpack');
     if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de actualizar el modpack');
+    // the profile as it was, in its history (history.js)
+    await need('history').snapshot(id, { reason: 'pack-update' }).catch((e) => console.error('history', e.message));
     const r = await need('modpacks').update(id, versionId);
     emit('instances:changed', {});
     emit('content:changed', { instanceId: id });

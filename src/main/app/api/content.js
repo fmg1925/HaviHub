@@ -55,7 +55,11 @@ const handlers = {
   'content.checkUpdates': async (id, kind, opts) => need('platforms').checkUpdates(id, kind, opts),
   'content.cachedUpdates': async (id, kind, opts = {}) => need('platforms').cachedUpdates(id, kind, opts.world),
   'content.update': async (id, kind, fileName, upd, opts) => need('platforms').applyUpdate(id, kind, fileName, upd, opts),
-  'content.updateAll': async (id, kind, opts) => need('platforms').updateAll(id, kind, opts),
+  'content.updateAll': async (id, kind, opts) => {
+    // the profile before updating all of a kind, in its history (history.js)
+    await need('history').snapshot(String(id || ''), { reason: 'update' }).catch((e) => console.error('history', e.message));
+    return need('platforms').updateAll(id, kind, opts);
+  },
   'content.enrich': async (items) => need('platforms').enrich(items),
   'content.projectOf': async (id, kind, fileName, opts) => need('platforms').projectOf(id, kind, fileName, opts || {}),
   'content.versions': async (id, kind, fileName, opts) => need('platforms').versionsFor(id, kind, fileName, opts || {}),

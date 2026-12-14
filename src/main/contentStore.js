@@ -270,4 +270,13 @@ async function dedupe(gameDirs, onProgress) {
   return { scanned: files.length, linked, savedBytes };
 }
 
-module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, SHARED_DIRS, _unlinkable: unlinkable };
+// The store's copy of a file, checked to still be what its name says, for
+// another part of Havi Hub to link to (a profile's history, history.js): its
+// path, or null
+async function verifiedCopy(sha1) {
+  const id = String(sha1 || '').toLowerCase();
+  if (!enabled() || !SHA1.test(id)) return null;
+  return (await trusted(id)) ? storePath(id) : null;
+}
+
+module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, verifiedCopy, SHARED_DIRS, _unlinkable: unlinkable };

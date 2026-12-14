@@ -558,6 +558,16 @@ function SavedServers() {
         <Button variant="flat" icon="plus" onClick={add}>
           {t('Agregar servidor')}
         </Button>
+        <Button
+          variant="flat"
+          icon="server"
+          onClick={async () => {
+            const { default: ServerProfileDialog } = await import('../dialogs/ServerProfileDialog.jsx');
+            if (await app.openDialog(ServerProfileDialog, {})) load();
+          }}
+        >
+          {t('Perfil para un servidor con mods')}
+        </Button>
         <span className="spacer" />
         <RefreshButton onRefresh={load} describe={() => t('Lista de servidores actualizada')} />
       </div>

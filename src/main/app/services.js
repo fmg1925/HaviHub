@@ -165,6 +165,10 @@ async function initPrism() {
             if (id && wrapper) await sandbox.checkJavaAgents(id, await need('instances').locate(id));
             // the game settings changed in Havi Hub (mouse sensitivity, FOV, volume…) into its options.txt
             if (id) await need('instances').syncGameSettings(id).catch(() => {});
+            // the profile as it was before this game (history.js), to come back
+            // to (not a measurement's or a test's game: the profile is changed for it)
+            const measuring = require('./bench').status();
+            if (id && state.services.history && !(measuring && measuring.id === id)) await state.services.history.snapshot(id, { reason: 'launch' }).catch((e) => console.error('history', e.message));
           },
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
           onEngineStart: watchEngineWindows,
@@ -198,6 +202,66 @@ async function initPrism() {
     importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),
   };
   const { services } = state;
+  // what Havi Hub knows of each mod's code (jarinfo.js), each profile's
+  // history, the check before playing and what the games did (security.js,
+  // history.js, activity.js), and the tests Havi Hub runs by itself (lab.js)
+  const { JarInfoCache } = require('../jarinfo');
+  const { History } = require('../history');
+  const { Security } = require('../security');
+  const { Activity } = require('../activity');
+  const { adoptUnknown } = require('../platforms/adopt');
+  const jars = new JarInfoCache(path.join(app.getPath('userData'), 'cache'));
+  const where = async (id) => {
+    const root = await instances.locate(id);
+    return { root, gameDir: gameDirOf(root) };
+  };
+  const isRunning = (id) => Boolean(services.launcher && (services.launcher.isRunning(id) || services.launcher.starting.has(id)));
+  services.jarinfo = jars;
+  services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning });
+  services.security = new Security({
+    content,
+    history: services.history,
+    // the files no platform has metadata for, looked up by their hash (a
+    // few seconds at most: the game is waiting)
+    adopt: (id, items) => Promise.race([adoptUnknown({ content, appConfig: config }, id, 'mods', { items }), new Promise((resolve) => setTimeout(() => resolve(new Map()), 6000).unref())]),
+    dir: path.join(app.getPath('userData'), 'security'),
+    cache: jars,
+  });
+  services.activity = new Activity({
+    dir: path.join(app.getPath('userData'), 'activity'),
+    content,
+    cache: jars,
+    instances: { locate: where, getSettings: (id) => instances.getSettings(id), setSettings: (id, p) => instances.setSettings(id, p) },
+    agent: async () => {
+      const appBench = require('./bench');
+      if (!appBench.available() || !state.ctx) return null;
+      return appBench.installAgent(state.ctx.dataDir);
+    },
+  });
+  {
+    const appBench = require('./bench');
+    const { Lab } = require('./lab');
+    const { findJavas } = require('../java');
+    services.lab = new Lab({
+      runTest: (id, opts) =>
+        appBench.runOnce(id, opts, {
+          launch: (i, { extraEnv, world }) => require('./api/instances').launchInstance(i, world ? { world } : {}, { extraEnv }),
+          launcher: services.launcher,
+          instances,
+          content,
+        }),
+      launcher: services.launcher,
+      instances,
+      content,
+      history: services.history,
+      cache: jars,
+      findJavas: async () => findJavas(state.ctx ? (await state.ctx.dirs()).javaDir : null),
+      accepted: async (id) => acceptedJavaMajors(await instances.locate(id), state.ctx && state.ctx.dataDir),
+      emit: events.emit,
+    });
+    // what a test left changed when Havi Hub closed in the middle of it
+    appBench.recover({ launcher: services.launcher, instances }).catch((e) => console.error('lab recover', e.message));
+  }
   services.sync = new SyncManager({
     appConfig: config,
     tasks,

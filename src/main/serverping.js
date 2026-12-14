@@ -70,6 +70,113 @@ function chatText(c) {
   return s.replace(/§./g, '');
 }
 
+// ------------------------------------------------------------ modded servers
+// What a Forge server says of its mods in its status: the mods it has (id
+// and version) and whether the list was cut. Three formats over the years:
+//   "modinfo": { modList: [{ modid, version }] }                (1.7–1.12)
+//   "forgeData": { mods: [{ modId, modmarker }] }                (1.13–1.18.0)
+//   "forgeData": { d: "<15 bits per UTF-16 char>" }              (1.18.1 and newer)
+// The last one, as Forge's ServerStatusPing writes it: a size in two chars,
+// then a buffer of: truncated (bool), mods (unsigned short), and for each a
+// VarInt (channels << 1 | 1 when the server doesn't need the client to have
+// it), its id and (without that bit) its version, then its channels (name,
+// version, required). NeoForge from 20.4 only says it is modded (no list).
+function decodeOptimized(str) {
+  const s = String(str || '');
+  if (s.length < 2) return null;
+  const size = s.charCodeAt(0) | (s.charCodeAt(1) << 15);
+  if (size > 4 * 1024 * 1024) return null;
+  const out = Buffer.alloc(size);
+  let n = 0;
+  let value = 0;
+  let bits = 0;
+  let i = 2;
+  while (n < size) {
+    while (bits < 8 && i < s.length) {
+      value |= (s.charCodeAt(i++) & 0x7fff) << bits;
+      bits += 15;
+    }
+    if (bits < 8) break;
+    out[n++] = value & 0xff;
+    value >>>= 8;
+    bits -= 8;
+  }
+  return out.subarray(0, n);
+}
+
+function bufReader(buf) {
+  let p = 0;
+  const need = (k) => {
+    if (p + k > buf.length) throw new RangeError('short');
+  };
+  const r = {
+    bool: () => (need(1), buf[p++] !== 0),
+    ushort: () => (need(2), (p += 2), buf.readUInt16BE(p - 2)),
+    varint: () => {
+      const v = readVarint(buf, p);
+      if (!v) throw new RangeError('short');
+      p += v.size;
+      return v.value;
+    },
+    utf: () => {
+      const len = r.varint();
+      if (len > 32767 * 3) throw new RangeError('long');
+      need(len);
+      p += len;
+      return buf.toString('utf8', p - len, p);
+    },
+  };
+  return r;
+}
+
+function forgeMods(status) {
+  const st = status && typeof status === 'object' ? status : {};
+  const out = { mods: [], truncated: false, loader: null };
+  const legacy = st.modinfo && Array.isArray(st.modinfo.modList) ? st.modinfo.modList : null;
+  const fd = st.forgeData && typeof st.forgeData === 'object' ? st.forgeData : null;
+  if (legacy) {
+    out.loader = 'forge';
+    for (const m of legacy) if (m && typeof m.modid === 'string') out.mods.push({ id: m.modid, version: String(m.version || '') });
+  } else if (fd && typeof fd.d === 'string') {
+    out.loader = 'forge';
+    const buf = decodeOptimized(fd.d);
+    if (buf) {
+      const r = bufReader(buf);
+      try {
+        out.truncated = r.bool();
+        const count = r.ushort();
+        for (let i = 0; i < count; i++) {
+          const flags = r.varint();
+          const id = r.utf();
+          const serverOnly = (flags & 1) !== 0;
+          const version = serverOnly ? '' : r.utf();
+          for (let c = 0; c < flags >>> 1; c++) {
+            r.utf();
+            r.utf();
+            r.bool();
+          }
+          out.mods.push({ id, version, serverOnly });
+        }
+      } catch {
+        // a cut list: what was read stays
+        out.truncated = true;
+      }
+    }
+  } else if (fd) {
+    out.loader = 'forge';
+    const list = Array.isArray(fd.mods) ? fd.mods : Array.isArray(fd.modList) ? fd.modList : [];
+    for (const m of list) {
+      const id = m && (m.modId || m.modid);
+      if (typeof id === 'string') out.mods.push({ id, version: String(m.modmarker || m.version || '') });
+    }
+  } else if (st.isModded === true || st.neoforge || st.neoForge) out.loader = 'neoforge';
+  // the loader itself is in the list (forge, neoforge): its version too
+  const own = out.mods.find((m) => m.id === 'neoforge');
+  if (own) out.loader = 'neoforge';
+  out.loaderVersion = ((out.mods.find((m) => m.id === out.loader) || {}).version || '').trim();
+  return out;
+}
+
 async function ping(address, { timeout = 3500 } = {}) {
   const { host, port } = await resolve(address);
   return new Promise((resolveP, reject) => {
@@ -90,6 +197,8 @@ async function ping(address, { timeout = 3500 } = {}) {
         protocol: (status.version && status.version.protocol) || 0,
         motd: chatText(status.description),
         favicon: typeof status.favicon === 'string' && status.favicon.startsWith('data:image/') ? status.favicon : null,
+        // a modded server's mods, when it says them
+        modded: forgeMods(status),
       };
     };
     const done = (err, value) => {
@@ -140,4 +249,4 @@ async function ping(address, { timeout = 3500 } = {}) {
   });
 }
 
-module.exports = { ping, parseAddress, resolve, chatText };
+module.exports = { ping, parseAddress, resolve, chatText, forgeMods, decodeOptimized };
