@@ -6,7 +6,8 @@
 const { cleanText } = require('./limits.js');
 
 // What a note can be about, worst first
-const KINDS = ['malware', 'corruption', 'telemetry', 'ads', 'incompatible', 'cpu', 'memory', 'abandoned', 'needsConfig', 'other'];
+// (missingMods: a modpack that has to have mods downloaded apart, not in it)
+const KINDS = ['malware', 'corruption', 'telemetry', 'ads', 'incompatible', 'missingMods', 'cpu', 'memory', 'abandoned', 'needsConfig', 'other'];
 const SEVERITIES = ['danger', 'warn', 'info'];
 const SOURCES = ['modrinth', 'curseforge', 'modId'];
 const MAX_MODS = 5000;
@@ -106,3 +107,17 @@ function notesFor(idx, item) {
 }
 
 module.exports = { KINDS, SEVERITIES, cleanNotes, indexNotes, notesFor, cleanUrl };
+
+// A proposed entry for the list, as text to paste in mod-notes.json: a mod
+// or a modpack of Modrinth or CurseForge (source, id, slug) or a mod id
+function modEntry({ name, source, id, slug, modId, kind, severity, es, en, evidence }) {
+  const match = {};
+  const keys = [id, slug].map((x) => String(x || '').trim()).filter(Boolean);
+  if ((source === 'modrinth' || source === 'curseforge') && keys.length) match[source] = keys;
+  if (String(modId || '').trim()) match.modId = [String(modId).trim()];
+  const text = { es: String(es || '').trim() };
+  if (String(en || '').trim()) text.en = String(en).trim();
+  return JSON.stringify({ name: String(name || ''), match, notes: [{ kind, severity, text, evidence: String(evidence || '').trim() }] }, null, 2);
+}
+
+module.exports.modEntry = modEntry;

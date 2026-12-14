@@ -142,3 +142,17 @@ test('what GitHub sends that is older, broken, too big or missing changes nothin
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a proposed note for a mod or a modpack is an entry the list accepts', () => {
+  const { modEntry } = require('../src/shared/modnotes');
+  const pack = JSON.parse(modEntry({ name: 'Pack', source: 'modrinth', id: 'AbC123', slug: 'pack', kind: 'missingMods', severity: 'warn', es: ' Hay que bajar OptiFine aparte. ', en: '', evidence: 'https://modrinth.com/modpack/pack' }));
+  assert.deepEqual(pack.match, { modrinth: ['AbC123', 'pack'] });
+  assert.deepEqual(pack.notes[0].text, { es: 'Hay que bajar OptiFine aparte.' });
+  const list = cleanNotes({ version: 1, mods: [pack] });
+  assert.equal(list.mods.length, 1);
+  assert.equal(list.mods[0].notes[0].kind, 'missingMods');
+  // found for the modpack's project, as Discover and a profile from it ask
+  assert.equal(notesFor(indexNotes(list), { source: 'modrinth', id: 'abc123' })[0].kind, 'missingMods');
+  const cf = JSON.parse(modEntry({ name: 'X', source: 'curseforge', id: '123', slug: '', modId: 'xmod', kind: 'ads', severity: 'info', es: 'a', evidence: 'https://x.org' }));
+  assert.deepEqual(cf.match, { curseforge: ['123'], modId: ['xmod'] });
+});

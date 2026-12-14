@@ -3022,3 +3022,28 @@ html[data-quiet] .sleigh-run {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* notes of many mods (ModsNotesSummary), mod by mod (ModsNotesDialog) */
+.inst-header-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.inst-header-notes:empty {
+  display: none;
+}
+.mp-content-notes {
+  margin: 0 0 8px;
+}
+.project-notes-actions {
+  gap: 16px;
+}
+.modnotes-mods {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modnotes-mod > strong {
+  display: block;
+  margin-bottom: 6px;
+}

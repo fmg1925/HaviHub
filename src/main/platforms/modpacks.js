@@ -212,6 +212,10 @@ class Modpacks {
             const pr = v && projects.get(v.projectId);
             if (!pr) continue;
             e.name = pr.title || e.name;
+            // the project, to find Havi Hub's notes about it (shared/modnotes.js)
+            e.source = 'modrinth';
+            e.id = pr.id;
+            e.slug = pr.slug || '';
             if (pr.icon && /^https:/.test(pr.icon)) e.icon = pr.icon;
           }
         } catch {
@@ -233,7 +237,7 @@ class Modpacks {
             const f = fv.files[0] || {};
             const mod = modById.get(String(fv.projectId));
             const type = mod ? CLASS_TYPES[mod.classId] || 'mod' : 'mod';
-            entries.push({ key: String(fv.id), name: mod ? mod.title : f.filename, file: f.filename || '', folder: { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' }[type] || 'mods', size: Number(f.size) || 0, icon: mod && mod.icon && /^https:/.test(mod.icon) ? mod.icon : null, optional: false });
+            entries.push({ key: String(fv.id), name: mod ? mod.title : f.filename, file: f.filename || '', folder: { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' }[type] || 'mods', size: Number(f.size) || 0, icon: mod && mod.icon && /^https:/.test(mod.icon) ? mod.icon : null, optional: false, source: 'curseforge', id: String(fv.projectId), slug: (mod && mod.slug) || '' });
           }
         }
         prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
