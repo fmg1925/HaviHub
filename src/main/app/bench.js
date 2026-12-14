@@ -10,12 +10,20 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const bench = require('../bench');
+const benchworld = require('../benchworld');
 const gamefs = require('../util/gamefs');
 const { UserError } = require('../../shared/usertext');
 const state = require('./state');
 const env = require('./env');
 const { emit } = require('./events');
 const { osLabel } = require('./system');
+
+// the standard test: always measured the same way
+const STANDARD = { warmup: 10, length: 60 };
+// how long the engine may take to tell how a game ended, and a closed game
+// to be gone
+const ENDED_WAIT = 6000;
+const CLOSE_WAIT = 20000;
 
 const resultsDir = () => path.join(app.getPath('userData'), 'benchmarks');
 // the agent, built into dist/bench (next to dist/main.js, inside the app's
@@ -49,48 +57,88 @@ async function installAgent(dataDir) {
   return file;
 }
 
-let active = null; // { run, id, gameDir, opts, startedAt, status, timer, context }
+let active = null; // { run, id, gameDir, opts, startedAt, status, timer, context, world, repeat, deps }
 
 function publicStatus() {
   if (!active) return null;
-  return { run: active.run, id: active.id, name: active.context.profile.name, mode: active.opts.mode, warmup: active.opts.warmup, length: active.opts.length, startedAt: active.startedAt, ...(active.status || { phase: 'starting' }) };
+  const a = active;
+  return {
+    run: a.run,
+    id: a.id,
+    name: a.context.profile.name,
+    scenario: a.opts.scenario,
+    mode: a.opts.mode,
+    warmup: a.opts.warmup,
+    length: a.opts.length,
+    startedAt: a.startedAt,
+    // the standard world, and whether Minecraft opens it by itself
+    world: a.world ? { name: benchworld.WORLD_NAME, quickPlay: benchworld.quickPlay(a.context.profile.mcVersion) } : null,
+    repeat: a.repeat ? { index: a.repeat.index, total: a.repeat.total } : null,
+    ...(a.status || { phase: 'starting' }),
+  };
 }
 
-// launch: (id, { extraEnv }) => the start (api/instances.js launchInstance);
-// launcher: the Launcher (to know what is running)
-async function start(id, opts, { launch, launcher, instances, content }) {
+// The options of a run: the standard test always measures the same way
+function runOptions(opts) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const scenario = o.scenario === 'free' ? 'free' : 'standard';
+  const label = String(o.label || '').slice(0, 80);
+  if (scenario === 'standard') return { scenario, mode: 'auto', warmup: STANDARD.warmup, length: STANDARD.length, label, repeat: Number(o.repeat) === 3 ? 3 : 1 };
+  return {
+    scenario,
+    mode: o.mode === 'manual' ? 'manual' : 'auto',
+    warmup: bench.WARMUPS.includes(Number(o.warmup)) ? Number(o.warmup) : 10,
+    length: bench.LENGTHS.includes(Number(o.length)) ? Number(o.length) : 60,
+    label,
+    repeat: 1,
+  };
+}
+
+// launch: (id, { extraEnv, world }) => the start (api/instances.js
+// launchInstance); launcher: the Launcher (what is running, and stopping the
+// game at the end of a standard run)
+async function start(id, opts, deps) {
   if (active) throw new UserError('Ya hay una medición en curso.');
   if (!available()) throw new UserError('Esta versión de Havi Hub no trae el medidor de rendimiento.');
-  if (launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
-  const ctx = state.ctx;
-  if (!ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
-  const o = {
-    mode: opts && opts.mode === 'manual' ? 'manual' : 'auto',
-    warmup: bench.WARMUPS.includes(Number(opts && opts.warmup)) ? Number(opts.warmup) : 10,
-    length: bench.LENGTHS.includes(Number(opts && opts.length)) ? Number(opts.length) : 60,
-    label: String((opts && opts.label) || '').slice(0, 80),
-  };
-  const inst = await instances.get(id);
+  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
+  if (!state.ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
+  const o = runOptions(opts);
+  const inst = await deps.instances.get(id);
+  if (o.scenario === 'standard' && !benchworld.supported(inst.mcVersion)) throw new UserError('La prueba estándar necesita Minecraft 1.14 o más nuevo; usa el modo libre.');
+  const repeat = o.repeat > 1 ? { id: null, index: 1, total: o.repeat } : null;
+  return begin(id, inst, o, repeat, deps);
+}
+
+// One run (of a series, when it repeats)
+async function begin(id, inst, o, repeat, deps) {
+  // (the game of the run before may not have closed)
+  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
   const gameDir = inst.gameDir;
-  const jar = await installAgent(ctx.dataDir);
+  const jar = await installAgent(state.ctx.dataDir);
   const run = bench.newRunId();
+  if (repeat && !repeat.id) repeat.id = run;
   const dir = path.join(gameDir, bench.DIR);
-  // what an earlier run left (Havi Hub closed while it measured)
+  // what an earlier run left (Havi Hub closed while it measured; no game is
+  // open now, so its world is nobody's)
   for (const e of await gamefs.readdir(gameDir, dir)) {
     const m = /^(\d{8}-\d{6}-[0-9a-f]{6})\./.exec(e.name);
     if (m && e.isFile()) await cleanup({ gameDir, run: m[1] }).catch(() => {});
   }
+  for (const w of await benchworld.leftoverWorlds(gameDir).catch(() => [])) await benchworld.removeWorld(gameDir, w).catch(() => {});
   await gamefs.writeFile(gameDir, path.join(dir, `${run}.control`), bench.controlText(o));
-  const context = await gather(inst, { content }).catch((e) => ({ profile: { id, name: inst.name }, error: String(e.message || e) }));
-  active = { run, id, gameDir, opts: o, startedAt: Date.now(), status: { phase: 'starting' }, context, launcher };
+  const context = await gather(inst, deps).catch((e) => ({ profile: { id, name: inst.name, mcVersion: inst.mcVersion || '' }, error: String(e.message || e) }));
+  active = { run, id, inst, gameDir, opts: { ...o }, startedAt: Date.now(), status: { phase: 'starting' }, context, launcher: deps.launcher, deps, world: null, repeat };
   emit('bench:status', publicStatus());
   try {
-    const r = await launch(id, { extraEnv: { JDK_JAVA_OPTIONS: bench.toolOptions(jar, run, process.env.JDK_JAVA_OPTIONS) } });
+    if (o.scenario === 'standard') active.world = await benchworld.writeWorld(gameDir, run, inst.mcVersion);
+    const r = await deps.launch(id, { extraEnv: { JDK_JAVA_OPTIONS: bench.toolOptions(jar, run, process.env.JDK_JAVA_OPTIONS) }, world: active.world || undefined });
     // an engine that was already open took the start: without the agent
     if (r && r.already) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
   } catch (e) {
-    await cleanup(active).catch(() => {});
+    const a = active;
     active = null;
+    await cleanup(a).catch(() => {});
+    if (a.world) await benchworld.removeWorld(gameDir, a.world).catch(() => {});
     emit('bench:status', null);
     throw e;
   }
@@ -98,9 +146,16 @@ async function start(id, opts, { launch, launcher, instances, content }) {
   return publicStatus();
 }
 
+// The engine tells how the game ended (launch.js): a crash is a result too
+function onGameEnded(p) {
+  if (!active || !p || p.id !== active.id || active.ended) return;
+  active.ended = { crashed: Boolean(p.crashed), crash: p.crash && p.crash.file ? path.basename(String(p.crash.file)) : '', code: p.code === undefined ? null : p.code };
+  if (!active.finishing) poll().catch(() => {});
+}
+
 let polling = false;
 async function poll() {
-  if (!active || polling) return;
+  if (!active || active.finishing || polling) return;
   polling = true;
   try {
     const a = active;
@@ -118,7 +173,14 @@ async function poll() {
     }
     const running = a.launcher.isRunning(a.id);
     emit('bench:status', publicStatus());
-    if (a.status.phase === 'done' || a.status.phase === 'error' || !running) await finish(running ? a.status.note || a.status.phase : 'game-closed');
+    if (running) {
+      if (a.status.phase === 'done' || a.status.phase === 'error') await finish(a.status.note || a.status.phase);
+      return;
+    }
+    // the game is gone: how it ended comes a moment later (the engine reads
+    // its log first)
+    if (!a.goneAt) a.goneAt = Date.now();
+    if (a.ended || Date.now() - a.goneAt > ENDED_WAIT) await finish(a.ended && a.ended.crashed ? 'crashed' : 'game-closed');
   } finally {
     polling = false;
   }
@@ -126,7 +188,7 @@ async function poll() {
 
 // Ask the agent to start measuring now (manual mode) or to stop
 async function control(action) {
-  if (!active) return null;
+  if (!active || active.finishing) return publicStatus();
   const a = active;
   const phase = (a.status && a.status.phase) || '';
   // stopped before measuring anything: nothing to keep
@@ -135,53 +197,98 @@ async function control(action) {
     await finish('cancelled');
     return null;
   }
+  if (action === 'stop' && a.repeat) a.repeat.cancelled = true;
   await gamefs.writeFile(a.gameDir, path.join(a.gameDir, bench.DIR, `${a.run}.control`), bench.controlText({ ...a.opts, start: action === 'start' || a.opts.started, stop: action === 'stop' }));
   if (action === 'start') a.opts.started = true;
   return publicStatus();
 }
 
-// The run ends: its samples become a result (when there are any)
+// The result of a run (null: nothing to keep)
+function makeResult(a, reason, parsed) {
+  const crashed = reason === 'crashed';
+  if (reason === 'cancelled' || (!parsed.samples.length && !crashed)) return null;
+  return {
+    version: 1,
+    run: a.run,
+    label: a.opts.label,
+    profileId: a.id,
+    startedAt: a.startedAt,
+    endedAt: Date.now(),
+    scenario: a.opts.scenario,
+    ...(a.opts.scenario === 'standard' ? { scenarioVersion: benchworld.SCENARIO_VERSION, seed: String(benchworld.SEED) } : {}),
+    ...(a.repeat ? { repeat: { id: a.repeat.id, index: a.repeat.index, total: a.repeat.total } } : {}),
+    mode: a.opts.mode,
+    warmup: a.opts.warmup,
+    length: a.opts.length,
+    end: crashed ? 'crashed' : (parsed.end && parsed.end.reason) || reason,
+    ...(crashed ? { crash: a.ended || null } : {}),
+    java: bench.javaLabel(parsed.header),
+    header: parsed.header,
+    stats: parsed.samples.length ? bench.stats(parsed.samples) : null,
+    // second by second: [fps, mspt, heap MB, cpu %]
+    series: parsed.samples.map((s) => [s.fps, s.mspt === undefined ? null : s.mspt, s.heap, s.cpu === undefined ? null : s.cpu]),
+    context: a.context,
+  };
+}
+
+// The run ends: its samples become a result (when there are any); a standard
+// run closes its game and deletes its world, and the next run of a series
+// starts
 async function finish(reason) {
   const a = active;
-  if (!a) return;
-  active = null;
+  if (!a || a.finishing) return;
+  a.finishing = true;
   clearInterval(a.timer);
+  // whether the agent was heard from at all (it wasn't: the game closed
+  // first, or went to an engine already open, or its Java is 8); before the
+  // phase becomes 'closing'
+  const heard = Boolean(a.status && a.status.phase && a.status.phase !== 'starting');
   let saved = null;
+  let next = false;
   try {
     const text = await gamefs.readText(a.gameDir, path.join(a.gameDir, bench.DIR, `${a.run}.jsonl`), { max: 16 * 1024 * 1024 });
     const parsed = bench.parseSamples(text || '');
     // the agent's own argument isn't one of the profile's
     if (parsed.header && Array.isArray(parsed.header.jvmArgs)) parsed.header.jvmArgs = parsed.header.jvmArgs.filter((x) => !/^-javaagent:.*havihub-bench[^/\\]*\.jar=/.test(String(x)));
-    if (parsed.samples.length && reason !== 'cancelled') {
-      const result = {
-        version: 1,
-        run: a.run,
-        label: a.opts.label,
-        profileId: a.id,
-        startedAt: a.startedAt,
-        endedAt: Date.now(),
-        mode: a.opts.mode,
-        warmup: a.opts.warmup,
-        length: a.opts.length,
-        end: (parsed.end && parsed.end.reason) || reason,
-        java: bench.javaLabel(parsed.header),
-        header: parsed.header,
-        stats: bench.stats(parsed.samples),
-        // second by second: [fps, mspt, heap MB, cpu %]
-        series: parsed.samples.map((s) => [s.fps, s.mspt === undefined ? null : s.mspt, s.heap, s.cpu === undefined ? null : s.cpu]),
-        context: a.context,
-      };
+    const result = makeResult(a, reason, parsed);
+    if (result) {
       await fsp.mkdir(resultsDir(), { recursive: true });
       await fsp.writeFile(path.join(resultsDir(), `${a.run}.json`), JSON.stringify(result));
       saved = a.run;
+      emit('bench:changed', { run: saved });
     }
+    if (a.world) {
+      a.status = { ...a.status, phase: 'closing' };
+      emit('bench:status', publicStatus());
+      await closeGame(a);
+      await benchworld.removeWorld(a.gameDir, a.world).catch(() => {});
+    }
+    next = Boolean(a.repeat && saved && result.end === 'complete' && !a.repeat.cancelled && a.repeat.index < a.repeat.total);
   } finally {
     await cleanup(a).catch(() => {});
-    // agent: whether the agent was heard from at all (it wasn't: the game
-    // closed first, or went to an engine already open, or its Java is 8)
-    emit('bench:status', { run: a.run, id: a.id, phase: 'finished', saved, reason, agent: Boolean(a.status && a.status.phase && a.status.phase !== 'starting') });
-    emit('bench:changed', { run: saved });
+    active = null;
+    if (!next) {
+      emit('bench:status', { run: a.run, id: a.id, phase: 'finished', saved, reason, agent: heard, repeat: a.repeat ? { id: a.repeat.id, index: a.repeat.index, total: a.repeat.total } : null });
+      emit('bench:changed', { run: saved });
+    }
   }
+  if (next) {
+    const repeat = { ...a.repeat, index: a.repeat.index + 1 };
+    const inst = await a.deps.instances.get(a.id).catch(() => a.inst);
+    begin(a.id, inst, a.opts, repeat, a.deps).catch((e) => {
+      emit('bench:status', { run: a.run, id: a.id, phase: 'finished', saved, reason: 'repeat-failed', error: String((e && e.message) || e), repeat: { id: repeat.id, index: repeat.index, total: repeat.total } });
+      emit('bench:changed', { run: saved });
+    });
+  }
+}
+
+// The standard run's game: closed by Havi Hub (its world is thrown away, so
+// nothing to save), and waited for, so that its world can go
+async function closeGame(a) {
+  if (!a.launcher.isRunning(a.id)) return;
+  a.launcher.stop(a.id);
+  const until = Date.now() + CLOSE_WAIT;
+  while (a.launcher.isRunning(a.id) && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
 }
 
 // the run's files in the game folder (only plain files of its own folder)
@@ -300,4 +407,4 @@ async function rename(run, label) {
   return true;
 }
 
-module.exports = { available, start, control, status: publicStatus, list, get: readResult, remove, rename, resultsDir, installAgent };
+module.exports = { available, start, control, onGameEnded, status: publicStatus, list, get: readResult, remove, rename, resultsDir, installAgent };
