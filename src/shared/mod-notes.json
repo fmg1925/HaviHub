@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "updated": "2026-12-14",
   "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso lleva un enlace a su prueba. Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
   "mods": [
@@ -74,6 +74,35 @@
             "en": "Sends the list of your active mods to the servers you join (if the server has its plugin)."
           },
           "evidence": "https://modrinth.com/mod/clientbridge"
+        }
+      ]
+    },
+    {
+      "name": "BisectHosting Server Integration Menu",
+      "match": {
+        "modrinth": [
+          "yWSAtnfH",
+          "bisect-mod"
+        ],
+        "curseforge": [
+          "585548",
+          "bisecthosting-server-integration-menu-fabric",
+          "bisecthosting-server-integration-menu-forge",
+          "bisecthosting-server-integration-menu-neoforge"
+        ],
+        "modId": [
+          "bhmenu"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "ads",
+          "severity": "warn",
+          "text": {
+            "es": "Añade al menú Multijugador un botón para comprar servidores de BisectHosting, y quien lo incluye en su modpack cobra comisión por cada servidor vendido. Consulta a bisecthosting.com sus planes y su lista pública de servidores. Es solo ese menú: no cambia nada del juego.",
+            "en": "Adds a button to buy BisectHosting servers to the Multiplayer menu, and whoever puts it in their modpack earns a commission on each server sold. It asks bisecthosting.com for its plans and its public server list. It is only that menu: it changes nothing in the game."
+          },
+          "evidence": "https://modrinth.com/mod/bisect-mod"
         }
       ]
     }

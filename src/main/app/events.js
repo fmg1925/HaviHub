@@ -22,7 +22,13 @@ function emit(channel, payloadIn) {
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.activity) {
     state.services.activity
       .onGameEnded(payload)
-      .then((r) => r && emit('activity:recorded', { id: payload.id, run: r.run }))
+      .then(async (r) => {
+        if (!r) return;
+        emit('activity:recorded', { id: payload.id, run: r.run });
+        // what the mods did, as notes to review (modreview.js)
+        const added = state.services.modreview ? await state.services.modreview.fromActivity(payload.id, r) : 0;
+        if (added) emit('modreview:changed', { added });
+      })
       .catch((e) => console.error('activity', e.message));
   }
   if (!rendererReady) {

@@ -18,6 +18,23 @@ const point = (p) => {
 };
 
 module.exports = {
+  // ---- notes about mods found here, waiting to be reviewed (modreview.js)
+  'modreview.list': async (all) => need('modreview').list({ all: all === true }),
+  'modreview.setStatus': async (key, id, status) => {
+    const r = await need('modreview').setStatus(str(key), id ? str(id) : null, str(status, 16));
+    emit('modreview:changed', {});
+    return r;
+  },
+  'modreview.clear': async () => {
+    await need('modreview').clear();
+    emit('modreview:changed', {});
+  },
+  // a mod's entry for Havi Hub's list (shared/mod-notes.json), as text
+  'modreview.entry': async (key) => {
+    const e = await need('modreview').entry(str(key));
+    if (!e) throw new UserError('Ese mod ya no tiene avisos en revisión.');
+    return JSON.stringify(e, null, 2);
+  },
   // ---- history
   'history.list': async (id) => need('history').list(str(id)),
   'history.preview': async (id, p) => need('history').preview(str(id), point(p)),
