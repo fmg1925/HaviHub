@@ -69,4 +69,24 @@ function appendPage(prev, hits) {
   return list;
 }
 
-module.exports = { norm, words, jaccard, isSameProject, appendPage };
+// The same mod installed from the other service (or from a modpack): known
+// by its name, its slug or the id in its file, as the dependencies are
+// (platforms/unified.js). An installed file's keys and a search result's,
+// as 'title:…', 'slug:…', 'mod:…'; one in common is the same mod. Without
+// this, a mod installed from Modrinth showed its CurseForge copy as not
+// installed, and installing that one too took the place of the first.
+const nameKey = (kind, s) => {
+  const n = norm(s);
+  return n.length >= 3 ? `${kind}:${n}` : '';
+};
+function installedNameKeys(item) {
+  if (!item) return [];
+  return [nameKey('title', item.name), nameKey('mod', item.modId), nameKey('slug', item.meta && item.meta.slug), nameKey('title', item.meta && item.meta.name)].filter(Boolean);
+}
+function projectNameKeys(p) {
+  if (!p) return [];
+  const slugs = [p.slug, p.alsoOn && p.alsoOn.slug];
+  return [nameKey('title', p.title), nameKey('mod', p.title), ...slugs.flatMap((s) => [nameKey('slug', s), nameKey('mod', s)])].filter(Boolean);
+}
+
+module.exports = { norm, words, jaccard, isSameProject, appendPage, installedNameKeys, projectNameKeys };
