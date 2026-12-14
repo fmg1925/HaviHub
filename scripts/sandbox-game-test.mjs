@@ -161,7 +161,10 @@ expect(fs.existsSync(path.join(mc, 'logs', 'latest.log')), 'the game wrote its l
 // sound through the game's own sound server (or, with no sound server at
 // all, as Minecraft falls back to: none)
 const openal = /OpenAL initialized on device (.*)/.exec(log) || [];
-expect(Boolean(openal[0]) || !process.env.XDG_RUNTIME_DIR, `the game opened a sound device (${(openal[1] || 'none').trim()})`);
+// (a machine with no sound server, like CI's, has a runtime folder but no socket in it)
+const run = process.env.XDG_RUNTIME_DIR || '';
+const soundServer = Boolean(run) && ['pulse/native', 'pipewire-0'].some((f) => fs.existsSync(path.join(run, f)));
+expect(Boolean(openal[0]) || !soundServer, `the game opened a sound device (${(openal[1] || 'none').trim()})`);
 expect(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8').includes('SECRET'), 'accounts.json is as it was');
 if (failed) {
   console.log('--- game output (end)\n' + log.slice(-4000));

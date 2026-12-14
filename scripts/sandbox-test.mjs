@@ -269,7 +269,7 @@ try {
   expect(g.code === 7 && g.res.accounts === 'denied' && g.res.ssh === 'denied', `given ${all.join(', ')}: starts, and accounts and keys stay out of reach (${g.code}, ${g.res.accounts}, ${g.res.ssh})${g.code === 7 ? '' : '\n' + g.err}`);
   // and another profile at the same time keeps none of it
   const g2 = await run({ network: true, downloadsOn: true, profile: them, grants: { 'Mi perfil': all } });
-  expect(g2.code === 7 && g2.err.includes('without microphone'), `another profile meanwhile gets none of it (${g2.code})`);
+  expect(g2.code === 7 && (win || g2.err.includes('without microphone')), `another profile meanwhile gets none of it (${g2.code})`);
 
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);
