@@ -28,6 +28,7 @@ import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
 import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
+import ModReviewSection from '../components/ModReviewSection.jsx';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -506,6 +507,7 @@ export default function Settings() {
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
               </Section>
               <SandboxSection app={app} config={config} cset={cset} />
+              <ModReviewSection />
               <DiscordSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>
                 <Field label={t('Ocultar las direcciones IP de los servidores')} hint={t('En el menú Jugar se muestra 2*.***.**.151 en vez de la IP completa')}>

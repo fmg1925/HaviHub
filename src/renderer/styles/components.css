@@ -2982,3 +2982,43 @@ html[data-quiet] .sleigh-run {
 .modnote-item p {
   margin: 4px 0;
 }
+/* a note found on this computer, still in review (main/modreview.js) */
+.modnote.local {
+  border-style: dashed;
+  opacity: 0.85;
+}
+.modnote-local {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+/* Ajustes → Privacidad → Avisos detectados en tu PC (ModReviewSection.jsx) */
+.modreview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+}
+.modreview-mod {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface2);
+}
+.modreview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.modreview-head .spacer {
+  flex: 1;
+}
+.modreview-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
