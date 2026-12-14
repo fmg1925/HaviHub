@@ -10,6 +10,8 @@ import WorldsTab, { MODE_LABEL } from './instance/WorldsTab.jsx';
 import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
 import BenchTab from './instance/BenchTab.jsx';
+import HistoryTab from './instance/HistoryTab.jsx';
+import SafetyTab from './instance/SafetyTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
@@ -41,6 +43,7 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
       <MenuItem icon="clone" label={t('Clonar como…')} onClick={go(() => actions.cloneInstance(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="share" label={t('Compartir perfil')} onClick={go(() => actions.shareInstance(app, instance))} />
+      <MenuItem icon="share" label={t('Compartir en la red local')} onClick={go(() => actions.shareOnLan(app, instance))} />
       <MenuItem icon="wrench" label={t('Reparar perfil')} onClick={go(() => actions.repairInstance(app, instance))} />
       <MenuItem icon="trash" label={t('Eliminar perfil')} onClick={go(() => actions.deleteInstance(app, instance))} />
     </Popover>
@@ -179,6 +182,8 @@ export default function InstancePage() {
             { value: 'logs', label: t('Logs') },
             { value: 'screenshots', label: t('Capturas') },
             { value: 'bench', label: t('Rendimiento') },
+            { value: 'history', label: t('Historial') },
+            { value: 'safety', label: t('Seguridad') },
           ]}
         />
         <Button variant="secondary" size="lg" icon="plus" iconSize={28} className="add-content" onClick={() => app.navigate({ page: 'browse', type: SUB_TYPE[sub] || 'mod', instanceId: instance.id })}>
@@ -215,7 +220,9 @@ export default function InstancePage() {
       {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
       {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
       {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
-      {tab === 'bench' ? <BenchTab instance={instance} /> : null}
+      {tab === 'bench' ? <BenchTab instance={instance} lab={route.lab} /> : null}
+      {tab === 'history' ? <HistoryTab instance={instance} /> : null}
+      {tab === 'safety' ? <SafetyTab instance={instance} /> : null}
     </div>
   );
 }

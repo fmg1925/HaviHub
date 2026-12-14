@@ -427,3 +427,70 @@ test('a profile that would start Java with an agent is found, in its own setting
   // its own arguments, without agents, are what count
   assert.deepEqual(javaAgents(new IniFile('[General]\nOverrideJavaArgs=true\nJvmArgs=-XX:+UseZGC -Dfoo=-javaagent\n'), global), []);
 });
+
+// The proxy of the network "Solo servidores y LAN" asks Havi Hub about a site
+// that isn't Mojang's (app/firewall.js answers): denied, allowed for this
+// game, or in the profile's list (not asked)
+test('the games proxy asks about other sites and does what the answer says', { skip: process.platform === 'win32' || require('node:child_process').spawnSync('python3', ['-c', '1']).status !== 0, timeout: 60000 }, async () => {
+  const { spawn } = require('node:child_process');
+  const net = require('node:net');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
+  const ask = path.join(dir, 'ask');
+  fs.mkdirSync(ask);
+  const allow = path.join(dir, 'p.txt');
+  fs.writeFileSync(allow, 'listed.havi.invalid\n');
+  const script = path.join(dir, 'proxy.py');
+  fs.writeFileSync(script, sb.PROXY_PY);
+  const portFile = path.join(dir, 'port');
+  const proc = spawn('python3', ['-I', '-S', script, portFile, '--ask', ask, '--allow', allow, '--profile', 'p', 'minecraft.net'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = '';
+  proc.stderr.on('data', (d) => (err += d));
+  const wait = async (fn, ms = 8000) => {
+    const until = Date.now() + ms;
+    for (;;) {
+      const v = fn();
+      if (v) return v;
+      if (Date.now() > until) throw new Error('timed out');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  // a SOCKS5 connection to port 80 that sends an HTTP request for `host`
+  const request = async (host) => {
+    const port = Number(fs.readFileSync(portFile, 'utf8'));
+    const s = net.connect(port, '127.0.0.1');
+    await new Promise((r) => s.once('connect', r));
+    s.write(Buffer.from([5, 1, 0]));
+    s.write(Buffer.from([5, 1, 0, 1, 127, 0, 0, 1, 0, 80]));
+    s.write(`GET / HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+    return new Promise((resolve) => {
+      s.on('error', () => {});
+      s.on('close', resolve);
+      // (read: a socket nobody reads never says it closed)
+      s.resume();
+    });
+  };
+  try {
+    await wait(() => fs.existsSync(portFile));
+    // denied
+    const closed = request('pack.havi.invalid');
+    const req = await wait(() => fs.readdirSync(ask).find((f) => f.endsWith('.req')));
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(ask, req), 'utf8'))).sort(), ['at', 'host', 'port', 'profile']);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ask, req), 'utf8')).host, 'pack.havi.invalid');
+    fs.writeFileSync(path.join(ask, req.replace('.req', '.ans')), 'deny');
+    await closed;
+    await wait(() => err.includes('refused a connection from the game to pack.havi.invalid'));
+    await wait(() => !fs.readdirSync(ask).length);
+    // allowed for this game: no refusal (the connection itself fails: no such site)
+    const second = request('skins.havi.invalid');
+    const req2 = await wait(() => fs.readdirSync(ask).find((f) => f.endsWith('.req')));
+    fs.writeFileSync(path.join(ask, req2.replace('.req', '.ans')), 'once');
+    await second;
+    // a site in the profile's list: no question
+    await request('listed.havi.invalid');
+    assert.deepEqual(fs.readdirSync(ask).filter((f) => f.endsWith('.req')), []);
+    assert.ok(!err.includes('skins.havi.invalid') && !err.includes('listed.havi.invalid'), err);
+  } finally {
+    proc.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

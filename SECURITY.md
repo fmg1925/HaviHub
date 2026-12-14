@@ -26,8 +26,12 @@ This policy covers the code in this repository and the files published in its re
 - account data, such as a sign-in token, stored or sent where it should not be;
 - a way to make Havi Hub download and run something other than the official Prism Launcher build;
 - a way for a game started with the game sandbox on (Settings → Privacy) to read or change files it was not given, other than the limitations listed in the user guide (LEEME.md, "Aislar el juego del resto del PC"): on Linux, the display (X11/Xwayland), the computer's network (localhost, and abstract sockets such as D-Bus on some systems) and the sound server;
-- a way for a sandboxed game to load a Java agent, get past its system call filter or resource limits on Linux, or, with "Servers and LAN only, no web pages", reach a web server other than Mojang's and Microsoft's over TCP (UDP is not covered, and is a known limitation);
-- a way for a game to get Havi Hub itself (which runs outside the sandbox) to read, write or upload a file outside the profile's folder, for example through a link placed in `.minecraft`, or to change a mod shared with another profile.
+- a way for a sandboxed game to load a Java agent, get past its system call filter or resource limits on Linux, or, with "Servers and LAN only, no web pages", reach a web server other than Mojang's, Microsoft's and the ones you allowed over TCP (UDP is not covered, and is a known limitation);
+- a way for a game to get Havi Hub itself (which runs outside the sandbox) to read, write or upload a file outside the profile's folder, for example through a link placed in `.minecraft`, or to change a mod shared with another profile;
+- a way for a game to get past the question Havi Hub asks before it reaches another website (answering it itself, or adding a site to a profile's list), or for a profile's history to write outside its game folder when going back to a point;
+- a way to receive a profile shared on the local network without its code, or to make the receiving Havi Hub write outside its own folder.
+
+The check of the mods before playing reads their code without running it: a mod built to hide from it getting past it is not a vulnerability, though reports that improve it are welcome.
 
 Problems in Prism Launcher itself, which Havi Hub uses as its game engine, should be reported to the [Prism Launcher project](https://github.com/PrismLauncher/PrismLauncher/security). Malicious mods or modpacks should be reported to their authors and to the site that publishes them; both CurseForge and Modrinth let you report a project from its page.
 
@@ -63,8 +67,12 @@ Esta política cubre el código de este repositorio y los archivos publicados en
 - datos de una cuenta, como un token de inicio de sesión, guardados o enviados donde no corresponde;
 - una forma de hacer que Havi Hub descargue y ejecute algo distinto de la versión oficial de Prism Launcher;
 - una forma de que un juego abierto con el aislamiento activado (Ajustes → Privacidad) lea o cambie archivos a los que no tiene acceso, fuera de las limitaciones que indica la guía de uso (LEEME.md, «Aislar el juego del resto del PC»): en Linux, la pantalla (X11/Xwayland), la red del PC (localhost, y sockets abstractos como D-Bus en algunos sistemas) y el servidor de sonido;
-- una forma de que un juego aislado cargue un agente de Java, se salte el filtro de llamadas al sistema o los límites de recursos en Linux o, con «Solo servidores y LAN, sin páginas web», llegue por TCP a un servidor web que no sea de Mojang o Microsoft (UDP no está cubierto: es una limitación conocida);
-- una forma de que un juego consiga que Havi Hub (que corre fuera del aislamiento) lea, escriba o suba un archivo fuera de la carpeta del perfil, por ejemplo con un enlace puesto en `.minecraft`, o que cambie un mod compartido con otro perfil.
+- una forma de que un juego aislado cargue un agente de Java, se salte el filtro de llamadas al sistema o los límites de recursos en Linux o, con «Solo servidores y LAN, sin páginas web», llegue por TCP a un servidor web que no sea de Mojang, de Microsoft o de los que permitiste (UDP no está cubierto: es una limitación conocida);
+- una forma de que un juego consiga que Havi Hub (que corre fuera del aislamiento) lea, escriba o suba un archivo fuera de la carpeta del perfil, por ejemplo con un enlace puesto en `.minecraft`, o que cambie un mod compartido con otro perfil;
+- una forma de que un juego se salte la pregunta que hace Havi Hub antes de que llegue a otra web (respondiéndola él mismo, o agregando un sitio a la lista de un perfil), o de que el historial de un perfil escriba fuera de su carpeta del juego al volver a un punto;
+- una forma de recibir un perfil compartido en la red local sin su código, o de hacer que el Havi Hub que lo recibe escriba fuera de su propia carpeta.
+
+La revisión de los mods antes de jugar lee su código sin ejecutarlo: que un mod hecho para esconderse la pase no es una vulnerabilidad, aunque los reportes que la mejoren son bienvenidos.
 
 Los problemas del propio Prism Launcher, que Havi Hub usa como motor de juego, se reportan al [proyecto Prism Launcher](https://github.com/PrismLauncher/PrismLauncher/security). Los mods o modpacks maliciosos se reportan a sus autores y al sitio que los publica; tanto CurseForge como Modrinth permiten reportar un proyecto desde su página.
 

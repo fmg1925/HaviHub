@@ -47,11 +47,22 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
     e.data = { account: using.name };
     throw e;
   }
-  const r = await need('launcher').launch(id, { ...opts, profile, extraEnv });
+  // a profile whose games are recorded (what its mods read, write and
+  // connect to: activity.js) starts with the agent that records them
+  let recording = null;
+  if (!extraEnv && state.services.activity) {
+    recording = await state.services.activity.prepare(id, require('../../bench').toolOptions).catch((e) => {
+      console.error('activity', e.message);
+      return null;
+    });
+  }
+  const r = await need('launcher').launch(id, { ...opts, profile, extraEnv: extraEnv || recording || undefined });
+  // the start went to an engine already open: nothing will be recorded
+  if (r.already && recording) await state.services.activity.cancel(id).catch(() => {});
   const c = state.config.get();
   if (!r.already) {
-    // (not during a benchmark: Havi Hub collects its results)
-    if (c.closeOnLaunch && !extraEnv) setTimeout(() => app.quit(), 1500);
+    // (not during a benchmark nor a recorded game: Havi Hub collects what they found)
+    if (c.closeOnLaunch && !extraEnv && !recording) setTimeout(() => app.quit(), 1500);
     else if (c.trayOnLaunch) hideToTray({ gameName: ((await need('instances').get(id).catch(() => null)) || {}).name || '', reason: 'game' });
     // (not where the desktop can't minimize: the window would stay, frozen)
     else if (c.minimizeOnLaunch) minimizeWindow();
@@ -135,6 +146,8 @@ const handlers = {
     const root = await need('instances').locate(id);
     await need('sync').forgetInstance(id, gameDirOf(root)).catch(() => {});
     await need('instances').remove(id);
+    // its history and the record of its games go with it
+    for (const name of ['history', 'activity']) if (state.services[name]) state.services[name].clear(String(id)).catch(() => {});
     emit('instances:changed', {});
   },
   // the profile's wrapper command as the person wrote it (without the sandbox)
