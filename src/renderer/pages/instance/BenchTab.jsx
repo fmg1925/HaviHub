@@ -188,6 +188,7 @@ export default function BenchTab({ instance }) {
               </Field>
             </>
           )}
+          <p className="bench-note">{t('Mientras mide, el juego va sin límite de FPS ni VSync, y los mods que bajan los FPS en segundo plano (Dynamic FPS, FPS Reducer) quedan en pausa. Al terminar, todo vuelve a estar como antes.')}</p>
           <Field label={t('Nombre')} hint={t('Para reconocerla al comparar, por ejemplo «GraalVM 25» o «sin Sodium».')}>
             <Input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder={t('Opcional')} />
           </Field>
@@ -394,6 +395,7 @@ function Detail({ r }) {
     ['Java', `${java(r)} · ${h['java.vm.name'] || ''} (${h['java.vm.vendor'] || ''})`],
     [t('Argumentos de Java'), (h.jvmArgs || []).join(' ') || '—'],
     [t('Juego'), `Minecraft ${(c.profile && c.profile.mcVersion) || '?'}${c.profile && c.profile.loader ? ` · ${c.profile.loader.id} ${c.profile.loader.version || ''}` : ''} · ${(c.mods || []).length} mods${c.shaders ? ` · shaders: ${c.shaders}` : ''}`],
+    ...(c.paused && c.paused.length ? [[t('En pausa durante la prueba'), c.paused.map((m) => `${m.name}${m.version ? ` ${m.version}` : ''}`).join(', ')]] : []),
     [t('Ajustes'), Object.entries(c.options || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || '—'],
     [t('Prueba'), `${scenarioName(r)}${r.scenario === 'standard' ? ` (v${r.scenarioVersion || 1}, ${t('semilla')} ${r.seed || '?'})` : ''}${r.repeat ? ` · ${t('Prueba {i} de {n}', { i: r.repeat.index, n: r.repeat.total })}` : ''}`],
     ...(r.end === 'crashed' ? [[t('Error'), `${t('Se cerró por un error')}${r.crash && r.crash.crash ? ` · ${r.crash.crash}` : ''}${r.crash && r.crash.code !== null && r.crash.code !== undefined ? ` · ${t('código')} ${r.crash.code}` : ''}`]] : []),
