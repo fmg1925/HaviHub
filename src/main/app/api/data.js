@@ -157,6 +157,21 @@ const handlers = {
     emit('config:changed');
     return state.config.snapshot();
   },
+  // a profile's own network ('all' | 'games' | 'none'), or the general one (null)
+  'sandbox.setNetwork': async (id, mode) => {
+    id = String(id || '');
+    const sb = require('../../sandbox');
+    if (!id || (mode !== null && !sb.NET_MODES.includes(mode))) throw new UserError('Opción de red desconocida');
+    if (mode === 'games' && process.platform !== 'linux') throw new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux.');
+    const cur = state.config.get().sandbox || {};
+    const now = { ...(cur.netProfile && typeof cur.netProfile === 'object' ? cur.netProfile : {}) };
+    if (mode === null) delete now[id];
+    else now[id] = mode;
+    // (replaced whole: a profile taken out of the list must go)
+    await state.config.replaceKey('sandbox', { ...cur, netProfile: now });
+    emit('config:changed', state.config.get());
+    return true;
+  },
   // the mods of a profile that won't work as they are (they use something it
   // doesn't give them), and the person's answer to leave them so
   'sandbox.checkMods': async (id) => require('../sandbox-perms').missing(String(id || '')),

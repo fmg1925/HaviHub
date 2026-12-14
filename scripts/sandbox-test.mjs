@@ -90,8 +90,8 @@ for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, networkMode, limits = false, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [] }) {
-  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, limits, downloads: downloadsOn, off, folders } });
+async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [] }) {
+  const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, netProfile, limits, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
@@ -330,7 +330,21 @@ try {
       // the old games' launcher doesn't know those options
       const w2 = await run({ networkMode: 'games', downloadsOn: true, stdin: 'launcher legacy\nlaunch\n' });
       expect(w2.res['stdin-all'] === 'launcher legacy|launch', `an old game gets its lines as they are (${w2.res['stdin-all']})`);
+      // a profile's own network (Opciones del perfil), the general one being all of it
+      const p1 = await run({ networkMode: 'all', netProfile: { [me.id]: 'games' }, downloadsOn: true, stdin: 'launch\n' });
+      expect(p1.code === 7 && p1.res.loopback === 'connected' && (!webPort || p1.res.web !== 'connected'), `a profile with servers and LAN only, the general network being all: no web pages (${p1.res.loopback}, ${p1.res.web})`);
+      const p2 = await run({ networkMode: 'games', netProfile: { [me.id]: 'all' }, downloadsOn: true, stdin: 'param --demo\nlaunch\n' });
+      expect(p2.code === 7 && p2.res.web === 'connected' && p2.res['stdin-all'] === 'param --demo|launch', `a profile with all the network, the general one being servers only: web pages and no proxy (${p2.res.web}, ${p2.res['stdin-all']})`);
     }
+  }
+  if (!win) {
+    // a profile without network, the general one being all of it, and the other way round
+    const n1 = await run({ networkMode: 'all', netProfile: { [me.id]: 'none' }, downloadsOn: true });
+    expect(n1.code === 7 && n1.res.loopback !== 'connected', `a profile without network, the general one being all: no connection (${n1.res.loopback})`);
+    const n2 = await run({ networkMode: 'all', netProfile: { [me.id]: 'none' }, downloadsOn: true, profile: them });
+    expect(n2.code === 7 && n2.res.loopback === 'connected', `and another profile still has the network (${n2.res.loopback})`);
+    const n3 = await run({ networkMode: 'none', netProfile: { [me.id]: 'all' }, downloadsOn: true });
+    expect(n3.code === 7 && n3.res.loopback === 'connected', `a profile with the network, the general one being none: it connects (${n3.res.loopback})`);
   }
 } finally {
   server.close();

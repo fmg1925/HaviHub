@@ -22,7 +22,7 @@ import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette } from '../lib/theme.js';
 import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
-import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
+import { sandboxOn, confirmSandboxOff, NET_HINTS, NET_LABEL, globalNetMode } from '../lib/sandbox.js';
 import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/seasons.js';
 import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -1443,12 +1443,6 @@ function SeasonOpacity({ title, desc, value, usual, cssVar, none, onCommit }) {
 
 // The game sandbox (src/main/sandbox.js): mods see only their profile and
 // what is allowed here. Applies from the next game started.
-// What each network option of the sandbox lets the game reach (main/sandbox.js)
-const NET_HINTS = {
-  all: () => t('El juego se conecta a lo que quiera, como fuera del aislamiento.'),
-  games: () => t('Entra a servidores y partidas LAN, pero no a páginas web: un mod no puede descargar nada ni enviar tus datos a un sitio web. Lo de Minecraft (iniciar sesión en servidores, skins, Realms) pasa solo hacia Mojang y Microsoft. No se descargan los paquetes de recursos que envían algunos servidores. Necesita Linux 6.7 o más nuevo y Python 3.'),
-  none: () => t('Sin red no puedes entrar a servidores ni cargar skins.'),
-};
 
 function SandboxSection({ app, config, cset }) {
   const [st, setSt] = useState(null);
@@ -1462,7 +1456,7 @@ function SandboxSection({ app, config, cset }) {
   const supported = st ? st.supported : platform === 'linux' || platform === 'win32';
   const on = sandboxOn(sb);
   // (a setting from before the network modes: on or off)
-  const netMode = ['all', 'games', 'none'].includes(sb.networkMode) ? sb.networkMode : sb.network === false ? 'none' : 'all';
+  const netMode = globalNetMode(sb);
   const toggle = async (v) => {
     if (v) return set({ enabled: true, optedOut: false });
     if (await confirmSandboxOff(app)) set({ enabled: false, optedOut: true });
@@ -1491,15 +1485,11 @@ function SandboxSection({ app, config, cset }) {
       </Field>
       {on ? (
         <>
-          <Field label={t('Red')} hint={NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''}>
+          <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Al iniciar).')}`}>
             <Select
               value={netMode}
               onChange={(v) => set({ networkMode: v, network: v !== 'none' })}
-              options={[
-                { value: 'all', label: t('Internet completo') },
-                ...(platform === 'linux' || netMode === 'games' ? [{ value: 'games', label: t('Solo servidores y LAN, sin páginas web') }] : []),
-                { value: 'none', label: t('Sin red') },
-              ]}
+              options={['all', ...(platform === 'linux' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
             />
           </Field>
           <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del PC: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>

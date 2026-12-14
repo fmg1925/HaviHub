@@ -58,7 +58,7 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
 });
 
 test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, networkMode: 'all', limits: true, downloads: false, folders: [], off: [], allow: {} });
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, networkMode: 'all', netProfile: {}, limits: true, downloads: false, folders: [], off: [], allow: {} });
   // the network: everything, servers and LAN without web pages, or nothing
   // (a setting from before the modes: on or off)
   assert.equal(sb.settingsOf({ sandbox: { network: false } }).networkMode, 'none');
@@ -493,4 +493,37 @@ test('the games proxy asks about other sites and does what the answer says', { s
     proc.kill();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Each profile can have a network of its own (Opciones del perfil), the
+// general one being the default
+test('a profile\'s own network: in the Linux script by profile, and in the Windows policy', () => {
+  const st = sb.settingsOf({ sandbox: { networkMode: 'games', netProfile: { vanilla: 'all', dudoso: 'none', raro: 'web?', '': 'none' } } });
+  assert.deepEqual(st.netProfile, { vanilla: 'all', dudoso: 'none' });
+  assert.equal(sb.netModeOf(st, 'vanilla'), 'all');
+  assert.equal(sb.netModeOf(st, 'dudoso'), 'none');
+  assert.equal(sb.netModeOf(st, 'otro'), 'games');
+  // Linux: the network is chosen when the game starts, by its profile
+  const sh = sb.linuxScript({ args: ['--ro-bind', '/usr', '/usr'], netMode: 'all', netProfile: { "it's mine": 'none', b: 'games' }, guard: '/g.py', proxy: '/p.py', netDir: '/n' });
+  assert.match(sh, /^netmode=all$/m);
+  assert.match(sh, /'it'\\''s mine'\) netmode=none ;;/);
+  assert.match(sh, /'b'\) netmode=games ;;/);
+  assert.match(sh, /if \[ "\$netmode" = games \]; then/);
+  assert.match(sh, /\[ "\$netmode" = none \] && set -- --unshare-net "\$@"/);
+  // nothing for 'games' when no profile uses it
+  assert.doesNotMatch(sb.linuxScript({ args: [], netMode: 'all' }), /netmode" = games|havihub-proxy\.XXXXXX/);
+  // with 'games' as the general one, a profile with all the network skips it
+  assert.match(sb.linuxScript({ args: [], netMode: 'games', netProfile: { a: 'all' } }), /^netmode=games$/m);
+  // Windows: the profiles with and without network, besides the general one
+  const pol = sb.windowsPolicy({ ro: [], rw: [], network: false, netOn: ['a'], netOff: ['b'] });
+  assert.match(pol, /^net\t0\r$/m);
+  assert.match(pol, /^neton\ta\r$/m);
+  assert.match(pol, /^netoff\tb\r$/m);
+});
+
+test('the per-profile network runs for real: the wrapper is valid shell for each mode', { skip: process.platform === 'win32' }, () => {
+  const { spawnSync } = require('node:child_process');
+  const sh = sb.linuxScript({ args: ['--ro-bind', '/usr', '/usr'], netMode: 'games', netProfile: { a: 'none', b: 'all' }, guard: '/g.py', proxy: '/p.py', netDir: '/n', seccomp: '' });
+  const r = spawnSync('sh', ['-n'], { input: sh });
+  assert.equal(r.status, 0, String(r.stderr));
 });
