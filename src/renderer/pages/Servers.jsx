@@ -16,6 +16,8 @@ import { CATEGORY_GROUPS, categoriesOf, categoryLabel, REGION_IDS, regionLabel, 
 import { getLanguage } from '../lib/i18n.js';
 import { LIMITS } from '../../shared/limits.js';
 import RefreshButton from '../components/RefreshButton.jsx';
+import ServerNotes, { ProposeServerNoteDialog, confirmServer } from '../components/ServerNotes.jsx';
+import { useServerNotes } from '../lib/servernotes.js';
 
 function ServerDialog({ server, instances, onResolve }) {
   const [name, setName] = useState(server ? server.name : '');
@@ -145,6 +147,11 @@ function PingChip({ ping }) {
 }
 
 function ServerRow({ s, ping, busy, onPlay, onAdd, onCopy }) {
+  const app = useApp();
+  const notes = useServerNotes(s);
+  const play = async () => {
+    if (await confirmServer(app, s, notes)) onPlay();
+  };
   const players = ping && !ping.error ? ping.online : s.online;
   const cats = s.categories || [];
   const icon = s.icon || (ping && ping.favicon);
@@ -161,6 +168,7 @@ function ServerRow({ s, ping, busy, onPlay, onAdd, onCopy }) {
             <span className="proj-title srv-title">{s.name}</span>
           )}
           {s.known && s.lang === 'es' ? <span className="known-tag">{t('Español')}</span> : null}
+          <ServerNotes server={s} />
         </div>
         <p className="proj-desc">{s.summary}</p>
         <div className="proj-meta srv-meta">
@@ -199,8 +207,9 @@ function ServerRow({ s, ping, busy, onPlay, onAdd, onCopy }) {
       </div>
       <div className="proj-side srv-side">
         <div className="srv-actions">
+          <IconButton icon="tag" title={t('Proponer un aviso')} onClick={() => app.openDialog(ProposeServerNoteDialog, { server: s })} />
           <IconButton icon="plus" title={t('Agregar a una instancia')} onClick={onAdd} />
-          <Button variant="primary" icon="play" loading={busy} onClick={onPlay}>
+          <Button variant="primary" icon="play" loading={busy} onClick={play}>
             {t('Jugar')}
           </Button>
         </div>
@@ -580,54 +589,72 @@ function SavedServers() {
       ) : (
         <div className="server-list">
           {rows.map((s) => (
-            <div key={`${s.instanceId}:${s.index}`} className="server-row">
-              {s.icon ? <img loading="lazy" decoding="async" src={s.icon} alt="" className="server-icon" /> : <span className="server-icon placeholder"><Icon name="server" size={28} /></span>}
-              <div className="server-main">
-                <strong>{s.name}</strong>
-                <button className="server-ip" onClick={() => setReveal((r) => new Set(r).add(`${s.instanceId}:${s.index}`))} title={mask ? t('Clic para mostrar') : ''}>
-                  {mask && !reveal.has(`${s.instanceId}:${s.index}`) ? maskIp(s.ip) : s.ip}
-                </button>
-              </div>
-              <div className="server-inst" title={s.instance.name}>
-                <InstanceImage instance={s.instance} size={32} />
-                <span>{s.instance.name}</span>
-              </div>
-              <Button
-                variant="primary"
-                icon="play"
-                onClick={async () => {
-                  const ok = await app.confirm({ title: t('Entrar a {name}', { name: s.name }), message: t('Minecraft se abrirá con el perfil {inst} y entrará directo a {name}.', { inst: s.instance.name, name: s.name }), confirmLabel: t('Jugar'), icon: 'play' });
-                  if (ok) app.launch(s.instanceId, { server: s.ip });
-                }}
-              >
-                {t('Entrar')}
-              </Button>
-              <IconButton
-                icon="edit"
-                title={t('Editar')}
-                onClick={async () => {
-                  const r = await app.openDialog(ServerDialog, { server: s, instances: app.instances });
-                  if (r) {
-                    await call('servers.edit', s.instanceId, s.index, { name: r.name, ip: r.ip }).catch(app.showError);
-                    load();
-                  }
-                }}
-              />
-              <IconButton
-                icon="trash"
-                title={t('Quitar')}
-                onClick={async () => {
-                  const ok = await app.confirm({ title: t('Quitar servidor'), message: t('¿Quitar "{name}" de la lista de {inst}?', { name: s.name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
-                  if (ok) {
-                    await call('servers.remove', s.instanceId, s.index).catch(app.showError);
-                    load();
-                  }
-                }}
-              />
-            </div>
+            <SavedServerRow key={`${s.instanceId}:${s.index}`} s={s} mask={mask} reveal={reveal} setReveal={setReveal} load={load} />
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// One server saved in a profile
+function SavedServerRow({ s, mask, reveal, setReveal, load }) {
+  const app = useApp();
+  const notes = useServerNotes(s);
+  return (
+    <div className="server-row">
+      {s.icon ? <img loading="lazy" decoding="async" src={s.icon} alt="" className="server-icon" /> : <span className="server-icon placeholder"><Icon name="server" size={28} /></span>}
+      <div className="server-main">
+        <div className="server-name-row">
+          <strong>{s.name}</strong>
+          <ServerNotes server={s} />
+        </div>
+        <button className="server-ip" onClick={() => setReveal((r) => new Set(r).add(`${s.instanceId}:${s.index}`))} title={mask ? t('Clic para mostrar') : ''}>
+          {mask && !reveal.has(`${s.instanceId}:${s.index}`) ? maskIp(s.ip) : s.ip}
+        </button>
+      </div>
+      <div className="server-inst" title={s.instance.name}>
+        <InstanceImage instance={s.instance} size={32} />
+        <span>{s.instance.name}</span>
+      </div>
+      <Button
+        variant="primary"
+        icon="play"
+        onClick={async () => {
+          // a serious note (a scam) asks with what it says; otherwise, the usual question
+          if (notes.some((n) => n.severity === 'danger')) {
+            if (await confirmServer(app, s, notes)) app.launch(s.instanceId, { server: s.ip });
+            return;
+          }
+          const ok = await app.confirm({ title: t('Entrar a {name}', { name: s.name }), message: t('Minecraft se abrirá con el perfil {inst} y entrará directo a {name}.', { inst: s.instance.name, name: s.name }), confirmLabel: t('Jugar'), icon: 'play' });
+          if (ok) app.launch(s.instanceId, { server: s.ip });
+        }}
+      >
+        {t('Entrar')}
+      </Button>
+      <IconButton icon="tag" title={t('Proponer un aviso')} onClick={() => app.openDialog(ProposeServerNoteDialog, { server: s })} />
+      <IconButton
+        icon="edit"
+        title={t('Editar')}
+        onClick={async () => {
+          const r = await app.openDialog(ServerDialog, { server: s, instances: app.instances });
+          if (r) {
+            await call('servers.edit', s.instanceId, s.index, { name: r.name, ip: r.ip }).catch(app.showError);
+            load();
+          }
+        }}
+      />
+      <IconButton
+        icon="trash"
+        title={t('Quitar')}
+        onClick={async () => {
+          const ok = await app.confirm({ title: t('Quitar servidor'), message: t('¿Quitar "{name}" de la lista de {inst}?', { name: s.name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
+          if (ok) {
+            await call('servers.remove', s.instanceId, s.index).catch(app.showError);
+            load();
+          }
+        }}
+      />
     </div>
   );
 }

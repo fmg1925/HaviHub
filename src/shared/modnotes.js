@@ -105,4 +105,4 @@ function notesFor(idx, item) {
   return notes.sort((a, b) => rank(a) - rank(b));
 }
 
-module.exports = { KINDS, SEVERITIES, cleanNotes, indexNotes, notesFor };
+module.exports = { KINDS, SEVERITIES, cleanNotes, indexNotes, notesFor, cleanUrl };
