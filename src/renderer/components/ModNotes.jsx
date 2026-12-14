@@ -46,13 +46,15 @@ function ModNotesDialog({ title, notes, onResolve }) {
                   <button className="link-btn" onClick={() => call('app.openExternal', n.evidence)}>
                     {t('Ver la fuente')}
                   </button>
+                ) : !n.local ? (
+                  <span className="muted small">{t('Sin enlace: se ve al abrir el modpack.')}</span>
                 ) : null}
               </div>
             </div>
           );
         })}
       </div>
-      {notes.some((n) => !n.local) ? <p className="muted small">{t('Avisos escritos a mano por Havi Hub, cada uno con su fuente. No impiden instalar ni usar el mod.')}</p> : null}
+      {notes.some((n) => !n.local) ? <p className="muted small">{t('Avisos escritos a mano por Havi Hub. No impiden instalar ni usar el mod.')}</p> : null}
       {local ? (
         <p className="muted small">
           {t('Los avisos «en revisión» los dedujo Havi Hub de lo que hizo el mod en tus partidas: pueden ser normales para ese mod. Revísalos para descartarlos o proponerlos para la lista.')}{' '}
@@ -210,16 +212,19 @@ export function ModpackModsNotesDialog({ project, onResolve }) {
 }
 
 // To propose a note for Havi Hub's list about a mod or a modpack
-// (item: { name, source, id, slug, modId }): the entry, to copy or to send
-// as an issue on GitHub (read before it is sent)
-export function ProposeModNoteDialog({ item, onResolve }) {
+// (item: { name, source, id, slug, modId }; pack: it is a modpack): the
+// entry, to copy or to send as an issue on GitHub (read before it is sent).
+// A modpack's note may go without a link: what it lacks or what it brings
+// shows only on opening it, and its page often doesn't say
+export function ProposeModNoteDialog({ item, pack, onResolve }) {
   const app = useApp();
   const [kind, setKind] = useState('other');
   const [severity, setSeverity] = useState('warn');
   const [es, setEs] = useState('');
   const [en, setEn] = useState('');
   const [evidence, setEvidence] = useState('');
-  const ready = es.trim() && /^https:\/\/[^\s]+$/.test(evidence.trim());
+  const link = evidence.trim();
+  const ready = es.trim() && (/^https:\/\/[^\s]+$/.test(link) || (pack && !link));
   const entry = () => modEntry({ ...item, kind, severity, es, en, evidence });
   const SEV = { danger: t('Grave (rojo)'), warn: t('Cuidado (amarillo)'), info: t('Informativo') };
   const copy = async () => {
@@ -262,9 +267,13 @@ export function ProposeModNoteDialog({ item, onResolve }) {
         <TextArea rows={3} maxLength={600} value={es} onChange={(e) => setEs(e.target.value)} />
         <label className="label">{t('En inglés (opcional)')}</label>
         <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
-        <label className="label">{t('Fuente (enlace https)')}</label>
+        <label className="label">{pack ? t('Fuente (enlace https, opcional)') : t('Fuente (enlace https)')}</label>
         <Input value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
-        <p className="muted small">{t('Sin una fuente que lo pruebe (su código, su página, una incidencia) el aviso no entra en la lista. En GitHub la propuesta la lees antes de enviarla.')}</p>
+        <p className="muted small">
+          {pack
+            ? t('Si hay algo que lo pruebe (una incidencia, un video, su página), pégalo. Si solo se ve al abrir el modpack, déjalo vacío. En GitHub la propuesta la lees antes de enviarla.')
+            : t('Sin una fuente que lo pruebe (su código, su página, una incidencia) el aviso no entra en la lista. En GitHub la propuesta la lees antes de enviarla.')}
+        </p>
       </div>
     </Modal>
   );

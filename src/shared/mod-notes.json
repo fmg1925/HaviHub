@@ -1,7 +1,7 @@
 {
   "version": 6,
   "updated": "2026-12-14",
-  "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso lleva un enlace a su prueba. Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
+  "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso de un mod lleva un enlace a su prueba (los de modpacks pueden no llevarlo: se ve al abrirlo). Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
   "mods": [
     {
       "name": "Essential",
