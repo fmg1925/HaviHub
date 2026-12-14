@@ -15,6 +15,7 @@ import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
 import MemoryFields from '../components/MemoryFields.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
 import GameOptions from './GameOptions.jsx';
+import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -329,6 +330,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 </OverrideBlock>
                 <OverrideBlock title={t('Argumentos de la JVM')} enabled={bool('OverrideJavaArgs')} onToggle={(v) => set('OverrideJavaArgs', v)}>
                   <TextArea className="mono" maxLength={LIMITS.javaArgs} value={val('JvmArgs', gval('JvmArgs', ''))} onChange={(e) => set('JvmArgs', e.target.value)} disabled={!bool('OverrideJavaArgs')} placeholder="-XX:+UseG1GC" />
+                  <JavaArgsWarning args={bool('OverrideJavaArgs') ? val('JvmArgs', '') : gval('JvmArgs', '')} />
                 </OverrideBlock>
               </>
             ) : null}

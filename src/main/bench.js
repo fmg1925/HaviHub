@@ -134,9 +134,15 @@ function pickOptions(lines) {
 // For a run Minecraft draws as fast as it can: no FPS cap (260 is
 // "Unlimited"), no VSync, and not the cap for nobody touching anything (from
 // 1.21.2, by default: 30 FPS after a minute, 10 after ten), which a test that
-// asks not to touch anything would always hit. Only for a run: Havi Hub puts
-// the profile's own back afterwards (restoreRunOptions).
-const RUN_OPTIONS = { maxFps: '260', enableVsync: 'false', inactivityFpsLimit: '"minimized"' };
+// asks not to touch anything would always hit. And the whole screen, at the
+// screen's own resolution (no fullscreenResolution: a mode of its own would
+// make runs on the same computer differ): a window's size depends on the
+// desktop (a tiling Wayland compositor gives it a tile, half the screen…).
+// Only for a run: Havi Hub puts the profile's own back afterwards
+// (restoreRunOptions).
+const RUN_OPTIONS = { maxFps: '260', enableVsync: 'false', inactivityFpsLimit: '"minimized"', fullscreen: 'true' };
+// settings a run takes out (and puts back afterwards)
+const RUN_REMOVED = ['fullscreenResolution'];
 
 function optionsEol(text) {
   return /\r\n/.test(text) ? '\r\n' : '\n';
@@ -155,6 +161,10 @@ function applyRunOptions(text, mcVersion) {
   const out = lines.map((line) => {
     const i = line.indexOf(':');
     const k = i > 0 ? line.slice(0, i) : '';
+    if (RUN_REMOVED.includes(k)) {
+      if (!changed[k]) changed[k] = [line.slice(i + 1), null];
+      return null;
+    }
     if (!Object.prototype.hasOwnProperty.call(RUN_OPTIONS, k) || seen.has(k)) return line;
     seen.add(k);
     const before = line.slice(i + 1);
@@ -168,7 +178,11 @@ function applyRunOptions(text, mcVersion) {
     out.push(`inactivityFpsLimit:${RUN_OPTIONS.inactivityFpsLimit}`);
     changed.inactivityFpsLimit = [null, RUN_OPTIONS.inactivityFpsLimit];
   }
-  return { text: out.join(eol) + eol, changed };
+  if (!seen.has('fullscreen')) {
+    out.push(`fullscreen:${RUN_OPTIONS.fullscreen}`);
+    changed.fullscreen = [null, RUN_OPTIONS.fullscreen];
+  }
+  return { text: out.filter((l) => l !== null).join(eol) + eol, changed };
 }
 
 // And back: each setting the run changed gets the profile's value again,
@@ -177,8 +191,11 @@ function restoreRunOptions(text, changed) {
   const eol = optionsEol(text);
   const ok = (x) => x === null || (typeof x === 'string' && !/[\r\n]/.test(x));
   const back = {};
+  const removed = {};
   for (const [k, pair] of Object.entries(changed || {})) {
-    if (Object.prototype.hasOwnProperty.call(RUN_OPTIONS, k) && Array.isArray(pair) && pair.length === 2 && ok(pair[0]) && typeof pair[1] === 'string' && ok(pair[1])) back[k] = pair;
+    if (!Array.isArray(pair) || pair.length !== 2) continue;
+    if (Object.prototype.hasOwnProperty.call(RUN_OPTIONS, k) && ok(pair[0]) && typeof pair[1] === 'string' && ok(pair[1])) back[k] = pair;
+    else if (RUN_REMOVED.includes(k) && typeof pair[0] === 'string' && ok(pair[0]) && pair[1] === null) removed[k] = pair[0];
   }
   const lines = String(text).split(/\r?\n/);
   if (lines.length && lines[lines.length - 1] === '') lines.pop();
@@ -186,9 +203,12 @@ function restoreRunOptions(text, changed) {
   for (const line of lines) {
     const i = line.indexOf(':');
     const k = i > 0 ? line.slice(0, i) : '';
+    // (one chosen in the game during the run stays)
+    if (removed[k] !== undefined) delete removed[k];
     if (!back[k] || line.slice(i + 1) !== back[k][1]) out.push(line);
     else if (back[k][0] !== null) out.push(`${k}:${back[k][0]}`);
   }
+  for (const [k, v] of Object.entries(removed)) out.push(`${k}:${v}`);
   return out.join(eol) + eol;
 }
 
@@ -240,4 +260,4 @@ function javaLabel(h) {
   return `${name} ${version}`.trim();
 }
 
-module.exports = { DIR, LENGTHS, WARMUPS, STANDARD, runOptions, newRunId, validRun, controlText, toolOptions, parseSamples, stats, percentile, pickOptions, OPTION_KEYS, RUN_OPTIONS, applyRunOptions, restoreRunOptions, fpsLimiter, modDiff, javaLabel };
+module.exports = { DIR, LENGTHS, WARMUPS, STANDARD, runOptions, newRunId, validRun, controlText, toolOptions, parseSamples, stats, percentile, pickOptions, OPTION_KEYS, RUN_OPTIONS, RUN_REMOVED, applyRunOptions, restoreRunOptions, fpsLimiter, modDiff, javaLabel };

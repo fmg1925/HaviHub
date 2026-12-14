@@ -58,7 +58,14 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
 });
 
 test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: false, folders: [], off: [], allow: {} });
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, networkMode: 'all', limits: true, downloads: false, folders: [], off: [], allow: {} });
+  // the network: everything, servers and LAN without web pages, or nothing
+  // (a setting from before the modes: on or off)
+  assert.equal(sb.settingsOf({ sandbox: { network: false } }).networkMode, 'none');
+  assert.equal(sb.settingsOf({ sandbox: { networkMode: 'games' } }).network, true);
+  assert.equal(sb.settingsOf({ sandbox: { networkMode: 'none', network: true } }).network, false);
+  assert.equal(sb.settingsOf({ sandbox: { networkMode: 'web?' } }).networkMode, 'all');
+  assert.equal(sb.settingsOf({ sandbox: { limits: false } }).limits, false);
   // what each profile was given: only the known permissions, only when on
   assert.deepEqual(sb.settingsOf({ sandbox: { allow: { a: { mic: true, camera: false, root: true }, b: { usb: 'yes' }, c: null } } }).allow, { a: { mic: true } });
   // off only when turned off past the warning, not as saved by an earlier version
@@ -172,7 +179,7 @@ test("links and folders the game asks to open go through the wrapper, outside th
   assert.match(script, /head -c 67108864 <&8 >"\$f"/);
   assert.match(script, /xdg-open "\$f"/);
   // the game's exit code comes back, and the pipe closes with it
-  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\n(?:.*\n){0,2}exit \$code/);
+  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-[^\n]*\n(?:.*\n){0,2}exit \$code/);
   assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);
 });
 
@@ -343,4 +350,80 @@ test('bubblewrap missing: the install command of this Linux', () => {
   assert.equal(sb.bwrapInstallCommand(() => {
     throw new Error('no file');
   }), 'sudo apt install bubblewrap');
+});
+
+test('the wrapper: no Java agents, none of the person\'s keys, the system call filter, and limits when asked', () => {
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], seccomp: '/u/sandbox/havihub-seccomp.bpf', limits: true, benchDir: '/d/libraries/havihub' });
+  assert.match(script, /-javaagent\*\|-agentpath\*\|-agentlib\*\|-Xbootclasspath\*/);
+  assert.match(script, /for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do/);
+  assert.ok(script.includes("awk -v ok='-javaagent:/d/libraries/havihub/havihub-bench-'"));
+  assert.match(script, /set -- --unsetenv "\$v" "\$@"/);
+  assert.match(script, /exec 10<"\$sc"/);
+  assert.match(script, /set -- --seccomp 10 "\$@"/);
+  assert.match(script, /systemd-run --user --scope --quiet --collect --unit=havihub-game-\$\$ -p TasksMax=4096/);
+  assert.match(script, /\n\$scope 'bwrap' \\\n/);
+  // without limits nor a filter: neither
+  const plain = sb.linuxScript({ bwrap: 'bwrap', args: [] });
+  assert.doesNotMatch(plain, /systemd-run/);
+  assert.match(plain, /\nsc=''\n/);
+  // servers and LAN without web pages: the proxy outside, the guard inside
+  const games = sb.linuxScript({ bwrap: 'bwrap', args: [], netMode: 'games', guard: '/u/sandbox/havihub-guard.py', proxy: '/u/sandbox/havihub-proxy.py' });
+  assert.ok(games.includes("'/u/sandbox/havihub-proxy.py' \"$pdir/port\" 'mojang.com' 'minecraft.net' 'minecraftservices.com' 'minecraft-services.net'"));
+  assert.ok(games.includes(`--block ${sb.WEB_PORTS.join(',')} --proxy "$proxyport" -- "$@"`));
+  assert.ok(games.includes("[ -n \"$proxyport\" ] && set -- --ro-bind '/u/sandbox/havihub-guard.py' /run/havihub/havihub-guard.py \"$@\""));
+  assert.doesNotMatch(plain, /havihub-proxy\.py/);
+});
+
+test('which variables the game doesn\'t get, and which agents it may have', () => {
+  const { execFileSync } = require('node:child_process');
+  let awk = '';
+  for (const a of ['gawk', 'mawk', 'awk']) {
+    try {
+      execFileSync(a, ['BEGIN { exit 0 }']);
+      awk = a;
+      break;
+    } catch {
+      /* next */
+    }
+  }
+  if (!awk) return;
+  const env = { PATH: process.env.PATH, GITHUB_TOKEN: 'x', my_api_key: 'y', AWS_SECRET_ACCESS_KEY: 'z', SSH_AUTH_SOCK: 's', XAUTHORITY: 'keep', INST_ID: 'keep', DISPLAY: 'keep', LD_PRELOAD: '', MANGOHUD: 'keep' };
+  const out = execFileSync(awk, [sb.SECRET_AWK], { env }).toString().trim().split('\n').sort();
+  assert.deepEqual(out, ['AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'my_api_key']);
+  const agent = (v) => {
+    try {
+      execFileSync(awk, ['-v', 'ok=-javaagent:/d/libraries/havihub/havihub-bench-', '-v', "q='", sb.AGENT_AWK], { input: `${v}\n` });
+      return 'ok';
+    } catch {
+      return 'refused';
+    }
+  };
+  assert.equal(agent('-Xss2m -Dfile.encoding=UTF-8'), 'ok');
+  assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=20261214-001122-a1b2c3'), 'ok');
+  assert.equal(agent('"-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=20261214-001122-a1b2c3"'), 'ok');
+  assert.equal(agent('-javaagent:/home/a/evil.jar'), 'refused');
+  assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=1 -agentpath:/x.so'), 'refused');
+  assert.equal(agent("'-agentlib:jdwp=transport=dt_socket,server=y'"), 'refused');
+  assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-../../evil.jar=1'), 'refused');
+});
+
+test('Windows: the limits go in the policy', () => {
+  assert.match(sb.windowsPolicy({ ro: [], rw: [], network: true, limits: true }), /\r\nlimits\t1\r\n/);
+  assert.doesNotMatch(sb.windowsPolicy({ ro: [], rw: [], network: true }), /limits/);
+});
+
+test('a profile that would start Java with an agent is found, in its own settings or the general ones', () => {
+  const { javaAgents } = require('../src/main/prism/launchsettings');
+  const { IniFile } = require('../src/main/util/ini');
+  const own = new IniFile('[General]\nOverrideJavaArgs=true\nJvmArgs=-Xmx4G -javaagent:/x/a.jar -XX:+UseG1GC -agentlib:jdwp=transport=dt_socket\nOverrideEnv=true\nEnv="{\\"JAVA_TOOL_OPTIONS\\":\\"-agentpath:/lib/x.so\\",\\"OTHER\\":\\"-javaagent:no\\"}"\n');
+  const global = new IniFile('[General]\nJvmArgs=-javaagent:global.jar\n');
+  assert.deepEqual(javaAgents(own, global), [
+    { key: 'JvmArgs', value: '-javaagent' },
+    { key: 'JvmArgs', value: '-agentlib' },
+    { key: 'Env JAVA_TOOL_OPTIONS', value: '-agentpath' },
+  ]);
+  // a profile with no settings of its own uses the general ones
+  assert.deepEqual(javaAgents(new IniFile(''), global), [{ key: 'JvmArgs', value: '-javaagent' }]);
+  // its own arguments, without agents, are what count
+  assert.deepEqual(javaAgents(new IniFile('[General]\nOverrideJavaArgs=true\nJvmArgs=-XX:+UseZGC -Dfoo=-javaagent\n'), global), []);
 });

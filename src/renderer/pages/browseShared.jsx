@@ -155,9 +155,24 @@ export function useInstalled(instanceId, type, world) {
   const kind = KIND_OF[type];
   const reload = useCallback(() => {
     if (!instanceId || !kind) return setInstalled(new Set());
-    call('content.list', instanceId, kind, world ? { world } : {})
-      .then((r) => setInstalled(new Set(r.items.filter((i) => i.meta).map((i) => `${i.meta.provider}:${i.meta.projectId}`))))
-      .catch(() => setInstalled(new Set()));
+    let gone = false;
+    let full = false;
+    const opts = world ? { world } : {};
+    // what has metadata, at once; then everything, also the files without
+    // it (a modpack's), recognized by their hash, which can take a moment
+    call('content.list', instanceId, kind, opts)
+      .then((r) => !gone && !full && setInstalled(new Set(r.items.filter((i) => i.meta).map((i) => `${i.meta.provider}:${i.meta.projectId}`))))
+      .catch(() => !gone && !full && setInstalled(new Set()));
+    call('content.installedKeys', instanceId, kind, opts)
+      .then((keys) => {
+        if (gone || !Array.isArray(keys)) return;
+        full = true;
+        setInstalled(new Set(keys));
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
   }, [instanceId, kind, world]);
   useEffect(reload, [reload, app.contentVersion]);
   return { installed, reload };

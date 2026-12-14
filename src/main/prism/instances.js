@@ -142,7 +142,7 @@ function langFor(lang, mcVersion) {
 }
 function defaultOptionLines(d, mcVersion) {
   const lines = new Map();
-  lines.set('fullscreen', String(Boolean(d.fullscreen)));
+  lines.set('fullscreen', String(Boolean(d.fullscreen || d.forceFullscreen)));
   lines.set('bobView', String(Boolean(d.bobView)));
   lines.set('guiScale', String(d.guiScale | 0));
   lines.set('gamma', num(Number(d.gamma)));
@@ -496,6 +496,13 @@ class Instances {
     for (const [k, v] of mine) {
       if (before[k] === v || lines.get(k) === v) continue;
       lines.set(k, v);
+      changed = true;
+    }
+    // "Siempre en pantalla completa": at every start, even if it was turned
+    // off in the game (a window's size depends on the desktop: a tiling
+    // Wayland compositor gives it a tile, not the screen)
+    if (d.forceFullscreen && lines.get('fullscreen') !== 'true') {
+      lines.set('fullscreen', 'true');
       changed = true;
     }
     if (changed) await writeOptions(file, lines);
