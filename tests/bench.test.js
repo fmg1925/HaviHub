@@ -225,6 +225,11 @@ test('standard test: from 26.1 the world is in the new layout, stamped so Minecr
   }
 });
 
+test('standard test: a new seed is a new version of the test (results of different seeds are not compared)', () => {
+  // change both together: the seed of each version of the test
+  assert.deepEqual([world.SCENARIO_VERSION, String(world.SEED)], [2, '3725352390644025221']);
+});
+
 test('standard test: the data pack, under both folder names, and the same pen every time', () => {
   const files = world.datapack('1.21.1');
   for (const dir of ['function', 'functions']) {

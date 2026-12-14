@@ -16,9 +16,17 @@ const nbt = require('./util/nbt');
 const gamefs = require('./util/gamefs');
 
 // what the test does; a result says which version of it it ran, and results
-// of different versions aren't the same test
-const SCENARIO_VERSION = 1;
-const SEED = 7262091305829542011n;
+// of different versions aren't the same test (2: a new seed; 1 flew over the
+// sea)
+const SCENARIO_VERSION = 2;
+// The seed: the route goes over land in every version from 1.14 to 1.21.4
+// (worked out with cubiomes, which calculates the biomes of a seed without
+// the game; it knows nothing newer). Over its first 4000 blocks, in a band
+// 160 blocks to each side, no stretch of 400 blocks is more than a fifth
+// water (sea and rivers together); it starts in dark forest, forest and
+// plains in both generators (1.14-1.17 and 1.18 on), and the ground stays
+// between about 50 and 105 high, under the camera.
+const SEED = 3725352390644025221n;
 const PREFIX = 'havihub-bench-';
 const WORLD_NAME = 'HaviHub benchmark';
 // the oldest Minecraft the data pack works on (forceload, pack format 4)
@@ -26,11 +34,15 @@ const MIN_VERSION = '1.14';
 // quick play (opening a world from the command line)
 const QUICK_PLAY = '1.20';
 // the camera's route: from the spawn, to the east, at this many blocks a tick
-// (11 a second: new terrain all the time), looking ahead and down: some 55
-// blocks over the sea, so the ground fills the screen even at a render
-// distance of 8 (higher, or looking flatter, it is mostly sky: too easy)
+// (11 a second: new terrain all the time), looking ahead and down: some 15
+// to 70 blocks over the ground, so the ground fills the screen even at a
+// render distance of 8 (higher, or looking flatter, it is mostly sky: too
+// easy)
 const ROUTE = { x: 0, y: 120, z: 0, step: 0.55, yaw: -90, pitch: 30 };
-// the pen: a glass box near the start, kept loaded, with this many mobs
+// the pen: a glass box in the sky over the start, kept loaded, with this
+// many mobs. It is out of sight (over and behind the camera, which is gone
+// by the time it is built): it is there for the server's work, not to be
+// looked at
 const PEN = { x1: -12, y1: 199, z1: -12, x2: 12, y2: 206, z2: 12 };
 const MOBS = { cow: 100, villager: 50 };
 
