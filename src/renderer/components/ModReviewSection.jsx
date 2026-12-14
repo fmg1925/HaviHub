@@ -2,7 +2,8 @@
 // Havi Hub found in recorded games (main/modreview.js), to dismiss or to
 // propose for Havi Hub's list (shared/mod-notes.json). Nothing is sent by
 // itself: copying gives the entry, and GitHub opens with it filled in, for
-// the person to read and send.
+// the person to read and send. In a profile's Safety tab (profileId), only
+// the mods that profile has.
 import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
@@ -14,20 +15,20 @@ import { NOTE_KIND, noteText } from '../lib/modnotes.js';
 
 const ISSUES = 'https://github.com/havihub/HaviHub/issues/new';
 
-export default function ModReviewSection() {
+export default function ModReviewSection({ profileId = null }) {
   const app = useApp();
   const ref = useRef(null);
   const [mods, setMods] = useState(null);
   const [busy, setBusy] = useState('');
 
   const load = () =>
-    call('modreview.list')
+    call('modreview.list', false, profileId)
       .then(setMods)
       .catch(() => setMods([]));
   useEffect(() => {
     load();
     return on('modreview:changed', load);
-  }, []);
+  }, [profileId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (app.route.focus === 'modreview' && ref.current) ref.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [app.route.focus, mods !== null]);
@@ -62,13 +63,9 @@ export default function ModReviewSection() {
     if (ok) act('clear', () => call('modreview.clear'));
   };
 
-  return (
-    <section className="set-section" ref={ref}>
-      <h3>{t('Avisos detectados en tu PC')}</h3>
-      <p className="muted set-desc">
-        {t('Con la actividad de un perfil activada (pestaña Seguridad del perfil), Havi Hub mira al terminar cada partida a qué sitios se conectó cada mod, qué archivos leyó o escribió fuera de la carpeta del juego y qué programas inició, y las señales graves de su código. De ahí saca avisos que quedan aquí en revisión y se ven en las tarjetas con borde discontinuo. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}
-      </p>
-      {mods === null ? (
+  // the list of mods and their notes (withClear: the button to empty it all)
+  const body = (withClear) =>
+      mods === null ? (
         <Spinner />
       ) : !mods.length ? (
         <p className="muted small">{t('Ningún aviso en revisión.')}</p>
@@ -109,11 +106,40 @@ export default function ModReviewSection() {
               })}
             </div>
           ))}
-          <button className="link-btn" onClick={clearAll}>
-            {t('Vaciar los avisos detectados')}
+          {withClear ? (
+            <button className="link-btn" onClick={clearAll}>
+              {t('Vaciar los avisos detectados')}
+            </button>
+          ) : null}
+        </div>
+      );
+
+  // in a profile's Safety tab
+  if (profileId) {
+    return (
+      <section className="bench-card">
+        <div className="bench-head">
+          <h3>
+            <Icon name="alert" size={20} /> {t('Avisos de los mods de este perfil')}
+          </h3>
+          <span className="spacer" />
+          <button className="link-btn" onClick={() => app.navigate({ page: 'settings', section: 'privacy', focus: 'modreview' })}>
+            {t('Ver los de todos los perfiles')}
           </button>
         </div>
-      )}
+        <p className="bench-text">{t('Lo que Havi Hub dedujo de lo que hicieron los mods de este perfil en las partidas grabadas (activa «Qué hacen los mods mientras juegas», abajo) y de las señales graves de su código. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}</p>
+        {body(false)}
+      </section>
+    );
+  }
+
+  return (
+    <section className="set-section" ref={ref}>
+      <h3>{t('Avisos detectados en tu PC')}</h3>
+      <p className="muted set-desc">
+        {t('Con la actividad de un perfil activada (pestaña Seguridad del perfil), Havi Hub mira al terminar cada partida a qué sitios se conectó cada mod, qué archivos leyó o escribió fuera de la carpeta del juego y qué programas inició, y las señales graves de su código. De ahí saca avisos que quedan aquí en revisión y se ven en las tarjetas con borde discontinuo. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}
+      </p>
+      {body(true)}
     </section>
   );
 }

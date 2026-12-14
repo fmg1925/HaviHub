@@ -19,7 +19,8 @@ const point = (p) => {
 
 module.exports = {
   // ---- notes about mods found here, waiting to be reviewed (modreview.js)
-  'modreview.list': async (all) => need('modreview').list({ all: all === true }),
+  // (with a profile: only the mods it has)
+  'modreview.list': async (all, profileId) => need('modreview').list({ all: all === true, profileId: profileId ? str(profileId) : null }),
   'modreview.setStatus': async (key, id, status) => {
     const r = await need('modreview').setStatus(str(key), id ? str(id) : null, str(status, 16));
     emit('modreview:changed', {});

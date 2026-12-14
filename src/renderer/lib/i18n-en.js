@@ -2380,5 +2380,18 @@ export default {
  "Sin una fuente que lo pruebe (su tienda, sus reglas, una noticia) el aviso no entra en la lista. La propuesta lleva la dirección del servidor ({host}); en GitHub la lees antes de enviarla.": "Without a source that proves it (its store, its rules, a news story) the note doesn't go in the list. The proposal carries the server's address ({host}); on GitHub you read it before sending it.",
  "Tipo de aviso": "Kind of note",
  "Vende ventajas de juego: rangos con kits, armas, vida, dinero del juego.": "It sells gameplay advantages: ranks with kits, weapons, health, in-game money.",
- "¿Entrar de todos modos?": "Join anyway?"
+ "¿Entrar de todos modos?": "Join anyway?",
+ "Avisos de los mods de este perfil": "Notes about this profile's mods",
+ "Cámbialos aquí entre una medición y otra para comparar: otra Java, más o menos memoria, otros argumentos o variables. Son los mismos ajustes que en Opciones del perfil.": "Change them here between one measurement and the next to compare: another Java, more or less memory, other arguments or variables. They are the same settings as in Profile options.",
+ "Deshacer cambios": "Undo changes",
+ "Espera a que termine la medición para cambiarlos.": "Wait for the measurement to finish to change them.",
+ "Guardado: la próxima medición usa estos ajustes.": "Saved: the next measurement uses these settings.",
+ "Java automática": "Automatic Java",
+ "Java de los ajustes globales": "Java from the global settings",
+ "Java, memoria, argumentos y variables": "Java, memory, arguments and variables",
+ "Lo que Havi Hub dedujo de lo que hicieron los mods de este perfil en las partidas grabadas (activa «Qué hacen los mods mientras juegas», abajo) y de las señales graves de su código. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.": "What Havi Hub worked out from what this profile's mods did in recorded games (turn on \"What mods do while you play\", below) and from serious signs in their code. They may be normal for that mod: dismiss them, or copy them to propose them for Havi Hub's list with their source. Nothing is sent by itself.",
+ "Ocultar": "Hide",
+ "Ver los de todos los perfiles": "See every profile's",
+ "argumentos propios": "own arguments",
+ "variables propias": "own variables"
 };

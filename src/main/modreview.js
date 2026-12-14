@@ -255,14 +255,29 @@ class ModReview {
   }
 
   // the mods with notes (dismissed ones only when asked for, and not the
-  // connections Havi Hub's list explains, found before it did)
-  async list({ all = false } = {}) {
+  // connections Havi Hub's list explains, found before it did); with a
+  // profile, only the mods it has now (by mod id, file or project)
+  async list({ all = false, profileId = null } = {}) {
     const data = await this.load();
+    let has = null;
+    if (profileId) {
+      const { items } = await this.content.list(profileId, 'mods');
+      const keys = new Set();
+      for (const it of items) {
+        if (it.isDir) continue;
+        if (it.modId) keys.add(`id:${it.modId.toLowerCase()}`);
+        keys.add(`file:${it.baseName.toLowerCase()}`);
+        const m = matchOf(it);
+        for (const k of ['modrinth', 'curseforge']) for (const v of m[k] || []) keys.add(`${k}:${String(v).toLowerCase()}`);
+      }
+      has = (m) => keys.has(m.key) || (m.file && keys.has(`file:${m.file.toLowerCase()}`)) || ['modrinth', 'curseforge'].some((k) => (m.match[k] || []).some((v) => keys.has(`${k}:${String(v).toLowerCase()}`)));
+    }
     const explained = await this.explainedHosts();
     const first = (m, k) => (m.match[k] || [])[0];
     const asItem = (m) => ({ modId: first(m, 'modId'), source: m.match.modrinth ? 'modrinth' : 'curseforge', id: first(m, 'modrinth') || first(m, 'curseforge'), slug: (m.match.modrinth || m.match.curseforge || [])[1] });
     const covered = (m, n) => explainedNet(n.id, explained(asItem(m)));
     return Object.values(data.mods)
+      .filter((m) => !has || has(m))
       .map((m) => ({ ...m, notes: Object.values(m.notes).filter((n) => (all || n.status !== 'dismissed') && !covered(m, n)) }))
       .filter((m) => m.notes.length)
       .sort((a, b) => a.name.localeCompare(b.name));
