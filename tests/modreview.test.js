@@ -215,3 +215,20 @@ test('a sign its code no longer gives (a better check) leaves the review', async
   await r.fromActivity('p', { items: [] });
   assert.deepEqual(await r.list(), []);
 });
+
+test("a profile's Safety tab: only the notes of the mods it has", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const a = { baseName: 'a.jar', name: 'A', modId: 'amod', enabled: true, path: '/nope', meta: null };
+  const b = { baseName: 'b-1.0.jar', name: 'B', modId: null, enabled: true, path: '/nope', meta: { provider: 'modrinth', projectId: 'BBBB', slug: 'bmod' } };
+  const lists = { p1: [a, b], p2: [a], p3: [{ ...b, baseName: 'b-2.0.jar' }] };
+  const content = { list: async (id) => ({ items: lists[id] || [] }) };
+  const r = new ModReview({ file: path.join(dir, 'r.json'), content, cache: null, home });
+  await r.fromActivity('p1', { items: [item({ kind: 'net', target: 'a.example.com:443', file: 'a.jar' }), item({ kind: 'net', target: 'b.example.com:443', file: 'b-1.0.jar' })] });
+  assert.deepEqual((await r.list()).map((m) => m.name), ['A', 'B']);
+  assert.deepEqual((await r.list({ profileId: 'p1' })).map((m) => m.name), ['A', 'B']);
+  assert.deepEqual((await r.list({ profileId: 'p2' })).map((m) => m.name), ['A']);
+  // another version of B (another file), known by its Modrinth project
+  assert.deepEqual((await r.list({ profileId: 'p3' })).map((m) => m.name), ['B']);
+  assert.deepEqual(await r.list({ profileId: 'empty' }), []);
+});

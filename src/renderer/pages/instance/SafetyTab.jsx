@@ -2,7 +2,8 @@
 // (src/main/security.js, jarinfo.js), what its games did when recorded
 // (activity.js: files read and written outside the game, connections,
 // programs started, by mod) and, in the Linux sandbox, the sites its games
-// asked for (app/firewall.js).
+// asked for (app/firewall.js). And the notes Havi Hub found about its mods,
+// waiting to be reviewed (main/modreview.js), as in Ajustes → Privacidad.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Empty, IconButton, Pills, Spinner, Toggle } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
@@ -13,11 +14,13 @@ import { formatDateTime, formatSize } from '../../lib/format.js';
 import { RISK_LABEL, PLACE_LABEL, signText } from '../../lib/safety.js';
 import { NET_LABEL, netModeOf, profileNetMode, sandboxOn } from '../../lib/sandbox.js';
 import * as actions from '../../lib/actions.js';
+import ModReviewSection from '../../components/ModReviewSection.jsx';
 
 export default function SafetyTab({ instance }) {
   return (
     <div className="bench-tab safety-tab">
       <UnknownMods instance={instance} />
+      <ModReviewSection profileId={instance.id} />
       <Activity instance={instance} />
       <Network instance={instance} />
     </div>
