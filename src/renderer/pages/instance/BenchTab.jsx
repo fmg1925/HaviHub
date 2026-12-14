@@ -11,6 +11,7 @@ import { formatDateTime } from '../../lib/format.js';
 
 const PHASES = {
   starting: () => t('Abriendo el juego…'),
+  'waiting-game': () => t('Esperando a que cargue Minecraft…'),
   'waiting-world': (s) => (!s.world ? t('Entra en un mundo de un jugador para empezar a medir.') : s.world.quickPlay ? t('Minecraft abre el mundo de prueba por sí solo. No toques nada.') : t('Abre el mundo «{name}» en Un jugador; la prueba empieza sola.', { name: s.world.name })),
   'waiting-start': () => t('Pulsa «Empezar ahora» cuando estés listo.'),
   warmup: () => t('Calentando: el juego se asienta antes de medir.'),
@@ -267,6 +268,7 @@ function RunPanel({ status }) {
         {s.repeat ? <span className="bench-tag">{t('Prueba {i} de {n}', { i: s.repeat.index, n: s.repeat.total })}</span> : null}
       </h3>
       <p className="bench-text">{phase}</p>
+      {s.note === 'no-game' ? <p className="bench-note bench-warn">{t('El medidor arrancó pero no encuentra el juego. Si Minecraft ya está abierto, el medidor no sabe leer esta versión: cancela la prueba.')}</p> : null}
       {s.note === 'no-agent' ? <p className="bench-note bench-warn">{t('El medidor todavía no arrancó. Necesita Java 9 o más nuevo: si este perfil usa Java 8, elige otra Java en sus ajustes.')}</p> : null}
       <Progress value={value} indeterminate={!['warmup', 'measuring'].includes(s.phase)} />
       <div className="bench-live">

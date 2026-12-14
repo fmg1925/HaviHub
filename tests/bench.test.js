@@ -153,6 +153,40 @@ test('standard test: level.dat keeps the exact seed, spectator mode, noon and no
   assert.equal(data.allowCommands, 1);
 });
 
+test('standard test: from 26.1 the world is in the new layout, stamped so Minecraft opens it with no upgrade', async () => {
+  // under 26.2's 4899 Minecraft wants to move files (and asks); newer than
+  // the game would be a downgrade (and asks)
+  assert.equal(world.newLayout('1.21.11'), null);
+  assert.equal(world.newLayout('26.2-snapshot-3'), null);
+  assert.deepEqual(world.newLayout('26.1'), ['26.1', 4786]);
+  assert.deepEqual(world.newLayout('26.1.2'), ['26.1', 4786]);
+  assert.deepEqual(world.newLayout('26.2'), ['26.2', 4903]);
+  assert.deepEqual(world.newLayout('26.4'), ['26.3', 5023]);
+  const gameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-benchworld-'));
+  try {
+    const dir = path.join(gameDir, 'saves', await world.writeWorld(gameDir, '20261213-213005-abcdef', '26.3'));
+    const read = (rel) => nbt.parse(fs.readFileSync(path.join(dir, ...rel.split('/')))).value;
+    const level = read('level.dat').Data.v;
+    assert.equal(level.DataVersion.v, 5023);
+    assert.equal(level.GameType.v, 3);
+    assert.equal(level.RandomSeed, undefined);
+    const gen = read('data/minecraft/world_gen_settings.dat');
+    assert.equal(gen.DataVersion.v, 5023);
+    assert.equal(gen.data.v.seed.v, world.SEED);
+    const rules = nbt.simplify(read('data/minecraft/game_rules.dat')).data;
+    assert.equal(rules['minecraft:advance_time'], 0);
+    assert.equal(rules['minecraft:spectators_generate_chunks'], 1);
+    assert.equal(rules['minecraft:max_entity_cramming'], 0);
+    assert.ok(fs.existsSync(path.join(dir, 'datapacks', 'havihub-bench', 'pack.mcmeta')));
+    // and before 26.1, the old level.dat alone
+    const old = path.join(gameDir, 'saves', await world.writeWorld(gameDir, '20261213-213006-abcdef', '1.21.1'));
+    assert.equal(nbt.parse(fs.readFileSync(path.join(old, 'level.dat'))).value.Data.v.RandomSeed.v, world.SEED);
+    assert.equal(fs.existsSync(path.join(old, 'data')), false);
+  } finally {
+    await fsp.rm(gameDir, { recursive: true, force: true });
+  }
+});
+
 test('standard test: the data pack, under both folder names, and the same pen every time', () => {
   const files = world.datapack('1.21.1');
   for (const dir of ['function', 'functions']) {

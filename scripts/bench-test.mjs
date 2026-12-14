@@ -6,7 +6,7 @@
 // writes eula.txt for that local, temporary server only).
 //   Linux:   needs bubblewrap, a display (xvfb-run) and Java 21 or newer
 //   node scripts/bench-test.mjs [download folder]
-// JAVA_HOME picks the Java (to compare, run it with each).
+// JAVA_HOME picks the Java (to compare, run it with each); HH_VERSION the game.
 // HH_STANDARD=1 measures in the standard test's world instead (made as Havi
 // Hub makes it, opened by quick play), 10 s warm-up and HH_LENGTH seconds;
 // HH_SHOT=folder keeps pictures of the screen while it measures.
@@ -23,7 +23,7 @@ const sandbox = require('../src/main/sandbox.js');
 const bench = require('../src/main/bench.js');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.platform === 'win32';
-const VERSION = '1.21.1';
+const VERSION = process.env.HH_VERSION || '1.21.1';
 const WAIT = 300_000;
 
 if (!sandbox.supported()) {
@@ -93,7 +93,14 @@ for (const lib of version.libraries) {
 const client = await get(version.downloads.client.url, path.join(store, 'com', 'mojang', 'minecraft', VERSION, `minecraft-${VERSION}-client.jar`), version.downloads.client.sha1);
 cp.push(client);
 const index = version.assetIndex;
-await get(index.url, path.join(cache, 'assets', 'indexes', `${index.id}.json`), index.sha1);
+const indexFile = await get(index.url, path.join(cache, 'assets', 'indexes', `${index.id}.json`), index.sha1);
+// the assets that aren't sounds (fonts, languages, shaders...): 26.x won't
+// start without them
+for (const [name, o] of Object.entries(JSON.parse(fs.readFileSync(indexFile, 'utf8')).objects)) {
+  if (name.startsWith('minecraft/sounds/') || name.startsWith('minecraft/music/')) continue;
+  const rel = path.join(o.hash.slice(0, 2), o.hash);
+  await get(`https://resources.download.minecraft.net/${o.hash.slice(0, 2)}/${o.hash}`, path.join(cache, 'assets', 'objects', rel), o.hash);
+}
 fs.cpSync(store, libs, { recursive: true });
 fs.cpSync(path.join(cache, 'assets'), assets, { recursive: true });
 const inLibs = (f) => path.join(libs, path.relative(store, f));
@@ -228,7 +235,8 @@ if (standard) {
 console.log(JSON.stringify({ java: bench.javaLabel(parsed.header), glDriver: parsed.header && parsed.header.glDriver, ...stats }, null, 1).slice(0, 1500));
 if (failed) console.log('--- game output (end)\n' + log.slice(-5000));
 try {
-  fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  if (process.env.HH_KEEP) console.log(`kept ${work}`);
+  else fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 } catch (e) {
   console.log(`note: could not remove ${work}: ${e.code || e.message}`);
 }
