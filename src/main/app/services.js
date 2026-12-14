@@ -233,6 +233,7 @@ async function initPrism() {
   });
   services.activity = new Activity({
     dir: path.join(app.getPath('userData'), 'activity'),
+    dataDir: () => (state.ctx && state.ctx.dataDir) || '',
     content,
     cache: jars,
     instances: { locate: where, getSettings: (id) => instances.getSettings(id), setSettings: (id, p) => instances.setSettings(id, p) },
