@@ -12,6 +12,7 @@ import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import WorldsTab from '../pages/instance/WorldsTab.jsx';
 import LogsTab from '../pages/instance/LogsTab.jsx';
 import ScreenshotsTab from '../pages/instance/ScreenshotsTab.jsx';
+import BenchTab from '../pages/instance/BenchTab.jsx';
 import { InstanceKebab } from '../pages/Instance.jsx';
 import MrContent from './MrContent.jsx';
 import { loaderText } from './MrHome.jsx';
@@ -39,7 +40,7 @@ export default function MrInstance() {
   const app = useApp();
   const { route, instances, instancesLoaded } = app;
   const instance = instances.find((i) => i.id === route.id);
-  const tab = ['content', 'worlds', 'console', 'logs', 'screenshots'].includes(route.tab) ? route.tab : 'content';
+  const tab = ['content', 'worlds', 'console', 'logs', 'screenshots', 'bench'].includes(route.tab) ? route.tab : 'content';
   const [worlds, setWorlds] = useState(null);
   const [servers, setServers] = useState(null);
   const kebab = useMenu();
@@ -144,6 +145,7 @@ export default function MrInstance() {
           { value: 'console', label: t('Consola'), icon: 'terminal' },
           { value: 'logs', label: t('Registros'), icon: 'logs' },
           { value: 'screenshots', label: t('Capturas'), icon: 'image' },
+          { value: 'bench', label: t('Rendimiento'), icon: 'timer' },
         ]}
       />
       <div className="mr-inst-body">
@@ -152,6 +154,7 @@ export default function MrInstance() {
         {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
         {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
         {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
+        {tab === 'bench' ? <BenchTab instance={instance} /> : null}
       </div>
     </div>
   );

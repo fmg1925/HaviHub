@@ -11,12 +11,12 @@ const { UserError } = require('../../../shared/usertext');
 const { withHidden, withoutHidden } = require('../../../shared/hiddenProjects.js');
 const state = require('../state');
 const env = require('../env');
-const { defaultDataDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
+const { defaultDataDir, installKind, installChannel, osLabel, systemLocale, canMinimize } = require('../system');
 const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
 const { initPrism, need, applyDownloadLimits, prepareEngineData } = require('../services');
 const { emit, pageReady } = require('../events');
 const { hideToTray, quitApp, closeAnswered, closeBehaviorAnswered, refreshTrayMenu } = require('../tray');
-const { rezoom } = require('../window');
+const { rezoom, minimizeWindow } = require('../window');
 const { gameSound } = require('../game-assets');
 const { syncLinuxMenu } = require('../linux-menu');
 const { takePendingLaunch } = require('../launch-args');
@@ -34,6 +34,8 @@ const handlers = {
     engine: state.engine ? state.engine.status() : null,
     sharing: state.sharing ? await state.sharing.status().catch(() => null) : null,
     platform: process.platform,
+    // no minimize button where the desktop can't minimize (it would freeze the window)
+    canMinimize: canMinimize(),
     version: env.APP_VERSION,
     installKind: installKind(),
     installChannel: installChannel(),
@@ -118,7 +120,7 @@ const handlers = {
   'app.saveDialog': async (opts = {}) => saveDialog(opts),
   'app.window': async (action) => {
     if (!state.win) return false;
-    if (action === 'minimize') state.win.minimize();
+    if (action === 'minimize') minimizeWindow();
     else if (action === 'maximize') state.win.isMaximized() ? state.win.unmaximize() : state.win.maximize();
     else if (action === 'close') state.win.close();
     return state.win.isMaximized();

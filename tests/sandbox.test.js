@@ -4,6 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const sb = require('../src/main/sandbox');
 
 // the engine's own splitting of its wrapper command (Commandline::splitArgs)
@@ -134,7 +136,9 @@ test("the Linux sandbox gives the graphics card whole, and every place a driver 
   assert.ok(pairs('--ro-bind-try').includes('/data/libraries') && pairs('--ro-bind-try').includes('/disk/libraries'));
   // what the environment points to, but never the home, ~/.config or Havi Hub's data
   assert.ok(pairs('--ro-bind-try').includes('/home/ana/mesa/icd.json'));
-  assert.ok(pairs('--ro-bind-try').includes('/tmp/pulse-sock'));
+  // the person's sound server isn't given as it is (the wrapper starts one
+  // of the game's own): neither its socket nor PipeWire's
+  assert.ok(!args.includes('/tmp/pulse-sock') && !args.some((a) => /pulse\/native|pipewire-0/.test(a)));
   for (const d of ['/home/ana', '/home/ana/.config', '/home/ana/HaviHub']) assert.ok(!pairs('--ro-bind-try').includes(d), d);
   assert.ok(!args.includes('libgamemodeauto.so.0'));
 });
@@ -166,7 +170,7 @@ test("links and folders the game asks to open go through the wrapper, outside th
   assert.match(script, /head -c 67108864 <&8 >"\$f"/);
   assert.match(script, /xdg-open "\$f"/);
   // the game's exit code comes back, and the pipe closes with it
-  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\nexit \$code/);
+  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\n(?:.*\n){0,2}exit \$code/);
   assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);
 });
 
@@ -175,4 +179,103 @@ test('files shared with other profiles (store hard links) are mounted read-only 
   assert.match(script, /for d in mods resourcepacks shaderpacks; do/);
   assert.match(script, /n=\$\(stat -c %h -- "\$f"/);
   assert.match(script, /set -- --ro-bind "\$f" "\$f" "\$@"/);
+});
+
+test('no game gets the microphones nor the cameras, except a profile with a voice chat mod', () => {
+  const dirs = { '/dev': ['video0', 'video1', 'media0', 'dri', 'null'], '/dev/snd': ['by-id', 'controlC0', 'controlC2', 'pcmC0D0c', 'pcmC0D0p', 'pcmC0D3p', 'pcmC2D0c', 'seq', 'timer'] };
+  const args = sb.linuxArgs({ ro: [], rw: [], network: true, env: { XDG_RUNTIME_DIR: '/run/user/1000', PIPEWIRE_REMOTE: '/run/user/1000/pipewire-0' }, home: '/home/ana', lstat: () => null, readdir: (d) => dirs[d] || [], realpath: () => '' });
+  const devs = args.flatMap((a, i) => (a === '--dev-bind-try' ? [args[i + 1]] : []));
+  // playing sound: yes; recording devices (pcm…c) and cameras: no
+  for (const d of ['/dev/snd/controlC0', '/dev/snd/pcmC0D0p', '/dev/snd/pcmC0D3p', '/dev/snd/seq', '/dev/snd/by-id']) assert.ok(devs.includes(d), d);
+  for (const d of ['/dev/snd', '/dev/snd/pcmC0D0c', '/dev/snd/pcmC2D0c', '/dev/video0', '/dev/media0']) assert.ok(!args.includes(d), d);
+  assert.ok(!args.includes('/run/user/1000/pipewire-0'), "not PipeWire's socket");
+  assert.ok(args.join(' ').includes('--unsetenv PIPEWIRE_REMOTE'));
+
+  // the wrapper: a sound server of the game's own that won't record nor load
+  // modules; a profile with a voice chat mod may record, and gets the devices
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], mic: ['Voz', "Mi 'perfil'"] });
+  assert.ok(script.includes(`case "\${INST_ID:-}" in\n  'Voz'|'Mi '\\''perfil'\\'\'') mic=1 ;;`));
+  assert.match(script, /pulse\.allow-module-loading = false/);
+  assert.match(script, /quirks = \[ block-record-stream \]/);
+  assert.match(script, /\[ -n "\$mic" \] && rules=""/);
+  assert.match(script, /\[ -n "\$mic" \] && set -- --dev-bind-try \/dev\/snd \/dev\/snd/);
+  assert.match(script, /--ro-bind "\$sound\/native" "\$run\/pulse\/native" --setenv PULSE_SERVER/);
+  // no profile with one: nobody gets it
+  assert.doesNotMatch(sb.linuxScript({ bwrap: 'bwrap', args: [] }), /mic=1/);
+
+  // Windows: the microphone capability for those profiles only
+  const text = sb.windowsPolicy({ ro: [], rw: [], network: true, mic: ['Voz'] });
+  assert.ok(text.includes('mic\tVoz\r\n'));
+  assert.ok(!sb.windowsPolicy({ ro: [], rw: [], network: true }).includes('mic\t'));
+});
+
+test('a voice chat mod is found by its mod ID or its page, and only while it is on', () => {
+  assert.equal(sb.usesMicrophone([{ modId: 'sodium' }, { modId: 'voicechat', enabled: true }]), true);
+  assert.equal(sb.usesMicrophone([{ modId: 'plasmovoice' }]), true);
+  assert.equal(sb.usesMicrophone([{ modId: '', meta: { slug: 'simple-voice-chat' } }]), true);
+  assert.equal(sb.usesMicrophone([{ modId: 'voicechat', enabled: false }]), false);
+  assert.equal(sb.usesMicrophone([{ modId: 'sodium' }, { modId: 'iris', meta: { slug: 'iris' } }]), false);
+  assert.equal(sb.usesMicrophone([]), false);
+});
+
+test("the game sees only the person's own user, a machine ID of its own, and nothing of the disks or how the system starts", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-sbfiles-'));
+  try {
+    const files = await sb.sandboxFiles(dir, { user: { username: 'ana:x\nroot', uid: 1000, gid: 1000, homedir: '/home/ana', shell: '/bin/bash' }, groupName: 'ana' });
+    const passwd = fs.readFileSync(files.passwd, 'utf8');
+    assert.equal(passwd, 'root:x:0:0::/root:/bin/sh\nanaxroot:x:1000:1000::/home/ana:/bin/bash\nnobody:x:65534:65534::/:/sbin/nologin\n');
+    assert.equal(fs.readFileSync(files.group, 'utf8'), 'root:x:0:\nana:x:1000:\nnobody:x:65534:\n');
+    assert.equal(fs.readFileSync(files.empty, 'utf8'), '');
+    const id = fs.readFileSync(files.machineId, 'utf8');
+    assert.match(id, /^[0-9a-f]{32}\n$/);
+    await sb.sandboxFiles(dir, { user: { username: 'ana', uid: 1000, gid: 1000, homedir: '/home/ana' } });
+    assert.equal(fs.readFileSync(files.machineId, 'utf8'), id, 'made up once, then kept');
+    assert.equal(sb.groupNameOf(1000, () => 'root:x:0:\nwheel:x:10:ana\nana:x:1000:\n'), 'ana');
+
+    const exists = new Set(['/etc/machine-id', '/etc/fstab', '/proc/cmdline', '/proc/partitions', '/proc/swaps', '/sys/devices/pci0/usb1/1-6/product', '/sys/devices/pci0/usb1/1-6/serial']);
+    const dirs = { '/sys/class': ['block', 'drm', 'dmi', 'input', 'net', 'nvme', 'sound'], '/sys/block': ['nvme0n1', 'sda', 'zram0'], '/sys/class/net': ['wlan0'], '/sys/class/video4linux': ['video0'], '/sys/bus/usb/devices': ['1-6', 'usb1'], '/run/udev/data': ['b259:0', 'c13:64', 'c116:3', 'c189:1', 'c226:0', 'n2', '+usb:1-6', '+input:input5', '+dmi:id'] };
+    const links = {
+      '/sys/block/nvme0n1': '/sys/devices/pci0/nvme/nvme0/nvme0n1',
+      '/sys/block/sda': '/sys/devices/pci0/ata1/host0/target0:0:0/0:0:0:0/block/sda',
+      '/sys/block/zram0': '/sys/devices/virtual/block/zram0',
+      '/sys/class/net/wlan0': '/sys/devices/pci0/net/wlan0',
+      '/sys/class/video4linux/video0': '/sys/devices/pci0/usb1/1-6/1-6:1.0/video4linux/video0',
+      '/sys/bus/usb/devices/1-6': '/sys/devices/pci0/usb1/1-6',
+      '/sys/bus/usb/devices/usb1': '/sys/devices/pci0/usb1',
+    };
+    const args = sb.linuxArgs({ ro: [], rw: [], network: true, env: {}, home: '/home/ana', lstat: (p) => (exists.has(p) ? {} : null), readdir: (d) => dirs[d] || [], realpath: (p) => links[p] || '', files });
+    const binds = args.flatMap((a, i) => (a === '--ro-bind' ? [`${args[i + 1]} -> ${args[i + 2]}`] : []));
+    const tmpfs = args.flatMap((a, i) => (a === '--tmpfs' ? [args[i + 1]] : []));
+    const tries = args.flatMap((a, i) => (a === '--ro-bind-try' ? [args[i + 1]] : []));
+    for (const b of [`${files.passwd} -> /etc/passwd`, `${files.group} -> /etc/group`, `${files.machineId} -> /etc/machine-id`, `${files.empty} -> /etc/fstab`, `${files.empty} -> /proc/cmdline`, `${files.empty} -> /proc/partitions`, `${files.empty} -> /proc/swaps`, `${files.empty} -> /sys/devices/pci0/usb1/1-6/product`, `${files.empty} -> /sys/devices/pci0/usb1/1-6/serial`]) assert.ok(binds.includes(b), b);
+    assert.ok(!binds.includes(`${files.empty} -> /etc/crypttab`), 'only what this system has');
+    // the screen's, sound's and controllers' classes only; no /sys/block
+    assert.deepEqual(tries.filter((p) => p.startsWith('/sys/class/')), ['/sys/class/drm', '/sys/class/input', '/sys/class/sound']);
+    assert.ok(!tries.includes('/sys/block') && !tries.includes('/sys/class'));
+    // the disks' controllers, the virtual disks, NVMe subsystems, network cards, cameras and the model hidden
+    for (const d of ['/sys/devices/pci0/nvme/nvme0', '/sys/devices/pci0/ata1/host0/target0:0:0/0:0:0:0', '/sys/devices/virtual/block', '/sys/devices/virtual/nvme-subsystem', '/sys/devices/virtual/dmi', '/sys/devices/pci0/net/wlan0', '/sys/devices/pci0/usb1/1-6/1-6:1.0/video4linux/video0']) assert.ok(tmpfs.includes(d), d);
+    assert.ok(!tmpfs.includes('/sys/devices/virtual/block/zram0'), 'already inside a hidden folder');
+    // udev's notes: the screen's, sound's and controllers' only
+    assert.ok(tmpfs.includes('/run/udev/data'));
+    assert.deepEqual(tries.filter((p) => p.startsWith('/run/udev/data/')), ['/run/udev/data/+input:input5', '/run/udev/data/c116:3', '/run/udev/data/c13:64', '/run/udev/data/c226:0']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the wrapper is valid shell, whatever it is given, and starts the Wayland helper', { skip: process.platform === 'win32' }, () => {
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-sbsh-'));
+  try {
+    for (const opts of [{}, { off: ['a b'], mic: ["it's"], shims: '/u/bin', open: ['/x y'], wayland: '/u/havihub-wayland.py' }]) {
+      const file = path.join(dir, 'w.sh');
+      fs.writeFileSync(file, sb.linuxScript({ bwrap: 'bwrap', args: ['--tmpfs', '/home/a'], ...opts }));
+      execFileSync('sh', ['-n', file]);
+    }
+    const script = sb.linuxScript({ bwrap: 'bwrap', args: [], wayland: '/u/havihub-wayland.py' });
+    assert.match(script, /helper='\/u\/havihub-wayland\.py'/);
+    assert.match(script, /set -- --ro-bind "\$wl\/wayland" "\$wsock" "\$@"/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

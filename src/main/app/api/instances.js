@@ -21,8 +21,43 @@ const { selfCommand } = require('../system');
 const { need } = require('../services');
 const { emit } = require('../events');
 const { hideToTray } = require('../tray');
+const { minimizeWindow } = require('../window');
 const { repairInstance } = require('../repair');
 const { trash, pickFiles, saveDialog, toBuffer } = require('../helpers');
+
+// Starting a profile: its account, then the engine. extraEnv: variables for
+// the game, only from Havi Hub's own code (a benchmark, app/bench.js)
+async function launchInstance(id, opts = {}, { extraEnv } = {}) {
+  let profile = opts.profile;
+  const instSettings = await need('instances').getSettings(id).catch(() => ({}));
+  const ownAccount = String(instSettings.UseAccountForInstance) === 'true';
+  // a crash is shown by Havi Hub (its log), not by the engine's console
+  if (String(instSettings.OverrideConsole) === 'true' && String(instSettings.ShowConsoleOnError) !== 'false') await need('instances').setSettings(id, { ShowConsoleOnError: false }).catch(() => {});
+  const accounts = opts.offline ? [] : await need('accounts').list().catch(() => []);
+  if (!profile && !opts.offline && !ownAccount) {
+    const active = accounts.find((a) => a.active);
+    if (active) profile = active.name;
+  }
+  // an account signed in with another Microsoft app: the engine would refuse
+  // it with its own window, so Havi Hub asks for the sign-in first
+  const using = ownAccount ? accounts.find((a) => a.id === String(instSettings.InstanceAccountId || '')) : accounts.find((a) => a.name === profile);
+  if (using && using.needsLogin) {
+    const e = new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name });
+    e.code = 'NEEDS_LOGIN';
+    e.data = { account: using.name };
+    throw e;
+  }
+  const r = await need('launcher').launch(id, { ...opts, profile, extraEnv });
+  const c = state.config.get();
+  if (!r.already) {
+    // (not during a benchmark: Havi Hub collects its results)
+    if (c.closeOnLaunch && !extraEnv) setTimeout(() => app.quit(), 1500);
+    else if (c.trayOnLaunch) hideToTray({ gameName: ((await need('instances').get(id).catch(() => null)) || {}).name || '', reason: 'game' });
+    // (not where the desktop can't minimize: the window would stay, frozen)
+    else if (c.minimizeOnLaunch) minimizeWindow();
+  }
+  return r;
+}
 
 const handlers = {
   // ---- instances ----
@@ -154,34 +189,10 @@ const handlers = {
     return shell.openPath(target);
   },
   'instances.openRoot': async (id) => shell.openPath(await need('instances').locate(id)),
+  // (what the page may choose: never the environment, see launchInstance)
   'instances.launch': async (id, opts = {}) => {
-    let profile = opts.profile;
-    const instSettings = await need('instances').getSettings(id).catch(() => ({}));
-    const ownAccount = String(instSettings.UseAccountForInstance) === 'true';
-    // a crash is shown by Havi Hub (its log), not by the engine's console
-    if (String(instSettings.OverrideConsole) === 'true' && String(instSettings.ShowConsoleOnError) !== 'false') await need('instances').setSettings(id, { ShowConsoleOnError: false }).catch(() => {});
-    const accounts = opts.offline ? [] : await need('accounts').list().catch(() => []);
-    if (!profile && !opts.offline && !ownAccount) {
-      const active = accounts.find((a) => a.active);
-      if (active) profile = active.name;
-    }
-    // an account signed in with another Microsoft app: the engine would refuse
-    // it with its own window, so Havi Hub asks for the sign-in first
-    const using = ownAccount ? accounts.find((a) => a.id === String(instSettings.InstanceAccountId || '')) : accounts.find((a) => a.name === profile);
-    if (using && using.needsLogin) {
-      const e = new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name });
-      e.code = 'NEEDS_LOGIN';
-      e.data = { account: using.name };
-      throw e;
-    }
-    const r = await need('launcher').launch(id, { ...opts, profile });
-    const c = state.config.get();
-    if (!r.already) {
-      if (c.closeOnLaunch) setTimeout(() => app.quit(), 1500);
-      else if (c.trayOnLaunch) hideToTray({ gameName: ((await need('instances').get(id).catch(() => null)) || {}).name || '', reason: 'game' });
-      else if (c.minimizeOnLaunch && state.win) state.win.minimize();
-    }
-    return r;
+    const { extraEnv, ...clean } = opts && typeof opts === 'object' ? opts : {};
+    return launchInstance(id, clean);
   },
   'instances.stop': async (id) => need('launcher').stop(id),
   'instances.applyKeys': async () => need('instances').applyKeys((id) => need('launcher').isRunning(id)),
@@ -262,3 +273,6 @@ const handlers = {
 };
 
 module.exports = handlers;
+// for Havi Hub's own code only (api/bench.js): not enumerable, so api/index.js
+// doesn't make it something the page can call
+Object.defineProperty(module.exports, 'launchInstance', { value: launchInstance, enumerable: false });

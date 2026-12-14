@@ -121,7 +121,8 @@ test('instances: create, rename, group, image, version, clone, remove', async ()
   const opts = await fsp.readFile(path.join(got.gameDir, 'options.txt'), 'utf8');
   assert.match(opts, /fov:0.5/);
   assert.match(opts, /soundCategory_music:0.0/);
-  assert.match(opts, /key_key.sneak:key.keyboard.left.control/);
+  // the keys stay Minecraft's own (sneak Shift, sprint Ctrl): none written
+  assert.doesNotMatch(opts, /key_key\.(sneak|sprint):/);
 
   await instances.rename(id, 'Renombrada');
   await instances.setGroup(id, 'Horror');
