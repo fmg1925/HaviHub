@@ -32,7 +32,8 @@ write(path.join(data, 'prismlauncher.cfg'), '[General]\nIgnoreJavaCompatibility=
 function profile(name, cfg, components = [['net.minecraft', '1.14.2'], ['net.fabricmc.fabric-loader', '0.20.1']]) {
   const root = path.join(data, 'instances', name);
   write(path.join(root, 'mmc-pack.json'), JSON.stringify({ formatVersion: 1, components: components.map(([uid, version]) => ({ uid, version })) }));
-  write(path.join(root, 'instance.cfg'), `[General]\n${Object.entries(cfg).map(([k, v]) => `${k}=${v}`).join('\n')}\n`);
+  // (written as the engine writes it: QSettings doubles each backslash, as in C:\\Users)
+  write(path.join(root, 'instance.cfg'), `[General]\n${Object.entries(cfg).map(([k, v]) => `${k}=${String(v).replace(/\\/g, '\\\\')}`).join('\n')}\n`);
   return root;
 }
 const java17 = jre('java-17', '17.0.21.1');
