@@ -489,6 +489,29 @@ function safeReaddir(p) {
 // outside the sandbox, and the guard in front of the game inside it (Python's
 // own: GUARD_PY, PROXY_PY). What it can't make, it doesn't start the game
 // without.
+// Forge and NeoForge make, the first time a version starts, the game jar
+// they patch, in the libraries folder: read-only in the sandbox. Done here,
+// before it, with Forge's own installer (neither the game nor a mod), once
+// the engine has downloaded what it needs. Havi Hub writes, for each profile
+// that starts through ForgeWrapper, the paths it takes (prism/forgeinstall.js
+// scriptFile): the Java, Havi Hub's class, ForgeWrapper, the installer, the
+// libraries folder, the game's jar and the jar it makes.
+const FORGE_SH = (forgeDir) => `ff=${shq(forgeDir)}/"\${INST_ID:-}"
+if [ -n "\${INST_ID:-}" ] && [ -f "$ff" ]; then
+  { IFS= read -r fj; IFS= read -r fc; IFS= read -r fw; IFS= read -r fi; IFS= read -r fl; IFS= read -r fm; IFS= read -r fo; } < "$ff"
+  if [ -n "$fo" ] && [ ! -f "$fo" ] && [ -f "$fw" ] && [ -f "$fi" ] && [ -f "$fm" ]; then
+    [ -x "$fj" ] || fj="$java"
+    echo "Havi Hub: Forge prepares its game files (the first start of this version), outside the sandbox and without the mods..." >&2
+    mkdir -p -- "$INST_MC_DIR/logs" 2>/dev/null
+    if env -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS -u _JAVA_OPTIONS "$fj" -cp "$fc" HavihubForgeInstall "$fw" "$fi" "$fl" "$fm" </dev/null >"$INST_MC_DIR/logs/havihub-forge-install.log" 2>&1; then
+      echo "Havi Hub: done." >&2
+    else
+      echo "Havi Hub: Forge could not prepare its files (see logs/havihub-forge-install.log); the game may not start." >&2
+    fi
+  fi
+fi
+`;
+
 const GAMES_SH = (guard, proxy, netDir) => `# No web pages for this game (Ajustes > Privacidad > Red): the proxy to
 # Mojang and Microsoft, here outside the sandbox, and the guard in front of
 # the game inside it
@@ -583,7 +606,7 @@ fi
 // PROXY_PY) or 'none'; limits: the game's memory, tasks and processor
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
 // performance meter, the only Java agent allowed.
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '' }) {
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '' }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -663,7 +686,7 @@ set -f
 for v in $(awk ${shq(SECRET_AWK)} </dev/null 2>/dev/null); do set -- --unsetenv "$v" "$@"; done
 set +f
 mkdir -p -- "$INST_MC_DIR" 2>/dev/null
-# the profile's folders where they really are, behind links (/home → /var/home…)
+${forgeDir ? FORGE_SH(forgeDir) : ''}# the profile's folders where they really are, behind links (/home → /var/home…)
 ireal=$(readlink -f -- "$INST_DIR" 2>/dev/null) || ireal="$INST_DIR"
 mreal=$(readlink -f -- "$INST_MC_DIR" 2>/dev/null) || mreal="$INST_MC_DIR"
 
@@ -950,6 +973,9 @@ exit $code
 // The Wayland helper the wrapper runs (see linuxScript): Python's standard
 // library only, speaking Wayland's own protocol
 const WAYLAND_HELPER = 'havihub-wayland.py';
+// (in the sandbox's folder: what FORGE_SH reads, one file a profile, and
+// Havi Hub's class for it)
+const FORGE_DIR = 'forge';
 const WAYLAND_PY = `# Havi Hub: a Wayland connection of the game's own, through the desktop's
 # security-context-v1. The desktop knows the programs that connect through
 # it are in a sandbox, and refuses them what a sandboxed program must not
@@ -1579,6 +1605,9 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     // sites (app/firewall.js)
     const netDir = path.join(dir, 'net');
     for (const d of ['ask', 'allow']) await fsp.mkdir(path.join(netDir, d), { recursive: true, mode: 0o700 });
+    // each Forge profile's install step (FORGE_SH, app/sandbox.js forgeBeforeLaunch)
+    const forgeDir = path.join(dir, FORGE_DIR);
+    await fsp.mkdir(forgeDir, { recursive: true, mode: 0o700 });
     await writeIfChanged(
       script,
       linuxScript({
@@ -1599,6 +1628,7 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
         limits: settings.limits,
         benchDir,
         netDir,
+        forgeDir,
       }),
       0o755,
     );
@@ -1671,4 +1701,6 @@ module.exports = {
   bwrapInstallCommand,
   windowsPolicy,
   writeSandbox,
+  FORGE_DIR,
+  FORGE_SH,
 };

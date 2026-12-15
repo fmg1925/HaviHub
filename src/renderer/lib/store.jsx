@@ -468,7 +468,11 @@ export function AppProvider({ children }) {
             ? t('{name} no se pudo iniciar: esta versión solo se inicia con Java {list}, y el perfil usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
             : why && why.kind === 'missing'
               ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
-              : why && why.kind === 'vmOption'
+              : why && why.kind === 'forgeFiles'
+                ? t('{name} no se pudo iniciar: Forge tenía que preparar sus archivos la primera vez. Havi Hub ya los preparó: vuelve a iniciarlo.', { name })
+              : why && why.kind === 'vmOption' && why.removed && why.removed.length
+                ? t('{name} no se pudo iniciar: Java {have} no acepta {options}. Havi Hub lo quitó de los argumentos de Java de este perfil: vuelve a iniciarlo.', { name, have: why.have, options: why.removed.join(', ') })
+                : why && why.kind === 'vmOption'
                 ? why.own
                   ? t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java de este perfil.', { name, have: why.have, option: why.option })
                   : t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java globales.', { name, have: why.have, option: why.option })

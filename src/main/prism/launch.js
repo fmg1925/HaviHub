@@ -10,13 +10,16 @@ const { killTree } = require('../engine');
 const { UserError } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, whyFailed, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, whyFailed, console: gameConsole } = {}) {
     // the game's console (gameconsole.js): what the engine and the game say, for the Console tab
     this.console = gameConsole || null;
     this.ensureJava = ensureJava || (async () => null);
     // why a start that ended before the game ran failed, when Havi Hub can
     // tell (the engine says it only in its own console window, kept closed)
     this.whyFailed = whyFailed || (async () => null);
+    // after prepare and ensureJava: Forge's install step, for a sandboxed game
+    // (app/sandbox.js forgeBeforeLaunch)
+    this.beforeStart = beforeStart || (async () => null);
     this.gameDir = gameDir || (async () => null);
     this.onEngineStart = onEngineStart || (() => {});
     this.ctxProvider = ctxProvider;
@@ -53,8 +56,10 @@ class Launcher {
       this.note(id, { server, world, offline, offlineName }, { kind: 'failed', error: String(e.message || e) });
       throw e;
     }
+    // (a step that went wrong is said in the console; the game may start all the same)
+    const forge = await this.beforeStart(id).catch((e) => ({ ok: false, output: String(e.message || e) }));
     // a Java the person chose that had to give way is said in the console
-    await this.openConsole(id, { server, world, offline, offlineName, javaReplaced: java && java.replaced ? { ...java.replaced, now: java.major } : null });
+    await this.openConsole(id, { server, world, offline, offlineName, javaReplaced: java && java.replaced ? { ...java.replaced, now: java.major } : null, javaKept: java && java.kept ? java.kept : null, forge });
     const args = ['--dir', ctx.dataDir, '--launch', id];
     if (server) args.push('--server', server);
     else if (world) args.push('--world', world);
@@ -105,7 +110,7 @@ class Launcher {
       this.running.delete(id);
       const done = (end) => {
         this.closeConsole(id, { ...end, code });
-        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own) } : null;
+        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own), removed: end.why.removed || [] } : null;
         this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', why, startedAt, endedAt: Date.now() });
       };
       if (entry.stopped) done({ kind: 'stopped' });

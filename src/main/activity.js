@@ -50,8 +50,10 @@ function placeOf(target, { gameDir, javaHome, home, shared = [] }) {
 
 class Activity {
   // dir: <userData>/activity; content, instances (locate/getSettings), cache: jarinfo cache
-  constructor({ dir, content, instances, cache, agent, dataDir = () => '' }) {
+  constructor({ dir, content, instances, cache, agent, dataDir = () => '', allProfiles = () => false }) {
     this.dir = dir;
+    // whether every profile records unless it says no (Ajustes → Privacidad)
+    this.allProfiles = allProfiles;
     // Havi Hub's data folder (the engine's: libraries, assets, Java…)
     this.dataDir = dataDir;
     this.content = content;
@@ -62,13 +64,18 @@ class Activity {
     this.pending = new Map(); // profile → { run, gameDir, startedAt }
   }
 
+  // On for this profile: its own choice (true or false), else the one for all
+  // profiles (Ajustes → Privacidad)
   async enabled(id) {
     const s = await this.instances.getSettings(id).catch(() => ({}));
-    return String(s.HaviHubActivity) === 'true';
+    const own = String(s.HaviHubActivity);
+    if (own === 'true' || own === 'false') return own === 'true';
+    return Boolean(this.allProfiles());
   }
 
   async setEnabled(id, on) {
-    await this.instances.setSettings(id, { HaviHubActivity: on ? 'true' : undefined });
+    // (off, with all profiles on: this one stays off)
+    await this.instances.setSettings(id, { HaviHubActivity: on ? 'true' : this.allProfiles() ? 'false' : undefined });
   }
 
   // Before a game of a profile that records: the agent and the file that

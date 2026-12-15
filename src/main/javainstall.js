@@ -164,13 +164,16 @@ class JavaInstaller {
 
   // Before starting a profile: the Java it needs, installed if missing, and
   // set on the profile. A Java the person chose stays, unless it is too old to
-  // run this Minecraft at all, or the engine would refuse it: its check only
-  // starts a Java its components accept (accepted, from javacheck.js: [8] for
-  // 1.14.2), unless the profile skips that check (skipCheck). One set up by
-  // Havi Hub or the engine for the version the profile had before (a clone
-  // moved to 26.x, say) follows the new version.
-  // Returns null (nothing changed) or { major, java, replaced }, replaced being
-  // { java, major } when a Java the person chose had to go.
+  // run this Minecraft at all. When the engine's check would refuse it (it
+  // only starts a Java its components accept: accepted, from javacheck.js,
+  // [17] for 1.20.1), the profile skips that check instead: the person chose
+  // that Java, and it is new enough. One set up by Havi Hub or the engine for
+  // the version the profile had before (a clone moved to 26.x, say) follows
+  // the new version.
+  // Returns null (nothing changed), { kept: { java, major, accepted } } (the
+  // person's Java stays, the check is skipped from now on) or { major, java,
+  // replaced }, replaced being { java, major } when a Java the person chose
+  // had to go.
   async ensureFor(cfg, mcVersion, { accepted = [], skipCheck = false } = {}) {
     const needed = requiredJavaMajor(mcVersion);
     if (!needed) return null;
@@ -184,7 +187,12 @@ class JavaInstaller {
       if (chosen && (await exists(chosen))) {
         const have = await majorAt(chosen);
         if (!(await this.managed(chosen))) {
-          if ((!have || have >= needed) && fits(have)) return null;
+          if (!have || (have >= needed && fits(have))) return null;
+          if (have >= needed) {
+            cfg.set('IgnoreJavaCompatibility', true);
+            await cfg.save();
+            return { kept: { java: chosen, major: have, accepted: allowed } };
+          }
           replaced = { java: chosen, major: have };
         } else if (have === major) return null;
       }

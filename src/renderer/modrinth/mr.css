@@ -963,53 +963,6 @@ html[data-layout='modrinth'] .help-go {
   color: var(--text-muted);
   font-size: 0.7rem;
 }
-.mr-popular {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.75rem;
-}
-.mr-pop-card {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.625rem;
-  border-radius: var(--mr-r-lg);
-  cursor: pointer;
-}
-.mr-pop-card:hover {
-  filter: brightness(1.08);
-}
-.mr-pop-card > img,
-.mr-pop-ph {
-  width: 3rem;
-  height: 3rem;
-  flex: none;
-  border-radius: var(--mr-r-md);
-  object-fit: cover;
-  display: grid;
-  place-items: center;
-  background: var(--surface2);
-}
-.mr-pop-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.mr-pop-text strong {
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mr-pop-text small {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--text-muted);
-  font-size: 0.7rem;
-}
 .mr-groups {
   display: flex;
   flex-direction: column;
