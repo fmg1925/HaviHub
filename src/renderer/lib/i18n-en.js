@@ -2438,6 +2438,6 @@ export default {
  "Se borra el aviso que escribiste sobre {mod}. No se puede deshacer.": "The note you wrote about {mod} is deleted. This can't be undone.",
  "Se borran todos los avisos detectados en las partidas, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida. Los que escribiste tú se quedan.": "All the notes found in games are deleted, the dismissed ones too. They come back if the mods do the same in another game. The ones you wrote stay.",
  "sin enlace": "no link",
- "Trae mods de más": "Bloated",
+ "Modpack inflado": "Bloated modpack",
  "Trae muchos mods que no son para lo que promete: por ejemplo, un modpack de rendimiento con mods de gráficos, de funciones o de adorno.": "It brings many mods that aren't what it promises: for example, a performance modpack with graphics, feature or cosmetic mods."
 };
