@@ -19,7 +19,10 @@
 //   Minecraft is told to use the proxy (relayStdin)
 //
 // "havihub-sandbox.exe --sids <name> <profile folder>...": each profile's
-// AppContainer SID, one "<folder><TAB><SID>" line each (for those rules).
+// AppContainer SID without web pages, one "<folder><TAB><SID>" line each
+// (for those rules: a profile without web pages runs in an AppContainer of
+// its own, "<name>.<16 hex digits>.NoWeb", so they don't hold the same
+// profile with the whole network).
 // Besides those folders the game gets its profile folder (INST_DIR) read-only,
 // its game folder (INST_MC_DIR) read-write and its Java read-only.
 //
@@ -763,8 +766,11 @@ static PSID sharedCapability(const wchar_t *name) {
 
 // The AppContainer of a profile: from the file ID of its folder (kept when
 // the folder is renamed; a new folder with an old name gets a new one), or
-// from its path if the file system has no IDs
-static void containerName(const wchar_t *instDir, wchar_t *out, size_t cap) {
+// from its path if the file system has no IDs. Without web pages ("net 2"),
+// another one: the firewall's rules that keep it off the web go with that
+// AppContainer's SID, so the same profile with the whole network is not
+// held by them
+static void containerName(const wchar_t *instDir, BOOL noWeb, wchar_t *out, size_t cap) {
   unsigned long long h = 1469598103934665603ULL;
 #define MIX(b) (h = (h ^ (unsigned char)(b)) * 1099511628211ULL)
   HANDLE f = CreateFileW(instDir, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
@@ -782,7 +788,7 @@ static void containerName(const wchar_t *instDir, wchar_t *out, size_t cap) {
   }
 #undef MIX
   if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
-  _snwprintf(out, cap - 1, L"%ls.%016llx", g_name, h);
+  _snwprintf(out, cap - 1, noWeb ? L"%ls.%016llx.NoWeb" : L"%ls.%016llx", g_name, h);
   out[cap - 1] = 0;
 }
 
@@ -1321,6 +1327,7 @@ static DWORD WINAPI relayStdin(LPVOID arg) {
 }
 
 // "--sids <name> <profile folder>...": each profile's AppContainer SID
+// without web pages (the one the firewall's rules are for)
 static int printSids(int argc, wchar_t **argv, int from) {
   if (from >= argc || wcslen(argv[from]) > 40) {
     say(L"Usage: havihub-sandbox.exe --sids <name> <profile folder>...");
@@ -1330,7 +1337,7 @@ static int printSids(int argc, wchar_t **argv, int from) {
   HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
   for (int i = from + 1; i < argc; i++) {
     wchar_t name[64];
-    containerName(argv[i], name, 64);
+    containerName(argv[i], TRUE, name, 64);
     PSID sid = NULL;
     wchar_t *text = NULL;
     if (FAILED(DeriveAppContainerSidFromAppContainerName(name, &sid)) || !sid || !ConvertSidToStringSidW(sid, &text)) {
@@ -1455,7 +1462,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     g_instDir = instDir;
     g_mcDir = mcDir;
     wchar_t name[64];
-    containerName(instDir, name, 64);
+    containerName(instDir, g_netGames, name, 64);
     wchar_t sharedName[64];
     _snwprintf(sharedName, 63, L"%ls.Shared", g_name);
     sharedName[63] = 0;

@@ -1,6 +1,7 @@
 // Windows: what keeps a game without web pages (network "Solo servidores y
 // LAN") off them. Each profile's game runs in an AppContainer of its own
-// (build/helper/havihub-sandbox.c); Windows' firewall gets, for each one:
+// (build/helper/havihub-sandbox.c), another one without web pages, so the
+// rules don't hold the same profile with the whole network; Windows' firewall gets, for each one:
 //   - a rule that blocks its connections to the web's ports (TCP, and UDP 80
 //     and 443 for QUIC), whatever the address: servers and LAN games, on
 //     their own ports, work as always;
