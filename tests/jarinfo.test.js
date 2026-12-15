@@ -177,3 +177,20 @@ test('what was read is kept by the file\'s hash', async () => {
   const b = await cache.get(f, 'a'.repeat(40));
   assert.deepEqual(a, b);
 });
+
+// ScamScreener warns players with "…personal login data. Never share your
+// Microsoft login…": a sentence, not Chrome's password file
+test("Chrome's password file is a file name, not words in a sentence", async () => {
+  const warn = path.join(tmp, 'scam-warning.jar');
+  await jar(warn, {
+    'fabric.mod.json': JSON.stringify({ id: 'warn', version: '1.0' }),
+    'a/Msg.class': classFile('a/Msg', { strings: ['2The user asks for account or personal login data. Never share your Microsoft login, email codes, or recovery information.'] }),
+  });
+  assert.ok(!(await inspect(warn)).signs.includes('stealer'));
+  let i = 0;
+  for (const s of ['Login Data', 'Default/Login Data', 'C:\\Users\\x\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data For Account']) {
+    const f = path.join(tmp, `login-${i++}.jar`);
+    await jar(f, { 'fabric.mod.json': JSON.stringify({ id: 'grab', version: '1.0' }), 'a/Grab.class': classFile('a/Grab', { strings: [s] }) });
+    assert.ok((await inspect(f)).signs.includes('stealer'), s);
+  }
+});

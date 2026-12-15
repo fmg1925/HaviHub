@@ -24,6 +24,61 @@ const GAME_HOSTS = ['mojang.com', 'minecraft.net', 'minecraftservices.com', 'min
 // where mods usually look for updates or download their own files
 const UPDATE_HOSTS = ['modrinth.com', 'curseforge.com', 'forgecdn.net', 'github.com', 'githubusercontent.com', 'minecraftforge.net', 'neoforged.net', 'fabricmc.net', 'quiltmc.org'];
 const WEB_PORTS = new Set([80, 443, 8080, 8443]);
+// services that what the mod is for needs: what each one is
+const SERVICES = [
+  { hosts: ['hypixel.net'], es: 'es la API de Hypixel, que usan los mods de Hypixel para leer datos del juego', en: "it is Hypixel's API, which Hypixel mods use to read game data" },
+  { hosts: ['crowdin.com', 'crowdin.net'], es: 'es Crowdin, un servicio de traducciones: suele ser para descargar las traducciones del mod', en: "it is Crowdin, a translation service: usually to download the mod's translations" },
+];
+// words of a file name that aren't the mod's name
+const NOT_NAME = /^(fabric|forge|neoforge|quilt|mc|universal|all|client|server)$/i;
+const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// a mod's names as its own site's address may have them (its name, its
+// file's name before the version, its id), long enough to mean something
+function ownNames({ mod, file, modId }) {
+  const names = String(mod || '').split(' / ').map(squash);
+  const words = [];
+  for (const w of String(file || '').replace(/\.jar$/i, '').split(/[-_+ ]/)) {
+    if (/^v?\d/i.test(w)) break;
+    if (!NOT_NAME.test(w)) words.push(w);
+  }
+  names.push(squash(words.join('')));
+  if (modId) names.push(squash(modId));
+  return [...new Set(names)].filter((n) => n.length >= 5);
+}
+
+// The note a connection gives (null: Minecraft's own, this computer, the
+// local network). who: { mod, file, modId }; traffic: ", 2 KB" or ""
+function netNote(host, port, n, traffic, who) {
+  if (isLocal(host) || within(host, GAME_HOSTS)) return null;
+  const times = { es: `${n} veces${traffic}`, en: `${n} times${traffic}` };
+  if (within(host, UPDATE_HOSTS)) {
+    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): suele ser para buscar actualizaciones o descargar sus archivos.`, en: `Connects to ${host} (${times.en}): usually to look for updates or download its files.` } };
+  }
+  if (!WEB_PORTS.has(port)) {
+    return { id: `net:${host}:${port}`, kind: 'other', severity: 'info', text: { es: `Se conectó a ${host}, puerto ${port} (${times.es}).`, en: `Connected to ${host}, port ${port} (${times.en}).` } };
+  }
+  const service = SERVICES.find((s) => within(host, s.hosts));
+  if (service) {
+    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): ${service.es}.`, en: `Connects to ${host} (${times.en}): ${service.en}.` } };
+  }
+  // (the address without its last part, .com or .net: "docs.fancymenu")
+  const address = squash(host.split('.').slice(0, -1).join(''));
+  if (ownNames(who).some((name) => address.includes(name))) {
+    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host}, su propio sitio (${times.es}): suele ser para buscar novedades o descargar sus datos.`, en: `Connects to ${host}, its own site (${times.en}): usually to look for news or download its data.` } };
+  }
+  return { id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${times.es}). Revisa qué envía.`, en: `Connected to ${host} during the game (${times.en}). Check what it sends.` } };
+}
+
+// A telemetry note kept from before these rules, told again with them
+// (its count and traffic come from its text)
+function retold(note, mod) {
+  if (note.own || note.kind !== 'telemetry' || !/^net:[^:]+$/.test(note.id)) return null;
+  const m = /\((\d+) veces(, [\d.]+ [KM]B)?\)/.exec((note.text && note.text.es) || '');
+  if (!m) return null;
+  const again = netNote(note.id.slice(4), 443, Number(m[1]), m[2] || '', { mod: mod.name, file: mod.file, modId: ((mod.match && mod.match.modId) || [])[0] });
+  return again && again.kind !== 'telemetry' ? again : null;
+}
 // files no mod has a reason to read: other programs' passwords, keys and
 // accounts (as jarinfo.js STEAL_STRONG/STEAL_WEAK, plus the person's keys)
 const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.dat|launcher_accounts|launcher_profiles\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient|\.feather[\\/]|microsoft_accounts|[\\/]discord(canary|ptb)?[\\/]|Google[\\/]Chrome|BraveSoftware|Opera Software|[\\/]\.mozilla[\\/]|Mozilla[\\/]Firefox|[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]keyrings[\\/]|[\\/]\.aws[\\/]|(havihub|Havi Hub)[\\/]config\.json$|accounts\.json$/i;
@@ -80,15 +135,8 @@ function notesFromActivity(record, { home = os.homedir() } = {}) {
     if (!it || !it.file) continue;
     if (it.kind === 'net') {
       const { host, port } = hostOf(it.target);
-      if (isLocal(host) || within(host, GAME_HOSTS)) continue;
-      const traffic = it.bytes ? `, ${kb(it.bytes)}` : '';
-      if (within(host, UPDATE_HOSTS)) {
-        add(it.file, { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${it.n} veces${traffic}): suele ser para buscar actualizaciones o descargar sus archivos.`, en: `Connects to ${host} (${it.n} times${traffic}): usually to look for updates or download its files.` } });
-      } else if (WEB_PORTS.has(port)) {
-        add(it.file, { id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${it.n} veces${traffic}). Revisa qué envía.`, en: `Connected to ${host} during the game (${it.n} times${traffic}). Check what it sends.` } });
-      } else {
-        add(it.file, { id: `net:${host}:${port}`, kind: 'other', severity: 'info', text: { es: `Se conectó a ${host}, puerto ${port} (${it.n} veces${traffic}).`, en: `Connected to ${host}, port ${port} (${it.n} times${traffic}).` } });
-      }
+      const note = netNote(host, port, it.n, it.bytes ? `, ${kb(it.bytes)}` : '', { mod: it.mod, file: it.file });
+      if (note) add(it.file, note);
     } else if ((it.kind === 'read' || it.kind === 'write') && (it.place === 'home' || it.place === 'other')) {
       if (!outside.has(it.file)) outside.set(it.file, { read: [], write: [], sensitive: [] });
       const o = outside.get(it.file);
@@ -163,6 +211,12 @@ class ModReview {
         this.data = null;
       }
       if (!this.data) this.data = { version: VERSION, mods: {} };
+      for (const mod of Object.values(this.data.mods)) {
+        for (const [id, n] of Object.entries(mod.notes || {})) {
+          const again = retold(n, mod);
+          if (again) mod.notes[id] = { ...n, kind: again.kind, severity: again.severity, text: again.text };
+        }
+      }
     }
     return this.data;
   }
@@ -223,6 +277,8 @@ class ModReview {
           const cur = mod.notes[n.id];
           if (cur) {
             cur.text = n.text;
+            cur.kind = n.kind;
+            cur.severity = n.severity;
             cur.seen = (cur.seen || 1) + 1;
             cur.last = at;
           } else {
