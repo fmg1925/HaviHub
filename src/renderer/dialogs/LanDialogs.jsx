@@ -48,7 +48,7 @@ export function LanShareDialog({ instance, onResolve }) {
         status ? (
           <>
             <Button variant="ghost" onClick={() => onResolve(null)}>
-              {t('Seguir compartiendo en segundo plano')}
+              {t('Seguir en segundo plano')}
             </Button>
             <Button variant="danger" onClick={stop}>
               {t('Dejar de compartir')}
@@ -68,8 +68,8 @@ export function LanShareDialog({ instance, onResolve }) {
     >
       {!status ? (
         <div className="stack">
-          <p>{t('Otro equipo con Havi Hub en tu misma red (tu casa, una LAN party) podrá recibir este perfil con sus mods y ajustes. Le darás un código de 6 cifras.')}</p>
-          <p className="muted">{t('Se envía sin los datos de este equipo (comandos, Java, variables) y sin cifrar: compártelo solo en redes en las que confíes.')}</p>
+          <p>{t('Pásalo con sus mods y ajustes a otro PC de tu red, con un código de 6 cifras.')}</p>
+          <p className="muted">{t('Va sin cifrar y sin tus datos (Java, comandos): úsalo solo en redes de confianza.')}</p>
           <Checkbox checked={worlds} onChange={setWorlds} label={t('Incluir los mundos')} />
         </div>
       ) : status.preparing ? (
@@ -79,7 +79,11 @@ export function LanShareDialog({ instance, onResolve }) {
         </div>
       ) : (
         <div className="stack lan-share">
-          <p>{t('En el otro equipo, abre Havi Hub → Biblioteca → Importar → «Desde la red local», elige este perfil y escribe el código:')}</p>
+          <ol className="lan-steps">
+            <li>{t('En el otro PC, ve a Importar → «Desde la red local».')}</li>
+            <li>{t('Elige {name}.', { name: instance.name })}</li>
+            <li>{t('Escribe este código:')}</li>
+          </ol>
           <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
           <p className="muted">
             {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
@@ -158,11 +162,11 @@ export function LanReceiveDialog({ onResolve }) {
       }
     >
       <div className="stack">
-        <p className="muted">{t('Los perfiles que otros equipos con Havi Hub comparten en tu red aparecen aquí.')}</p>
+        <p className="muted">{t('Perfiles que comparten otros PCs de tu red.')}</p>
         {found === null ? (
           <Spinner />
         ) : !found.length ? (
-          <Empty icon="share" title={t('Buscando…')} text={t('En el otro equipo: ⋮ en el perfil → «Compartir en la red local». Si no aparece, revisa que los dos estéis en la misma red y que el cortafuegos deje pasar a Havi Hub.')} />
+          <Empty icon="share" title={t('Buscando…')} text={t('En el otro PC: ⋮ en el perfil → «Compartir en la red local». Si no aparece, revisa que estéis en la misma red y el cortafuegos.')} />
         ) : (
           <ul className="lan-list">
             {found.map((f) => (
@@ -180,7 +184,7 @@ export function LanReceiveDialog({ onResolve }) {
         )}
         {chosen ? (
           <label className="stack">
-            <span className="label">{t('Código que muestra el otro equipo')}</span>
+            <span className="label">{t('Código del otro PC')}</span>
             <Input value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
           </label>
         ) : null}

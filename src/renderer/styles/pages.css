@@ -7114,3 +7114,14 @@ span.season-preset-state:not(.btn) {
   font-family: var(--font);
   font-weight: 400;
 }
+.lan-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lan-steps > li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}

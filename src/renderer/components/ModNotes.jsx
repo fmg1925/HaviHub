@@ -15,7 +15,7 @@ const ISSUES = 'https://github.com/havihub/HaviHub/issues/new';
 
 // where a note that isn't in Havi Hub's list comes from: a recorded game,
 // or the person, who wrote it to propose it (main/modreview.js)
-const localLabel = (n) => (n.own ? (n.status === 'copied' ? t('Escrito por ti · copiado') : t('Escrito por ti · sin enviar')) : t('Detectado en tu PC · en revisión'));
+const localLabel = (n) => (n.own ? (n.status === 'copied' ? t('Tuyo · compartido') : t('Tuyo · sin enviar')) : t('Visto en tu PC · por revisar'));
 
 function ModNotesDialog({ title, notes, onResolve }) {
   const app = useApp();
@@ -58,10 +58,10 @@ function ModNotesDialog({ title, notes, onResolve }) {
           );
         })}
       </div>
-      {notes.some((n) => !n.local) ? <p className="muted small">{t('Avisos escritos a mano por Havi Hub. No impiden instalar ni usar el mod.')}</p> : null}
+      {notes.some((n) => !n.local) ? <p className="muted small">{t('Son solo avisos: puedes instalarlo y usarlo igual.')}</p> : null}
       {local ? (
         <p className="muted small">
-          {t('Los avisos «en revisión» los dedujo Havi Hub de lo que hizo el mod en tus partidas: pueden ser normales para ese mod. Revísalos para descartarlos o proponerlos para la lista.')}{' '}
+          {t('Los «por revisar» salen de tus partidas y pueden ser normales.')}{' '}
           <button className="link-btn" onClick={review}>
             {t('Revisar')}
           </button>
@@ -228,6 +228,7 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
   const [es, setEs] = useState('');
   const [en, setEn] = useState('');
   const [evidence, setEvidence] = useState('');
+  const [more, setMore] = useState(false);
   const link = evidence.trim();
   const ready = es.trim() && (/^https:\/\/[^\s]+$/.test(link) || (pack && !link));
   const [busy, setBusy] = useState('');
@@ -250,12 +251,12 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
   };
   const save = run('save', async () => {
     await keep(null);
-    app.toast(t('Guardado en Ajustes → Privacidad → Avisos en tu PC.'), { type: 'success' });
+    app.toast(t('Guardado en tus avisos (Ajustes → Privacidad).'), { type: 'success' });
   });
   const copy = run('copy', async () => {
     await call('app.copyText', entry());
     await keep('copied');
-    app.toast(t('Copiado: pégalo en src/shared/mod-notes.json. También quedó guardado en Avisos en tu PC.'), { type: 'success' });
+    app.toast(t('Copiado. Pégalo donde quieras compartirlo; también queda guardado.'), { type: 'success' });
   });
   const propose = run('gh', async () => {
     const body = `${t('Aviso propuesto para {mod}.', { mod: item.name })}\n\n\`\`\`json\n${entry()}\n\`\`\`\n`;
@@ -274,9 +275,9 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
             {t('Cancelar')}
           </Button>
           <Button variant="flat" icon="copy" disabled={!ready || Boolean(busy)} loading={busy === 'copy'} onClick={copy}>
-            {t('Copiar para la lista')}
+            {t('Copiar')}
           </Button>
-          <Button variant="flat" icon="external" disabled={!ready || Boolean(busy)} loading={busy === 'gh'} onClick={propose}>
+          <Button variant="flat" icon="external" disabled={!ready || Boolean(busy)} loading={busy === 'gh'} onClick={propose} data-tip={t('Se abre en GitHub para que lo revises antes de enviarlo.')}>
             {t('Proponer en GitHub')}
           </Button>
           <Button variant="primary" icon="check" disabled={!ready || Boolean(busy)} loading={busy === 'save'} onClick={save}>
@@ -289,19 +290,22 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
         <label className="label">{t('Tipo de aviso')}</label>
         <Select value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: NOTE_KIND[k].label() }))} />
         <p className="muted small">{NOTE_HINT[kind]()}</p>
-        <label className="label">{t('Gravedad')}</label>
-        <Select value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
-        <label className="label">{t('Qué pasa, en una o dos frases')}</label>
-        <TextArea rows={3} maxLength={600} value={es} onChange={(e) => setEs(e.target.value)} />
-        <label className="label">{t('En inglés (opcional)')}</label>
-        <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
-        <label className="label">{pack ? t('Fuente (enlace https, opcional)') : t('Fuente (enlace https)')}</label>
+        <label className="label">{t('Qué pasa')}</label>
+        <TextArea rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
+        <label className="label">{pack ? t('Enlace que lo prueba (opcional)') : t('Enlace que lo prueba')}</label>
         <Input value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
-        <p className="muted small">
-          {pack
-            ? t('Si hay algo que lo pruebe (una incidencia, un video, su página), pégalo. Si solo se ve al abrir el modpack, déjalo vacío. En GitHub la propuesta la lees antes de enviarla.')
-            : t('Sin una fuente que lo pruebe (su código, su página, una incidencia) el aviso no entra en la lista. En GitHub la propuesta la lees antes de enviarla.')}
-        </p>
+        <p className="muted small">{pack ? t('Una incidencia, un video o su página. Si solo se ve al abrir el modpack, déjalo vacío.') : t('Su código, su página o una incidencia. Sin prueba no entra en la lista.')}</p>
+        <button type="button" className="link-btn modnote-more" aria-expanded={more} onClick={() => setMore(!more)}>
+          <Icon name={more ? 'chevronUp' : 'chevronDown'} size={16} /> {t('Más opciones')}
+        </button>
+        {more ? (
+          <>
+            <label className="label">{t('Gravedad')}</label>
+            <Select value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
+            <label className="label">{t('En inglés (opcional)')}</label>
+            <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
+          </>
+        ) : null}
       </div>
     </Modal>
   );

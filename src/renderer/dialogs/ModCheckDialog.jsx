@@ -30,7 +30,7 @@ export default function ModCheckDialog({ name, found, onResolve }) {
         {changed.length ? (
           <section>
             <h4>{t('Cambiaron después de instalarlos')}</h4>
-            <p className="muted">{t('Su archivo ya no es el que se descargó. Así se propagan algunos virus: se escriben dentro de los mods que encuentran. Si no los cambiaste tú, vuelve a un punto anterior del historial o reinstálalos.')}</p>
+            <p className="muted">{t('Ya no son el archivo que se descargó, como pasa con algunos virus. Si no los cambiaste tú, vuelve atrás en el historial o reinstálalos.')}</p>
             <ul>
               {changed.map((m) => (
                 <li key={m.file}>
@@ -43,7 +43,7 @@ export default function ModCheckDialog({ name, found, onResolve }) {
         {since.length ? (
           <section>
             <h4>{t('Distintos de la última vez que jugaste')}</h4>
-            <p className="muted">{t('Tienen el mismo nombre pero otro contenido. Si los reemplazaste tú, puedes jugar.')}</p>
+            <p className="muted">{t('Mismo nombre, otro contenido. Si los cambiaste tú, puedes jugar.')}</p>
             <ul>
               {since.map((m) => (
                 <li key={m.file}>
@@ -56,7 +56,7 @@ export default function ModCheckDialog({ name, found, onResolve }) {
         {suspicious.length ? (
           <section>
             <h4>{t('Con señales de malware')}</h4>
-            <p className="muted">{t('Ni Modrinth ni CurseForge los conocen, y su código hace cosas que hace el malware. Si no sabes de dónde salieron, no juegues.')}</p>
+            <p className="muted">{t('No están en Modrinth ni en CurseForge y su código hace cosas de malware. Si no sabes de dónde salieron, no juegues.')}</p>
             <ul>
               {suspicious.map((m) => (
                 <li key={m.file}>
@@ -71,7 +71,7 @@ export default function ModCheckDialog({ name, found, onResolve }) {
             </ul>
           </section>
         ) : null}
-        <p className="muted">{t('Si eliges «Jugar igual», Havi Hub no volverá a preguntar por estos mismos archivos en este perfil.')}</p>
+        <p className="muted">{t('Si juegas igual, no se volverá a preguntar por estos archivos.')}</p>
       </div>
     </Modal>
   );

@@ -6,7 +6,7 @@
 // the person to read and send. In a profile's Safety tab (profileId), only
 // the mods that profile has.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Spinner } from './ui.jsx';
+import { Button, Help, IconButton, Spinner } from './ui.jsx';
 import Icon from './Icon.jsx';
 import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
@@ -49,7 +49,7 @@ export default function ModReviewSection({ profileId = null }) {
     act(`copy:${m.key}`, async () => {
       await call('app.copyText', await call('modreview.entry', m.key));
       await call('modreview.setStatus', m.key, null, 'copied');
-      app.toast(t('Copiado: pégalo en src/shared/mod-notes.json y añade la fuente de cada aviso.'), { type: 'success' });
+      app.toast(t('Copiado. Pégalo donde quieras compartirlo y añade un enlace que lo pruebe.'), { type: 'success' });
     });
   const propose = (m) =>
     act(`gh:${m.key}`, async () => {
@@ -89,12 +89,8 @@ export default function ModReviewSection({ profileId = null }) {
                 <strong>{m.name}</strong>
                 {m.file ? <span className="muted small">{m.file}</span> : null}
                 <span className="spacer" />
-                <Button size="sm" icon="copy" loading={busy === `copy:${m.key}`} onClick={() => copy(m)}>
-                  {t('Copiar para la lista')}
-                </Button>
-                <Button size="sm" icon="external" loading={busy === `gh:${m.key}`} onClick={() => propose(m)}>
-                  {t('Proponer en GitHub')}
-                </Button>
+                <IconButton icon="copy" size={18} title={t('Copiar')} disabled={Boolean(busy)} onClick={() => copy(m)} />
+                <IconButton icon="external" size={18} title={t('Proponer en GitHub')} disabled={Boolean(busy)} onClick={() => propose(m)} />
                 {m.notes.some((n) => !n.own) ? (
                   <Button size="sm" variant="ghost" icon="x" onClick={() => dismiss(m, null)}>
                     {t('Descartar todo')}
@@ -173,16 +169,13 @@ export default function ModReviewSection({ profileId = null }) {
   return (
     <section className="set-section" ref={ref}>
       <h3>{t('Avisos en tu PC')}</h3>
-      <p className="muted set-desc">
-        {t('Con la actividad de un perfil activada (pestaña Seguridad del perfil), Havi Hub mira al terminar cada partida a qué sitios se conectó cada mod, qué archivos leyó o escribió fuera de la carpeta del juego y qué programas inició, y las señales graves de su código. De ahí saca avisos que quedan aquí en revisión y se ven en las tarjetas con borde discontinuo. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}
-      </p>
-      <p className="muted set-desc">{t('Los avisos que escribes tú con «Proponer un aviso», de un mod, un modpack o un servidor, también quedan aquí, enviados o no.')}</p>
+      <p className="muted set-desc">{t('Lo que se vio en tus partidas y los avisos que escribiste. Descarta lo que no importe o compártelo.')}</p>
       <div className="row wrap">
         <Button icon="download" loading={busy === 'export'} onClick={exportAll}>
-          {t('Exportar todo para las listas (.zip)…')}
+          {t('Exportar todo (.zip)…')}
         </Button>
+        <Help text={t('Un .zip con estos avisos y lo que hicieron los mods de tus perfiles, para mejorar las listas de avisos. Tu usuario, tus carpetas y tu red no aparecen. No se envía nada: tú decides a quién pasarlo.')} />
       </div>
-      <p className="muted small">{t('Un .zip con los avisos de aquí (de mods, modpacks y servidores, en el formato de las listas de Havi Hub), los mods de todos tus perfiles con las señales de su código y lo que hicieron en las partidas grabadas, y los modpacks de los que salieron tus perfiles. Sirve para llenar las listas de avisos. Tu carpeta aparece como ~ y tu usuario como <usuario>; no van los nombres de tus perfiles ni tu red local. No se envía nada: tú decides a quién pasarlo.')}</p>
       {body(true)}
       <ServerReviewList />
     </section>

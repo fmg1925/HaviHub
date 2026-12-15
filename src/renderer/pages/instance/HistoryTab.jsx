@@ -3,7 +3,7 @@
 // settings as they were; the profile as it is now is kept first, so going
 // back can be undone. Worlds and screenshots are not in the history.
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, IconButton, Spinner } from '../../components/ui.jsx';
+import { Button, Empty, Help, IconButton, Spinner } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
@@ -109,8 +109,8 @@ export default function HistoryTab({ instance }) {
   const restore = async (p) => {
     const ok = await app.confirm({
       title: t('¿Volver a este punto?'),
-      message: t('Los mods, packs y ajustes de {name} quedarán como estaban el {date}. Lo que tienes ahora se guarda antes como un punto, así que puedes deshacerlo. Los mundos no cambian.', { name: instance.name, date: formatDateTime(p.at) }),
-      confirmLabel: t('Volver a este punto'),
+      message: t('{name} quedará como estaba el {date}. Lo de ahora se guarda antes, así que puedes deshacerlo. Los mundos no cambian.', { name: instance.name, date: formatDateTime(p.at) }),
+      confirmLabel: t('Volver aquí'),
     });
     if (!ok) return;
     setBusy(true);
@@ -149,14 +149,14 @@ export default function HistoryTab({ instance }) {
         <div className="bench-head">
           <h3>
             <Icon name="history" size={20} /> {t('Historial del perfil')}
+            <Help text={size ? `${t('Guarda mods, resource packs, shaders y ajustes; los mundos no.')} ${t('El de todos tus perfiles ocupa {size}.', { size: formatSize(size.bytes) })}` : t('Guarda mods, resource packs, shaders y ajustes; los mundos no.')} />
           </h3>
           <Button icon="plus" loading={busy} disabled={busy} onClick={save}>
             {t('Guardar un punto')}
           </Button>
           {list && list.length ? <IconButton icon="trash" title={t('Vaciar el historial de este perfil')} onClick={clear} /> : null}
         </div>
-        <p className="bench-text">{t('Havi Hub guarda cómo estaba el perfil antes de cada partida, de cada actualización y de cada prueba automática: sus mods, resource packs, shaders y ajustes. Si algo deja de funcionar, vuelve a un punto anterior. Los mundos no se guardan aquí.')}</p>
-        {size ? <p className="bench-note">{t('El historial de todos los perfiles ocupa {size} (los archivos que comparten los perfiles no cuentan dos veces).', { size: formatSize(size.bytes) })}</p> : null}
+        <p className="bench-text">{t('Cómo estaba el perfil antes de cada partida, actualización o prueba. Si algo falla, vuelve a un punto anterior.')}</p>
         {running ? <p className="bench-note bench-warn">{t('Cierra el juego para volver a un punto.')}</p> : null}
         {list === null ? (
           <Spinner />
@@ -171,23 +171,21 @@ export default function HistoryTab({ instance }) {
                   <div className="history-main">
                     <b>{p.label || (REASON_LABEL[p.reason] ? REASON_LABEL[p.reason]() : p.reason)}</b>
                     <small>
-                      {formatDateTime(p.at)} · {t('{n} mods', { n: p.counts.mods })}
+                      {formatDateTime(p.at)} · {p.counts.mods === 1 ? t('1 mod') : t('{n} mods', { n: p.counts.mods })}
                       {i < list.length - 1 ? ' · ' : ''}
                       {i < list.length - 1 ? <Changes c={p.changes} /> : null}
                     </small>
                   </div>
                   {i === 0 ? <span className="bench-tag">{t('El más reciente')}</span> : null}
+                  <Button size="sm" variant="flat" icon="history" disabled={busy || running} onClick={(e) => (e.stopPropagation(), restore(p))}>
+                    {t('Volver aquí')}
+                  </Button>
                   <IconButton icon="edit" title={t('Renombrar')} onClick={(e) => (e.stopPropagation(), rename(p))} />
                   <IconButton icon="trash" title={t('Eliminar')} onClick={(e) => (e.stopPropagation(), remove(p))} />
                 </div>
                 {open === p.id ? (
                   <div className="history-detail">
                     {preview === null ? <Spinner /> : <ChangeList c={preview} />}
-                    <div className="bench-actions">
-                      <Button variant="primary" icon="history" disabled={busy || running} onClick={() => restore(p)}>
-                        {t('Volver a este punto')}
-                      </Button>
-                    </div>
                   </div>
                 ) : null}
               </li>
