@@ -167,6 +167,158 @@ try {
   check('Seguridad: never "Havi Hub" as who does things', !/Havi Hub/.test(safety.all), (safety.all.match(/[^.]*Havi Hub[^.]*/) || [''])[0].slice(0, 120));
   check('Seguridad: the network is chosen in its own section', safety.netSelect);
   await page.screenshot({ path: path.join(out, `simple-safety-${LAYOUT}.png`), fullPage: true });
+
+  // Rendimiento: short lines; the three automatic tests as plain choices;
+  // collector names and "1%" only in a "?" or in results
+  await page.locator('[role="tab"]', { hasText: /^Rendimiento/ }).first().click();
+  await page.waitForSelector('.lab-option');
+  const bench = await page.evaluate(() => {
+    const tab = document.querySelector('.bench-tab');
+    const lab = document.querySelector('.lab-card');
+    return {
+      lines: [...tab.querySelectorAll('.bench-text, .bench-note')].filter((p) => p.getClientRects().length).map((p) => p.innerText.trim()),
+      titles: [...lab.querySelectorAll('.lab-option b')].map((b) => b.innerText.trim()),
+      starts: [...lab.querySelectorAll('.lab-option')].map((o) => [...o.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Empezar')),
+      lab: lab.innerText,
+      text: tab.innerText,
+    };
+  });
+  check('Rendimiento: the three tests, in plain words', JSON.stringify(bench.titles) === JSON.stringify(['Encontrar el mod que cierra el juego', 'Qué mods bajan los FPS', 'La mejor Java para este perfil']), JSON.stringify(bench.titles));
+  check('Rendimiento: each test has "Empezar"', bench.starts.length === 3 && bench.starts.every(Boolean));
+  check('Rendimiento: no G1/ZGC/Shenandoah or "1%" in sight', !/G1|ZGC|Shenandoah|1\s?%/.test(bench.lab), (bench.lab.match(/[^\n]*(G1|ZGC|Shenandoah|1\s?%)[^\n]*/) || [''])[0]);
+  check('Rendimiento: every line short (110 characters at most)', bench.lines.every((l) => l.length <= 110), JSON.stringify(bench.lines.filter((l) => l.length > 110).map((l) => l.slice(0, 60) + '… ' + l.length)));
+  check('Rendimiento: never "Havi Hub" as who does things', !/Havi Hub/.test(bench.text), (bench.text.match(/[^\n]*Havi Hub[^\n]*/) || [''])[0].slice(0, 120));
+  await page.screenshot({ path: path.join(out, `simple-bench-${LAYOUT}.png`), fullPage: true });
+
+  // Historial: one line on top, each point "what · when" with "Volver aquí"
+  await page.locator('[role="tab"]', { hasText: /^Historial/ }).first().click();
+  for (const name of ['antes de shaders', 'con sodium']) {
+    await page.locator('.history-tab .bench-head button', { hasText: 'Guardar un punto' }).click();
+    await page.waitForSelector('.modal input');
+    await page.locator('.modal input').fill(name);
+    await page.locator('.modal button', { hasText: /^Guardar$/ }).click();
+    await page.waitForSelector(`.history-row >> text=${name}`, { timeout: 10000 });
+  }
+  const hist = await page.evaluate(() => {
+    const tab = document.querySelector('.history-tab');
+    return {
+      lines: [...tab.querySelectorAll('.bench-text, .bench-note')].map((p) => p.innerText.trim()),
+      rows: [...tab.querySelectorAll('.history-row')].map((r) => ({
+        title: (r.querySelector('b') || {}).innerText,
+        back: [...r.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Volver aquí'),
+      })),
+      text: tab.innerText,
+    };
+  });
+  check('Historial: one short line on top', hist.lines.length === 1 && hist.lines[0].length <= 140, JSON.stringify(hist.lines));
+  check('Historial: never "Havi Hub" as who does things', !/Havi Hub/.test(hist.text));
+  check('Historial: every point has "Volver aquí" in sight', hist.rows.length >= 2 && hist.rows.every((r) => r.back), JSON.stringify(hist.rows));
+  await page.screenshot({ path: path.join(out, `simple-history-${LAYOUT}.png`) });
+
+  // Compartir en la red local: two short lines; once shared, steps 1-2-3
+  // and the code big
+  await page.locator(`${HEAD} [aria-label="Más opciones"]`).first().click();
+  await page.locator('.menu-item', { hasText: 'Compartir en la red local' }).first().click();
+  await page.waitForSelector('.modal');
+  const lanBefore = await page.evaluate(() => [...document.querySelectorAll('.modal .modal-body p, .modal p')].map((p) => p.innerText.trim()).filter(Boolean));
+  check('LAN: before sharing, two short lines', lanBefore.length <= 2 && lanBefore.every((l) => l.length <= 110), JSON.stringify(lanBefore));
+  await page.locator('.modal button', { hasText: /^Compartir$/ }).click();
+  await page.waitForSelector('.lan-code', { timeout: 30000 });
+  const lan = await page.evaluate(() => {
+    const m = document.querySelector('.modal');
+    return {
+      steps: [...m.querySelectorAll('ol.lan-steps > li')].map((li) => li.innerText.trim()),
+      code: parseFloat(getComputedStyle(m.querySelector('.lan-code')).fontSize),
+      text: m.innerText,
+    };
+  });
+  const zoomL = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+  check('LAN: once shared, three numbered steps', lan.steps.length === 3, JSON.stringify(lan.steps));
+  check('LAN: the code is big (28px or more on screen)', lan.code * zoomL >= 28, String(lan.code * zoomL));
+  check('LAN: never "Havi Hub" as who does things', !/Havi Hub (abre|guarda|comparte|busca)/.test(lan.text));
+  await page.screenshot({ path: path.join(out, `simple-lan-${LAYOUT}.png`) });
+  await page.locator('.modal button', { hasText: 'Dejar de compartir' }).click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+
+  // "Proponer un aviso": the type, what happens and a link in sight; the
+  // rest folded; no file paths or developer words
+  if (LAYOUT === 'curseforge') {
+    await page.locator('.top-tab', { hasText: 'Explorar' }).click();
+    await page.waitForSelector('.proj-row');
+    await page.getByText('Modpacks', { exact: true }).first().click();
+    await page.waitForSelector('.proj-row >> text=Fabulously');
+    await page.locator('.proj-row', { hasText: 'Fabulously' }).first().click();
+  } else {
+    await page.locator('.mr-navbtn').first().click();
+    await page.waitForSelector('.mr-pop-card', { timeout: 15000 });
+    await page.locator('.mr-pop-card', { hasText: 'Fabulously' }).first().click();
+  }
+  await page.waitForSelector('.project-head', { timeout: 15000 });
+  await page.locator('.link-btn', { hasText: /^Proponer un aviso$/ }).click();
+  await page.waitForSelector('.modal', { timeout: 5000 });
+  const form = await page.evaluate(() => {
+    const m = document.querySelector('.modal');
+    const shown = (e) => e && e.getClientRects().length > 0;
+    return {
+      labels: [...m.querySelectorAll('.label')].filter(shown).map((l) => l.innerText.trim()),
+      text: m.innerText,
+      more: [...m.querySelectorAll('button, summary')].some((b) => /Más opciones/.test(b.innerText)),
+    };
+  });
+  check('Proponer un aviso: type, what happens and a link in sight', JSON.stringify(form.labels) === JSON.stringify(['Tipo de aviso', 'Qué pasa', 'Enlace que lo prueba (opcional)']), JSON.stringify(form.labels));
+  check('Proponer un aviso: severity and English folded in "Más opciones"', form.more && !/Gravedad|En inglés/.test(form.labels.join()));
+  check('Proponer un aviso: no file paths or developer words', !/src\/|evidence|\.json|Havi Hub/.test(form.text), (form.text.match(/[^\n]*(src\/|evidence|\.json|Havi Hub)[^\n]*/) || [''])[0]);
+  await page.screenshot({ path: path.join(out, `simple-propose-${LAYOUT}.png`) });
+  await page.keyboard.press('Escape');
+
+  // the same form for a server: no file paths, the rest folded
+  if (LAYOUT === 'curseforge') await page.locator('.top-tab', { hasText: 'Servidores' }).click();
+  else await page.locator('.mr-navbtn[aria-label="Servidores"]').click();
+  await page.waitForSelector('.srv-row', { timeout: 15000 });
+  await page.locator('.srv-row [aria-label="Proponer un aviso"]').first().click();
+  await page.waitForSelector('.modal', { timeout: 5000 });
+  const sform = await page.evaluate(() => {
+    const m = document.querySelector('.modal');
+    const shown = (e) => e && e.getClientRects().length > 0;
+    return {
+      labels: [...m.querySelectorAll('.label')].filter(shown).map((l) => l.innerText.trim()),
+      text: m.innerText,
+      more: [...m.querySelectorAll('button')].some((b) => /Más opciones/.test(b.innerText)),
+    };
+  });
+  check('Aviso de servidor: type, what happens and a link in sight', JSON.stringify(sform.labels) === JSON.stringify(['Tipo de aviso', 'Qué pasa', 'Enlace que lo prueba']), JSON.stringify(sform.labels));
+  check('Aviso de servidor: severity and English folded in "Más opciones"', sform.more && !/Gravedad|En inglés/.test(sform.labels.join()));
+  check('Aviso de servidor: no file paths or developer words', !/src\/|evidence|\.json|Havi Hub/.test(sform.text), (sform.text.match(/[^\n]*(src\/|evidence|\.json|Havi Hub)[^\n]*/) || [''])[0]);
+  await page.screenshot({ path: path.join(out, `simple-propose-server-${LAYOUT}.png`) });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.havihub.call('serverreview.add', { name: 'Ejemplo', address: 'play.example.net' }, { kind: 'payToWin', severity: 'warn', text: { es: 'Vende ventajas.', en: '' }, evidence: 'https://example.net/store' }));
+
+  // Ajustes → Privacidad → Avisos en tu PC: one short line, each note with
+  // a plain action and the rest as small buttons with a tip
+  await page.evaluate(() => window.havihub.call('modreview.add', { name: 'Essential', source: 'modrinth', id: 'k2ZPuTBm', slug: 'essential' }, { kind: 'telemetry', severity: 'warn', text: { es: 'Envía datos de uso.', en: '' }, evidence: 'https://essential.gg/privacy' }));
+  await page.locator('[aria-label="Ajustes"]').first().click();
+  await page.locator('.settings-item', { hasText: 'Privacidad' }).click();
+  await page.waitForSelector('.modreview-mod', { timeout: 10000 });
+  const review = await page.evaluate(() => {
+    const sec = [...document.querySelectorAll('.set-section')].find((x) => /Avisos en tu PC/.test(x.querySelector('h3') ? x.querySelector('h3').innerText : ''));
+    const row = sec.querySelector('.modreview-mod');
+    return {
+      lines: [...sec.querySelectorAll('.set-desc')].map((p) => p.innerText.trim()),
+      text: sec.innerText,
+      rowButtons: [...row.querySelectorAll('button')].map((b) => (b.innerText.trim() || `[${b.getAttribute('aria-label') || b.getAttribute('data-tip')}]`)),
+      serverButtons: [...sec.querySelectorAll('.modreview-mod')].filter((r) => /Ejemplo/.test(r.innerText)).flatMap((r) => [...r.querySelector('.modreview-head').querySelectorAll('button')].map((b) => (b.innerText.trim() || `[${b.getAttribute('aria-label')}]`))),
+    };
+  });
+  check('Avisos en tu PC: one short line', review.lines.length === 1 && review.lines[0].length <= 160, JSON.stringify(review.lines.map((l) => l.length)));
+  check('Avisos en tu PC: no file paths or developer words', !/src\/|evidence|\.json|Havi Hub/.test(review.text), (review.text.match(/[^\n]*(src\/|evidence|\.json|Havi Hub)[^\n]*/) || [''])[0]);
+  check('Avisos en tu PC: copy and propose as small buttons with a tip', review.rowButtons.includes('[Copiar]') && review.rowButtons.includes('[Proponer en GitHub]'), JSON.stringify(review.rowButtons));
+  check('Avisos en tu PC: servers with the same small buttons', JSON.stringify(review.serverButtons.slice(0, 2)) === JSON.stringify(['[Copiar]', '[Proponer en GitHub]']), JSON.stringify(review.serverButtons));
+  const reviewSec = page.locator('.set-section', { has: page.locator('h3', { hasText: 'Avisos en tu PC' }) }).first();
+  await reviewSec.scrollIntoViewIfNeeded();
+  await reviewSec.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, `simple-review-${LAYOUT}.png`) });
 } catch (e) {
   console.error('FAILED', e.message.slice(0, 800));
   failed++;

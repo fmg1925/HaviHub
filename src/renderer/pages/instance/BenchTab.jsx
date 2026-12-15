@@ -2,7 +2,7 @@
 // CPU) and compare runs: modpacks, mods, Java versions, settings. The results
 // stay on this computer (src/main/app/bench.js).
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Empty, Field, IconButton, Input, Pills, Progress, Spinner } from '../../components/ui.jsx';
+import { Button, Checkbox, Empty, Field, Help, IconButton, Input, Pills, Progress, Spinner } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
@@ -162,8 +162,9 @@ export default function BenchTab({ instance, lab }) {
         <section className="bench-card">
           <h3>
             <Icon name="zap" size={20} /> {t('Medir rendimiento')}
+            <Help text={t('Mide segundo a segundo y guarda también la Java, los mods, los ajustes de video y los datos de este PC. Todo queda en tu PC.')} />
           </h3>
-          <p className="bench-text">{t('Havi Hub abre este perfil y mide los FPS, el tiempo de tick (TPS) del mundo, la memoria y la CPU segundo a segundo. Guarda también la versión de Java, los mods y sus versiones, los ajustes de video y los datos de este PC, para comparar. Todo queda en este equipo.')}</p>
+          <p className="bench-text">{t('FPS, TPS, memoria y CPU, para comparar perfiles, Javas o equipos.')}</p>
           <Field label={t('Prueba')}>
             <Pills
               value={scenario}
@@ -176,8 +177,11 @@ export default function BenchTab({ instance, lab }) {
           </Field>
           {scenario === 'standard' ? (
             <>
-              <p className="bench-text">{t('Havi Hub crea un mundo de prueba, siempre el mismo: la misma semilla, de día y sin lluvia. La cámara vuela en modo espectador hacia el este por la misma ruta en cada prueba, sobre tierra (bosques, llanuras y colinas) y generando terreno nuevo todo el tiempo. Arriba, fuera de la vista, un corral con 150 animales le da al servidor el mismo trabajo cada vez. Calienta 10 s y mide 60 s; después cierra el juego y borra el mundo. Así las mediciones de distintos perfiles, Javas o equipos se pueden comparar.')}</p>
-              <p className="bench-note">{t('No toques el ratón ni el teclado ni cambies de ventana durante la prueba. Los mods que cambian la generación del mundo cambian también el terreno.')}</p>
+              <p className="bench-text">
+                {t('Un mundo de prueba, siempre igual: la cámara vuela 60 s por la misma ruta y luego se borra.')}{' '}
+                <Help text={t('Misma semilla, de día y sin lluvia. La cámara vuela hacia el este en modo espectador generando terreno nuevo, y un corral con 150 animales da al servidor el mismo trabajo. Calienta 10 s y mide 60 s. Los mods que cambian la generación del mundo cambian también el terreno.')} />
+              </p>
+              <p className="bench-note">{t('No toques el ratón ni el teclado ni cambies de ventana.')}</p>
               <Checkbox checked={repeat} onChange={setRepeat} label={t('Repetir 3 veces y dar la media (unos 5 minutos)')} />
             </>
           ) : (
@@ -201,7 +205,9 @@ export default function BenchTab({ instance, lab }) {
               </Field>
             </>
           )}
-          <p className="bench-note">{t('Mientras mide, el juego va sin límite de FPS ni VSync, y los mods que bajan los FPS en segundo plano (Dynamic FPS, FPS Reducer) quedan en pausa. Al terminar, todo vuelve a estar como antes.')}</p>
+          <p className="bench-note">
+            {t('Mientras mide, el juego va sin límite de FPS; luego todo vuelve como estaba.')} <Help text={t('Sin VSync ni límite de FPS, y con los mods que bajan los FPS en segundo plano (Dynamic FPS, FPS Reducer) en pausa.')} />
+          </p>
           <Field label={t('Nombre')} hint={t('Para reconocerla al comparar, por ejemplo «GraalVM 25» o «sin Sodium».')}>
             <Input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder={t('Opcional')} />
           </Field>
@@ -209,7 +215,7 @@ export default function BenchTab({ instance, lab }) {
             <Button variant="primary" icon="play" loading={starting} disabled={!available || busy || starting} onClick={start}>
               {t('Medir')}
             </Button>
-            <span className="bench-note">{!available ? t('Esta versión de Havi Hub no trae el medidor de rendimiento.') : busy ? t('Hay otra medición en curso ({name}).', { name: status.name }) : t('Cierra los demás juegos antes de empezar.')}</span>
+            <span className="bench-note">{!available ? t('Esta versión no trae el medidor de rendimiento.') : busy ? t('Hay otra medición en curso ({name}).', { name: status.name }) : t('Cierra los demás juegos antes de empezar.')}</span>
           </div>
         </section>
       )}

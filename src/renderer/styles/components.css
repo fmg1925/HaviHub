@@ -3060,3 +3060,10 @@ html[data-quiet] .sleigh-run {
   display: block;
   margin-bottom: 6px;
 }
+/* "Más opciones" in Proponer un aviso: the rarely needed fields, folded */
+.modnote-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+}

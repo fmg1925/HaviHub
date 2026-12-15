@@ -3,7 +3,7 @@
 // it best. Each one opens the game several times; the profile goes back to
 // how it was after each test.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Pills, Progress, Spinner } from '../../components/ui.jsx';
+import { Button, Checkbox, Help, Pills, Progress, Spinner } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
@@ -45,7 +45,7 @@ export default function LabPanel({ instance, focus }) {
   const start = async (kind, opts) => {
     const ok = await app.confirm({
       title: KIND_NAME[kind](),
-      message: t('Havi Hub abrirá y cerrará {name} varias veces por sí solo. Puede tardar varios minutos: no toques el ratón ni el teclado mientras tanto. Al terminar, el perfil queda exactamente como estaba (y su historial guarda un punto de antes por si acaso).', { name: instance.name }),
+      message: t('{name} se abrirá y cerrará varias veces solo. Puede tardar unos minutos: no toques el ratón ni el teclado. Al terminar, el perfil queda como estaba.', { name: instance.name }),
       confirmLabel: t('Empezar'),
     });
     if (!ok) return;
@@ -80,7 +80,7 @@ export default function LabPanel({ instance, focus }) {
           {status.kind === 'bisect' && status.suspects ? ` · ${t('{n} mods sospechosos', { n: status.suspects })}` : ''}
         </p>
         <Progress value={status.total ? Math.min(1, ((status.step || 1) - 1) / status.total) : 0} indeterminate={!status.total} />
-        <p className="bench-note">{t('No toques nada: Havi Hub abre y cierra el juego por sí solo.')}</p>
+        <p className="bench-note">{t('No toques nada: el juego se abre y se cierra solo.')}</p>
         <div className="bench-actions">
           <Button icon="stop" disabled={status.phase === 'cancelling'} onClick={() => call('lab.cancel')}>
             {t('Detener')}
@@ -94,12 +94,14 @@ export default function LabPanel({ instance, focus }) {
       <h3>
         <Icon name="bug" size={20} /> {t('Pruebas automáticas')}
       </h3>
-      <p className="bench-text">{t('Havi Hub prueba el perfil por ti, abriendo el juego varias veces. Cada prueba deja el perfil como estaba.')}</p>
-      {other ? <p className="bench-note bench-warn">{t('Havi Hub está probando otro perfil ({name}).', { name: status.name })}</p> : null}
+      <p className="bench-text">{t('Prueban el perfil por ti abriendo el juego varias veces. Luego queda como estaba.')}</p>
+      {other ? <p className="bench-note bench-warn">{t('Ya se está probando otro perfil ({name}).', { name: status.name })}</p> : null}
       <div className={`lab-option ${focus === 'bisect' ? 'focus' : ''}`}>
         <div>
-          <b>{t('Buscar el mod que cierra el juego')}</b>
-          <p className="bench-note">{t('Si el juego se cierra con un error, Havi Hub desactiva la mitad de los mods (con los que dependen de ellos) y vuelve a probar, hasta dar con el culpable. Con 200 mods son unas 9 pruebas.')}</p>
+          <b>{t('Encontrar el mod que cierra el juego')}</b>
+          <p className="bench-note">
+            {t('Quita mods por mitades hasta dar con el culpable.')} <Help text={t('Desactiva la mitad de los mods (y los que dependen de ellos) y vuelve a probar. Con 200 mods son unas 9 pruebas.')} />
+          </p>
           <Pills
             value={test}
             onChange={setTest}
@@ -115,8 +117,10 @@ export default function LabPanel({ instance, focus }) {
       </div>
       <div className="lab-option">
         <div>
-          <b>{t('Cuántos FPS cuesta cada mod')}</b>
-          <p className="bench-note">{t('Mide el perfil en el mundo de prueba y luego sin cada mod, uno por uno. Sin elegir, mide los 8 mods más grandes que no son librerías. Cada mod son unos 2 minutos.')}</p>
+          <b>{t('Qué mods bajan los FPS')}</b>
+          <p className="bench-note">
+            {t('Mide el perfil sin cada mod, uno a uno: unos 2 minutos por mod.')} <Help text={t('Usa el mundo de prueba. Si no eliges, mide los 8 mods más grandes que no son librerías.')} />
+          </p>
           <Button size="sm" variant="ghost" icon={picking ? 'chevronUp' : 'chevronDown'} onClick={() => setPicking(!picking)}>
             {chosen.length ? t('{n} mods elegidos', { n: chosen.length }) : t('Elegir los mods')}
           </Button>
@@ -139,7 +143,9 @@ export default function LabPanel({ instance, focus }) {
       <div className="lab-option">
         <div>
           <b>{t('La mejor Java para este perfil')}</b>
-          <p className="bench-note">{t('Mide el perfil con cada Java instalada que acepta esta versión de Minecraft y con varios recolectores de memoria (G1, ZGC, Shenandoah). Gana la que da menos tirones (el 1% de FPS más bajos).')}</p>
+          <p className="bench-note">
+            {t('Prueba cada Java instalada y elige la que da menos tirones.')} <Help text={t('Prueba cada Java que acepta esta versión de Minecraft con varios recolectores de memoria (G1, ZGC, Shenandoah). Gana la de mejor 1% de FPS más bajos.')} />
+          </p>
         </div>
         <Button disabled={busy || other} onClick={() => start('javaTune', {})}>
           {t('Empezar')}

@@ -4,7 +4,7 @@
 // the person wrote (kept on this computer: main/serverreview.js).
 import { useEffect, useState } from 'react';
 import { Modal } from './Modal.jsx';
-import { Button, Input, Select, TextArea } from './ui.jsx';
+import { Button, IconButton, Input, Select, TextArea } from './ui.jsx';
 import Icon from './Icon.jsx';
 import { call, on } from '../lib/api.js';
 import { formatDateTime } from '../lib/format.js';
@@ -17,7 +17,7 @@ import { KINDS, SEVERITIES, hostOf, serverEntry } from '../../shared/servernotes
 const ISSUES = 'https://github.com/havihub/HaviHub/issues/new';
 const kindOf = (n) => SERVER_NOTE_KIND[n.kind] || SERVER_NOTE_KIND.other;
 // a note the person wrote: not sent, or copied (proposed)
-const mineLabel = (n) => (n.status === 'copied' ? t('Escrito por ti · copiado') : t('Escrito por ti · sin enviar'));
+const mineLabel = (n) => (n.status === 'copied' ? t('Tuyo · compartido') : t('Tuyo · sin enviar'));
 
 function ServerNotesDialog({ name, notes, onResolve }) {
   return (
@@ -51,7 +51,7 @@ function ServerNotesDialog({ name, notes, onResolve }) {
           );
         })}
       </div>
-      <p className="muted small">{notes.some((n) => n.own) ? t('Los avisos salen de la lista que Havi Hub escribe a mano o de lo que el servidor dice de sí mismo en Modrinth, cada uno con su fuente. No impiden entrar al servidor.') : t('Avisos escritos a mano por Havi Hub, cada uno con su fuente. No impiden entrar al servidor.')}</p>
+      <p className="muted small">{t('Son solo avisos: puedes entrar igual.')}</p>
     </Modal>
   );
 }
@@ -103,6 +103,7 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
   const [es, setEs] = useState('');
   const [en, setEn] = useState('');
   const [evidence, setEvidence] = useState('');
+  const [more, setMore] = useState(false);
   const host = hostOf(server.address || server.ip);
   const name = server.name || host;
   const okSource = /^https:\/\/[^\s]+$/.test(evidence.trim());
@@ -127,12 +128,12 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
   };
   const save = run('save', async () => {
     await keep(null);
-    app.toast(t('Guardado en Ajustes → Privacidad → Avisos en tu PC.'), { type: 'success' });
+    app.toast(t('Guardado en tus avisos (Ajustes → Privacidad).'), { type: 'success' });
   });
   const copy = run('copy', async () => {
     await call('app.copyText', entry());
     await keep('copied');
-    app.toast(t('Copiado: pégalo en src/shared/server-notes.json. También quedó guardado en Avisos en tu PC.'), { type: 'success' });
+    app.toast(t('Copiado. Pégalo donde quieras compartirlo; también queda guardado.'), { type: 'success' });
   });
   const propose = run('gh', async () => {
     const body = `${t('Aviso propuesto para {server}.', { server: name })}\n\n\`\`\`json\n${entry()}\n\`\`\`\n`;
@@ -152,9 +153,9 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
             {t('Cancelar')}
           </Button>
           <Button variant="flat" icon="copy" disabled={!ready || Boolean(busy)} loading={busy === 'copy'} onClick={copy}>
-            {t('Copiar para la lista')}
+            {t('Copiar')}
           </Button>
-          <Button variant="flat" icon="external" disabled={!ready || Boolean(busy)} loading={busy === 'gh'} onClick={propose}>
+          <Button variant="flat" icon="external" data-tip={t('Se abre en GitHub para que lo revises antes de enviarlo.')} disabled={!ready || Boolean(busy)} loading={busy === 'gh'} onClick={propose}>
             {t('Proponer en GitHub')}
           </Button>
           <Button variant="primary" icon="check" disabled={!ready || Boolean(busy)} loading={busy === 'save'} onClick={save}>
@@ -167,15 +168,22 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
         <label className="label">{t('Tipo de aviso')}</label>
         <Select value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: SERVER_NOTE_KIND[k].label() }))} />
         <p className="muted small">{SERVER_NOTE_HINT[kind]()}</p>
-        <label className="label">{t('Gravedad')}</label>
-        <Select value={severity} onChange={setSeverity} options={SEVERITIES.map((s) => ({ value: s, label: SEV[s] }))} />
-        <label className="label">{t('Qué pasa, en una o dos frases')}</label>
-        <TextArea rows={3} maxLength={600} value={es} onChange={(e) => setEs(e.target.value)} />
-        <label className="label">{t('En inglés (opcional)')}</label>
-        <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
-        <label className="label">{t('Fuente (enlace https)')}</label>
+        <label className="label">{t('Qué pasa')}</label>
+        <TextArea rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
+        <label className="label">{t('Enlace que lo prueba')}</label>
         <Input value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
-        <p className="muted small">{t('Sin una fuente que lo pruebe (su tienda, sus reglas, una noticia) el aviso no entra en la lista. La propuesta lleva la dirección del servidor ({host}); en GitHub la lees antes de enviarla.', { host })}</p>
+        <p className="muted small">{t('Su tienda, sus reglas o una noticia. Sin prueba no entra en la lista.')}</p>
+        <button type="button" className="link-btn modnote-more" aria-expanded={more} onClick={() => setMore(!more)}>
+          <Icon name={more ? 'chevronUp' : 'chevronDown'} size={16} /> {t('Más opciones')}
+        </button>
+        {more ? (
+          <>
+            <label className="label">{t('Gravedad')}</label>
+            <Select value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
+            <label className="label">{t('En inglés (opcional)')}</label>
+            <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
+          </>
+        ) : null}
       </div>
     </Modal>
   );
@@ -210,7 +218,7 @@ export function ServerReviewList() {
     act(`copy:${s.key}`, async () => {
       await call('app.copyText', await call('serverreview.entry', s.key));
       for (const n of s.notes) await call('serverreview.setStatus', s.key, n.id, 'copied');
-      app.toast(t('Copiado: pégalo en src/shared/server-notes.json.'), { type: 'success' });
+      app.toast(t('Copiado. Pégalo donde quieras compartirlo y añade un enlace que lo pruebe.'), { type: 'success' });
     });
   const propose = (s) =>
     act(`gh:${s.key}`, async () => {
@@ -232,12 +240,8 @@ export function ServerReviewList() {
             <strong>{s.name}</strong>
             {s.match.address ? <span className="muted small">{s.match.address.join(', ')}</span> : null}
             <span className="spacer" />
-            <Button size="sm" icon="copy" loading={busy === `copy:${s.key}`} onClick={() => copy(s)}>
-              {t('Copiar para la lista')}
-            </Button>
-            <Button size="sm" icon="external" loading={busy === `gh:${s.key}`} onClick={() => propose(s)}>
-              {t('Proponer en GitHub')}
-            </Button>
+            <IconButton icon="copy" size={18} title={t('Copiar')} disabled={Boolean(busy)} onClick={() => copy(s)} />
+            <IconButton icon="external" size={18} title={t('Proponer en GitHub')} disabled={Boolean(busy)} onClick={() => propose(s)} />
           </div>
           {s.notes.map((n) => {
             const k = kindOf(n);

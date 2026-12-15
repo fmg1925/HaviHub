@@ -10,7 +10,7 @@ import { useApp } from '../lib/store.jsx';
 
 const WHY = {
   vanilla: () => t('Este servidor no dice que tenga mods. Puedes jugar en él con un perfil normal de su versión.'),
-  'no-list': () => t('El servidor tiene mods pero no dice cuáles (los servidores de NeoForge recientes y los de Fabric no lo dicen). Pregunta en su web o Discord qué modpack usa.'),
+  'no-list': () => t('El servidor tiene mods pero no dice cuáles. Pregunta en su web o Discord qué modpack usa.'),
   'no-version': () => t('El servidor no dice qué versión de Minecraft usa.'),
 };
 
@@ -76,7 +76,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
       }
     >
       <div className="stack">
-        <p className="muted">{t('Havi Hub pregunta al servidor qué versión y qué mods usa, y los busca en Modrinth y CurseForge. Funciona con servidores de Forge (hasta la 1.20) que publican su lista de mods.')}</p>
+        <p className="muted">{t('Pregunta al servidor su versión y sus mods, y los busca en Modrinth y CurseForge. Sirve con servidores Forge (hasta la 1.20) que publican su lista.')}</p>
         <div className="row">
           <Input value={address} placeholder="play.example.net" autoFocus onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && address.trim() && !busy && look()} />
           <Button loading={busy && !plan} disabled={!address.trim() || busy} onClick={look}>
