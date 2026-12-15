@@ -5,15 +5,15 @@
 // asked for (app/firewall.js). And the notes Havi Hub found about its mods,
 // waiting to be reviewed (main/modreview.js), as in Ajustes → Privacidad.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Empty, IconButton, Pills, Spinner, Toggle } from '../../components/ui.jsx';
+import { Button, Empty, Help, IconButton, Pills, Spinner, Toggle } from '../../components/ui.jsx';
+import NetworkSelect from '../../components/NetworkSelect.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on, platform } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDateTime, formatSize } from '../../lib/format.js';
 import { RISK_LABEL, PLACE_LABEL, signText } from '../../lib/safety.js';
-import { NET_LABEL, netModeOf, profileNetMode, sandboxOn } from '../../lib/sandbox.js';
-import * as actions from '../../lib/actions.js';
+import { NET_HINTS, netModeOf, sandboxOn } from '../../lib/sandbox.js';
 import ModReviewSection from '../../components/ModReviewSection.jsx';
 
 export default function SafetyTab({ instance }) {
@@ -38,13 +38,14 @@ function UnknownMods({ instance }) {
   return (
     <section className="bench-card">
       <h3>
-        <Icon name="shield" size={20} /> {t('Mods que no vienen de Modrinth ni de CurseForge')}
+        <Icon name="shield" size={20} /> {t('Mods desconocidos')}
+        <Help text={t('Se buscan por su huella en Modrinth y CurseForge. Los que no aparecen se revisan por dentro, sin abrirlos, buscando trucos típicos del malware. Una señal no significa que el mod sea malo: muchos mods de rendimiento traen código nativo.')} />
       </h3>
-      <p className="bench-text">{t('Havi Hub busca cada mod por su huella en Modrinth y CurseForge. Los que no están ahí los revisa por dentro, sin ejecutarlos, buscando lo que suele hacer el malware. Una señal no quiere decir que el mod sea malo: muchos mods de rendimiento traen código nativo, por ejemplo.')}</p>
+      <p className="bench-text">{t('Mods que no están en Modrinth ni en CurseForge, revisados por dentro.')}</p>
       {list === null ? (
         <Spinner />
       ) : !list.length ? (
-        <Empty icon="checkCircle" title={t('Todos los mods son conocidos')} text={t('Cada mod de este perfil está en Modrinth o en CurseForge.')} />
+        <Empty icon="checkCircle" title={t('Todo en orden')} text={t('Todos sus mods vienen de Modrinth o CurseForge.')} />
       ) : (
         <ul className="safety-list">
           {list.map((m) => (
@@ -118,15 +119,16 @@ function Activity({ instance }) {
     <section className="bench-card">
       <div className="bench-head">
         <h3>
-          <Icon name="eye" size={20} /> {t('Qué hacen los mods mientras juegas')}
+          <Icon name="eye" size={20} /> {t('Vigilar lo que hacen los mods')}
+          <Help text={t('Lo anota Java mientras juegas, casi sin afectar al rendimiento. Necesita Java 14 o más nueva.')} />
         </h3>
         {enabled !== null ? <Toggle checked={enabled} onChange={toggle} /> : null}
       </div>
-      <p className="bench-text">{t('Con esto activado, Havi Hub anota qué archivos lee y escribe cada mod, a qué se conecta y qué programas inicia. Lo anota Java mientras juegas (con muy poco coste) y queda solo en este equipo. Necesita Java 14 o más nuevo.')}</p>
+      <p className="bench-text">{t('Qué archivos tocan, a qué se conectan y qué programas abren. Solo queda en tu PC.')}</p>
       {runs === null ? (
         <Spinner />
       ) : !runs.length ? (
-        <Empty icon="eye" title={t('Nada anotado todavía')} text={enabled ? t('Juega una vez y lo verás aquí.') : t('Actívalo y juega una vez.')} />
+        <Empty icon="eye" title={t('Aún no hay nada')} text={enabled ? t('Juega una partida y aparecerá aquí.') : t('Actívalo y juega una partida.')} />
       ) : (
         <>
           <div className="bench-head">
@@ -141,9 +143,9 @@ function Activity({ instance }) {
             />
             <IconButton icon="trash" title={t('Borrar lo anotado')} onClick={() => call('activity.clear', instance.id).then(load, app.showError)} />
           </div>
-          {!run.recorded ? <p className="bench-note bench-warn">{t('En esa partida no se pudo anotar nada: el juego usaba una Java anterior a la 14, o se cerró antes de empezar.')}</p> : null}
-          {run.dropped ? <p className="bench-note">{t('Hubo tanta actividad que {n} cosas no se anotaron.', { n: run.dropped })}</p> : null}
-          {run.recorded && !items.length ? <p className="muted">{t('Ningún mod leyó ni escribió fuera de la carpeta del juego, ni se conectó a nada, ni inició programas.')}</p> : null}
+          {!run.recorded ? <p className="bench-note bench-warn">{t('Esa partida no se pudo anotar: usaba una Java anterior a la 14 o se cerró antes de empezar.')}</p> : null}
+          {run.dropped ? <p className="bench-note">{t('Hubo tanto movimiento que {n} cosas quedaron fuera.', { n: run.dropped })}</p> : null}
+          {run.recorded && !items.length ? <p className="muted">{t('Nada raro: ningún mod salió de la carpeta del juego, se conectó ni abrió programas.')}</p> : null}
           {items.length ? (
             <table className="bench-table activity-table">
               <thead>
@@ -185,21 +187,16 @@ function Network({ instance }) {
   const sb = (app.config && app.config.sandbox) || {};
   if (!sandboxOn(sb) || (platform !== 'linux' && platform !== 'win32') || (sb.off || []).includes(instance.id)) return null;
   const mode = netModeOf(sb, instance.id);
-  const own = profileNetMode(sb, instance.id);
   return (
     <>
-      <section className="bench-card">
+      <section className="bench-card safety-net">
         <div className="bench-head">
           <h3>
             <Icon name="globe" size={20} /> {t('Red del juego')}
           </h3>
-          <Button size="sm" onClick={() => actions.profileOptions(app, instance, 'launch')}>
-            {t('Cambiar')}
-          </Button>
+          <NetworkSelect id={instance.id} sb={sb} />
         </div>
-        <p className="bench-text">
-          <b>{NET_LABEL[mode]()}</b> · {own ? t('elegida para este perfil') : t('la de Ajustes → Privacidad')}
-        </p>
+        <p className="bench-text">{NET_HINTS[mode] ? NET_HINTS[mode]() : null} {t('Se aplica la próxima vez que juegues.')}</p>
       </section>
       {platform === 'linux' && mode === 'games' ? <Sites instance={instance} /> : null}
     </>
@@ -236,9 +233,9 @@ function Sites({ instance }) {
   return (
     <section className="bench-card">
       <h3>
-        <Icon name="globe" size={20} /> {t('Sitios web que pidió el juego')}
+        <Icon name="globe" size={20} /> {t('Sitios que pidió el juego')}
       </h3>
-      <p className="bench-text">{t('Con la red «Solo servidores y LAN» del aislamiento, el juego solo llega a Mojang y Microsoft. Cuando pide otro sitio, Havi Hub te pregunta. Aquí están los que permitiste siempre y los últimos que pidió.')}</p>
+      <p className="bench-text">{t('Cada sitio nuevo se pregunta antes de abrirse. Aquí ves los que permitiste y los últimos que pidió.')}</p>
       {r.allowed.length ? (
         <ul className="safety-list">
           {r.allowed.map((h) => (

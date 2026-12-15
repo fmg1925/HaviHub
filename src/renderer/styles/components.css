@@ -2933,18 +2933,30 @@ html[data-quiet] .sleigh-run {
 .modnote {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border: 1px solid currentColor;
-  background: transparent;
+  gap: 5px;
+  /* quiet: a tint of its own colour, no border (a dashed one marks the
+     notes still in review) */
+  border: 1px solid transparent;
+  border-style: none;
+  background: color-mix(in srgb, currentColor 13%, transparent);
   border-radius: 999px;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
-  padding: 3px 8px;
+  padding: 4px 9px 4px 7px;
   cursor: pointer;
   color: var(--text2);
   white-space: nowrap;
+  transition: background 0.15s;
+}
+.modnote-n {
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  font-size: 0.85em;
+  text-align: center;
 }
 .modnote.compact {
   padding: 3px 5px;
@@ -2956,7 +2968,7 @@ html[data-quiet] .sleigh-run {
   color: var(--danger);
 }
 .modnote:hover {
-  background: var(--surface2);
+  background: color-mix(in srgb, currentColor 22%, transparent);
 }
 .modnotes-list {
   display: flex;
@@ -2984,8 +2996,9 @@ html[data-quiet] .sleigh-run {
 }
 /* a note found on this computer, still in review (main/modreview.js) */
 .modnote.local {
-  border-style: dashed;
-  opacity: 0.85;
+  border: 1px dashed color-mix(in srgb, currentColor 55%, transparent);
+  padding: 3px 8px 3px 6px;
+  background: transparent;
 }
 .modnote-local {
   margin-left: 6px;

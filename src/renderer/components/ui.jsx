@@ -283,6 +283,15 @@ export function Progress({ value, indeterminate }) {
   );
 }
 
+// A "?" beside a title: the details, for whoever wants them, out of the way
+export function Help({ text, size = 16 }) {
+  return (
+    <span className="field-hint" data-tip={text} aria-label={text} tabIndex={0}>
+      <Icon name="help" size={size} />
+    </span>
+  );
+}
+
 export function Field({ label, hint, children, row = true, className = '' }) {
   return (
     <div className={`field ${row ? 'field-row' : ''} ${className}`}>

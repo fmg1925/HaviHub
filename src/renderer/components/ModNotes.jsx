@@ -177,7 +177,8 @@ export function ModsNotesSummary({ items, title, className = '' }) {
         return (
           <button key={k.kind} type="button" className={`modnote sev-${k.severity} ${k.local ? 'local' : ''}`} data-tip={`${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''}`} onClick={open}>
             <Icon name={info.icon} size={14} />
-            {info.label()} · {names.length}
+            {info.label()}
+            {names.length > 1 ? <span className="modnote-n">{names.length}</span> : null}
           </button>
         );
       })}

@@ -80,7 +80,7 @@ export default function ModReviewSection({ profileId = null }) {
       mods === null ? (
         <Spinner />
       ) : !mods.length ? (
-        <p className="muted small">{t('Ningún aviso en revisión.')}</p>
+        <p className="muted small">{t('Sin avisos por ahora.')}</p>
       ) : (
         <div className="modreview">
           {mods.map((m) => (
@@ -157,14 +157,14 @@ export default function ModReviewSection({ profileId = null }) {
       <section className="bench-card">
         <div className="bench-head">
           <h3>
-            <Icon name="alert" size={20} /> {t('Avisos de los mods de este perfil')}
+            <Icon name="alert" size={20} /> {t('Avisos de sus mods')}
           </h3>
           <span className="spacer" />
           <button className="link-btn" onClick={() => app.navigate({ page: 'settings', section: 'privacy', focus: 'modreview' })}>
-            {t('Ver los de todos los perfiles')}
+            {t('Ver todos los perfiles')}
           </button>
         </div>
-        <p className="bench-text">{t('Lo que Havi Hub dedujo de lo que hicieron los mods de este perfil en las partidas grabadas (activa «Qué hacen los mods mientras juegas», abajo) y de las señales graves de su código. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}</p>
+        <p className="bench-text">{t('Lo que se vio en tus partidas y en su código. Puede ser normal: descarta lo que no importe.')}</p>
         {body(false)}
       </section>
     );
