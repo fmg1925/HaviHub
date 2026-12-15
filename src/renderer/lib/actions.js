@@ -80,6 +80,17 @@ export async function shareInstance(app, inst) {
   await app.openDialog(ShareDialog, { instance: inst });
 }
 
+// over the local network (src/main/app/lan.js); loaded here: the dialogs use the store
+export async function shareOnLan(app, inst) {
+  const { LanShareDialog } = await import('../dialogs/LanDialogs.jsx');
+  await app.openDialog(LanShareDialog, { instance: inst });
+}
+
+export async function receiveFromLan(app) {
+  const { LanReceiveDialog } = await import('../dialogs/LanDialogs.jsx');
+  return app.openDialog(LanReceiveDialog, {});
+}
+
 export async function moveToGroup(app, inst) {
   const g = await app.openDialog(MoveGroupDialog, { instance: inst });
   if (g !== null && g !== undefined) await app.refreshInstances();

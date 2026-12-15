@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "updated": "2026-12-14",
+  "servers": [
+    {
+      "name": "Hypixel",
+      "match": {
+        "address": [
+          "hypixel.net"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "cheating",
+          "severity": "info",
+          "text": {
+            "es": "Su anticheat (Watchdog) no detecta a todos los tramposos: el propio Hypixel tiene Atlas, donde los jugadores revisan repeticiones de partidas denunciadas para encontrar a los que se le escapan, y dice que ningún juego puede quedar libre de tramposos. Denuncia con /report a quien veas haciendo trampas.",
+            "en": "Its anticheat (Watchdog) doesn't catch every cheater: Hypixel itself runs Atlas, where players review replays of reported games to find the ones it misses, and says no game can be completely free of cheaters. Report anyone you see cheating with /report."
+          },
+          "evidence": "https://support.hypixel.net/hc/en-us/articles/4411166834834-The-Replay-System-Atlas"
+        }
+      ]
+    }
+  ]
+}

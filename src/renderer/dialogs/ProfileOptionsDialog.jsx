@@ -1,6 +1,6 @@
 // "Profile Options": every per-instance setting Prism Launcher supports
 // (instance.cfg), grouped like the settings page.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Input, TextArea, Toggle, Select, Spinner, Field } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
@@ -8,13 +8,12 @@ import { LoaderIcon } from '../components/InstanceImage.jsx';
 import { call, platform } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
-import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn } from '../lib/sandbox.js';
+import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn, NET_LABEL, NET_HINTS, globalNetMode, profileNetMode } from '../lib/sandbox.js';
 import { LIMITS } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
-import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
-import MemoryFields from '../components/MemoryFields.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
 import GameOptions from './GameOptions.jsx';
+import { OverrideBlock, JavaFields, EnvFields, settingsHelpers } from '../components/LaunchSettings.jsx';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -28,24 +27,6 @@ const SECTIONS = [
   { id: 'console', icon: 'terminal', label: () => t('Consola') },
   { id: 'advanced', icon: 'sliders', label: () => t('Avanzado') },
 ];
-
-function OverrideBlock({ title, enabled, onToggle, children, hint }) {
-  return (
-    <div className={`override ${enabled ? 'on' : ''}`}>
-      <div className="override-head">
-        <div>
-          <h4>{title}</h4>
-          {hint ? <p className="muted small">{hint}</p> : null}
-        </div>
-        <label className="override-toggle">
-          <span>{enabled ? t('Personalizado') : t('Usar ajustes globales')}</span>
-          <Toggle checked={enabled} onChange={onToggle} />
-        </label>
-      </div>
-      <div className="override-body">{children}</div>
-    </div>
-  );
-}
 
 // The game sandbox for this profile (Ajustes → Privacidad): on for every
 // profile, or this one left out of it (kept in Havi Hub's settings, which
@@ -104,6 +85,7 @@ function ProfileSandbox({ app, id, name }) {
       </div>
       {isolated ? (
         <div className="override-body sandbox-perms">
+          <ProfileNetwork app={app} id={id} sb={sb} />
           <p className="muted small">{t('Bloqueado para este perfil. Activa solo lo que un mod de confianza necesite: cada permiso te muestra antes sus riesgos.')}</p>
           {!ordered ? (
             <div className="center-spinner">
@@ -138,6 +120,38 @@ function ProfileSandbox({ app, id, name }) {
   );
 }
 
+// The network of this profile's game: the general one (Ajustes → Privacidad)
+// or its own. Applies from the next game started.
+function ProfileNetwork({ app, id, sb }) {
+  const general = globalNetMode(sb);
+  const own = profileNetMode(sb, id);
+  const [busy, setBusy] = useState(false);
+  const modes = ['all', ...(platform === 'linux' || own === 'games' ? ['games'] : []), 'none'];
+  const shown = own || general;
+  const change = async (v) => {
+    setBusy(true);
+    try {
+      await call('sandbox.setNetwork', id, v === 'general' ? null : v);
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="sandbox-net">
+      <Field label={t('Red')} hint={`${NET_HINTS[shown] ? NET_HINTS[shown]() : ''} ${t('Se aplica la próxima vez que abras el perfil.')}`}>
+        <Select
+          value={own || 'general'}
+          disabled={busy}
+          onChange={change}
+          options={[{ value: 'general', label: t('Como en Ajustes ({mode})', { mode: NET_LABEL[general]() }) }, ...modes.map((v) => ({ value: v, label: NET_LABEL[v]() }))]}
+        />
+      </Field>
+    </div>
+  );
+}
+
 export default function ProfileOptionsDialog({ instance, onResolve, initialSection = 'general' }) {
   const app = useApp();
   const [section, setSection] = useState(initialSection);
@@ -145,7 +159,6 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const [patch, setPatch] = useState({});
   const [global, setGlobal] = useState({});
   const [busy, setBusy] = useState(false);
-  const [javas, setJavas] = useState(null);
   // version section
   const [mc, setMc] = useState(instance.mcVersion);
   const [loader, setLoader] = useState(instance.loader ? instance.loader.id : 'vanilla');
@@ -189,10 +202,8 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
       .catch(() => setLoaderVersions([]));
   }, [section, loader, mc]);
 
-  const val = (k, def = '') => (k in patch ? patch[k] : orig && k in orig ? orig[k] : def);
-  const gval = (k, def = '') => (k in global ? global[k] : def);
-  const set = (k, v) => setPatch((p) => ({ ...p, [k]: v }));
-  const bool = (k, def = false) => (val(k, def) === '' ? def : truthy(val(k, def)));
+  const helpers = settingsHelpers(orig, global, patch, setPatch);
+  const { val, gval, set, bool } = helpers;
 
   const versionChanged = mc !== instance.mcVersion || loader !== (instance.loader ? instance.loader.id : 'vanilla') || (loader !== 'vanilla' && loaderVersion !== (instance.loader ? instance.loader.version : ''));
   const gameDirty = Object.keys(gamePatch).length > 0;
@@ -212,8 +223,6 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
     }
   };
 
-  const maxMem = Math.max(1024, Math.floor((app.appState ? app.appState.totalMemoryMb : 8192) / 512) * 512);
-  const javaOptions = useMemo(() => [{ value: '', label: t('Elegir automáticamente') }, ...(javas || []).map((j) => ({ value: j.path, label: `Java ${j.major || '?'} — ${j.vendor || j.home}`, hint: j.path }))], [javas]);
 
   return (
     <Modal
@@ -293,45 +302,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
               </>
             ) : null}
 
-            {section === 'java' ? (
-              <>
-                <OverrideBlock title={t('Memoria')} enabled={bool('OverrideMemory')} onToggle={(v) => set('OverrideMemory', v)} hint={t('Global: {min} MB – {max} MB', { min: gval('MinMemAlloc', '512'), max: gval('MaxMemAlloc', '4096') })}>
-                  <MemoryFields
-                    max={Number(val('MaxMemAlloc', gval('MaxMemAlloc', '4096')))}
-                    min={Number(val('MinMemAlloc', gval('MinMemAlloc', '512')))}
-                    limit={maxMem}
-                    disabled={!bool('OverrideMemory')}
-                    onCommit={(m) => setPatch((p) => ({ ...p, MaxMemAlloc: m.max, MinMemAlloc: m.min }))}
-                  />
-                </OverrideBlock>
-                <OverrideBlock title={t('Instalación de Java')} enabled={bool('OverrideJavaLocation')} onToggle={(v) => set('OverrideJavaLocation', v)}>
-                  <Field label={t('Elegir Java automáticamente')} hint={t('Havi Hub elige (y descarga si hace falta) la versión de Java correcta para cada versión de Minecraft')}>
-                    <Toggle checked={bool('AutomaticJava')} onChange={(v) => set('AutomaticJava', v)} disabled={!bool('OverrideJavaLocation')} />
-                  </Field>
-                  <div className="row">
-                    <Input className="grow mono" maxLength={LIMITS.path} value={val('JavaPath', '')} placeholder={t('Ruta a java / javaw.exe')} onChange={(e) => set('JavaPath', e.target.value)} disabled={!bool('OverrideJavaLocation') || bool('AutomaticJava')} />
-                    <Button icon="search" disabled={!bool('OverrideJavaLocation')} onClick={async () => setJavas(await call('prism.findJava'))}>
-                      {t('Detectar')}
-                    </Button>
-                    <Button
-                      icon="folderOpen"
-                      disabled={!bool('OverrideJavaLocation')}
-                      onClick={async () => {
-                        const f = await call('app.pickFiles', { filters: platform === 'win32' ? [{ name: 'Java', extensions: ['exe'] }] : undefined });
-                        if (f[0]) set('JavaPath', f[0]);
-                      }}
-                    />
-                  </div>
-                  {javas ? <Select value={val('JavaPath', '')} options={javaOptions} onChange={(v) => set('JavaPath', v)} /> : null}
-                  <Field label={t('Ignorar comprobación de compatibilidad de Java')}>
-                    <Toggle checked={bool('IgnoreJavaCompatibility')} onChange={(v) => set('IgnoreJavaCompatibility', v)} disabled={!bool('OverrideJavaLocation')} />
-                  </Field>
-                </OverrideBlock>
-                <OverrideBlock title={t('Argumentos de la JVM')} enabled={bool('OverrideJavaArgs')} onToggle={(v) => set('OverrideJavaArgs', v)}>
-                  <TextArea className="mono" maxLength={LIMITS.javaArgs} value={val('JvmArgs', gval('JvmArgs', ''))} onChange={(e) => set('JvmArgs', e.target.value)} disabled={!bool('OverrideJavaArgs')} placeholder="-XX:+UseG1GC" />
-                </OverrideBlock>
-              </>
-            ) : null}
+            {section === 'java' ? <JavaFields s={helpers} /> : null}
 
             {section === 'window' ? (
               <OverrideBlock title={t('Tamaño de la ventana')} enabled={bool('OverrideWindow')} onToggle={(v) => set('OverrideWindow', v)}>
@@ -386,14 +357,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   <label className="label">{t('Después de cerrar')}</label>
                   <Input className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                 </OverrideBlock>
-                <OverrideBlock
-                  title={t('Variables de entorno')}
-                  enabled={bool('OverrideEnv')}
-                  onToggle={(v) => set('OverrideEnv', v)}
-                  hint={t('Se pasan al juego al iniciar este perfil. Con "Personalizado", el perfil usa las de aquí en lugar de las globales.')}
-                >
-                  <EnvVarsEditor value={val('Env', gval('Env', '{}'))} onChange={(text) => set('Env', text)} disabled={!bool('OverrideEnv')} />
-                </OverrideBlock>
+                <EnvFields s={helpers} />
               </>
             ) : null}
 

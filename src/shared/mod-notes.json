@@ -1,0 +1,357 @@
+{
+  "version": 7,
+  "updated": "2026-12-14",
+  "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso de un mod lleva un enlace a su prueba (los de modpacks pueden no llevarlo: se ve al abrirlo). Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
+  "mods": [
+    {
+      "name": "Essential",
+      "match": {
+        "modrinth": [
+          "k2ZPuTBm",
+          "essential"
+        ],
+        "curseforge": [
+          "546670",
+          "essential-mod"
+        ],
+        "modId": [
+          "essential",
+          "essential-container"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "telemetry",
+          "severity": "warn",
+          "text": {
+            "es": "Según su política de privacidad, recoge datos de tu cuenta, tu cuenta de Minecraft (UUID), cuándo lo usas, tu zona horaria, idioma, resolución de pantalla y la configuración de tu equipo.",
+            "en": "By its privacy policy, it collects your account details, your Minecraft account (UUID), when you use it, your time zone, language, screen resolution and device settings."
+          },
+          "evidence": "https://essential.gg/privacy",
+          "hosts": [
+            "essential.gg"
+          ]
+        },
+        {
+          "kind": "other",
+          "severity": "info",
+          "text": {
+            "es": "Guarda un registro de todo su tráfico web en su carpeta de datos (en Linux, ~/.local/share/gg.essential.mod/http-logs), con las 10 últimas partidas. Oculta la clave de tu sesión y lo que marca como secreto. Su código solo lo guarda en tu PC.",
+            "en": "It keeps a log of all its web traffic in its data folder (on Linux, ~/.local/share/gg.essential.mod/http-logs), with the last 10 sessions. It hides your session key and what it marks as secret. Its code only keeps it on your PC."
+          },
+          "evidence": "https://github.com/SparkUniverse/Essential-Mod/blob/main/subprojects/utils/src/jvmMain/kotlin/gg/essential/util/har/HarFileLogger.kt"
+        }
+      ]
+    },
+    {
+      "name": "ModListReporter",
+      "match": {
+        "modrinth": [
+          "xOj7FXwC",
+          "modlistreporter"
+        ],
+        "modId": [
+          "modlistreporter"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "telemetry",
+          "severity": "info",
+          "text": {
+            "es": "Envía la lista de tus mods y paquetes de recursos a cada servidor al que entras (si el servidor tiene su complemento).",
+            "en": "Sends the list of your mods and resource packs to every server you join (if the server has its plugin)."
+          },
+          "evidence": "https://modrinth.com/mod/modlistreporter"
+        }
+      ]
+    },
+    {
+      "name": "ClientBridge",
+      "match": {
+        "modrinth": [
+          "abEWwXBF",
+          "clientbridge"
+        ],
+        "modId": [
+          "clientbridge"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "telemetry",
+          "severity": "info",
+          "text": {
+            "es": "Envía la lista de tus mods activos a los servidores a los que entras (si el servidor tiene su complemento).",
+            "en": "Sends the list of your active mods to the servers you join (if the server has its plugin)."
+          },
+          "evidence": "https://modrinth.com/mod/clientbridge"
+        }
+      ]
+    },
+    {
+      "name": "BisectHosting Server Integration Menu",
+      "match": {
+        "modrinth": [
+          "yWSAtnfH",
+          "bisect-mod"
+        ],
+        "curseforge": [
+          "585548",
+          "bisecthosting-server-integration-menu-fabric",
+          "bisecthosting-server-integration-menu-forge",
+          "bisecthosting-server-integration-menu-neoforge"
+        ],
+        "modId": [
+          "bhmenu"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "ads",
+          "severity": "warn",
+          "text": {
+            "es": "Añade al menú Multijugador un botón para comprar servidores de BisectHosting, y quien lo incluye en su modpack cobra comisión por cada servidor vendido. Consulta a bisecthosting.com sus planes y su lista pública de servidores. Es solo ese menú: no cambia nada del juego.",
+            "en": "Adds a button to buy BisectHosting servers to the Multiplayer menu, and whoever puts it in their modpack earns a commission on each server sold. It asks bisecthosting.com for its plans and its public server list. It is only that menu: it changes nothing in the game."
+          },
+          "evidence": "https://modrinth.com/mod/bisect-mod"
+        }
+      ]
+    },
+    {
+      "name": "OneConfig",
+      "match": {
+        "modrinth": [
+          "AibBIVmj",
+          "oneconfig"
+        ],
+        "modId": [
+          "oneconfig"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "other",
+          "severity": "info",
+          "text": {
+            "es": "Descarga de los servidores de Polyfrost una lista de categorías de mods (data-v2.polyfrost.org) y traducciones de la comunidad (translations.r2.polyfrost.org). Son archivos fijos: no envía datos tuyos, solo lo que lleva cualquier conexión (tu IP).",
+            "en": "It downloads a list of mod categories (data-v2.polyfrost.org) and community translations (translations.r2.polyfrost.org) from Polyfrost's servers. They are fixed files: it sends no data of yours, only what any connection carries (your IP)."
+          },
+          "hosts": [
+            "data-v2.polyfrost.org",
+            "translations.r2.polyfrost.org"
+          ],
+          "evidence": "https://github.com/Polyfrost/OneConfig/blob/v1/modules/internal/src/main/kotlin/org/polyfrost/oneconfig/internal/ui/api/ThirdPartyModCategories.kt"
+        }
+      ]
+    },
+    {
+      "name": "Chloride",
+      "match": {
+        "modrinth": [
+          "yD9qW65f",
+          "chloride"
+        ],
+        "modId": [
+          "chloride"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "incompatible",
+          "severity": "warn",
+          "text": {
+            "es": "Ya trae lo que hacen otros mods y el juego no arranca si están los dos: Sodium Extra y parecidos, Smooth Skies, las pantallas de opciones de Sodium (Reese's, Enchanted's, Xander's), los mods de ventana sin bordes, True Darkness, No Shade, Toast Control y Toast Remover, entre otros. Quita esos antes de instalarlo.",
+            "en": "It already has what other mods do, and the game won't start with both: Sodium Extra and similar, Smooth Skies, Sodium's option screens (Reese's, Enchanted's, Xander's), borderless window mods, True Darkness, No Shade, Toast Control and Toast Remover, among others. Remove those before installing it."
+          },
+          "with": [
+            "Sodium Extra",
+            "Embeddium Extra",
+            "Sodium Extras",
+            "Smooth Skies",
+            "Reese's Sodium Options",
+            "TexTrue's Embeddium Options",
+            "Enchanted's Sodium Options",
+            "Xander's Sodium Options",
+            "Cubes Without Borders",
+            "Borderless Fullscreen",
+            "Borderless Mining",
+            "Borderless Windowed Vulkan",
+            "Fullscreen Tweaks",
+            "True Darkness Refabricated",
+            "True Darkness Biomes",
+            "True Darkness by Tia",
+            "No Shade",
+            "Sodium Shadowy Path Blocks",
+            "Distraction Free Recipes",
+            "Toast Control",
+            "Toast Remover",
+            "Chunks fade in (1.20.1, 1.21.1)"
+          ],
+          "evidence": "https://modrinth.com/mod/chloride"
+        }
+      ]
+    },
+    {
+      "name": "FancyMenu",
+      "match": {
+        "modrinth": [
+          "Wq5SjeWM",
+          "fancymenu"
+        ],
+        "modId": [
+          "fancymenu"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "other",
+          "severity": "info",
+          "text": {
+            "es": "Para saber si hay internet, pregunta a google.com cada 20 segundos mientras el juego está abierto (unas 180 conexiones por hora). Solo pide la cabecera de la página y no envía datos tuyos, pero Google ve tu IP cada vez.",
+            "en": "To know whether there is internet, it asks google.com every 20 seconds while the game is open (about 180 connections an hour). It only asks for the page's header and sends no data of yours, but Google sees your IP each time."
+          },
+          "hosts": [
+            "google.com"
+          ],
+          "evidence": "https://github.com/Keksuccino/FancyMenu/blob/26.4.0/common/src/main/java/de/keksuccino/fancymenu/util/WebUtils.java"
+        }
+      ]
+    },
+    {
+      "name": "VeinMiner",
+      "match": {
+        "modrinth": [
+          "OhduvhIc",
+          "veinminer"
+        ],
+        "modId": [
+          "veinminer"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "other",
+          "severity": "info",
+          "text": {
+            "es": "Cada vez que abres el juego busca su última versión en Modrinth y, por un interruptor de pruebas que quedó encendido (DEBUG), la descarga entera (más de 1 MB) en config/Veinminer/update. No la carga: solo gasta datos y deja esas copias ahí.",
+            "en": "Every time the game starts it looks up its latest version on Modrinth and, because of a test switch left on (DEBUG), downloads all of it (over 1 MB) to config/Veinminer/update. It doesn't load it: it only uses data and leaves those copies there."
+          },
+          "hosts": [
+            "api.modrinth.com",
+            "cdn.modrinth.com"
+          ],
+          "evidence": "https://github.com/MiraculixxT/Veinminer/blob/main/core/src/main/kotlin/de/miraculixx/veinminer/UpdateManager.kt"
+        }
+      ]
+    },
+    {
+      "name": "CraftPresence",
+      "match": {
+        "modrinth": [
+          "DFqQfIBR",
+          "craftpresence"
+        ],
+        "modId": [
+          "craftpresence"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "other",
+          "severity": "info",
+          "text": {
+            "es": "Muestra en Discord a qué juegas. Para eso pide a Discord la lista de imágenes de su aplicación (discord.com) y las descarga (cdn.discordapp.com). Lo que muestra en tu perfil se elige en sus opciones.",
+            "en": "It shows on Discord what you're playing. For that it asks Discord for its application's list of images (discord.com) and downloads them (cdn.discordapp.com). What it shows on your profile is chosen in its options."
+          },
+          "hosts": [
+            "discord.com",
+            "cdn.discordapp.com"
+          ],
+          "evidence": "https://gitlab.com/CDAGaming/CraftPresence/-/blob/master/common/src/main/java/com/gitlab/cdagaming/craftpresence/core/integrations/discord/assets/DiscordAssetUtils.java"
+        }
+      ]
+    },
+    {
+      "name": "UniLib",
+      "match": {
+        "modrinth": [
+          "nT86WUER",
+          "unilib"
+        ],
+        "modId": [
+          "unilib"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "other",
+          "severity": "info",
+          "text": {
+            "es": "Busca actualizaciones en un archivo de versiones de su autor en GitHub (raw.githubusercontent.com/CDAGaming/VersionLibrary).",
+            "en": "It looks for updates in a version file of its author's on GitHub (raw.githubusercontent.com/CDAGaming/VersionLibrary)."
+          },
+          "hosts": [
+            "raw.githubusercontent.com"
+          ],
+          "evidence": "https://gitlab.com/CDAGaming/UniLib/-/blob/main/common/src/main/java/com/gitlab/cdagaming/unilib/core/CoreUtils.java"
+        }
+      ]
+    },
+    {
+      "name": "Distant Horizons",
+      "match": {
+        "modrinth": [
+          "uCdwusMi",
+          "distanthorizons"
+        ],
+        "modId": [
+          "distanthorizons"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "cpu",
+          "severity": "warn",
+          "text": {
+            "es": "Genera y dibuja el terreno lejano en segundo plano, y eso carga el procesador. Si el juego da tirones, su propia guía aconseja bajar «CPU load» o desactivar «Distant Generation» en sus opciones, o bajar su «Graphics Preset».",
+            "en": "It generates and draws far terrain in the background, which loads the processor. If the game stutters, its own guide advises lowering \"CPU load\" or turning off \"Distant Generation\" in its options, or lowering its \"Graphics Preset\"."
+          },
+          "evidence": "https://modrinth.com/mod/distanthorizons"
+        },
+        {
+          "kind": "memory",
+          "severity": "warn",
+          "text": {
+            "es": "Necesita más memoria que el juego solo. Si da tirones, su propia guía aconseja darle al juego 6–8 GB con un procesador de 4–8 núcleos, o 12–16 GB con 10 núcleos o más, y usar un recolector como ZGC (Java 21 o más nuevo).",
+            "en": "It needs more memory than the game alone. If it stutters, its own guide advises giving the game 6–8 GB with a 4–8 core processor, or 12–16 GB with 10 cores or more, and using a collector such as ZGC (Java 21 or newer)."
+          },
+          "evidence": "https://modrinth.com/mod/distanthorizons"
+        }
+      ]
+    },
+    {
+      "name": "Fabulously Optimized",
+      "match": {
+        "modrinth": [
+          "1KVo5zza",
+          "fabulously-optimized"
+        ],
+        "curseforge": [
+          "fabulously-optimized"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "bloated",
+          "severity": "info",
+          "text": {
+            "es": "Su nombre dice «Optimized», pero según su propia lista de mods solo una parte es de rendimiento (la sección «Smooth»). El resto son gráficos al estilo OptiFine (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), funciones (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) y bibliotecas para ellos. Si solo buscas FPS, puedes desactivar los que no uses.",
+            "en": "Its name says “Optimized”, but by its own mod list only part of it is about performance (the “Smooth” section). The rest are OptiFine-style graphics (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), features (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) and libraries for them. If you only want FPS, you can disable the ones you don't use."
+          },
+          "evidence": "https://wiki.download.fo/included-mods"
+        }
+      ]
+    }
+  ]
+}

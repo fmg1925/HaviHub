@@ -1,0 +1,191 @@
+// A profile passed to another computer on the same network
+// (src/main/app/lan.js): one Havi Hub shares it with a 6-digit code, the
+// other lists what is shared nearby, types the code and imports it.
+import { useEffect, useState } from 'react';
+import { Modal } from '../components/Modal.jsx';
+import { Button, Checkbox, Empty, Input, Progress, Spinner } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import { call, on } from '../lib/api.js';
+import { t } from '../lib/i18n.js';
+import { formatSize } from '../lib/format.js';
+import { useApp } from '../lib/store.jsx';
+import * as actions from '../lib/actions.js';
+
+export function LanShareDialog({ instance, onResolve }) {
+  const app = useApp();
+  const [status, setStatus] = useState(null);
+  const [worlds, setWorlds] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    call('lan.shareStatus').then((s) => setStatus(s && s.id === instance.id ? s : null), () => {});
+    return on('lan:share', (s) => setStatus(s && s.id === instance.id ? s : null));
+  }, [instance.id]);
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      setStatus(await call('lan.share', instance.id, { includeWorlds: worlds }));
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stop = async () => {
+    await call('lan.stopShare').catch(() => {});
+    setStatus(null);
+  };
+  const minutes = status ? Math.max(0, Math.round((status.endsAt - Date.now()) / 60000)) : 0;
+
+  return (
+    <Modal
+      title={t('Compartir {name} en la red local', { name: instance.name })}
+      icon="share"
+      width={520}
+      onClose={() => onResolve(null)}
+      footer={
+        status ? (
+          <>
+            <Button variant="ghost" onClick={() => onResolve(null)}>
+              {t('Seguir compartiendo en segundo plano')}
+            </Button>
+            <Button variant="danger" onClick={stop}>
+              {t('Dejar de compartir')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={() => onResolve(null)}>
+              {t('Cancelar')}
+            </Button>
+            <Button variant="primary" loading={busy} disabled={busy} onClick={start}>
+              {t('Compartir')}
+            </Button>
+          </>
+        )
+      }
+    >
+      {!status ? (
+        <div className="stack">
+          <p>{t('Otro equipo con Havi Hub en tu misma red (tu casa, una LAN party) podrá recibir este perfil con sus mods y ajustes. Le darás un código de 6 cifras.')}</p>
+          <p className="muted">{t('Se envía sin los datos de este equipo (comandos, Java, variables) y sin cifrar: compártelo solo en redes en las que confíes.')}</p>
+          <Checkbox checked={worlds} onChange={setWorlds} label={t('Incluir los mundos')} />
+        </div>
+      ) : status.preparing ? (
+        <div className="stack">
+          <p>{t('Preparando el perfil…')}</p>
+          <Progress indeterminate />
+        </div>
+      ) : (
+        <div className="stack lan-share">
+          <p>{t('En el otro equipo, abre Havi Hub → Biblioteca → Importar → «Desde la red local», elige este perfil y escribe el código:')}</p>
+          <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
+          <p className="muted">
+            {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
+          </p>
+          {status.wrong ? <p className="bench-note bench-warn">{t('Alguien escribió un código incorrecto {n} veces. Con 10, se deja de compartir.', { n: status.wrong })}</p> : null}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export function LanReceiveDialog({ onResolve }) {
+  const app = useApp();
+  const [found, setFound] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    call('lan.listen')
+      .then((l) => alive && setFound(l))
+      .catch((e) => {
+        app.showError(e);
+        if (alive) setFound([]);
+      });
+    const timer = setInterval(() => call('lan.found').then((l) => alive && setFound(l), () => {}), 2000);
+    const off1 = on('lan:found', (l) => alive && setFound(l));
+    const off2 = on('lan:progress', (p) => alive && setProgress(p));
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      off1();
+      off2();
+      call('lan.stopListening').catch(() => {});
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const receive = async () => {
+    setBusy(true);
+    let file = null;
+    try {
+      const r = await call('lan.receive', pick, code.replace(/\s/g, ''));
+      file = r.path;
+      const done = await actions.importArchive(app, { path: file });
+      if (done) {
+        onResolve(done);
+        app.navigate({ page: 'instance', id: done.id, tab: 'content', sub: 'mods' });
+      }
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      if (file) call('lan.discard', file).catch(() => {});
+      setBusy(false);
+      setProgress(null);
+    }
+  };
+
+  const chosen = (found || []).find((f) => f.key === pick);
+  return (
+    <Modal
+      title={t('Recibir un perfil de la red local')}
+      icon="download"
+      width={560}
+      onClose={() => onResolve(null)}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onResolve(null)}>
+            {t('Cancelar')}
+          </Button>
+          <Button variant="primary" loading={busy} disabled={busy || !chosen || code.replace(/\s/g, '').length !== 6} onClick={receive}>
+            {t('Recibir')}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        <p className="muted">{t('Los perfiles que otros equipos con Havi Hub comparten en tu red aparecen aquí.')}</p>
+        {found === null ? (
+          <Spinner />
+        ) : !found.length ? (
+          <Empty icon="share" title={t('Buscando…')} text={t('En el otro equipo: ⋮ en el perfil → «Compartir en la red local». Si no aparece, revisa que los dos estéis en la misma red y que el cortafuegos deje pasar a Havi Hub.')} />
+        ) : (
+          <ul className="lan-list">
+            {found.map((f) => (
+              <li key={f.key} className={pick === f.key ? 'active' : ''} onClick={() => setPick(f.key)}>
+                <Icon name="cube" size={22} />
+                <div>
+                  <b>{f.name}</b>
+                  <small className="muted">
+                    {[f.mc, f.loader].filter(Boolean).join(' · ')} · {formatSize(f.size)} · {t('desde {pc}', { pc: f.from || f.address })}
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {chosen ? (
+          <label className="stack">
+            <span className="label">{t('Código que muestra el otro equipo')}</span>
+            <Input value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
+          </label>
+        ) : null}
+        {progress && progress.total ? <Progress value={progress.got / progress.total} /> : null}
+      </div>
+    </Modal>
+  );
+}

@@ -9,6 +9,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import { SafeImg } from '../lib/images.jsx';
+import ModNotes, { ModsNotesSummary } from '../components/ModNotes.jsx';
 
 const FOLDERS = () => [
   { id: 'mods', label: t('Mods'), icon: 'puzzle' },
@@ -100,6 +101,7 @@ export default function ModpackContentDialog({ project, versionId, onResolve }) 
             </div>
             <span className="muted small">{t('{n} de {total} elegidos', { n: kept, total })}</span>
           </div>
+          <ModsNotesSummary items={data.entries} title={t('Avisos de los mods de {name}', { name: project.title })} className="mp-content-notes" />
           <div className="mp-content-list">
             {groups.map((g) => {
               const allOn = g.all.every((e) => !off.has(e.key));
@@ -120,6 +122,7 @@ export default function ModpackContentDialog({ project, versionId, onResolve }) 
                         <strong title={e.name}>{e.name}</strong>
                         <small title={e.file}>{e.file}</small>
                       </span>
+                      <ModNotes item={e} title={e.name} compact />
                       {e.optional ? <span className="mp-badge">{t('Opcional')}</span> : null}
                       {e.size ? <span className="mp-size muted small">{formatSize(e.size)}</span> : null}
                     </label>

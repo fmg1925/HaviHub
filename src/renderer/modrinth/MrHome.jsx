@@ -3,6 +3,7 @@
 // sort, grouping and drag & drop between groups.
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, useMenu } from '../components/Menu.jsx';
 import InstanceImage, { LoaderIcon, GeneratedIcon } from '../components/InstanceImage.jsx';
@@ -157,6 +158,7 @@ function PopularPacks() {
               <small>
                 <Icon name="download" size={14} />
                 {formatCount(p.downloads)}
+                <ModNotes item={p} compact />
               </small>
             </span>
             <button
@@ -405,6 +407,7 @@ export default function MrHome() {
           <Popover anchor={importMenu.anchor} open={importMenu.open} onClose={importMenu.close} align="right" className="menu mr-pop">
             <MenuItem icon="cube" label={t('Desde otro launcher…')} hint={t('CurseForge, Modrinth o Prism Launcher')} onClick={() => (importMenu.close(), app.openDialog(ImportLaunchersDialog, {}))} />
             <MenuItem icon="box" label={t('Desde un archivo (.zip / .mrpack)…')} onClick={() => (importMenu.close(), importArchive())} />
+            <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro equipo con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
           </Popover>
         </div>
         {!instancesLoaded ? (

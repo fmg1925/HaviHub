@@ -78,6 +78,17 @@ public final class Agent implements Runnable {
   public static void premain(String args, Instrumentation inst) {
     String run = args == null ? "" : args.replaceAll("[^A-Za-z0-9_-]", "");
     if (run.isEmpty()) return;
+    // what each mod does (Havi Hub's "Actividad"): only in the game Havi Hub
+    // asked it for, and only where Java has JFR streaming (14 and newer; the
+    // class is built for it, so an older Java can't even load it)
+    File monitor = new File(new File(System.getProperty("user.dir"), "havihub-benchmark"), run + ".monitor");
+    if (monitor.isFile()) {
+      try {
+        Class.forName("havihub.bench.Monitor").getMethod("start", String.class, File.class).invoke(null, run, monitor.getParentFile());
+      } catch (Throwable e) {
+        // an older Java: nothing recorded
+      }
+    }
     Thread t = new Thread(new Agent(inst, run), "Havi Hub benchmark");
     t.setDaemon(true);
     t.setPriority(Thread.MIN_PRIORITY);
@@ -123,6 +134,7 @@ public final class Agent implements Runnable {
       // run's control file): the engine keeps the same environment for the
       // next games it starts, and in those the agent does nothing
       dir = new File(System.getProperty("user.dir"), "havihub-benchmark");
+      // (a game started only to record what its mods do has no control file)
       if (!new File(dir, run + ".control").isFile()) return false;
       setPhase("waiting-world");
     }
@@ -147,8 +159,11 @@ public final class Agent implements Runnable {
       finish("stopped");
       return true;
     }
+    // menu: the game counts as started once it draws (the title screen is
+    // enough: Havi Hub's search for a mod that breaks the game, app/lab.js)
+    boolean menu = "menu".equals(mode);
     if ("waiting-world".equals(phase) || "waiting-start".equals(phase)) {
-      boolean go = "manual".equals(mode) ? start : inWorld && fps >= 0;
+      boolean go = "manual".equals(mode) ? start : menu ? fps > 0 : inWorld && fps >= 0;
       if (go) setPhase(warmup > 0 ? "warmup" : "measuring");
       else if ("manual".equals(mode)) phase = "waiting-start";
     } else if ("warmup".equals(phase)) {

@@ -10,7 +10,8 @@ const accounts = require('./accounts');
 const platforms = require('./platforms');
 const home = require('./home');
 const bench = require('./bench');
+const safety = require('./safety');
 
-const api = Object.assign({}, app, data, instances, content, worlds, logs, accounts, platforms, home, bench);
+const api = Object.assign({}, app, data, instances, content, worlds, logs, accounts, platforms, home, bench, safety);
 
 module.exports = { api };

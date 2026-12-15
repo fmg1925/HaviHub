@@ -10,15 +10,48 @@ import WorldsTab, { MODE_LABEL } from './instance/WorldsTab.jsx';
 import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
 import BenchTab from './instance/BenchTab.jsx';
+import HistoryTab from './instance/HistoryTab.jsx';
+import SafetyTab from './instance/SafetyTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import { instanceSubtitle } from './Library.jsx';
 import { useApp } from '../lib/store.jsx';
-import { call } from '../lib/api.js';
+import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatDate, formatPlaytime, maskIp } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
+import ModNotes, { ModsNotesSummary, ProposeModNoteDialog } from '../components/ModNotes.jsx';
+
+// the modpack a profile was installed from, as a project of its platform
+const packOf = (instance) => (instance.managed && instance.managed.id ? { name: instance.managed.name || instance.name, source: instance.managed.type === 'flame' ? 'curseforge' : 'modrinth', id: instance.managed.id } : null);
+
+// Havi Hub's notes about the profile: its modpack's own, and its mods' (by
+// kind); in both layouts' profile header (MrInstance.jsx too)
+export function ProfileNotes({ instance }) {
+  const app = useApp();
+  const [items, setItems] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      call('content.list', instance.id, 'mods')
+        .then((r) => alive && setItems((r.items || []).filter((i) => !i.isDir && i.enabled !== false)))
+        .catch(() => alive && setItems([]));
+    load();
+    const off = on('modreview:changed', load);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [instance.id, app.contentVersion]);
+  const pack = packOf(instance);
+  return (
+    <div className="inst-header-notes">
+      {pack ? <ModNotes item={pack} title={pack.name} /> : null}
+      {items ? <ModsNotesSummary items={items} title={t('Avisos de los mods de {name}', { name: instance.name })} /> : null}
+    </div>
+  );
+}
 
 const SUB_TYPE = { mods: 'mod', datapacks: 'datapack', resourcepacks: 'resourcepack', shaderpacks: 'shader', worlds: 'world' };
 
@@ -32,6 +65,14 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
     <Popover anchor={anchor} open={open} onClose={onClose} align="right" className="menu kebab-menu">
       <MenuItem icon="puzzle" label={t('Agregar contenido')} onClick={go(() => app.navigate({ page: 'browse', type: 'mod', instanceId: instance.id }))} />
       {instance.managed && instance.managed.id ? <MenuItem icon="download" label={t('Actualizar modpack…')} onClick={go(() => actions.updateModpack(app, instance))} /> : null}
+      {packOf(instance) ? (
+        <MenuItem
+          icon="compass"
+          label={packOf(instance).source === 'curseforge' ? t('Ver el modpack en CurseForge') : t('Ver el modpack en Modrinth')}
+          onClick={go(() => app.navigate({ page: 'project', source: packOf(instance).source, id: packOf(instance).id }))}
+        />
+      ) : null}
+      {packOf(instance) ? <MenuItem icon="tag" label={t('Proponer un aviso para el modpack…')} onClick={go(() => app.openDialog(ProposeModNoteDialog, { item: packOf(instance), pack: true }))} /> : null}
       <MenuItem icon="shareBox" label={t('Crear acceso directo')} onClick={go(() => actions.createShortcut(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={go(() => call('instances.openFolder', instance.id))} />
@@ -41,6 +82,7 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
       <MenuItem icon="clone" label={t('Clonar como…')} onClick={go(() => actions.cloneInstance(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="share" label={t('Compartir perfil')} onClick={go(() => actions.shareInstance(app, instance))} />
+      <MenuItem icon="share" label={t('Compartir en la red local')} onClick={go(() => actions.shareOnLan(app, instance))} />
       <MenuItem icon="wrench" label={t('Reparar perfil')} onClick={go(() => actions.repairInstance(app, instance))} />
       <MenuItem icon="trash" label={t('Eliminar perfil')} onClick={go(() => actions.deleteInstance(app, instance))} />
     </Popover>
@@ -114,6 +156,7 @@ export default function InstancePage() {
             <div className="inst-header-titles">
               <h1 title={instance.name}>{instance.name}</h1>
               <span className="inst-header-sub">{instanceSubtitle(instance)}</span>
+              <ProfileNotes instance={instance} />
             </div>
             <button ref={kebab.anchor} className={`icon-btn kebab ${kebab.open ? 'active' : ''}`} onClick={kebab.toggle} data-tip={t('Más opciones')} aria-label={t('Más opciones')}>
               <Icon name="more" size={32} />
@@ -179,6 +222,8 @@ export default function InstancePage() {
             { value: 'logs', label: t('Logs') },
             { value: 'screenshots', label: t('Capturas') },
             { value: 'bench', label: t('Rendimiento') },
+            { value: 'history', label: t('Historial') },
+            { value: 'safety', label: t('Seguridad') },
           ]}
         />
         <Button variant="secondary" size="lg" icon="plus" iconSize={28} className="add-content" onClick={() => app.navigate({ page: 'browse', type: SUB_TYPE[sub] || 'mod', instanceId: instance.id })}>
@@ -215,7 +260,9 @@ export default function InstancePage() {
       {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
       {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
       {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
-      {tab === 'bench' ? <BenchTab instance={instance} /> : null}
+      {tab === 'bench' ? <BenchTab instance={instance} lab={route.lab} /> : null}
+      {tab === 'history' ? <HistoryTab instance={instance} /> : null}
+      {tab === 'safety' ? <SafetyTab instance={instance} /> : null}
     </div>
   );
 }

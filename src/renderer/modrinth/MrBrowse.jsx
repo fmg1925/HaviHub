@@ -4,6 +4,7 @@
 // (see shared/compat.js).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
+import ModNotes from '../components/ModNotes.jsx';
 import { Checkbox, Spinner, Toggle, Pills, useDebounced, envInfo } from '../components/ui.jsx';
 import { Popover, MenuItem, useMenu } from '../components/Menu.jsx';
 import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
@@ -96,6 +97,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
       </div>
       <div className="mr-result-tags">
         <BrandLogo brand={p.source} size={16} />
+        <ModNotes item={p} />
         {env ? (
           // where it goes: in the game, on the server, or on both (like Modrinth's own list)
           <span className="mr-tag env" data-tip={env.tip}>

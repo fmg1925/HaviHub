@@ -73,8 +73,15 @@ static wchar_t *g_mic[MAX_OFF];
 static int g_micCount;
 static wchar_t *g_cam[MAX_OFF];
 static int g_camCount;
+// profiles with a network of their own (Opciones del perfil): with it, without it
+static wchar_t *g_netOn[MAX_OFF];
+static int g_netOnCount;
+static wchar_t *g_netOff[MAX_OFF];
+static int g_netOffCount;
 static wchar_t g_name[128] = L"HaviHub.GameSandbox";  // at most 40 characters
 static BOOL g_net = TRUE;
+// limits for the game's memory, processes and processor (policy "limits\t1")
+static BOOL g_limits = FALSE;
 
 // Messages go to the engine's log (our standard error)
 static void say(const wchar_t *fmt, ...) {
@@ -103,6 +110,60 @@ static void addGrant(const wchar_t *p, BOOL write) {
   g_grants[g_grantCount].path = dupw(p, wcslen(p));
   g_grants[g_grantCount].write = write;
   g_grantCount++;
+}
+
+// ---------------------------------------------------------------- limits
+// The most Java may use, in MB, from its -Xmx (the last one counts, as for
+// Java), or 0 when it has none
+static unsigned long long heapMB(int argc, wchar_t **argv, int first) {
+  unsigned long long mb = 0;
+  for (int i = first; i < argc; i++) {
+    const wchar_t *a = argv[i];
+    if (wcsncmp(a, L"-Xmx", 4)) continue;
+    wchar_t *end = NULL;
+    unsigned long long n = wcstoull(a + 4, &end, 10);
+    if (!end || end == a + 4) continue;
+    if (*end == L'g' || *end == L'G') n *= 1024;
+    else if (*end == L'k' || *end == L'K') n /= 1024;
+    else if (*end == 0) n /= 1024 * 1024;
+    else if (*end != L'm' && *end != L'M') continue;
+    mb = n;
+  }
+  return mb;
+}
+
+// What the game may use at most, so that a mod gone wrong (or a miner) can't
+// take the whole computer: memory (Java's heap and half again, plus 2 GB for
+// the rest of Java, the mods' own and the graphics driver's; at most what
+// the computer has), 256 programs at once, and all the processor but one
+// core (on a computer with 3 or more). Past the memory, the game's request
+// for more fails, as when the computer runs out.
+static void limitJob(HANDLE job, JOBOBJECT_EXTENDED_LIMIT_INFORMATION *lim, int argc, wchar_t **argv, int first) {
+  MEMORYSTATUSEX ms;
+  ZeroMemory(&ms, sizeof(ms));
+  ms.dwLength = sizeof(ms);
+  unsigned long long totalMB = GlobalMemoryStatusEx(&ms) ? ms.ullTotalPhys / (1024 * 1024) : 0;
+  unsigned long long heap = heapMB(argc, argv, first);
+  unsigned long long mem = heap ? heap * 3 / 2 + 2048 : totalMB * 9 / 10;
+  if (totalMB && mem > totalMB * 95 / 100) mem = totalMB * 95 / 100;
+  if (mem >= 1024) {
+    lim->BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+    lim->JobMemoryLimit = (SIZE_T)(mem * 1024 * 1024);
+  }
+  lim->BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+  lim->BasicLimitInformation.ActiveProcessLimit = 256;
+  DWORD cpus = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+  unsigned long cpuPct = 0;
+  if (cpus >= 3) {
+    JOBOBJECT_CPU_RATE_CONTROL_INFORMATION rate;
+    ZeroMemory(&rate, sizeof(rate));
+    rate.ControlFlags = JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
+    // in hundredths of a percent of the whole computer
+    rate.CpuRate = (cpus - 1) * 10000 / cpus;
+    if (SetInformationJobObject(job, JobObjectCpuRateControlInformation, &rate, sizeof(rate))) cpuPct = (cpus - 1) * 100;
+  }
+  if (cpuPct) say(L"Havi Hub: the game may use up to %llu MB of memory, 256 programs and %lu%% of the processor.", mem, cpuPct);
+  else say(L"Havi Hub: the game may use up to %llu MB of memory and 256 programs.", mem);
 }
 
 // ---------------------------------------------------------------- policy
@@ -136,11 +197,14 @@ static BOOL readPolicy(const wchar_t *file) {
       const wchar_t *v = tab + 1;
       if (!wcscmp(line, L"name") && *v && wcslen(v) <= 40) wcscpy(g_name, v);
       else if (!wcscmp(line, L"net")) g_net = (*v == L'1');
+      else if (!wcscmp(line, L"limits")) g_limits = (*v == L'1');
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
       else if (!wcscmp(line, L"off") && g_offCount < MAX_OFF) g_off[g_offCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"mic") && g_micCount < MAX_OFF) g_mic[g_micCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"cam") && g_camCount < MAX_OFF) g_cam[g_camCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"neton") && g_netOnCount < MAX_OFF) g_netOn[g_netOnCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"netoff") && g_netOffCount < MAX_OFF) g_netOff[g_netOffCount++] = dupw(v, wcslen(v));
     }
     line = next;
   }
@@ -1225,6 +1289,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       if (!wcscmp(instId, g_mic[i])) useMic = TRUE;
     for (int i = 0; i < g_camCount; i++)
       if (!wcscmp(instId, g_cam[i])) useCam = TRUE;
+    // the profile's own network, instead of the general one
+    for (int i = 0; i < g_netOnCount; i++)
+      if (!wcscmp(instId, g_netOn[i])) g_net = TRUE;
+    for (int i = 0; i < g_netOffCount; i++)
+      if (!wcscmp(instId, g_netOff[i])) g_net = FALSE;
   }
 
   wchar_t *cmd = (wchar_t *)calloc(65536, sizeof(wchar_t));
@@ -1438,7 +1507,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
     ZeroMemory(&lim, sizeof(lim));
     lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof(lim));
+    if (isolate && g_limits) limitJob(job, &lim, argc, argv, first);
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof(lim)) && (lim.BasicLimitInformation.LimitFlags & ~JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)) {
+      // (the limits refused: the game still ends with this program)
+      say(L"Havi Hub: the game's limits could not be set (%lu).", GetLastError());
+      lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      SetInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof(lim));
+    }
     // the programs the game starts are announced here (see checkChild)
     if (isolate) {
       port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);

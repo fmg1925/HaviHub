@@ -161,7 +161,8 @@ Viene activado en todos los perfiles; no tienes que hacer nada. Para ver o cambi
 
 1. Abre **Ajustes → Privacidad → Aislamiento del juego**.
 2. Cambia lo que necesites:
-   - **Permitir la conexión a internet** (activado): sin internet no puedes entrar a servidores ni cargar skins.
+   - **Red** (Internet completo): con **Solo servidores y LAN, sin páginas web** (solo Linux), el juego entra a servidores y partidas LAN, pero un mod no puede descargar nada ni enviar tus datos a un sitio web; lo de Minecraft (iniciar sesión en servidores, skins, Realms) pasa solo hacia Mojang y Microsoft. Si un servidor o un mod pide otra web (el paquete de recursos de un servidor, una skin), Havi Hub te pregunta: **Bloquear**, **Permitir esta vez** o **Permitir siempre en este perfil**; sin respuesta en un minuto, se bloquea. Lo permitido y lo pedido está en la pestaña **Seguridad** del perfil. Necesita Linux 6.7 o más nuevo y Python 3. Con **Sin red** no puedes entrar a servidores ni cargar skins. Esta es la red de todos los perfiles; uno puede tener la suya en **⋮ → Opciones del perfil → Al iniciar → Red** (por ejemplo, internet completo para un perfil vanilla y sin red para un modpack que no conoces), y la pestaña **Seguridad** del perfil muestra cuál usa.
+   - **Limitar la memoria, los procesos y el procesador del juego** (activado): un mod que falla o un minero de criptomonedas no deja al resto del PC sin memoria ni procesador. El juego puede usar la memoria que le das a Java, la mitad más y 2 GB extra (para lo que Java usa fuera de su memoria), todo el procesador menos un núcleo (si tienes 3 o más) y hasta 4096 procesos e hilos en Linux o 256 procesos en Windows. En Linux usa systemd; si no lo hay, la consola del juego lo avisa y el juego se abre sin límites.
    - **Permitir leer la carpeta Descargas** (desactivado, solo lectura): actívalo si quieres instalar mapas, paquetes de recursos o schematics desde ahí. Viene apagado porque en Descargas suele haber documentos personales.
    - **Otras carpetas permitidas**: si un mod necesita leer (o escribir) archivos fuera de su perfil. Las carpetas de Havi Hub, con tus cuentas y ajustes, no se pueden agregar (tampoco con un acceso directo o enlace que lleve a ellas).
 3. **Micrófono, cámara y lo demás del PC**: el juego aislado no tiene acceso al micrófono, a la cámara, a los dispositivos USB ni a los datos de tus discos y de tu equipo. Cada perfil puede dar uno de ellos por separado en **Opciones del perfil → Al iniciar**; antes de darlo, Havi Hub te muestra todo lo que podría hacer con él un mod malicioso. En Windows se pueden dar el micrófono y la cámara; en Linux también los dispositivos USB, los discos, la pantalla y el portapapeles, y la identidad del PC.
@@ -169,13 +170,20 @@ Viene activado en todos los perfiles; no tienes que hacer nada. Para ver o cambi
    - **Otros mods**: si instalas un mod que usa algo bloqueado (por ejemplo, uno que muestra tu cámara), Havi Hub te avisa al instalarlo y antes de abrir el juego: puedes permitirlo, viendo antes sus riesgos, o dejarlo bloqueado (esa parte del mod no funcionará).
 4. Si un mod no funciona aislado y confías en él, abre solo ese perfil sin aislamiento: **Opciones del perfil → Al iniciar → Aislar el juego del resto del PC**.
 
+Con el aislamiento, el juego tampoco puede:
+
+- cargar en Java código que no es un mod (`-javaagent`, `-agentpath`, `-agentlib`, `-Xbootclasspath`), ni en los argumentos de Java ni en las variables `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` o `JDK_JAVA_OPTIONS`: si un perfil los tiene, no se abre aislado y Havi Hub te dice dónde quitarlos. Las opciones de Java te avisan al escribirlos. Havi Hub no confía en el Security Manager de Java: está obsoleto desde Java 17 y ya no existe en Java 24;
+- recibir las claves de otros servicios que haya en tus variables de entorno (las que tienen `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY` o similares en el nombre, y el agente de SSH);
+- (Linux) depurar ni leer la memoria de otros procesos, montar sistemas de archivos, crear sus propios espacios aislados, cargar módulos del kernel, escribir en tu terminal ni usar otras llamadas al sistema que un juego no necesita (un filtro *seccomp*). Corre sin privilegios (*no_new_privs*, sin *capabilities*) y no ve los demás procesos de tu PC.
+
 Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo que podría hacer un mod malicioso: robar tus cuentas y contraseñas, vaciar billeteras de criptomonedas, cifrar tus archivos o instalar programas que se abren solos. Lo mejor es dejarlo activado y, si hace falta, quitarlo solo al perfil que lo necesita.
 
 > **Linux**: hace falta **bubblewrap**. El paquete `.deb` lo instala solo; con el AppImage, instálalo con el gestor de tu distribución: `sudo apt install bubblewrap` (Ubuntu, Debian, Mint, Pop!_OS), `sudo pacman -S bubblewrap` (Arch, CachyOS, Manjaro, EndeavourOS, SteamOS), `sudo dnf install bubblewrap` (Fedora, Nobara; en Bazzite y otros atómicos ya viene) o `sudo zypper install bubblewrap` (openSUSE). Si falta, Havi Hub te dice el comando de tu sistema. Si tu sistema no permite los espacios de nombres de usuario (algunos Debian o Ubuntu con AppArmor estricto), Havi Hub lo avisa al abrir el juego. Lo que el aislamiento de Linux no alcanza a cerrar:
 > - **Pantalla (X11 y Xwayland)**: Minecraft necesita la pantalla, y con X11 un programa con acceso a ella puede ver lo que escribes en otras ventanas y también escribir en ellas (por ejemplo, en una terminal abierta). En Wayland, Minecraft suele usar Xwayland, así que lo mismo vale para las demás apps que corren con Xwayland. Si te preocupa, no dejes terminales abiertas mientras juegas con mods que no conoces.
 > - **Wayland**: en escritorios que lo permiten (como Hyprland: los que tienen *security-context-v1*), el juego se conecta como programa aislado: no puede leer el portapapeles en segundo plano, capturar la pantalla ni escribir en otras ventanas. Si tu escritorio no lo permite, la consola del juego lo avisa. Hace falta Python 3 (viene en casi todas las distribuciones).
 > - **Lo que el juego ve del PC**: solo tu usuario (no los demás), un identificador de equipo inventado, y nada de los discos, la swap, las memorias USB, el teléfono, las tarjetas de red ni el modelo del equipo (salvo lo que le permitas a ese perfil).
-> - **Red**: con internet permitido, el juego comparte la red de tu PC, así que también llega a servicios abiertos en tu mismo PC (localhost) y, en algunas distribuciones, al bus de sesión (D-Bus). Si un perfil no necesita internet, desactívalo en **Permitir la conexión a internet**: así queda cerrado todo eso.
+> - **Red**: con internet (completo o solo servidores y LAN), el juego comparte la red de tu PC, así que también llega a servicios abiertos en tu mismo PC (localhost) y, en algunas distribuciones, al bus de sesión (D-Bus). Si un perfil no necesita internet, elige **Sin red**: así queda cerrado todo eso.
+> - **Solo servidores y LAN**: cierra las conexiones TCP a los puertos de la web (80, 443, 8080 y otros) salvo hacia Mojang y Microsoft. No alcanza al tráfico UDP (como DNS o QUIC) ni a un sitio que use el mismo puerto que un servidor de Minecraft: frena a un mod que descarga o sube cosas por la web, no a uno hecho para saltárselo.
 > - **Sonido**: con PipeWire (lo normal hoy), cada juego tiene su propio servidor de sonido, que no graba (salvo si el perfil tiene el micrófono) ni carga módulos. Sin PipeWire, el juego usa el servidor de sonido de tu escritorio tal cual, micrófono incluido.
 
 > **Windows**: un juego aislado no puede conectarse a un servidor abierto en tu mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro).
@@ -190,10 +198,14 @@ Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo 
 
 La pestaña **Rendimiento** de un perfil mide cómo anda el juego, para comparar: dos modpacks, un mod más o uno menos, dos versiones de Java (por ejemplo **OpenJDK 25** contra **GraalVM 25**), otros ajustes de video o de memoria.
 
+Hay dos pruebas. La **Estándar** es igual en todos los perfiles: Havi Hub crea un mundo nuevo con una semilla fija, de día y sin lluvia, y la cámara vuela en modo espectador hacia el este generando terreno nuevo todo el tiempo. La semilla se eligió para que la ruta vaya sobre tierra (bosques, llanuras y colinas, casi sin mar) en las dos formas de generar el mundo: la de 1.14 a 1.17 y la de 1.18 en adelante (comprobada hasta la 1.21.4). Arriba, fuera de la vista, un corral con 150 animales le da al servidor el mismo trabajo cada vez. Calienta 10 s y mide 60 s; después cierra el juego y borra el mundo. Necesita Minecraft 1.14 o más nuevo, y los mods que cambian la generación del mundo (Biomes O' Plenty, Terralith…) cambian también el terreno. La **Libre** mide lo que hagas tú:
+
 1. Cierra los juegos que tengas abiertos (la medición abre el juego desde cero).
 2. Elige cuándo empieza: **Al entrar en un mundo** (de un jugador: mide también los TPS, y para si sales) o **Cuando yo diga** (con el botón **Empezar ahora**; sirve también en un servidor, pero ahí solo hay FPS).
 3. Elige el **calentamiento** (segundos sin medir mientras el mundo termina de cargar), la **duración** y, si quieres, un **nombre** («GraalVM 25», «sin Sodium»…). Pulsa **Medir**.
 4. Juega o quédate quieto mientras mide; para comparar, haz siempre lo mismo (el mismo mundo, el mismo lugar, sin moverte, por ejemplo). Al terminar, el resultado aparece en la lista. **Terminar y guardar** corta antes y guarda lo medido.
+
+Para comparar Javas, memoria, argumentos o variables no hace falta salir de la pestaña. La tarjeta **Java, memoria, argumentos y variables** muestra en una línea lo que usa el perfil ahora, y **Cambiar** abre los mismos campos que **Opciones del perfil**: memoria, instalación de Java (con **Detectar**), argumentos de la JVM y variables de entorno. **Guardar** los deja puestos para la próxima medición. Mientras se mide no se pueden cambiar.
 
 Cada resultado guarda los FPS (media, mediana, mínimo, el 1% y el 5% de los segundos más lentos), el tiempo de tick del mundo (MSPT) y los TPS, la memoria, el recolector de basura y la CPU, segundo a segundo, junto con la Java (nombre y versión) y sus argumentos, la versión del juego y del loader, los mods activos y sus versiones, los shaders, los ajustes de video que cambian el rendimiento y los datos del PC (procesador, RAM, tarjeta de video, sistema). Marca dos o más para verlos lado a lado: las diferencias de mods y ajustes salen marcadas, y el porcentaje junto a cada número compara con la primera marcada.
 
@@ -203,9 +215,41 @@ Los resultados se quedan en el computador (en la carpeta `benchmarks` de los dat
 
 Si el juego se cae, Havi Hub vuelve al frente, te avisa y abre el registro del perfil (la pestaña **Logs**; en el diseño de Modrinth, **Registros**) con el archivo que explica el error (el informe de error del juego, si lo hay). Ahí puedes subirlo con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
 
-Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**: la pestaña **Consola** del perfil muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del PC tapados, listos para subir con un clic.
+Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**. Cuando la Java elegida no acepta una opción de los argumentos de Java (una de otra versión, como `-XX:+UseCompactObjectHeaders`, que es de Java 24 en adelante, en un perfil con Java 17), Havi Hub prueba esa Java con esos argumentos y la consola dice qué opción rechaza y si son los argumentos del perfil o los globales. La pestaña **Consola** del perfil muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del PC tapados, listos para subir con un clic.
 
 Las líneas largas de un registro se ven completas moviéndote de lado (con la rueda + Shift o la barra de abajo), o presionando **Ajustar líneas**.
+
+### Buscar el mod que hace que el juego se cierre
+
+Si el juego se cierra por un error y no sabes qué mod lo causa, el aviso del error trae **Buscar el mod culpable** (o ve a **Rendimiento** → **Pruebas automáticas** → **Buscar el mod que cierra el juego**). Elige si se cierra **al abrir** o **al entrar en un mundo**. Havi Hub abre el juego solo: primero con todos los mods, para ver el error; después desactiva la mitad (junto con los mods que dependen de ellos) y vuelve a probar, y así hasta que queda uno. Con 200 mods son unas 9 pruebas. No toques el ratón ni el teclado mientras tanto. Al terminar, el perfil queda como estaba, y te ofrece **Desactivarlo**.
+
+En el mismo lugar están **Cuántos FPS cuesta cada mod** (mide el perfil en el mundo de prueba y después sin cada mod elegido) y **La mejor Java para este perfil** (prueba cada Java instalada que acepta esa versión de Minecraft, con G1, ZGC y Shenandoah, y gana la que da menos tirones; **Usar esta** la deja puesta en el perfil). Antes de cada prueba, el historial del perfil guarda un punto, por si acaso.
+
+### Volver atrás: el historial del perfil
+
+La pestaña **Historial** de un perfil guarda cómo estaba antes de cada partida, de cada actualización y de cada prueba automática: sus mods, resource packs, shaders y ajustes (la carpeta `config`, las opciones del juego). **No guarda los mundos.** Cada punto dice qué cambió respecto del anterior; al abrirlo ves qué cambiaría si vuelves a él, y **Volver a este punto** lo deja así (cierra antes el juego). Lo que tenías se guarda primero como otro punto, así que puedes deshacerlo. **Guardar un punto** guarda uno con nombre, que no se borra solo; de los automáticos quedan los 40 más recientes.
+
+Los archivos que ya están en los archivos compartidos entre perfiles no ocupan espacio otra vez; el resto se guarda en la carpeta `havihub-history` de los datos del motor.
+
+### Antes de jugar: los mods se revisan
+
+Al pulsar **Jugar**, Havi Hub revisa los mods del perfil:
+
+- un mod instalado desde Modrinth o CurseForge cuyo archivo ya no es el que se descargó (así se propagan virus como fractureiser: se escriben dentro de los mods que encuentran);
+- un mod sin origen conocido que cambió desde la última partida, con el mismo nombre;
+- un mod que ni Modrinth ni CurseForge conocen y cuyo código hace cosas de malware (descarga código de internet y lo ejecuta, envía datos a un webhook de Discord, busca contraseñas de navegadores o cuentas de otros launchers…).
+
+Si encuentra alguno, te lo muestra antes de abrir el juego: **No jugar**, **Ver el historial** (para volver a un punto anterior) o **Jugar igual** (no vuelve a preguntar por esos mismos archivos). La revisión mira el código sin ejecutarlo; no es un antivirus, y un mod hecho para esconderse puede pasarla.
+
+La pestaña **Seguridad** del perfil lista los mods que no vienen de Modrinth ni de CurseForge y lo que se ve en su código. Ahí también puedes activar **Qué hacen los mods mientras juegas**: Havi Hub anota qué archivos lee y escribe cada mod, a qué se conecta y qué programas inicia (con Java Flight Recorder; necesita Java 14 o más nuevo y cuesta muy poco). Lo anotado se ve después de cada partida, separado por mod, y se queda en el PC.
+
+### Un perfil para un servidor con mods
+
+En **Servidores** → **Mis servidores** → **Perfil para un servidor con mods**, escribe la dirección y pulsa **Consultar**. Havi Hub le pregunta al servidor qué versión de Minecraft, qué cargador y qué mods usa, y busca cada mod en Modrinth y CurseForge en la versión más parecida a la del servidor. Ves los encontrados (puedes quitar alguno) y los que no; **Crear el perfil** lo crea, instala los mods y agrega el servidor a su lista. Solo funciona con servidores de Forge que publican su lista de mods (hasta la 1.20); los de NeoForge recientes y los de Fabric no dicen cuáles usan.
+
+### Pasar un perfil a otro PC de tu red
+
+En el PC que lo tiene: **⋮** en el perfil → **Compartir en la red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java, variables) y muestra un código de 6 cifras. En el otro PC: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y pulsa **Recibir**. Se deja de compartir a los 30 minutos, al pulsar **Dejar de compartir**, o tras 10 códigos incorrectos. El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el cortafuegos deje pasar a Havi Hub.
 
 ### Exportar información de diagnóstico
 
@@ -340,6 +384,54 @@ Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hu
 
 El mismo clic derecho, en Explorar, Descubrir, el Inicio (diseño Modrinth) y Agregar contenido, también trae **Ver detalles**, **Instalar**, **Abrir en CurseForge/Modrinth** y **Copiar enlace**.
 
+### Avisos de los mods
+
+Algunos mods llevan etiquetas de aviso en su tarjeta, en Explorar, Descubrir, Agregar contenido, su página y la lista de mods del perfil: **Telemetría** (envía datos tuyos), **Anuncios**, **Usa mucho procesador**, **Usa mucha memoria**, **Incompatible**, **Puede dañar mundos**, **Abandonado** o **Hay que configurarlo**. Al pasar el ratón ves el aviso; con un clic, todos, cada uno con **Ver la fuente**. Son solo información: no impiden instalar ni usar el mod.
+
+La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-notes.json): cada aviso de un mod necesita una fuente que lo pruebe (el código del mod, su política de privacidad, una incidencia), y sin ella no se acepta. Los de un modpack pueden ir sin enlace: lo que le falta o lo que trae a veces solo se ve al abrirlo, porque su página no lo dice; en su tarjeta dicen **Sin enlace: se ve al abrir el modpack**. Havi Hub trae una copia y, una vez al día, busca una más nueva en GitHub (si no hay red, usa la suya). Para proponer un aviso, abre una solicitud de cambios que lo agregue con su fuente. El formato:
+
+```json
+{
+  "name": "Nombre del mod",
+  "match": { "modrinth": ["id", "slug"], "curseforge": ["id", "slug"], "modId": ["id del archivo"] },
+  "notes": [
+    {
+      "kind": "telemetry",
+      "severity": "warn",
+      "text": { "es": "Qué hace, en una o dos frases.", "en": "What it does, in a sentence or two." },
+      "evidence": "https://enlace-a-la-prueba"
+    }
+  ]
+}
+```
+
+- `kind`: `malware`, `corruption`, `telemetry`, `ads`, `incompatible` (con `"with": ["otro mod"]`), `missingMods` (un modpack que obliga a descargar aparte mods que no trae), `bloated` (un modpack que trae muchos mods que no son para lo que promete), `cpu`, `memory`, `abandoned`, `needsConfig` u `other`.
+- `severity`: `danger` (rojo), `warn` (amarillo) o `info`.
+- `hosts` (opcional): los servidores a los que el aviso explica que se conecta el mod, como `["data-v2.polyfrost.org"]`. Sus conexiones a ellos (y a sus subdominios) ya no salen como avisos detectados en tu PC.
+- Al cambiar la lista, sube `version` en uno: Havi Hub solo cambia a una lista con un número mayor.
+
+**Modpacks.** Un modpack puede tener sus propios avisos en la misma lista (con su proyecto de Modrinth o CurseForge en `match`), por ejemplo **Le faltan mods** si para jugarlo hay que descargar aparte mods que no trae, o **Modpack inflado** si trae muchos que no son para lo que promete. Salen en su tarjeta, en su página y en la cabecera del perfil instalado desde él. Además, se ven los avisos de los mods que trae: en la página del modpack, **Ver los avisos de sus mods** lee su contenido; al instalarlo con **Elegir el contenido**, cada mod lleva sus avisos y arriba sale un resumen. En la cabecera de cada perfil, un tag por tipo de aviso dice cuántos de sus mods lo tienen, y con un clic los ves mod por mod. Para proponer un aviso, **Proponer un aviso** en la página de un mod o modpack, o **Proponer un aviso para el modpack…** en el menú ⋮ del perfil: eliges el tipo, escribes qué pasa y pegas la fuente (en un modpack es opcional), y lo **Guardas**, lo copias o lo propones en GitHub. En los tres casos queda guardado en **Ajustes → Privacidad → Avisos en tu PC** (ver abajo) y se ve en sus tarjetas con borde discontinuo, como **Escrito por ti**. Para volver a la página de un modpack ya instalado, **Ver el modpack en Modrinth** (o **en CurseForge**) en el menú ⋮ del perfil.
+
+**Avisos detectados en tu PC.** Si activas la **Actividad** de un perfil (pestaña **Seguridad**), al terminar cada partida Havi Hub mira lo que hizo cada mod y saca avisos por su cuenta:
+
+- se conectó a una web que no es de Minecraft ni de Microsoft: **Telemetría**;
+- se conectó a Modrinth, CurseForge o GitHub (suele ser para buscar actualizaciones), o a otro puerto: **Aviso**;
+- leyó o escribió archivos fuera de la carpeta del juego, o inició un programa: **Aviso**;
+- leyó contraseñas, cuentas o claves de otros programas, o su código tiene señales graves (descarga código y lo ejecuta, un webhook de Discord…): **Malware**.
+
+Quedan **en revisión** en **Ajustes → Privacidad → Avisos en tu PC** y se ven en las tarjetas con borde discontinuo. Los de los mods de un perfil salen también en su pestaña **Seguridad**, en **Avisos de los mods de este perfil**, con las mismas acciones. Pueden ser normales para ese mod: **Descartar** los quita (y no vuelven aunque el mod lo repita); **Copiar para la lista** copia la entrada lista para `mod-notes.json`, y **Proponer en GitHub** abre una incidencia con ella, que lees antes de enviarla. En los dos casos falta la fuente (`evidence`) de cada aviso: lo que se mide en tu PC no enlaza a ningún sitio. En los textos, tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`. Nada se envía solo.
+
+Ahí quedan también los avisos que escribes tú con **Proponer un aviso** (de un mod, un modpack o un servidor), enviados o no, marcados **Escrito por ti**: se copian o se proponen igual, y **Borrar** los quita (**Vaciar los avisos detectados** no los toca). Los de servidores se ven también junto al servidor, con borde discontinuo.
+
+**Exportar todo para las listas (.zip)…**, en la misma sección, guarda en un `.zip` lo que Havi Hub sabe en tu PC y sirve para llenar las listas de avisos:
+
+- `mod-notes.json` y `server-notes.json`: los avisos en revisión y los que escribiste, en el formato de las listas;
+- `mods.json`: cada mod de todos tus perfiles, una vez (por su SHA-1), con su proyecto, las señales de su código que Havi Hub revisó y lo que hizo en las partidas grabadas: a qué servidores se conectó, qué programas inició y qué archivos usó fuera del juego y del sistema;
+- `modpacks.json`: los modpacks de los que salieron tus perfiles y los mods que tienen ahora (pueden incluir mods que añadiste tú);
+- `LEEME.txt`, que explica cada archivo.
+
+Tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`; no van los nombres de tus perfiles ni las direcciones de tu red local. No se envía nada: tú decides a quién pasarlo.
+
 ### Instalar desde Descubrir (sin abrir un perfil)
 
 1. Presiona **Instalar** en un mod, shader, etc. En el diseño CurseForge, el botón aparece al pasar el mouse por la tarjeta.
@@ -468,6 +560,35 @@ Las direcciones de los servidores pueden cambiar con el tiempo: si uno aparece s
 
 ### Mis servidores
 Los servidores guardados en todos tus perfiles, con **Entrar**, editar y quitar.
+
+### Avisos de los servidores
+Algunos servidores llevan etiquetas de aviso junto a su nombre, en **Descubrir** y en **Mis servidores**: **Estafa**, **Pagar para ganar**, **Apuestas** (cajas o ruletas que se compran con dinero real), **Pide tus datos**, **No verifica cuentas**, **Muchos tramposos**, **Mala moderación**, **Anuncios**, **Necesita un mod**, **Cerrado** o **Aviso**. Al pasar el ratón ves el aviso y, con un clic, todos, cada uno con **Ver la fuente**. No impiden entrar; con un aviso grave (en rojo, como una estafa), **Jugar** y **Entrar** te lo muestran antes y preguntan.
+
+Salen de dos sitios:
+
+- la lista escrita a mano en [`src/shared/server-notes.json`](src/shared/server-notes.json), que Havi Hub busca en GitHub una vez al día, como la de los mods. Cada aviso necesita una fuente (su tienda, sus reglas, una noticia);
+- lo que el servidor dice de sí mismo en Modrinth: si marca **Sin cuenta premium**, sale **No verifica cuentas**, con su página como fuente.
+
+El icono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el tipo y la gravedad, escribes qué pasa y pegas la fuente. Después puedes **copiar la entrada** para la lista o **proponerla en GitHub**, que abre una incidencia que lees antes de enviarla. La propuesta lleva la dirección del servidor. El formato:
+
+```json
+{
+  "name": "Nombre del servidor",
+  "match": { "address": ["ejemplo.net"], "modrinth": ["id o slug de su página"] },
+  "notes": [
+    {
+      "kind": "payToWin",
+      "severity": "warn",
+      "text": { "es": "Qué pasa, en una o dos frases.", "en": "What happens, in a sentence or two." },
+      "evidence": "https://enlace-a-la-prueba"
+    }
+  ]
+}
+```
+
+- `address`: un dominio también vale para sus subdominios y puertos (`ejemplo.net` cubre `mc.ejemplo.net:25566`); una IP solo vale para ella misma.
+- `kind`: `scam`, `payToWin`, `gambling`, `privacy`, `noAuth`, `cheating`, `moderation`, `ads`, `needsMod`, `closed` u `other`.
+- `severity`: `danger` (rojo), `warn` (amarillo) o `info`. Al cambiar la lista, sube `version` en uno.
 
 ## 14. Temas
 

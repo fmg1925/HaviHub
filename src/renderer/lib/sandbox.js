@@ -139,3 +139,30 @@ export function confirmPermOn(app, perm, { name, mods = [] } = {}) {
     width: 540,
   });
 }
+
+// The game's network (src/main/sandbox.js): everything, servers and LAN
+// without web pages (Linux), or none; the general one, and a profile's own
+export const NET_LABEL = {
+  all: () => t('Internet completo'),
+  games: () => t('Solo servidores y LAN, sin páginas web'),
+  none: () => t('Sin red'),
+};
+export const NET_HINTS = {
+  all: () => t('El juego se conecta a lo que quiera, como fuera del aislamiento.'),
+  games: () => t('Entra a servidores y partidas LAN, pero no a páginas web: un mod no puede descargar nada ni enviar tus datos a un sitio web. Lo de Minecraft (iniciar sesión en servidores, skins, Realms) pasa solo hacia Mojang y Microsoft. No se descargan los paquetes de recursos que envían algunos servidores. Necesita Linux 6.7 o más nuevo y Python 3.'),
+  none: () => t('Sin red no puedes entrar a servidores ni cargar skins.'),
+};
+const NET_MODES = ['all', 'games', 'none'];
+// (a setting from before the network modes: on or off)
+export function globalNetMode(sb) {
+  const s = sb || {};
+  return NET_MODES.includes(s.networkMode) ? s.networkMode : s.network === false ? 'none' : 'all';
+}
+// a profile's own network, or null (it uses the general one)
+export function profileNetMode(sb, id) {
+  const own = sb && sb.netProfile && typeof sb.netProfile === 'object' ? sb.netProfile[id] : null;
+  return NET_MODES.includes(own) ? own : null;
+}
+export function netModeOf(sb, id) {
+  return profileNetMode(sb, id) || globalNetMode(sb);
+}

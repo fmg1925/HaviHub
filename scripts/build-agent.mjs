@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = path.join(root, 'build', 'agent', 'src');
+// what only runs on newer Javas (the mods' activity, Java Flight Recorder
+// streaming: 14 and newer), built for them; Agent.java loads it only there
+const src14 = path.join(root, 'build', 'agent', 'src14');
 
 function tool(name) {
   const exe = process.platform === 'win32' ? `${name}.exe` : name;
@@ -30,17 +33,17 @@ export function buildAgent(out = path.join(root, 'dist', 'bench', 'havihub-bench
   }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-agent-'));
   try {
-    const files = [];
-    const walk = (d) => {
+    const walk = (d, files = []) => {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
         const p = path.join(d, e.name);
-        if (e.isDirectory()) walk(p);
+        if (e.isDirectory()) walk(p, files);
         else if (e.name.endsWith('.java')) files.push(p);
       }
+      return files;
     };
-    walk(src);
     const classes = path.join(work, 'classes');
-    execFileSync(javac, ['--release', '8', '-nowarn', '-Xlint:-options', '-encoding', 'UTF-8', '-d', classes, ...files], { stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(javac, ['--release', '8', '-nowarn', '-Xlint:-options', '-encoding', 'UTF-8', '-d', classes, ...walk(src)], { stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(javac, ['--release', '14', '-nowarn', '-encoding', 'UTF-8', '-cp', classes, '-d', classes, ...walk(src14)], { stdio: ['ignore', 'ignore', 'inherit'] });
     fs.writeFileSync(path.join(work, 'MANIFEST.MF'), 'Manifest-Version: 1.0\nPremain-Class: havihub.bench.Agent\nCreated-By: Havi Hub\n');
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.rmSync(out, { force: true });

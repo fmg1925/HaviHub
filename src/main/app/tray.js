@@ -208,4 +208,4 @@ function restoreAfterGame() {
   if (!running.length) showWindow();
 }
 
-Object.assign(module.exports, { ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });
+Object.assign(module.exports, { uiSpanish, ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, askCloseBehavior, closeBehaviorAnswered, bringToFront, restoreAfterGame });
