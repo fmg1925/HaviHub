@@ -10,7 +10,7 @@ const { killTree } = require('../engine');
 const { UserError } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, whyFailed, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, whyFailed, closeHung, console: gameConsole } = {}) {
     // the game's console (gameconsole.js): what the engine and the game say, for the Console tab
     this.console = gameConsole || null;
     this.ensureJava = ensureJava || (async () => null);
@@ -26,6 +26,7 @@ class Launcher {
     this.emit = emit;
     this.engine = engine;
     this.prepare = prepare || (async () => {});
+    this.closeHung = closeHung || (async () => []);
     this.running = new Map(); // instanceId -> { child, startedAt, stopped }
     this.starting = new Set();
   }
@@ -46,6 +47,8 @@ class Launcher {
     let exe;
     let java = null;
     try {
+      // (a game left open after quitting would take this start and not open it)
+      await this.closeHung().catch(() => {});
       exe = await this.engine.ensure();
       // the engine's settings and the Java its Minecraft needs (8, 17, 21…,
       // downloaded if missing) at the same time
