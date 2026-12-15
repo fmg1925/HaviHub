@@ -358,8 +358,10 @@ test('the wrapper: no Java agents, none of the person\'s keys, the system call f
   assert.match(script, /for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do/);
   assert.ok(script.includes("awk -v ok='-javaagent:/d/libraries/havihub/havihub-bench-'"));
   assert.match(script, /set -- --unsetenv "\$v" "\$@"/);
-  assert.match(script, /exec 10<"\$sc"/);
-  assert.match(script, /set -- --seccomp 10 "\$@"/);
+  assert.match(script, /exec 7<"\$sc"/);
+  assert.match(script, /set -- --seccomp 7 "\$@"/);
+  // dash (sh on Debian and Ubuntu) reads "exec 10<f" as a command named 10
+  assert.doesNotMatch(script, /(^|[\s;])[0-9]{2,}[<>]/m);
   assert.match(script, /systemd-run --user --scope --quiet --collect --unit=havihub-game-\$\$ -p TasksMax=4096/);
   assert.match(script, /\n\$scope 'bwrap' \\\n/);
   // without limits nor a filter: neither
@@ -392,7 +394,9 @@ test('which variables the game doesn\'t get, and which agents it may have', () =
   assert.deepEqual(out, ['AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'my_api_key']);
   const agent = (v) => {
     try {
-      execFileSync(awk, ['-v', 'ok=-javaagent:/d/libraries/havihub/havihub-bench-', '-v', "q='", sb.AGENT_AWK], { input: `${v}\n` });
+      // the quote as awk's \047: Git for Windows' awk (MSYS) takes a ' in its
+      // arguments for the start of a quoted one, and loses the rest
+      execFileSync(awk, ['-v', 'ok=-javaagent:/d/libraries/havihub/havihub-bench-', '-v', 'q=\\047', sb.AGENT_AWK], { input: `${v}\n` });
       return 'ok';
     } catch {
       return 'refused';

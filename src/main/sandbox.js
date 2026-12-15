@@ -917,14 +917,15 @@ else
   echo "Havi Hub: the game runs in a sandbox (bubblewrap), without microphone, camera, USB devices, disks or the computer's identity." >&2
 fi
 ${limits ? LIMITS_SH : 'scope=""\n'}# the system calls the game never needs (seccomp, see seccomp.js), refused:
-# bubblewrap reads the filter from descriptor 10 and puts it on the game
+# bubblewrap reads the filter from descriptor 7 and puts it on the game
+# (one digit: dash, the sh of Debian and Ubuntu, takes no more)
 sc=${shq(filter)}
 if [ -n "$sc" ]; then
-  if ! exec 10<"$sc"; then
+  if ! exec 7<"$sc"; then
     echo "Havi Hub: the sandbox's system call filter ($sc) can't be read; the game was not started." >&2
     exit 1
   fi
-  set -- --seccomp 10 "$@"
+  set -- --seccomp 7 "$@"
 fi
 # no network at all: a network of its own, empty
 [ "$netmode" = none ] && set -- --unshare-net "$@"
@@ -939,7 +940,7 @@ $scope ${shq(bwrap)} \\
   --chdir "$INST_MC_DIR" \\
   "$@" 9>&-
 code=$?
-exec 9>&- 10<&-
+exec 9>&- 7<&-
 kill $spid $wpid $prpid 2>/dev/null
 for d in "$sound" "$wl" "$pdir"; do [ -n "$d" ] && rm -rf -- "$d"; done
 exit $code
