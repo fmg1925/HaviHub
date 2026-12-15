@@ -1,27 +1,50 @@
 // Havi Hub's notes about servers (src/shared/server-notes.json,
-// main/modnotes.js ServerNotes): loaded once, looked up for each server
+// main/modnotes.js ServerNotes) and the ones the person wrote
+// (main/serverreview.js): loaded once, looked up for each server
 import { useEffect, useState } from 'react';
-import { call } from './api.js';
+import { call, on } from './api.js';
 import { t } from './i18n.js';
 import { indexServerNotes, serverNotesFor } from '../../shared/servernotes.js';
 
+// { remote, local }: the two indexes, once loaded (null until then)
 let index = null;
 let loading = null;
 const waiting = new Set();
+const tell = () => {
+  for (const fn of waiting) fn(index);
+};
+
+// the person's notes, in the shape of Havi Hub's list (mine: written here)
+async function loadLocal() {
+  const servers = await call('serverreview.list').catch(() => []);
+  return indexServerNotes({ servers: (servers || []).map((s) => ({ ...s, notes: (s.notes || []).map((n) => ({ ...n, local: true, mine: true, key: s.key })) })) });
+}
 
 function load() {
   if (!loading) {
-    loading = call('servernotes.list')
-      .catch(() => null)
-      .then((list) => {
-        index = indexServerNotes(list);
-        for (const fn of waiting) fn(index);
-      });
+    loading = Promise.all([call('servernotes.list').catch(() => null), loadLocal()]).then(([list, local]) => {
+      index = { remote: indexServerNotes(list), local };
+      tell();
+    });
+    on('serverreview:changed', async () => {
+      const local = await loadLocal();
+      index = { ...(index || { remote: indexServerNotes(null) }), local };
+      tell();
+    });
   }
   return loading;
 }
 
-// the notes of one server ({ address } or { ip }, and the directory's { id, slug }), worst first
+// the notes of one server ({ address } or { ip }, and the directory's { id,
+// slug }), worst first: Havi Hub's (and what the server says of itself),
+// then the person's of a kind those don't already have
+export function serverNotesOf(idx, server) {
+  if (!idx || !server) return [];
+  const remote = serverNotesFor(idx.remote, server);
+  const kinds = new Set(remote.map((n) => n.kind));
+  return [...remote, ...serverNotesFor(idx.local, server).filter((n) => n.mine && !kinds.has(n.kind))];
+}
+
 export function useServerNotes(server) {
   const [idx, setIdx] = useState(index);
   useEffect(() => {
@@ -30,7 +53,7 @@ export function useServerNotes(server) {
     else load();
     return () => waiting.delete(setIdx);
   }, []);
-  return idx && server ? serverNotesFor(idx, server) : [];
+  return serverNotesOf(idx, server);
 }
 
 export const SERVER_NOTE_KIND = {

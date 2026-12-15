@@ -2430,14 +2430,19 @@ export default {
  "Escrito por ti · copiado": "Written by you · copied",
  "Escrito por ti · sin enviar": "Written by you · not sent",
  "Exportados: {file}": "Exported: {file}",
- "Exportar todos…": "Export all…",
  "Guardado en Ajustes → Privacidad → Avisos en tu PC.": "Saved in Settings → Privacy → Notes on your PC.",
- "Los avisos que escribes tú con «Proponer un aviso», de un mod o de un modpack, también quedan aquí, enviados o no. Exportar todos los guarda en un archivo con el formato de la lista de Havi Hub, para pasarlo a otro PC o enviarlo.": "The notes you write with “Propose a note”, about a mod or a modpack, stay here too, sent or not. Export all saves them in a file in the format of Havi Hub's list, to move to another PC or to send.",
  "No hay avisos que exportar.": "There are no notes to export.",
  "No se pudo guardar el aviso.": "The note couldn't be saved.",
  "Se borra el aviso que escribiste sobre {mod}. No se puede deshacer.": "The note you wrote about {mod} is deleted. This can't be undone.",
  "Se borran todos los avisos detectados en las partidas, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida. Los que escribiste tú se quedan.": "All the notes found in games are deleted, the dismissed ones too. They come back if the mods do the same in another game. The ones you wrote stay.",
  "sin enlace": "no link",
  "Modpack inflado": "Bloated modpack",
- "Trae muchos mods que no son para lo que promete: por ejemplo, un modpack de rendimiento con mods de gráficos, de funciones o de adorno.": "It brings many mods that aren't what it promises: for example, a performance modpack with graphics, feature or cosmetic mods."
+ "Trae muchos mods que no son para lo que promete: por ejemplo, un modpack de rendimiento con mods de gráficos, de funciones o de adorno.": "It brings many mods that aren't what it promises: for example, a performance modpack with graphics, feature or cosmetic mods.",
+ "Copiado: pégalo en src/shared/server-notes.json. También quedó guardado en Avisos en tu PC.": "Copied: paste it into src/shared/server-notes.json. It was also saved in Notes on your PC.",
+ "Ese servidor ya no tiene avisos.": "That server has no notes anymore.",
+ "Exportado: {file}": "Exported: {file}",
+ "Exportando los datos para las listas de avisos": "Exporting the data for the note lists",
+ "Exportar todo para las listas (.zip)…": "Export everything for the lists (.zip)…",
+ "Los avisos que escribes tú con «Proponer un aviso», de un mod, un modpack o un servidor, también quedan aquí, enviados o no.": "The notes you write with “Propose a note”, about a mod, a modpack or a server, stay here too, sent or not.",
+ "Un .zip con los avisos de aquí (de mods, modpacks y servidores, en el formato de las listas de Havi Hub), los mods de todos tus perfiles con las señales de su código y lo que hicieron en las partidas grabadas, y los modpacks de los que salieron tus perfiles. Sirve para llenar las listas de avisos. Tu carpeta aparece como ~ y tu usuario como <usuario>; no van los nombres de tus perfiles ni tu red local. No se envía nada: tú decides a quién pasarlo.": "A .zip with the notes here (about mods, modpacks and servers, in the format of Havi Hub's lists), the mods of all your profiles with the signs in their code and what they did in the recorded games, and the modpacks your profiles came from. It helps fill in the note lists. Your folder shows as ~ and your user as <usuario>; your profiles' names and your local network aren't in it. Nothing is sent: you decide who to give it to."
 };

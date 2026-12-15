@@ -13,6 +13,7 @@ import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { formatDateTime } from '../lib/format.js';
 import { NOTE_KIND, noteText } from '../lib/modnotes.js';
+import { ServerReviewList } from './ServerNotes.jsx';
 
 const ISSUES = 'https://github.com/havihub/HaviHub/issues/new';
 
@@ -67,10 +68,11 @@ export default function ModReviewSection({ profileId = null }) {
     const ok = await app.confirm({ title: t('Vaciar los avisos detectados'), message: t('Se borran todos los avisos detectados en las partidas, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida. Los que escribiste tú se quedan.'), confirmLabel: t('Vaciar'), danger: true });
     if (ok) act('clear', () => call('modreview.clear'));
   };
+  // everything for Havi Hub's lists, in one zip (main/listexport.js)
   const exportAll = () =>
     act('export', async () => {
-      const dest = await call('modreview.export');
-      if (dest) app.toast(t('Exportados: {file}', { file: dest }), { type: 'success' });
+      const dest = await call('lists.export');
+      if (dest) app.toast(t('Exportado: {file}', { file: dest }), { type: 'success' });
     });
 
   // the list of mods and their notes (withClear: the button to empty it all)
@@ -141,17 +143,10 @@ export default function ModReviewSection({ profileId = null }) {
               })}
             </div>
           ))}
-          {withClear ? (
-            <div className="row wrap">
-              <Button size="sm" icon="download" loading={busy === 'export'} onClick={exportAll}>
-                {t('Exportar todos…')}
-              </Button>
-              {mods.some((m) => m.notes.some((n) => !n.own)) ? (
-                <button className="link-btn" onClick={clearAll}>
-                  {t('Vaciar los avisos detectados')}
-                </button>
-              ) : null}
-            </div>
+          {withClear && mods.some((m) => m.notes.some((n) => !n.own)) ? (
+            <button className="link-btn" onClick={clearAll}>
+              {t('Vaciar los avisos detectados')}
+            </button>
           ) : null}
         </div>
       );
@@ -181,8 +176,15 @@ export default function ModReviewSection({ profileId = null }) {
       <p className="muted set-desc">
         {t('Con la actividad de un perfil activada (pestaña Seguridad del perfil), Havi Hub mira al terminar cada partida a qué sitios se conectó cada mod, qué archivos leyó o escribió fuera de la carpeta del juego y qué programas inició, y las señales graves de su código. De ahí saca avisos que quedan aquí en revisión y se ven en las tarjetas con borde discontinuo. Pueden ser normales para ese mod: descártalos, o cópialos para proponerlos a la lista de Havi Hub con su fuente. No se envía nada solo.')}
       </p>
-      <p className="muted set-desc">{t('Los avisos que escribes tú con «Proponer un aviso», de un mod o de un modpack, también quedan aquí, enviados o no. Exportar todos los guarda en un archivo con el formato de la lista de Havi Hub, para pasarlo a otro PC o enviarlo.')}</p>
+      <p className="muted set-desc">{t('Los avisos que escribes tú con «Proponer un aviso», de un mod, un modpack o un servidor, también quedan aquí, enviados o no.')}</p>
+      <div className="row wrap">
+        <Button icon="download" loading={busy === 'export'} onClick={exportAll}>
+          {t('Exportar todo para las listas (.zip)…')}
+        </Button>
+      </div>
+      <p className="muted small">{t('Un .zip con los avisos de aquí (de mods, modpacks y servidores, en el formato de las listas de Havi Hub), los mods de todos tus perfiles con las señales de su código y lo que hicieron en las partidas grabadas, y los modpacks de los que salieron tus perfiles. Sirve para llenar las listas de avisos. Tu carpeta aparece como ~ y tu usuario como <usuario>; no van los nombres de tus perfiles ni tu red local. No se envía nada: tú decides a quién pasarlo.')}</p>
       {body(true)}
+      <ServerReviewList />
     </section>
   );
 }

@@ -5,13 +5,15 @@
 // (serverprofile.js) and profiles passed over the local network (app/lan.js)
 const { need } = require('../services');
 const { emit } = require('../events');
-const { UserError } = require('../../../shared/usertext');
+const { UserError, tr } = require('../../../shared/usertext');
 const firewall = require('../firewall');
 const lan = require('../lan');
-const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { app, shell } = require('electron');
 const { saveDialog } = require('../helpers');
+const zip = require('../../util/zip');
+const { buildExport } = require('../../listexport');
+const state = require('../state');
 
 const str = (v, n = 256) => String(v == null ? '' : v).slice(0, n);
 const POINT = /^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$/;
@@ -46,13 +48,38 @@ module.exports = {
     emit('modreview:changed', {});
     return r;
   },
-  // every note in review, as one file in the list's format; gives its path
-  'modreview.export': async () => {
-    const list = await need('modreview').exportList();
-    if (!list.mods.length) throw new UserError('No hay avisos que exportar.');
-    const dest = await saveDialog({ defaultPath: path.join(app.getPath('downloads'), 'havihub-avisos.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+  // ---- notes about servers the person wrote (serverreview.js)
+  'serverreview.list': async () => need('serverreview').list(),
+  'serverreview.add': async (server, note) => {
+    const r = await need('serverreview').add(server && typeof server === 'object' ? server : {}, note && typeof note === 'object' ? note : {});
+    if (!r) throw new UserError('No se pudo guardar el aviso.');
+    emit('serverreview:changed', {});
+    return r;
+  },
+  'serverreview.setStatus': async (key, id, status) => {
+    const r = await need('serverreview').setStatus(str(key), str(id, 64), str(status, 16));
+    emit('serverreview:changed', {});
+    return r;
+  },
+  'serverreview.remove': async (key, id) => {
+    const r = await need('serverreview').remove(str(key), str(id, 64));
+    emit('serverreview:changed', {});
+    return r;
+  },
+  'serverreview.entry': async (key) => {
+    const e = await need('serverreview').entry(str(key));
+    if (!e) throw new UserError('Ese servidor ya no tiene avisos.');
+    return JSON.stringify(e, null, 2);
+  },
+  // ---- everything for Havi Hub's lists, in one zip (listexport.js); gives its path
+  'lists.export': async () => {
+    const dest = await saveDialog({ defaultPath: path.join(app.getPath('downloads'), `havihub-avisos-${new Date().toISOString().slice(0, 10)}.zip`), filters: [{ name: 'Zip', extensions: ['zip'] }] });
     if (!dest) return '';
-    await fsp.writeFile(dest, JSON.stringify(list, null, 2) + '\n');
+    const s = (name) => (state.services && state.services[name]) || null;
+    await need('tasks').run(tr('Exportando los datos para las listas de avisos'), { kind: 'export', cancelable: false }, async (task) => {
+      const files = await buildExport({ instances: s('instances'), content: s('content'), activity: s('activity'), jarinfo: s('jarinfo'), modreview: s('modreview'), serverreview: s('serverreview') }, { task });
+      await zip.writeZip(dest, files);
+    });
     shell.showItemInFolder(dest);
     return dest;
   },

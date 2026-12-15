@@ -421,7 +421,16 @@ La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-no
 
 Quedan **en revisión** en **Ajustes → Privacidad → Avisos en tu PC** y se ven en las tarjetas con borde discontinuo. Los de los mods de un perfil salen también en su pestaña **Seguridad**, en **Avisos de los mods de este perfil**, con las mismas acciones. Pueden ser normales para ese mod: **Descartar** los quita (y no vuelven aunque el mod lo repita); **Copiar para la lista** copia la entrada lista para `mod-notes.json`, y **Proponer en GitHub** abre una incidencia con ella, que lees antes de enviarla. En los dos casos falta la fuente (`evidence`) de cada aviso: lo que se mide en tu PC no enlaza a ningún sitio. En los textos, tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`. Nada se envía solo.
 
-Ahí quedan también los avisos que escribes tú con **Proponer un aviso**, enviados o no, marcados **Escrito por ti**: se copian o se proponen igual, y **Borrar** los quita (**Vaciar los avisos detectados** no los toca). **Exportar todos…** guarda todos los avisos en revisión, los detectados y los tuyos, en un archivo `.json` con el formato de `mod-notes.json`, para pasarlo a otro PC o enviarlo.
+Ahí quedan también los avisos que escribes tú con **Proponer un aviso** (de un mod, un modpack o un servidor), enviados o no, marcados **Escrito por ti**: se copian o se proponen igual, y **Borrar** los quita (**Vaciar los avisos detectados** no los toca). Los de servidores se ven también junto al servidor, con borde discontinuo.
+
+**Exportar todo para las listas (.zip)…**, en la misma sección, guarda en un `.zip` lo que Havi Hub sabe en tu PC y sirve para llenar las listas de avisos:
+
+- `mod-notes.json` y `server-notes.json`: los avisos en revisión y los que escribiste, en el formato de las listas;
+- `mods.json`: cada mod de todos tus perfiles, una vez (por su SHA-1), con su proyecto, las señales de su código que Havi Hub revisó y lo que hizo en las partidas grabadas: a qué servidores se conectó, qué programas inició y qué archivos usó fuera del juego y del sistema;
+- `modpacks.json`: los modpacks de los que salieron tus perfiles y los mods que tienen ahora (pueden incluir mods que añadiste tú);
+- `LEEME.txt`, que explica cada archivo.
+
+Tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`; no van los nombres de tus perfiles ni las direcciones de tu red local. No se envía nada: tú decides a quién pasarlo.
 
 ### Instalar desde Descubrir (sin abrir un perfil)
 
