@@ -55,6 +55,19 @@ for (const layout of ['curseforge', 'modrinth']) {
       await page.locator('.mr-groups .mr-inst', { hasText: 'Fabulously Optimized' }).click();
     }
     await page.waitForSelector('.pack-update-btn');
+    // it reads like Jugar beside it (same typeface and weight), and steps
+    // back from it: dimmer, without Jugar's colour
+    const look = await page.evaluate((layout) => {
+      const st = (e) => (e ? getComputedStyle(e) : null);
+      const upd = document.querySelector('.pack-update-btn');
+      const label = upd.querySelector('.puc-label');
+      const play = document.querySelector(layout === 'curseforge' ? '.play-btn' : '.mr-play-group .mr-btn');
+      const [u, l, p] = [st(upd), st(label), st(play)];
+      const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) * (m[3] === undefined ? 1 : m[3]); };
+      return { font: [l.fontFamily, p.fontFamily], weight: [l.fontWeight, p.fontWeight], size: [l.fontSize, p.fontSize], height: [upd.getBoundingClientRect().height, play.getBoundingClientRect().height], label: lum(l.color) * +u.opacity, play: lum(p.color), bg: [u.backgroundColor, p.backgroundColor] };
+    }, layout);
+    check(`${layout}: Actualizar uses Jugar's typeface, weight and size, at its height`, look.font[0] === look.font[1] && look.weight[0] === look.weight[1] && look.size[0] === look.size[1] && Math.abs(look.height[0] - look.height[1]) <= 1, JSON.stringify([look.font, look.weight, look.size, look.height]));
+    check(`${layout}: and is dimmer than it, without its colour`, look.label < look.play * 0.85 && look.bg[0] !== look.bg[1], JSON.stringify(look));
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(out, `${layout}-1-button.png`) });
     check(`${layout}: an older modpack shows "Actualizar modpack"`, true);

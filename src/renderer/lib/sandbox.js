@@ -148,9 +148,9 @@ export const NET_LABEL = {
   none: () => t('Sin red'),
 };
 export const NET_HINTS = {
-  all: () => t('El juego se conecta a lo que quiera, como fuera del aislamiento.'),
-  games: () => t('Entra a servidores y partidas LAN, pero no a páginas web: un mod no puede descargar nada ni enviar tus datos a un sitio web. Lo de Minecraft (iniciar sesión en servidores, skins, Realms) pasa solo hacia Mojang y Microsoft. No se descargan los paquetes de recursos que envían algunos servidores. Necesita Linux 6.7 o más nuevo y Python 3.'),
-  none: () => t('Sin red no puedes entrar a servidores ni cargar skins.'),
+  all: () => t('Se conecta a lo que quiera, como sin aislamiento.'),
+  games: () => t('Servidores y LAN sí, páginas web no: ningún mod puede enviar tus datos a una web. Necesita Linux 6.7+ y Python 3.'),
+  none: () => t('Sin internet: no podrás entrar a servidores ni ver skins.'),
 };
 const NET_MODES = ['all', 'games', 'none'];
 // (a setting from before the network modes: on or off)

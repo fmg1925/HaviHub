@@ -8,7 +8,8 @@ import { LoaderIcon } from '../components/InstanceImage.jsx';
 import { call, platform } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
-import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn, NET_LABEL, NET_HINTS, globalNetMode, profileNetMode } from '../lib/sandbox.js';
+import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn, NET_HINTS, globalNetMode, profileNetMode } from '../lib/sandbox.js';
+import NetworkSelect from '../components/NetworkSelect.jsx';
 import { LIMITS } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
@@ -122,31 +123,12 @@ function ProfileSandbox({ app, id, name }) {
 
 // The network of this profile's game: the general one (Ajustes → Privacidad)
 // or its own. Applies from the next game started.
-function ProfileNetwork({ app, id, sb }) {
-  const general = globalNetMode(sb);
-  const own = profileNetMode(sb, id);
-  const [busy, setBusy] = useState(false);
-  const modes = ['all', ...(platform === 'linux' || own === 'games' ? ['games'] : []), 'none'];
-  const shown = own || general;
-  const change = async (v) => {
-    setBusy(true);
-    try {
-      await call('sandbox.setNetwork', id, v === 'general' ? null : v);
-    } catch (e) {
-      app.showError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
+function ProfileNetwork({ id, sb }) {
+  const shown = profileNetMode(sb, id) || globalNetMode(sb);
   return (
     <div className="sandbox-net">
-      <Field label={t('Red')} hint={`${NET_HINTS[shown] ? NET_HINTS[shown]() : ''} ${t('Se aplica la próxima vez que abras el perfil.')}`}>
-        <Select
-          value={own || 'general'}
-          disabled={busy}
-          onChange={change}
-          options={[{ value: 'general', label: t('Como en Ajustes ({mode})', { mode: NET_LABEL[general]() }) }, ...modes.map((v) => ({ value: v, label: NET_LABEL[v]() }))]}
-        />
+      <Field label={t('Red')} hint={`${NET_HINTS[shown] ? NET_HINTS[shown]() : ''} ${t('Se aplica la próxima vez que juegues.')}`}>
+        <NetworkSelect id={id} sb={sb} />
       </Field>
     </div>
   );

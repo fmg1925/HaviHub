@@ -815,6 +815,10 @@
   padding: 15px 20px;
   border-radius: 2px;
   min-height: 155px;
+  /* in the page's column, a long tab must not squeeze it below what it
+     shows (its min-height would let it): the line of notes pushed the
+     playtime row out of it, over the tabs */
+  flex-shrink: 0;
 }
 .inst-header-img {
   width: 120px;
@@ -7076,4 +7080,37 @@ span.season-preset-state:not(.btn) {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+/* the profile's Rendimiento, Historial and Seguridad tabs, readable at the
+   interface's usual zoom (0.8): a section's line at 18px (14 on screen),
+   and nothing in them under 16px (12.8 on screen) */
+.bench-tab .bench-text {
+  font-size: 18px;
+  line-height: 1.5;
+}
+.bench-tab :is(.bench-note, .small, small, .bench-tag, .risk-badge, .bench-stat span, .bench-table thead th, .activity-table td, .modcheck-signs, .history-preview h5, .history-preview ul, .link-btn, .pill, .btn-sm, button) {
+  font-size: 16px;
+}
+.bench-tab .bench-card h3 {
+  font-size: 20px;
+}
+/* "Actualizar" beside "Jugar": the same typeface and weight, but quieter,
+   so Jugar stays the main action (both layouts) */
+.pack-update-btn {
+  color: var(--text2);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.pack-update-btn:hover {
+  color: var(--text);
+}
+.pack-update-btn.cf {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 20px;
+  max-width: 280px;
+}
+.pack-update-btn.cf .puc-ver {
+  font-family: var(--font);
+  font-weight: 400;
 }
