@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, Tabs, SubTabs, Spinner, Empty } from '../components/ui.jsx';
-import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu } from '../components/Menu.jsx';
-import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
+import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.jsx';
+import InstanceImage from '../components/InstanceImage.jsx';
 import ContentTab, { DataPacksTab } from './instance/ContentTab.jsx';
-import WorldsTab, { MODE_LABEL } from './instance/WorldsTab.jsx';
+import WorldsTab from './instance/WorldsTab.jsx';
 import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
 import BenchTab from './instance/BenchTab.jsx';
@@ -19,7 +19,7 @@ import { instanceSubtitle } from './Library.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
-import { formatDate, formatPlaytime, maskIp } from '../lib/format.js';
+import { formatDate, formatPlaytime } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
 import ModNotes, { ModsNotesSummary, ProposeModNoteDialog } from '../components/ModNotes.jsx';
 

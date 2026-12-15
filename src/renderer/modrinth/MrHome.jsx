@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, useMenu } from '../components/Menu.jsx';
-import InstanceImage, { LoaderIcon, GeneratedIcon } from '../components/InstanceImage.jsx';
+import InstanceImage, { GeneratedIcon } from '../components/InstanceImage.jsx';
 import { parseRecipe } from '../lib/instance-icons.js';
 import CreateInstanceDialog from '../dialogs/CreateInstanceDialog.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';

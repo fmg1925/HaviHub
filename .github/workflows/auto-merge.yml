@@ -1,8 +1,9 @@
 name: Auto-merge work branches
 
-# Every push to a work branch (any branch but main) is squashed into main,
-# once the result passes the tests and builds; then the branch is deleted and
-# the deploy/build of this repo is started.
+# Every push to a work branch (any branch but main) by an administrator of
+# the repository is squashed into main, once the result passes the lint, the
+# tests and the build; then the branch is deleted and the deploy/build of this
+# repo is started. Anyone else's branch waits for a pull request.
 on:
   push:
     branches-ignore: ["main", "gh-pages"]
@@ -17,41 +18,65 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Only a push from someone who administers the repository goes straight to
+  # main: anyone else who can push (a collaborator, a token that leaked) has
+  # their branch kept for a pull request, which needs a review
+  who:
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      admin: ${{ steps.perm.outputs.admin }}
+    steps:
+      - id: perm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          perm=$(gh api "repos/${{ github.repository }}/collaborators/$ACTOR/permission" --jq .permission 2>/dev/null || echo none)
+          echo "$ACTOR: $perm"
+          if [ "$perm" = admin ]; then echo "admin=1" >> "$GITHUB_OUTPUT"; else echo "::notice::$ACTOR is not an administrator: $GITHUB_REF_NAME waits for a pull request."; fi
+
   merge:
     # not in a fork: there a branch is someone's contribution, waiting for a
     # pull request, and merging it into the fork's main would delete it
-    if: github.event.repository.fork == false
+    needs: who
+    if: github.event.repository.fork == false && needs.who.outputs.admin == '1'
     runs-on: ubuntu-latest
     env:
       BRANCH: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: main
           fetch-depth: 0
 
       - name: Squash the branch into main
         run: |
-          # the owner, taken from the first commit of main
+          # the owner, taken from the first commit of main, commits it; the
+          # one who wrote the branch's last commit is its author, so main says
+          # who wrote what
           OWNER_NAME=$(git log --reverse --format=%an | head -n1)
           OWNER_EMAIL=$(git log --reverse --format=%ae | head -n1)
           git config user.name "$OWNER_NAME"
           git config user.email "$OWNER_EMAIL"
           git fetch origin "$BRANCH"
+          AUTHOR=$(git log -1 --format='%an <%ae>' "origin/$BRANCH")
           # one short line (55 characters at most), never a trailer
           msg=$(git log -1 --format=%s "origin/$BRANCH" | sed -E 's/[[:space:]]+$//' | cut -c1-55)
           git merge --squash "origin/$BRANCH"
           if git diff --cached --quiet; then
             echo "Nothing new to merge"
           else
-            git commit -m "$msg" --author="$OWNER_NAME <$OWNER_EMAIL>"
+            git commit -m "$msg" --author="$AUTHOR"
             echo "MERGED=1" >> "$GITHUB_ENV"
           fi
 
       # what goes into main (and into a release) has to pass the tests and
       # build first; if it doesn't, main and the branch stay as they are
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: env.MERGED == '1'
         with:
           node-version: 22
@@ -62,6 +87,7 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: |
           npm ci
+          npm run lint
           npm test
           npm run build
 

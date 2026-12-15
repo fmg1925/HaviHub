@@ -66,3 +66,19 @@ test('only a game that quit, went quiet and is idle is closed', async (t) => {
   const gone = await closeHungGames({ instancesDir: root, gameDir: (id) => path.join(root, id, 'minecraft'), sys: { ...sys, games: async () => [games[0]], cpu: async () => null } });
   assert.deepEqual(gone, []);
 });
+
+// the game folder is the game's: a log that is a link to another file isn't
+// read (nor counts as the game's)
+test("a log that is a link isn't followed", { skip: process.platform === 'win32' }, async (t) => {
+  const { quitAt } = require('../src/main/prism/hunggames').forTests;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-link-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'logs'));
+  const elsewhere = path.join(root, 'elsewhere.log');
+  fs.writeFileSync(elsewhere, '[Render thread/INFO]: Stopping!\n');
+  fs.symlinkSync(elsewhere, path.join(root, 'logs', 'latest.log'));
+  assert.equal(await quitAt(root, 0), null);
+  fs.rmSync(path.join(root, 'logs', 'latest.log'));
+  fs.writeFileSync(path.join(root, 'logs', 'latest.log'), '[Render thread/INFO]: Stopping!\n');
+  assert.equal(typeof (await quitAt(root, 0)), 'number');
+});

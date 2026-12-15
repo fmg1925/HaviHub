@@ -53,7 +53,7 @@ test('a start: header, engine errors and the game log as they come, and the end'
     assert.match(head, /Memoria: mín\. 512 MB · máx\. 6144 MB/);
     assert.match(head, /Argumentos de Java: -XX:\+UseG1GC/);
     assert.match(head, /Entrar al servidor: play\.example\.net/);
-    assert.match(head, /Mods \(1, 1 desactivados\):\n.*  sodium\.jar/);
+    assert.match(head, /Mods \(1, 1 desactivados\):\n.* {2}sodium\.jar/);
     assert.doesNotMatch(head, /an older game|before the start/);
     // the engine fails a download, then the game makes a new latest.log
     await fsp.appendFile(path.join(data, 'logs', 'PrismLauncher-0.log'), '     2.000 Debug: noise\n     2.100 Critical: Download failed (unknown:0)\n');
@@ -73,7 +73,7 @@ test('a start: header, engine errors and the game log as they come, and the end'
 });
 
 test('a start that failed says so', async () => {
-  const { base, game, gc } = await fixture();
+  const { base, gc } = await fixture();
   try {
     await gc.start('pack', {});
     await gc.end('pack', { kind: 'crash', file: 'crash-reports/crash-1.txt' });

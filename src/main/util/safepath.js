@@ -8,7 +8,6 @@ const path = require('node:path');
 const { UserError } = require('../../shared/usertext');
 
 const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)(\..*)?$/i;
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 class UnsafePathError extends UserError {

@@ -68,12 +68,12 @@ async function wrapperFor(exe, { id } = {}) {
   });
   const st = await status();
   if (!st.available) throw unavailableError(st);
-  // servers and LAN without web pages: Linux only (Landlock, ../sandbox.js)
-  if (sandbox.netModeOf(s, id) === 'games' && process.platform !== 'linux') {
-    const e = new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux. Elige otra opción de red en Ajustes → Privacidad o en las opciones del perfil.');
-    e.code = 'SANDBOX_UNAVAILABLE';
-    throw e;
-  }
+  // servers and LAN without web pages: Landlock on Linux (../sandbox.js);
+  // on Windows, the firewall's rules for this profile and Havi Hub's proxy
+  // (winfirewall.js, ../gamesproxy.js)
+  const proxies = {};
+  if (id && sandbox.netModeOf(s, id) === 'games' && process.platform === 'win32' && !s.off.includes(id)) proxies[id] = await windowsNoWeb(id);
+  for (const [pid, p] of gameProxies) if (!proxies[pid]) proxies[pid] = await p.then((x) => x.port).catch(() => undefined);
   const dataDir = state.ctx.dataDir;
   const dirs = await state.ctx.dirs().catch(() => ({}));
   const paths = sandbox.allowedPaths({ dataDir, engineExe: exe, ownEngineDir: engineDir(), downloadsDir: downloadsDir(dirs), settings: s });
@@ -95,7 +95,61 @@ async function wrapperFor(exe, { id } = {}) {
     protect: [app.getPath('userData'), dataDir, engineDir()].filter(Boolean),
     // (Havi Hub's performance meter: the only Java agent a sandboxed game may have, app/bench.js)
     benchDir: path.join(dataDir, 'libraries', 'havihub'),
+    proxies,
   });
+}
+
+// ------------------------------------------------------------ Windows, no web pages
+// Each profile's proxy to Mojang and Microsoft: started when its first game
+// without web pages starts, kept while Havi Hub runs (profile id → its start)
+const gameProxies = new Map();
+function proxyFor(id) {
+  if (!gameProxies.has(id)) {
+    const net = path.join(app.getPath('userData'), 'sandbox', 'net');
+    const started = (async () => {
+      for (const d of ['ask', 'allow']) await fsp.mkdir(path.join(net, d), { recursive: true });
+      return require('../gamesproxy').startProxy({
+        domains: sandbox.MOJANG_DOMAINS,
+        askDir: path.join(net, 'ask'),
+        allowFile: path.join(net, 'allow', `${id}.txt`),
+        profile: id,
+        log: (m) => console.log(`game ${id}: ${m}`),
+      });
+    })();
+    started.catch(() => gameProxies.delete(id));
+    gameProxies.set(id, started);
+  }
+  return gameProxies.get(id);
+}
+
+// The firewall's rules for this profile's AppContainer, checked (and the
+// proxy's port): without them, the game is not started; the page then asks
+// the person to let Windows make them (code NEEDS_FIREWALL)
+async function windowsNoWeb(id) {
+  const fw = require('./winfirewall');
+  const root = await state.services.instances.locate(id);
+  const sid = (await fw.sidsOf(helperExe(), [root])).get(root);
+  const fail = (text, vars, code = 'SANDBOX_UNAVAILABLE') => Object.assign(new UserError(text, vars), { code, data: { id } });
+  if (!sid) throw fail('No se pudo saber qué AppContainer usa este perfil; el juego no se inició. Elige otra opción de red o reinstala Havi Hub.');
+  const st = await fw.check([sid]);
+  if (!st) throw fail('No se pudo comprobar el Firewall de Windows, que deja al juego sin páginas web; el juego no se inició.');
+  if (st.firewallOff.length) throw fail('El Firewall de Windows está apagado ({list}): sin él, el juego llegaría a cualquier página web, así que no se inició. Enciéndelo, o elige otra opción de red.', { list: st.firewallOff.join(', ') });
+  if (st.missing.length) throw fail('Para dejar al juego sin páginas web, Windows necesita unas reglas del firewall para este perfil.', {}, 'NEEDS_FIREWALL');
+  return (await proxyFor(id)).port;
+}
+
+// The person agreed: Windows asks for the administrator once, and makes the
+// rules for these profiles (all the ones without web pages when none are given)
+async function setupFirewall(ids) {
+  if (process.platform !== 'win32') return true;
+  const s = settingsNow();
+  const { instances } = await state.services.instances.list();
+  const want = ids && ids.length ? ids : instances.map((i) => i.id).filter((iid) => sandbox.netModeOf(s, iid) === 'games' && !s.off.includes(iid));
+  const roots = [];
+  for (const iid of want) roots.push(await state.services.instances.locate(iid).catch(() => null));
+  const fw = require('./winfirewall');
+  const sids = [...(await fw.sidsOf(helperExe(), roots.filter(Boolean))).values()];
+  return fw.setup(sids);
 }
 
 function downloadsDir(dirs) {
@@ -200,4 +254,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, forgeBeforeLaunch, helperExe, unavailableError };
+module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, forgeBeforeLaunch, helperExe, unavailableError };

@@ -64,6 +64,11 @@ try {
   await page.locator('.group-card', { hasText: 'Vanilla' }).click();
   await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
   await page.locator('.play-btn').click();
+  // the check before playing (the fixture's mods aren't the files that were
+  // downloaded): played all the same, once; then the account is asked about
+  const modCheck = page.locator('.modal', { hasText: 'antes de jugar' });
+  await Promise.race([modCheck.waitFor().catch(() => {}), page.locator('.modal', { hasText: 'Iniciar sesión de nuevo' }).waitFor().catch(() => {})]);
+  if (await modCheck.count()) await modCheck.locator('.btn', { hasText: 'Jugar igual' }).click();
   await page.locator('.modal', { hasText: 'Iniciar sesión de nuevo' }).waitFor();
   check('playing opens the sign-in first', true);
   check('the engine was not started', !fs.existsSync(launchLog) || !fs.readFileSync(launchLog, 'utf8').includes('--launch 26.2 Vanilla'));

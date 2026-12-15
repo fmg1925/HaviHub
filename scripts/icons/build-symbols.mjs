@@ -15,15 +15,6 @@ const OUT = path.join(root, 'src', 'renderer', 'lib', 'icon-symbols.js');
 
 // ------------------------------------------------------------------ helpers
 // deterministic noise so the textures never change between builds
-function rnd(seed) {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return (s >>> 0) / 4294967296;
-  };
-}
 const hashXYZ = (x, y, z, k = 0) => {
   let h = (x * 374761393 + y * 668265263 + z * 2147483647 + k * 1442695041) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);

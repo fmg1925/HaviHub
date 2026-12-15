@@ -97,15 +97,15 @@ for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [] }) {
+async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {} }) {
   const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, netProfile, limits, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
-  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub') });
+  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
-  const args = [...parts.slice(1), java, ...jvm, '-cp', classes, 'Probe', JSON.stringify({ port, webPort, files: { ...probeFiles(), ...also } })];
+  const args = [...parts.slice(1), java, ...jvm, '-cp', classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })];
   const child = spawn(parts[0], args, {
     cwd: profile.mc,
     env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java },
@@ -124,6 +124,54 @@ async function run({ network, networkMode, netProfile, limits = false, downloads
     if (m) res[m[1]] = m[2];
   }
   return { code, res, out, err };
+}
+
+
+// Windows, servers and LAN without web pages: the firewall's rules for the
+// profile's AppContainer (made as administrator: the CI machine is one), and
+// Havi Hub's proxy to Mojang (app/winfirewall.js, src/main/gamesproxy.js).
+// Loopback isn't filtered by the firewall, so this goes to real places on
+// the internet: a web page (example.com), a server port (portquiz.net
+// answers on every port) and Mojang through the proxy.
+let gamesProxy = null;
+async function windowsNoWeb() {
+  const req = createRequire(import.meta.url);
+  const fw = req('../src/main/app/winfirewall.js');
+  const { startProxy } = req('../src/main/gamesproxy.js');
+  const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
+  const sid = (await fw.sidsOf(helperExe, [me.inst])).get(me.inst);
+  expect(Boolean(sid), `the helper says the profile's AppContainer SID (${sid})`);
+  if (!sid) return;
+  const before = await fw.check([sid], { fresh: true });
+  expect(before && before.missing.includes(sid), `before, no rules for it (${JSON.stringify(before)})`);
+  expect(await fw.setup([sid]), 'the rules and the loopback exemption are made as administrator');
+  gamesProxy = await startProxy({ domains: sandbox.MOJANG_DOMAINS });
+  // what the machine itself reaches, to know what can be expected
+  const reach = (host, p) => new Promise((r) => {
+    const s = net.connect({ host, port: p, timeout: 5000 }, () => (s.destroy(), r(true)));
+    s.on('error', () => r(false));
+    s.on('timeout', () => (s.destroy(), r(false)));
+  });
+  const outside = { web: await reach('example.com', 443), server: await reach('portquiz.net', 25565) };
+  const probe = { remote: ['example.com:443', 'example.com:80', 'portquiz.net:25565'], viaProxy: 'sessionserver.mojang.com', proxyPort: gamesProxy.port };
+  const w = await run({ networkMode: 'games', downloadsOn: true, stdin: 'param --demo\nlaunch\n', proxies: { [me.id]: gamesProxy.port }, probe });
+  if (w.code !== 7) console.log('--- stdout\n' + w.out + '\n--- stderr\n' + w.err);
+  expect(w.code === 7 && w.res['remote-example.com-443'] !== 'connected' && w.res['remote-example.com-80'] !== 'connected', `without web pages, a web page is not reached (${w.res['remote-example.com-443']}, ${w.res['remote-example.com-80']})`);
+  if (outside.server) expect(w.res['remote-portquiz.net-25565'] === 'connected', `and a server on its own port is (${w.res['remote-portquiz.net-25565']})`);
+  else console.log('(portquiz.net:25565 not reachable from this machine: the server check is skipped)');
+  expect(w.res.proxied === 'ok', `Minecraft's own web requests reach Mojang through Havi Hub's proxy (${w.res.proxied})`);
+  expect(new RegExp(`^param --demo\\|param --proxyHost\\|param 127\\.0\\.0\\.1\\|param --proxyPort\\|param ${gamesProxy.port}\\|launch$`).test(w.res['stdin-all'] || ''), `Minecraft gets the proxy to Mojang (${w.res['stdin-all']})`);
+  const w2 = await run({ networkMode: 'games', downloadsOn: true, stdin: 'launcher legacy\nlaunch\n', proxies: { [me.id]: gamesProxy.port } });
+  expect(w2.res['stdin-all'] === 'launcher legacy|launch', `an old game gets its lines as they are (${w2.res['stdin-all']})`);
+  // without the proxy, never started
+  const w3 = await run({ networkMode: 'games', downloadsOn: true });
+  expect(w3.code === 132, `without the proxy the game is not started (${w3.code})`);
+  // the whole network: the web page is reached (the rule is what keeps it off)
+  if (outside.web) {
+    const a = await run({ networkMode: 'all', downloadsOn: true, probe: { remote: ['example.com:443'] } });
+    expect(a.res['remote-example.com-443'] === 'connected', `with the whole network, the same page is reached (${a.res['remote-example.com-443']})`);
+  }
+  // another profile, with no rules of its own, doesn't start without web pages from Havi Hub (checked there): here, the helper alone only needs its proxy
 }
 
 function probeFiles() {
@@ -306,6 +354,11 @@ try {
     // a Java agent in the game's arguments: not started
     const j = await run({ network: true, downloadsOn: true, jvm: [`-javaagent:${path.join(work, 'agent.jar')}`] });
     expect(j.code !== 7 && /javaagent/.test(j.err), `a game with a Java agent isn't started (${j.code})`);
+    // nor with the old form of -agentlib, or a file of more options
+    for (const opt of ['-Xrunjdwp:transport=dt_socket,server=y,address=127.0.0.1:0', `-XX:VMOptionsFile=${path.join(work, 'opts.txt')}`, `@${path.join(work, 'args.txt')}`]) {
+      const r = await run({ network: true, downloadsOn: true, jvm: [opt] });
+      expect(r.code !== 7 && r.err.includes(opt.slice(0, 6)), `nor one with ${/^(@|-Xrun|-XX:VMOptionsFile)/.exec(opt)[1]} (${r.code})`);
+    }
     // nor one in the variables Java reads its options from
     process.env._JAVA_OPTIONS = '-agentlib:jdwp=transport=dt_socket,server=y,address=5005';
     const j2 = await run({ network: true, downloadsOn: true });
@@ -344,6 +397,7 @@ try {
       expect(p2.code === 7 && p2.res.web === 'connected' && p2.res['stdin-all'] === 'param --demo|launch', `a profile with all the network, the general one being servers only: web pages and no proxy (${p2.res.web}, ${p2.res['stdin-all']})`);
     }
   }
+  if (win) await windowsNoWeb();
   if (!win) {
     // a profile without network, the general one being all of it, and the other way round
     const n1 = await run({ networkMode: 'all', netProfile: { [me.id]: 'none' }, downloadsOn: true });
@@ -354,6 +408,7 @@ try {
     expect(n3.code === 7 && n3.res.loopback === 'connected', `a profile with the network, the general one being none: it connects (${n3.res.loopback})`);
   }
 } finally {
+  if (gamesProxy) await gamesProxy.close();
   server.close();
   webServer.close();
   fs.rmSync(work, { recursive: true, force: true });

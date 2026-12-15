@@ -1,11 +1,13 @@
 // The instance's content in the Modrinth layout: one table for mods,
 // resource packs and shaders (data packs per world), with a search, type
 // filters, update all (choose which), switch version, enable/disable and
-// remove. Same operations as the CurseForge layout's content tab.
+// remove. Same operations as the CurseForge layout's content tab (both do
+// them through lib/contentActions.js).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
-import { Checkbox, Spinner, Toggle, Select } from '../components/ui.jsx';
+import { Checkbox, Spinner, Toggle, Select, EnvBadge } from '../components/ui.jsx';
+import { envOf } from '../pages/instance/ContentTab.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../components/Menu.jsx';
 import SwitchVersionDialog from '../dialogs/SwitchVersionDialog.jsx';
 import { updateProjects } from '../lib/updateProjects.js';
@@ -14,7 +16,7 @@ import { call, pathForFile } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import { showInstallResult } from '../lib/actions.js';
-import { checkModPerms } from '../lib/sandboxPerms.js';
+import * as act from '../lib/contentActions.js';
 import { downServices } from '../pages/browseShared.jsx';
 import RefreshButton from '../components/RefreshButton.jsx';
 import { updatesFound } from '../lib/format.js';
@@ -140,9 +142,9 @@ export default function MrContent({ instance }) {
   }, [filter, world]);
 
   const all = useMemo(() => (filter === 'datapacks' ? dpItems || [] : lists ? kinds.flatMap((k) => (filter === 'all' || filter === k ? lists[k] || [] : [])) : []), [lists, kinds, filter, dpItems]);
-  const exOf = (i) => (i.meta ? extra[`${i.meta.provider}:${i.meta.projectId}`] : null);
-  const iconOf = (i) => i.icon || (exOf(i) || {}).icon || null;
-  const authorOf = (i) => i.authors[0] || (exOf(i) || {}).author || '';
+  const exOf = (i) => act.extraOf(extra, i);
+  const iconOf = (i) => act.iconOf(extra, i);
+  const authorOf = (i) => act.authorOf(extra, i);
 
   const visible = useMemo(() => {
     let l = all;
@@ -168,7 +170,6 @@ export default function MrContent({ instance }) {
   const updatable = all.filter((i) => updates[keyOf(i)]);
   const total = lists ? kinds.reduce((n, k) => n + (lists[k] || []).length, 0) : 0;
   const reload = () => Promise.all([load(), filter === 'datapacks' ? loadDatapacks() : null]);
-  const opts = (i) => (i.kind === 'datapacks' && i.world ? { world: i.world } : {});
   const mark = (k, on) =>
     setBusy((s) => {
       const n = new Set(s);
@@ -178,54 +179,25 @@ export default function MrContent({ instance }) {
     });
 
   const toggle = async (i, v) => {
-    try {
-      await call('content.setEnabled', instance.id, i.kind, i.fileName, v, opts(i));
-    } catch (e) {
-      app.showError(e);
-    }
+    await act.setEnabled(app, instance, [i], v);
+    reload();
+  };
+  const setAllEnabled = async (list, v) => {
+    await act.setEnabled(app, instance, list, v);
     reload();
   };
   const remove = async (list) => {
-    const ok = await app.confirm({
-      title: list.length === 1 ? t('Eliminar {name}', { name: list[0].name }) : t('Eliminar {n} elementos', { n: list.length }),
-      message: t('Se moverán a la papelera.'),
-      confirmLabel: t('Eliminar'),
-      danger: true,
-    });
-    if (!ok) return;
-    for (const i of list) {
-      try {
-        await call('content.remove', instance.id, i.kind, [i.fileName], opts(i));
-      } catch (e) {
-        app.showError(e);
-      }
-    }
+    if (!(await act.removeItems(app, instance, list))) return;
     setSelected(new Set());
     reload();
   };
   // a locked file stays on its version: update checks and "Actualizar todo" skip it
   const setLocked = async (list, locked) => {
-    const files = list.filter((i) => !i.isDir);
-    for (const k of [...new Set(files.map((i) => i.kind))]) {
-      const group = files.filter((i) => i.kind === k);
-      try {
-        await call('content.setLocked', instance.id, k, group.map((i) => i.fileName), locked, opts(group[0]));
-      } catch (e) {
-        app.showError(e);
-      }
-    }
+    const files = await act.lockItems(app, instance, list, locked);
     if (locked) setUpdates((u) => Object.fromEntries(Object.entries(u).filter(([key]) => !files.some((i) => keyOf(i) === key))));
-    if (files.length) app.toast(locked ? (files.length === 1 ? t('{name} queda en esta versión: no se actualizará.', { name: files[0].name }) : t('{n} elementos quedan en su versión.', { n: files.length })) : t('Se volverá a buscar actualizaciones para {name}.', { name: files.length === 1 ? files[0].name : t('{n} elementos', { n: files.length }) }), { type: 'success' });
     reload();
   };
-  const refreshUpdates = async () => {
-    const out = {};
-    for (const k of KINDS) {
-      const r = await call('content.cachedUpdates', instance.id, k, {}).catch(() => null);
-      for (const [f, u] of Object.entries((r && r.updates) || {})) out[`${k}|${f}`] = u;
-    }
-    setUpdates(out);
-  };
+  const refreshUpdates = async () => setUpdates(await act.cachedUpdates(instance, KINDS));
   // one update: the same as Update all, for this one
   const updateOne = async (i) => {
     const u = updates[keyOf(i)];
@@ -255,31 +227,17 @@ export default function MrContent({ instance }) {
       reload();
     }
   };
-  const openProject = async (i) => {
-    let target = i.meta && i.meta.projectId ? { source: i.meta.provider, projectId: i.meta.projectId } : null;
-    if (!target) {
-      setOpening(keyOf(i));
-      target = await call('content.projectOf', instance.id, i.kind, i.fileName, opts(i)).catch(() => null);
-      setOpening('');
-    }
-    if (!target) {
-      app.toast(t('{name} no está en CurseForge ni en Modrinth (se agregó a mano), así que no tiene página.', { name: i.name }), { type: 'info' });
-      return;
-    }
-    app.navigate({ page: 'project', source: target.source, id: target.projectId, instanceId: instance.id, world: i.world });
-  };
+  const openProject = (i) => act.openProject(app, instance, i, { onLooking: (on) => setOpening(on ? keyOf(i) : '') });
   const addFiles = async (paths) => {
     const kind = filter === 'all' ? (modded ? 'mods' : 'resourcepacks') : filter;
-    try {
-      const added = await call('content.addFiles', instance.id, kind, { ...(kind === 'datapacks' && world ? { world } : {}), ...(paths ? { paths } : {}) });
-      if (added && added.length) app.toast(t('Agregado: {list}', { list: added.join(', ') }), { type: 'success' });
-      if (added && added.length && kind === 'mods') await checkModPerms(app, instance.id);
-      reload();
-    } catch (e) {
-      app.showError(e);
-    }
+    if ((await act.addFiles(app, instance, kind, { world, paths })).length) reload();
   };
   const browse = () => app.navigate({ page: 'browse', type: filter === 'all' ? (modded ? 'mod' : 'resourcepack') : TYPE_OF[filter], instanceId: instance.id, world: filter === 'datapacks' ? world : undefined });
+  // the folder of what the filter shows (the game folder for all of it)
+  const openFolder = () => {
+    const done = filter === 'all' || (filter === 'datapacks' && !world) ? call('instances.openFolder', instance.id) : call('content.openFolder', instance.id, filter, filter === 'datapacks' ? { world } : {});
+    done.catch((e) => app.showError(e));
+  };
 
   const sel = visible.filter((i) => selected.has(keyOf(i)));
   const allSel = visible.length > 0 && sel.length === visible.length;
@@ -322,6 +280,9 @@ export default function MrContent({ instance }) {
         <button className="mr-btn brand" onClick={browse}>
           <Icon name="compass" size={18} />
           {t('Explorar contenido')}
+        </button>
+        <button className="mr-icon-btn" onClick={openFolder} aria-label={t('Abrir carpeta')} data-tip={t('Abrir carpeta')}>
+          <Icon name="folder" size={18} />
         </button>
       </div>
       <div className="mr-ct-bar" data-tour="content-bar">
@@ -375,11 +336,11 @@ export default function MrContent({ instance }) {
       {sel.length ? (
         <div className="mr-bulk">
           <strong>{t('{n} seleccionados', { n: sel.length })}</strong>
-          <button className="mr-btn" onClick={() => Promise.all(sel.map((i) => call('content.setEnabled', instance.id, i.kind, i.fileName, true, opts(i)))).then(reload)}>
+          <button className="mr-btn" onClick={() => setAllEnabled(sel, true)}>
             <Icon name="check" size={16} />
             {t('Activar')}
           </button>
-          <button className="mr-btn" onClick={() => Promise.all(sel.map((i) => call('content.setEnabled', instance.id, i.kind, i.fileName, false, opts(i)))).then(reload)}>
+          <button className="mr-btn" onClick={() => setAllEnabled(sel, false)}>
             <Icon name="eyeOff" size={16} />
             {t('Desactivar')}
           </button>
@@ -449,6 +410,7 @@ export default function MrContent({ instance }) {
                     </strong>
                     <small>{authorOf(i) || i.baseName}</small>
                   </span>
+                  {i.kind === 'mods' ? <EnvBadge env={envOf(i, exOf(i))} compact /> : null}
                   <ModNotes item={i} title={i.name} compact />
                   {opening === k ? <Spinner size={16} /> : null}
                 </span>

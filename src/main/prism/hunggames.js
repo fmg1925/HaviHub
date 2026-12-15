@@ -9,9 +9,9 @@
 // A game that is being played never writes "Stopping!", so two games open
 // at once (two profiles, two accounts) are never touched.
 const fs = require('node:fs');
-const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const gamefs = require('../util/gamefs');
 
 // how long after its last log line a quit game may take to end
 const GRACE_WATCH = 60 * 1000; // looked for every so often
@@ -130,30 +130,25 @@ const system = {
   now: () => Date.now(),
 };
 
-// the end of a text file
-async function tailOf(file, bytes) {
-  let fh;
-  try {
-    fh = await fsp.open(file, 'r');
-    const { size } = await fh.stat();
-    const len = Math.min(size, bytes);
-    const buf = Buffer.alloc(len);
-    await fh.read(buf, 0, len, size - len);
-    return buf.toString('utf8');
-  } catch {
-    return '';
-  } finally {
-    if (fh) await fh.close().catch(() => {});
-  }
-}
-
 // When the game quit and went quiet (its log's last change), or null: it
 // is being played, or its log isn't this run's
+// (the game folder is the game's: read without following links, util/gamefs.js)
 async function quitAt(gameDir, started) {
   const log = path.join(gameDir, 'logs', 'latest.log');
-  const st = await fsp.stat(log).catch(() => null);
-  if (!st || st.mtimeMs < started) return null;
-  return /\bStopping!/.test(await tailOf(log, 64 * 1024)) ? st.mtimeMs : null;
+  const o = await gamefs.openRead(gameDir, log).catch(() => null);
+  if (!o) return null;
+  try {
+    const { size, mtimeMs } = o.st;
+    if (mtimeMs < started) return null;
+    const len = Math.min(size, 64 * 1024);
+    const buf = Buffer.alloc(len);
+    const { bytesRead } = await o.fh.read(buf, 0, len, size - len);
+    return /\bStopping!/.test(buf.toString('utf8', 0, bytesRead)) ? mtimeMs : null;
+  } catch {
+    return null;
+  } finally {
+    await o.fh.close().catch(() => {});
+  }
 }
 
 // The hung games, closed. instancesDir: the profiles' folder; gameDir(id):
@@ -186,4 +181,4 @@ async function closeHungGames({ instancesDir, gameDir, grace = GRACE_WATCH, skip
   return closed;
 }
 
-module.exports = { closeHungGames, profileOf, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };
+module.exports = { closeHungGames, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };

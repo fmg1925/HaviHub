@@ -27,6 +27,23 @@ function sameMod(hit, id) {
   return n.length >= 2 && (norm(hit.slug) === n || norm(hit.title) === n);
 }
 
+// The project for a mod id among the search's hits. The list comes from the
+// server, so a name alone is weak: a project whose slug is the id comes
+// before one that only has it as its title (anyone can title a project so),
+// and among equals, the most downloaded. byTitle: found by its title only
+function pickHit(hits, id) {
+  const n = norm(id);
+  const list = (hits || []).filter((h) => sameMod(h, id));
+  if (!list.length) return null;
+  const rank = (h) => (norm(h.slug) === n ? 0 : 1);
+  const hit = [...list].sort((a, b) => rank(a) - rank(b) || (b.downloads || 0) - (a.downloads || 0))[0];
+  return { hit, byTitle: rank(hit) === 1 };
+}
+
+// a server can list up to 65535 mods: two searches each would be hours, and
+// against the sites' limits
+const MAX_MODS = 400;
+
 // the version of a project closest to the server's: the one with the
 // server's version in its name, or the newest
 function closest(list, version) {
@@ -43,22 +60,24 @@ function closest(list, version) {
 async function findMod({ id, version }, { mc, loader }, { modrinth, curseforge }) {
   try {
     const r = await modrinth.search({ query: id, type: 'mod', gameVersion: mc, loaders: [loader], limit: 10 });
-    const hit = (r.hits || []).find((h) => sameMod(h, id));
-    if (hit) {
+    const p = pickHit(r.hits, id);
+    if (p) {
+      const { hit } = p;
       const list = await modrinth.versions(hit.id, { loaders: [loader], gameVersions: [mc] });
       const c = closest(list, version);
-      if (c) return { source: 'modrinth', projectId: hit.id, versionId: c.version.id, title: hit.title, icon: hit.icon || null, versionNumber: c.version.versionNumber || '', exact: c.exact };
+      if (c) return { source: 'modrinth', projectId: hit.id, versionId: c.version.id, title: hit.title, icon: hit.icon || null, author: hit.author || '', downloads: hit.downloads || 0, byTitle: p.byTitle, versionNumber: c.version.versionNumber || '', exact: c.exact };
     }
   } catch {
     /* CurseForge next */
   }
   try {
     const r = await curseforge.search({ query: id, type: 'mod', gameVersion: mc, loaders: [loader], limit: 10 });
-    const hit = (r.hits || []).find((h) => sameMod(h, id));
-    if (hit) {
+    const p = pickHit(r.hits, id);
+    if (p) {
+      const { hit } = p;
       const list = await curseforge.files(hit.id, { gameVersion: mc, loader });
       const c = closest(list, version);
-      if (c) return { source: 'curseforge', projectId: hit.id, versionId: c.version.id, title: hit.title, icon: hit.icon || null, versionNumber: c.version.versionNumber || '', exact: c.exact };
+      if (c) return { source: 'curseforge', projectId: hit.id, versionId: c.version.id, title: hit.title, icon: hit.icon || null, author: hit.author || '', downloads: hit.downloads || 0, byTitle: p.byTitle, versionNumber: c.version.versionNumber || '', exact: c.exact };
     }
   } catch {
     /* not found */
@@ -96,10 +115,12 @@ async function plan(address, { modrinth, curseforge, meta, pingFn = ping }) {
     const rec = list.find((v) => v.recommended) || list[list.length - 1];
     base.loaderVersion = rec ? rec.version : '';
   }
-  const wanted = m.mods.filter((x) => !SKIP.has(x.id) && !x.serverOnly);
+  const all = m.mods.filter((x) => !SKIP.has(x.id) && !x.serverOnly);
+  const wanted = all.slice(0, MAX_MODS);
+  if (wanted.length < all.length) base.capped = MAX_MODS;
   const found = await pool(wanted, 6, (x) => findMod(x, { mc: mcVersion, loader: m.loader }, { modrinth, curseforge }));
   base.mods = wanted.map((x, i) => ({ id: x.id, version: x.version, found: found[i] }));
   return base;
 }
 
-module.exports = { plan, findMod, mcVersionOf, sameMod, closest, SKIP };
+module.exports = { plan, findMod, pickHit, mcVersionOf, sameMod, closest, SKIP, MAX_MODS };

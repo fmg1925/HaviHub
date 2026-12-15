@@ -203,7 +203,7 @@ test('no game gets the microphones nor the cameras, except a profile given them'
   // the wrapper: a sound server of the game's own that won't record nor load
   // modules; a profile with a voice chat mod may record, and gets the devices
   const script = sb.linuxScript({ bwrap: 'bwrap', args: [], mic: ['Voz', "Mi 'perfil'"] });
-  assert.ok(script.includes(`case "\${INST_ID:-}" in\n  'Voz'|'Mi '\\''perfil'\\'\'') mic=1 ;;`));
+  assert.ok(script.includes(`case "\${INST_ID:-}" in\n  'Voz'|'Mi '\\''perfil'\\''') mic=1 ;;`));
   assert.match(script, /pulse\.allow-module-loading = false/);
   assert.match(script, /quirks = \[ block-record-stream \]/);
   assert.match(script, /\[ -n "\$mic" \] && rules=""/);
@@ -354,7 +354,7 @@ test('bubblewrap missing: the install command of this Linux', () => {
 
 test('the wrapper: no Java agents, none of the person\'s keys, the system call filter, and limits when asked', () => {
   const script = sb.linuxScript({ bwrap: 'bwrap', args: [], seccomp: '/u/sandbox/havihub-seccomp.bpf', limits: true, benchDir: '/d/libraries/havihub' });
-  assert.match(script, /-javaagent\*\|-agentpath\*\|-agentlib\*\|-Xbootclasspath\*/);
+  assert.match(script, /-javaagent\*\|-agentpath\*\|-agentlib\*\|-Xrun\*\|-Xbootclasspath\*\|-XX:OnError\*\|-XX:OnOutOfMemoryError\*\|-XX:VMOptionsFile\*\|-XX:Flags\*\|@\?\*\)/);
   assert.match(script, /for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do/);
   assert.ok(script.includes("awk -v ok='-javaagent:/d/libraries/havihub/havihub-bench-'"));
   assert.match(script, /set -- --unsetenv "\$v" "\$@"/);
@@ -409,6 +409,12 @@ test('which variables the game doesn\'t get, and which agents it may have', () =
   assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=1 -agentpath:/x.so'), 'refused');
   assert.equal(agent("'-agentlib:jdwp=transport=dt_socket,server=y'"), 'refused');
   assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-../../evil.jar=1'), 'refused');
+  // the old form of -agentlib, and a file of more options where any could be
+  assert.equal(agent('-Xrunjdwp:transport=dt_socket,server=y,address=*:5005'), 'refused');
+  assert.equal(agent('-XX:VMOptionsFile=/d/opts.txt'), 'refused');
+  assert.equal(agent('-XX:Flags=/d/.hotspotrc'), 'refused');
+  assert.equal(agent('-Xmx2G @/d/args.txt'), 'refused');
+  assert.equal(agent('-Dmod.mail=me@example.com'), 'ok');
 });
 
 test('Windows: the limits go in the policy', () => {
@@ -430,6 +436,13 @@ test('a profile that would start Java with an agent is found, in its own setting
   assert.deepEqual(javaAgents(new IniFile(''), global), [{ key: 'JvmArgs', value: '-javaagent' }]);
   // its own arguments, without agents, are what count
   assert.deepEqual(javaAgents(new IniFile('[General]\nOverrideJavaArgs=true\nJvmArgs=-XX:+UseZGC -Dfoo=-javaagent\n'), global), []);
+  // quoted (the engine takes the quotes away), the old -Xrun, and the files
+  // of more options Java reads
+  const args = (a) => javaAgents(new IniFile(`[General]\nOverrideJavaArgs=true\nJvmArgs=${a}\n`), global).map((f) => f.value);
+  assert.deepEqual(args('"-javaagent:x.jar"'), ['-javaagent']);
+  assert.deepEqual(args('-Xrunjdwp:transport=dt_socket,server=y,address=*:5005'), ['-Xrun']);
+  assert.deepEqual(args('-XX:VMOptionsFile=opts.txt -XX:Flags=f @args.txt'), ['-XX:VMOptionsFile', '-XX:Flags', '@…']);
+  assert.deepEqual(args('-Dmail=me@example.com -Dx=@y'), []);
 });
 
 // The proxy of the network "Solo servidores y LAN" asks Havi Hub about a site
@@ -523,6 +536,29 @@ test('a profile\'s own network: in the Linux script by profile, and in the Windo
   assert.match(pol, /^net\t0\r$/m);
   assert.match(pol, /^neton\ta\r$/m);
   assert.match(pol, /^netoff\tb\r$/m);
+  // servers and LAN only (Windows too): net 2, the profiles with it, and each one's proxy port
+  const games = sb.windowsPolicy({ ro: [], rw: [], netMode: 'games', netGames: ['c'], proxies: { 'Mi perfil': 51234, bad: 0, 'x\ty': 1 } });
+  assert.match(games, /^net\t2\r$/m);
+  assert.match(games, /^netgames\tc\r$/m);
+  assert.match(games, /^proxy\t51234\tMi perfil\r$/m);
+  assert.doesNotMatch(games, /proxy\t0|x\ty/, 'a wrong port or id is left out');
+});
+
+test('Windows: each profile network of its own goes to the policy as the helper reads it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-winpolicy-'));
+  try {
+    const settings = sb.settingsOf({ sandbox: { enabled: true, networkMode: 'all', netProfile: { a: 'games', b: 'none', c: 'all' } } });
+    await sb.writeSandbox({ dir, platform: 'win32', helperExe: 'C:\\hh\\havihub-sandbox.exe', settings, paths: { ro: [], rw: [] }, assetsDir: '', proxies: { a: 40000 } });
+    const pol = fs.readFileSync(path.join(dir, `${sb.SANDBOX_NAME}.txt`), 'utf8');
+    assert.match(pol, /^net\t1\r$/m);
+    assert.match(pol, /^netgames\ta\r$/m);
+    assert.match(pol, /^netoff\tb\r$/m);
+    assert.match(pol, /^neton\tc\r$/m);
+    assert.doesNotMatch(pol, /^neton\ta\r$/m, 'servers only is not the whole network any more');
+    assert.match(pol, /^proxy\t40000\ta\r$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the per-profile network runs for real: the wrapper is valid shell for each mode', { skip: process.platform === 'win32' }, () => {

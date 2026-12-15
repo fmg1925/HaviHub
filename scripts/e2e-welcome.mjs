@@ -95,7 +95,7 @@ async function originals(page) {
   const data = path.join(work, 'A-data');
   const down = path.join(work, 'A-mojang-down');
   fs.writeFileSync(down, '');
-  const { app, page, shot } = await launch({ HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_IMPORT_DIRS: unplayed, HAVIHUB_MC_FETCH: '1', HAVIHUB_MOCK_MC_DOWN: down, HAVIHUB_MOCK_SLOW_MC: '5000' });
+  const { app, page, shot } = await launch({ HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_IMPORT_DIRS: unplayed, HAVIHUB_MC_FETCH: '1', HAVIHUB_MOCK_MC_DOWN: down, HAVIHUB_MOCK_SLOW_MC: '5000', HAVIHUB_ACTIVITY_ASK: '1' });
   try {
     await page.waitForSelector('.welcome-hello', { timeout: 30000 });
     await page.waitForTimeout(500);
@@ -123,7 +123,13 @@ async function originals(page) {
     await shot('A3b-socials');
     await page.locator('.welcome .cb-option', { hasText: 'Solo cuando abra una' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+    // what mods do: asked next, off unless chosen
+    await page.locator('.welcome h1', { hasText: '¿Anotar qué hacen los mods?' }).waitFor();
+    check('A: noting what mods do comes off', (await page.locator('.welcome .cb-option[aria-checked="true"]', { hasText: 'Solo en los perfiles que yo elija' }).count()) === 1);
+    await page.locator('.welcome .cb-option', { hasText: 'Anotarlo en todos los perfiles' }).click();
+    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await page.waitForSelector('.welcome-instance .welcome-card');
+    check('A: noting what mods do, in every profile', configOf(userData).privacy.activityAll === true && configOf(userData).privacy.activityAsked === true);
     check('A: the channels load only when opened', configOf(userData).privacy.socialAutoload === false && configOf(userData).privacy.socialAsked === true);
     await page.locator('.welcome-card', { hasText: 'Encontramos 5 en Prism Launcher' }).waitFor();
     await page.waitForTimeout(300);

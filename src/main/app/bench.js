@@ -334,6 +334,9 @@ async function finish(reason) {
     if (a.resolve) {
       emit('bench:status', null);
       a.resolve(internalResult || { result: null, reason });
+      // (a run of the automatic tests ends here, whatever happened: its
+      // result, or none, is what the test reads)
+      // eslint-disable-next-line no-unsafe-finally
       return;
     }
     if (!next) {

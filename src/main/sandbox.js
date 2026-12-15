@@ -429,7 +429,7 @@ function envPaths(env) {
 // variable names one of them or a folder that holds one. (Steam's libraries
 // and overlay, in its own subfolders, still can be: a game started from
 // Steam keeps them.)
-const PRIVATE = ['.ssh', '.gnupg', '.pki', '.password-store', '.mozilla', '.librewolf', '.waterfox', '.thunderbird', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/microsoft-edge', '.config/vivaldi', '.config/opera', '.config/discord', '.config/Signal', '.config/keepassxc', '.config/Bitwarden', '.config/gh', '.config/rclone', '.local/share/keyrings', '.local/share/kwalletd', '.local/share/Steam/config', '.local/share/Steam/userdata', '.steam/steam/config', '.steam/steam/userdata', '.var/app/com.valvesoftware.Steam/.local/share/Steam/config', '.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata', '.var/app/org.mozilla.firefox', '.var/app/com.google.Chrome', '.var/app/org.chromium.Chromium', '.var/app/com.brave.Browser', '.var/app/com.discordapp.Discord', '.aws', '.kube', '.docker', '.netrc', '.git-credentials'];
+const PRIVATE = ['.ssh', '.gnupg', '.pki', '.password-store', '.mozilla', '.librewolf', '.waterfox', '.thunderbird', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/microsoft-edge', '.config/vivaldi', '.config/opera', '.config/discord', '.config/Signal', '.config/keepassxc', '.config/Bitwarden', '.config/gh', '.config/rclone', '.local/share/keyrings', '.local/share/kwalletd', '.local/share/Steam/config', '.local/share/Steam/userdata', '.steam/steam/config', '.steam/steam/userdata', '.var/app/com.valvesoftware.Steam/.local/share/Steam/config', '.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata', '.var/app/org.mozilla.firefox', '.var/app/com.google.Chrome', '.var/app/org.chromium.Chromium', '.var/app/com.brave.Browser', '.var/app/com.discordapp.Discord', '.aws', '.kube', '.docker', '.netrc', '.git-credentials', '.local/share/TelegramDesktop', '.var/app/org.telegram.desktop', '.config/1Password', '.config/Slack', '.config/Element', '.config/session-desktop', '.config/Exodus', '.electrum', '.bitcoin', '.ethereum', '.monero', '.config/op', '.config/hub', '.azure', '.config/gcloud', '.terraform.d', '.npmrc', '.pypirc'];
 
 // Not the home folder, nor a folder above it, nor one of its first-level
 // folders (~/.config, ~/.local: they hold every app's data), nor a folder
@@ -630,13 +630,15 @@ ${skip}if [ -z "\${INST_DIR:-}" ] || [ -z "\${INST_MC_DIR:-}" ]; then
   echo "Havi Hub: the sandbox did not get the profile's folders (INST_DIR, INST_MC_DIR); the game was not started." >&2
   exit 1
 fi
-# Java agents (-javaagent, -agentpath, -agentlib), a boot class path or a
-# command to run on errors: code that isn't a mod, which nothing checks.
+# Java agents (-javaagent, -agentpath, -agentlib, -Xrun), a boot class path,
+# a command to run on errors, or a file of more options where they could be
+# (-XX:VMOptionsFile, -XX:Flags, @file): code that isn't a mod, which nothing
+# checks.
 # Havi Hub refuses them before starting a game (app/sandbox.js); this, for a
 # game started any other way. Its own performance meter is the only agent.
 for a in "$@"; do
   case "$a" in
-    -javaagent*|-agentpath*|-agentlib*|-Xbootclasspath*|-XX:OnError*|-XX:OnOutOfMemoryError*)
+    -javaagent*|-agentpath*|-agentlib*|-Xrun*|-Xbootclasspath*|-XX:OnError*|-XX:OnOutOfMemoryError*|-XX:VMOptionsFile*|-XX:Flags*|@?*)
       echo "Havi Hub: the game was not started: $a loads code into Java that isn't a mod, or runs a command, and the sandbox doesn't allow it." >&2
       exit 1 ;;
   esac
@@ -1488,7 +1490,7 @@ const SECRET_AWK = 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /TOKEN|
 // Whether a variable Java reads its options from (JAVA_TOOL_OPTIONS...)
 // brings an agent: exits 1 if so. ok: Havi Hub's own performance meter
 // ("-javaagent:<its folder>/havihub-bench-"), the only agent allowed
-const AGENT_AWK = '{ s = $0; while (ok != "" && (i = index(s, ok)) > 0) { r = substr(s, i + length(ok)); if (match(r, /^[0-9a-f]+\\.jar=[0-9a-f-]+/)) s = substr(s, 1, i - 1) substr(r, RLENGTH + 1); else break } if (s ~ ("(^|[[:space:]\\"" q "])-(javaagent|agentpath|agentlib|Xbootclasspath|XX:OnError|XX:OnOutOfMemoryError)")) bad = 1 } END { exit bad }';
+const AGENT_AWK = '{ s = $0; while (ok != "" && (i = index(s, ok)) > 0) { r = substr(s, i + length(ok)); if (match(r, /^[0-9a-f]+\\.jar=[0-9a-f-]+/)) s = substr(s, 1, i - 1) substr(r, RLENGTH + 1); else break } if (s ~ ("(^|[[:space:]\\"" q "])(-(javaagent|agentpath|agentlib|Xrun|Xbootclasspath|XX:OnError|XX:OnOutOfMemoryError|XX:VMOptionsFile|XX:Flags)|@[^[:space:]\\"" q "])")) bad = 1 } END { exit bad }';
 
 // The game's xdg-open: hands what it is given to the wrapper, outside the
 // sandbox (see linuxScript)
@@ -1557,12 +1559,17 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 
 // ------------------------------------------------------------ Windows
 // The policy the helper reads: one "key<TAB>value" per line.
-// netOn / netOff: the profiles with a network of their own, different from
-// the general one ('games' is Linux only: it counts as the whole network)
-function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera = [], netOn = [], netOff = [], limits = false, name = APPCONTAINER }) {
-  const lines = [`name\t${name}`, `net\t${network ? 1 : 0}`];
+// netMode: the general network ('all', 'games', 'none': net 1, 2, 0);
+// netOn / netGames / netOff: the profiles with a network of their own,
+// different from the general one; proxies: profile id → the port of Havi
+// Hub's proxy for a game without web pages (gamesproxy.js)
+function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = [], camera = [], netOn = [], netGames = [], netOff = [], proxies = {}, limits = false, name = APPCONTAINER }) {
+  const mode = netMode || (network === false ? 'none' : 'all');
+  const lines = [`name\t${name}`, `net\t${mode === 'none' ? 0 : mode === 'games' ? 2 : 1}`];
   for (const id of netOn) lines.push(`neton\t${id}`);
+  for (const id of netGames) lines.push(`netgames\t${id}`);
   for (const id of netOff) lines.push(`netoff\t${id}`);
+  for (const [id, port] of Object.entries(proxies)) if (Number.isInteger(port) && port > 0 && port < 65536 && !/[\t\r\n]/.test(id)) lines.push(`proxy\t${port}\t${id}`);
   if (limits) lines.push('limits\t1');
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
@@ -1577,7 +1584,7 @@ function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera 
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
 // opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given), mic (the profiles that get the microphone) }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '' }) {
+async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '', proxies = {} }) {
   // grants: profile id → the permissions its game gets (app/sandbox-perms.js)
   const given = (perm) => [...new Set([...(perm === 'mic' ? mic : []), ...Object.keys(grants).filter((id) => (grants[id] || []).includes(perm))])].sort();
   await fsp.mkdir(dir, { recursive: true });
@@ -1638,9 +1645,10 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     if (!helperExe) return '';
     const policy = path.join(dir, `${SANDBOX_NAME}.txt`);
     const own = settings.netProfile || {};
-    const netOn = Object.keys(own).filter((id) => own[id] !== 'none').sort();
+    const netOn = Object.keys(own).filter((id) => own[id] === 'all').sort();
+    const netGames = Object.keys(own).filter((id) => own[id] === 'games').sort();
     const netOff = Object.keys(own).filter((id) => own[id] === 'none').sort();
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netOff, limits: settings.limits }));
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, netMode: settings.networkMode, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netGames, netOff, proxies, limits: settings.limits }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';

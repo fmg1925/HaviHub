@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Input, Select, Pills, Spinner, SearchInput } from '../components/ui.jsx';
-import Icon from '../components/Icon.jsx';
 import { GeneratedIcon, LoaderIcon } from '../components/InstanceImage.jsx';
 import ImageDialog from './ImageDialog.jsx';
 import IconEditorDialog from './IconEditorDialog.jsx';

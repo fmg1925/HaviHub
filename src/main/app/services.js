@@ -2,7 +2,8 @@
 // for Havi Hub's data folder; again when the person picks another folder or
 // shares profiles with Prism Launcher. Also: the engine's settings before a
 // game, and watching the data folder for changes made outside Havi Hub.
-const { app } = require('electron');
+const { app, safeStorage } = require('electron');
+const accountVault = require('../prism/accountvault');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -14,7 +15,7 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
-const { closeHungGames, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
+const { closeHungGames, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { acceptedJavaMajors, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const { TaskManager } = require('../tasks');
@@ -109,7 +110,8 @@ async function initPrism() {
       isRunning: () => Boolean(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()),
       customExe: () => config.get().engineExe || process.env.HAVIHUB_PRISM_EXE || '',
       iconBitmap: appIconBitmap,
-      configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json')],
+      // (the accounts as they are: plain, or encrypted, prism/accountvault.js)
+      configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json'), accountVault.sealedOf(path.join(dataDir, 'accounts.json'))],
     });
     await state.engine.load();
     // integrity and start check; goes back to the pre-update snapshot if it fails
@@ -156,6 +158,8 @@ async function initPrism() {
     accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow }),
     skins: new Skins(state.ctx),
     launcher: state.services && state.services.launcher ? state.services.launcher : new Launcher(() => state.ctx, events.emit, {
+          beforeEngine: async () => state.ctx && accountVault.unseal(state.ctx.accountsFile()),
+          engineIdle: () => sealAccounts(),
           engine: state.engine,
           prepare: async (exe, id) => {
             const wrapper = await prepareEngineData(undefined, { exe, id });
@@ -308,6 +312,79 @@ async function initPrism() {
   await repairEnvOnce(instances).catch((e) => console.error('env repair', e));
   startSessionRenewal();
   startHungWatch();
+  sealAccounts();
+}
+
+// ------------------------------------------------------------ the accounts, encrypted
+// (prism/accountvault.js) with the system's protection: DPAPI on Windows, the
+// keyring on Linux; never Electron's fallback with a fixed key
+function accountCrypt() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    if (process.platform === 'linux' && typeof safeStorage.getSelectedStorageBackend === 'function' && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())) return null;
+    return { encrypt: (text) => safeStorage.encryptString(text), decrypt: (buf) => safeStorage.decryptString(buf) };
+  } catch {
+    return null;
+  }
+}
+
+function configureAccountVault() {
+  accountVault.configure({
+    crypt: accountCrypt(),
+    // only Havi Hub's own data folder (another may be a Prism Launcher's,
+    // which reads its accounts.json itself), and the setting on
+    shouldSeal: (file) => ((state.config && state.config.get().privacy) || {}).sealAccounts !== false && path.resolve(path.dirname(file)) === path.resolve(defaultDataDir()),
+  });
+}
+
+// An engine open on this data folder (a game started before Havi Hub was,
+// or one this copy didn't start): its accounts stay as it reads them
+async function engineOpenOn(dataDir) {
+  const want = path.resolve(dataDir);
+  if (process.platform === 'linux') {
+    for (const pid of await fsp.readdir('/proc').catch(() => [])) {
+      if (!/^\d+$/.test(pid)) continue;
+      const args = (await fsp.readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')).split('\0');
+      const i = args.indexOf('--dir');
+      if (i >= 0 && args[i + 1] && path.resolve(args[i + 1]) === want && args.includes('--launch')) return true;
+    }
+    return false;
+  }
+  if (process.platform === 'win32') {
+    const { execFile } = require('node:child_process');
+    const ps = "Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--launch%'\" | ForEach-Object { $_.CommandLine }";
+    const out = await new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (err, o) => resolve(err ? null : String(o))));
+    // (unknown: as if one were open)
+    if (out === null) return true;
+    return out.split(/\r?\n/).some((l) => l.toLowerCase().includes(want.toLowerCase()));
+  }
+  return false;
+}
+
+// for Ajustes → Privacidad: 'on', 'unavailable' (no protection on this
+// computer) or 'other-folder' (the data folder isn't Havi Hub's own)
+function accountsProtection() {
+  if (!accountCrypt()) return 'unavailable';
+  if (state.ctx && path.resolve(state.ctx.dataDir) !== path.resolve(defaultDataDir())) return 'other-folder';
+  return 'on';
+}
+
+let sealing = null;
+function sealAccounts() {
+  if (sealing) return sealing;
+  sealing = (async () => {
+    configureAccountVault();
+    if (!state.ctx) return;
+    const s = state.services;
+    if (s && s.launcher && s.launcher.anyEngineRunning()) return;
+    if (await engineOpenOn(state.ctx.dataDir)) return;
+    await accountVault.seal(state.ctx.accountsFile());
+  })()
+    .catch((e) => console.error('accounts encryption', e.message))
+    .finally(() => {
+      sealing = null;
+    });
+  return sealing;
 }
 
 // Games left open after the player quit them (prism/hunggames.js), closed:
@@ -330,15 +407,27 @@ async function closeHung(grace) {
 // every half minute (on Windows, where looking costs more, only while a
 // game Havi Hub started is open), and once soon after starting
 let hungTimer = null;
+async function someQuit(s) {
+  const ids = s && s.launcher ? s.launcher.runningIds() : [];
+  for (const id of ids) {
+    const root = await need('instances')
+      .locate(id)
+      .catch(() => null);
+    if (root && (await quitAt(gameDirOf(root), 0)) !== null) return true;
+  }
+  return false;
+}
 function startHungWatch() {
   if (hungTimer) return;
   let busy = false;
   const run = async (always) => {
     if (busy) return;
     const s = state.services;
-    if (!always && process.platform === 'win32' && !(s && s.launcher && s.launcher.runningIds().length)) return;
     busy = true;
     try {
+      // (on Windows, looking at the system's processes starts a PowerShell:
+      // only while a game Havi Hub started says in its log that it quit)
+      if (!always && process.platform === 'win32' && !(await someQuit(s))) return;
       await closeHung(GRACE_WATCH);
     } finally {
       busy = false;
@@ -447,7 +536,7 @@ async function setupWatchers() {
   watch(d.iconsDir, changed);
   watch(state.ctx.dataDir, (ev, f) => {
     if (f === 'instgroups.json') changed();
-    if (f === 'accounts.json') accountsChanged();
+    if (f === 'accounts.json' || f === 'accounts.json.sealed') accountsChanged();
     if (f && f.endsWith('.cfg')) refreshPrismCfgCache();
   });
   watch(d.skinsDir, debounce(() => events.emit('skins:changed', {}), 300));
@@ -463,4 +552,4 @@ function need(name) {
   return state.services[name];
 }
 
-Object.assign(module.exports, { initPrism, applyDownloadLimits, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });
+Object.assign(module.exports, { initPrism, sealAccounts, accountsProtection, applyDownloadLimits, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });

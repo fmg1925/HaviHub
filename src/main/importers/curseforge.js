@@ -24,6 +24,8 @@ function candidates() {
   const extra = (process.env.HAVIHUB_IMPORT_CF_DIRS || '').split(path.delimiter).filter(Boolean);
   const docs = path.join(home, 'Documents');
   const list = [...extra];
+  // (the tests: only their own folders, see importer.js)
+  if (process.env.HAVIHUB_MOCK_NET) return list;
   if (process.platform === 'win32') {
     list.push(path.join(home, 'curseforge', 'minecraft', 'Instances'), path.join(docs, 'curseforge', 'minecraft', 'Instances'), path.join(docs, 'Curse', 'Minecraft', 'Instances'), path.join(docs, 'Twitch', 'Minecraft', 'Instances'), path.join(home, 'Twitch', 'Minecraft', 'Instances'));
   } else {
@@ -43,7 +45,7 @@ async function resolveRoot(dir) {
 }
 
 async function readJsonFile(file) {
-  const text = (await fsp.readFile(file, 'utf8')).replace(/^﻿/, '');
+  const text = (await fsp.readFile(file, 'utf8')).replace(/^\uFEFF/, '');
   return JSON.parse(text);
 }
 

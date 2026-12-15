@@ -110,7 +110,7 @@ function makeZip(file, entries) {
 }
 
 function levelDat(name, mode, lastPlayed, hardcore = false) {
-  const { tag, T } = nbt;
+  const { tag } = nbt;
   const data = {
     LevelName: tag.string(name),
     GameType: tag.int(mode),

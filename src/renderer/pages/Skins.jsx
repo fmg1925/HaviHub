@@ -277,7 +277,7 @@ function takeKeptViewer() {
 
 export default function Skins() {
   const app = useApp();
-  const { activeAccount, accounts } = app;
+  const { activeAccount } = app;
   const cfg = (app.config && app.config.skins) || {};
   const wrapRef = useRef(null);
   const pageRef = useRef(null);
@@ -669,7 +669,6 @@ export default function Skins() {
   };
 
   const capes = activeAccount ? activeAccount.capes : [];
-  const capeName = capeId ? (capes.find((c) => c.id === capeId) || {}).alias || t('Capa') : t('Sin capa');
   const matches = (name) => !search || name.toLowerCase().includes(search.toLowerCase());
   const visibleSkins = (skins || []).filter((s) => matches(s.name));
   const visibleDefaults = (defaults || []).filter((d) => matches(d.name));

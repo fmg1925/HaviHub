@@ -14,6 +14,14 @@ const { exists, listDir, uniqueDirName, isInside, readJson, writeJson, parseLeni
 const { mergeAccounts } = require('./engine');
 const cfImport = require('./importers/curseforge');
 const mrImport = require('./importers/modrinth');
+// launchers whose profiles are folders with a file describing each: read the
+// same way (importers/*.js)
+const FOLDER_SOURCES = {
+  curseforge: { reader: cfImport, label: 'CurseForge', none: 'No se encontraron perfiles de CurseForge en esa carpeta (busca la carpeta "Instances" de CurseForge).' },
+  atlauncher: { reader: require('./importers/atlauncher'), label: 'ATLauncher', none: 'No se encontraron perfiles de ATLauncher en esa carpeta (busca la carpeta de ATLauncher, la que tiene "instances").' },
+  ftb: { reader: require('./importers/ftb'), label: 'FTB App', none: 'No se encontraron perfiles de la FTB App en esa carpeta (busca la carpeta ".ftba").' },
+  technic: { reader: require('./importers/technic'), label: 'Technic', none: 'No se encontraron modpacks de Technic en esa carpeta (busca la carpeta ".technic").' },
+};
 const { writeMetadata } = require('./prism/content');
 const { isPlainFileName } = require('./util/safepath');
 const { hashFile } = require('./util/hash');
@@ -28,7 +36,7 @@ const LOADER_INFO = {
   forge: { uid: 'net.minecraftforge', name: 'Forge' },
   neoforge: { uid: 'net.neoforged', name: 'NeoForge' },
 };
-const SOURCE_LABEL = { curseforge: 'CurseForge', modrinth: 'Modrinth' };
+const SOURCE_LABEL = { curseforge: 'CurseForge', modrinth: 'Modrinth', atlauncher: 'ATLauncher', ftb: 'FTB App', technic: 'Technic' };
 
 const ICON_EXTS = ['png', 'svg', 'jpg', 'jpeg', 'webp', 'gif', 'ico'];
 
@@ -104,7 +112,10 @@ class Importer {
     const seen = new Set();
     const out = [];
     const extra = (process.env.HAVIHUB_IMPORT_DIRS || '').split(path.delimiter).filter(Boolean);
-    for (const dir of [...extra, ...dataDirCandidates(), ...otherLauncherDirs()]) {
+    // (the tests, with the network stand-in: only their own folders, never
+    // the launchers of the computer they run on)
+    const dirs = process.env.HAVIHUB_MOCK_NET ? extra : [...extra, ...dataDirCandidates(), ...otherLauncherDirs()];
+    for (const dir of dirs) {
       const abs = path.resolve(dir);
       if (seen.has(abs.toLowerCase()) || abs === own || !(await isPrismDataDir(abs))) continue;
       seen.add(abs.toLowerCase());
@@ -339,17 +350,20 @@ class Importer {
     }
   }
 
-  // ------------------------------------------------ CurseForge / Modrinth app
+  // ------------------------------------------------ other launchers
   async detectAll() {
     const prism = await this.detect().catch(() => []);
     const seen = new Set();
-    const curseforge = [];
-    for (const c of cfImport.candidates()) {
-      const root = await cfImport.resolveRoot(c);
-      if (!root || seen.has(root.toLowerCase()) || !(await exists(root))) continue;
-      seen.add(root.toLowerCase());
-      const list = await cfImport.listProfiles(root).catch(() => []);
-      if (list.length) curseforge.push({ dir: root, label: 'CurseForge', count: list.length });
+    const out = { prism };
+    for (const [source, { reader, label }] of Object.entries(FOLDER_SOURCES)) {
+      out[source] = [];
+      for (const c of reader.candidates()) {
+        const root = await reader.resolveRoot(c);
+        if (!root || seen.has(root.toLowerCase()) || !(await exists(root))) continue;
+        seen.add(root.toLowerCase());
+        const list = await reader.listProfiles(root).catch(() => []);
+        if (list.length) out[source].push({ dir: root, label, count: list.length });
+      }
     }
     const modrinth = [];
     for (const c of mrImport.candidates()) {
@@ -363,16 +377,17 @@ class Importer {
         modrinth.push({ dir: root, label: 'Modrinth', count: 0, error: String(e.message || e) });
       }
     }
-    return { prism, curseforge, modrinth };
+    return { ...out, modrinth };
   }
 
-  // Profiles of a CurseForge / Modrinth installation, normalized
+  // Profiles of another launcher's installation, normalized
   async externalProfiles(source, dir) {
-    if (source === 'curseforge') {
-      const root = await cfImport.resolveRoot(dir);
-      const profiles = root && (await exists(root)) ? await cfImport.listProfiles(root) : [];
-      if (!profiles.length) throw Object.assign(new UserError('No se encontraron perfiles de CurseForge en esa carpeta (busca la carpeta "Instances" de CurseForge).'), { code: 'BAD_SOURCE' });
-      return { root, profiles, shared: cfImport.sharedDirs(root), skip: cfImport.SKIP };
+    if (Object.hasOwn(FOLDER_SOURCES, source)) {
+      const { reader, none } = FOLDER_SOURCES[source];
+      const root = await reader.resolveRoot(dir);
+      const profiles = root && (await exists(root)) ? await reader.listProfiles(root) : [];
+      if (!profiles.length) throw Object.assign(new UserError(none), { code: 'BAD_SOURCE' });
+      return { root, profiles, shared: reader.sharedDirs(root), skip: reader.SKIP };
     }
     if (source === 'modrinth') {
       const root = await mrImport.resolveRoot(dir);
@@ -460,6 +475,8 @@ class Importer {
               task.progress(totalBytes ? doneBytes / totalBytes : 0, `${p.name} · ${Math.round(doneBytes / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`);
             },
           });
+          // mods another launcher keeps turned off in a folder of their own: "<name>.disabled" in mods
+          for (const [from, to] of p.disabledDirs || []) await this.bringDisabled(path.join(p.dir, from), path.join(game, to)).catch(() => {});
           await this.writeConverted(dest, p, opts.source, launch);
           if (p.image) {
             const img = await fsp.readFile(p.image).catch(() => null);
@@ -556,7 +573,7 @@ class Importer {
     }
     if (p.modpack) {
       cfg.set('ManagedPack', true);
-      cfg.set('ManagedPackType', source === 'curseforge' ? 'flame' : 'modrinth');
+      cfg.set('ManagedPackType', p.modpack.provider || (source === 'curseforge' ? 'flame' : 'modrinth'));
       cfg.set('ManagedPackID', String(p.modpack.projectId));
       cfg.set('ManagedPackVersionID', String(p.modpack.fileId || p.modpack.versionId || ''));
       cfg.set('ManagedPackName', p.modpack.name || p.name);
@@ -600,6 +617,20 @@ class Importer {
         });
         break;
       }
+    }
+  }
+
+  // A folder of turned-off mods (ATLauncher's disabledmods) into the mods
+  // folder, each as "<name>.disabled"; one already there stays
+  async bringDisabled(from, to) {
+    const files = (await listDir(from)).filter((e) => e.isFile() && isPlainFileName(e.name));
+    if (!files.length) return;
+    await fsp.mkdir(to, { recursive: true });
+    for (const e of files) {
+      const name = e.name.endsWith('.disabled') ? e.name : `${e.name}.disabled`;
+      const target = path.join(to, name);
+      if ((await exists(target)) || (await exists(path.join(to, name.replace(/\.disabled$/, ''))))) continue;
+      await fsp.copyFile(path.join(from, e.name), target);
     }
   }
 

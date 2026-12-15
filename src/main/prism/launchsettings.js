@@ -9,10 +9,17 @@ const { parseEnv, serializeEnv } = require('../../shared/envvars');
 const { stripSandbox } = require('../sandbox');
 
 const COMMANDS = ['PreLaunchCommand', 'WrapperCommand', 'PostExitCommand'];
-// Java options that load or run another program
-const RISKY_JVM = /(^|\s)(-javaagent|-agentpath|-agentlib|-XX:OnError|-XX:OnOutOfMemoryError|-Xbootclasspath)/i;
+// Java options that load or run another program, or that read more options
+// from a file where any of these could be (-XX:VMOptionsFile, -XX:Flags, an
+// @file of arguments): at the start of an argument, quoted or not (the
+// engine takes the quotes away). -Xrun is the old way to give an -agentlib.
+const RISKY_JVM = /(^|[\s"'])(-javaagent|-agentpath|-agentlib|-Xrun|-XX:OnError|-XX:OnOutOfMemoryError|-XX:VMOptionsFile|-XX:Flags|-Xbootclasspath|@(?=[^\s"']))/i;
 // variables that make Java or the system load another program
-const RISKY_ENV = /^(LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|PATH)$/i;
+// (graphics drivers and layers, character set modules and the shell's start
+// file load a library or a script too, and the variables of a profile reach
+// the sandbox's own script, which runs outside it)
+const RISKY_ENV =
+  /^(LD_PRELOAD|LD_LIBRARY_PATH|LD_AUDIT|DYLD_\w+|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|PATH|GCONV_PATH|BASH_ENV|ENV|LIBGL_DRIVERS_PATH|LIBVA_DRIVERS_PATH|GBM_BACKENDS_PATH|VK_ICD_FILENAMES|VK_DRIVER_FILES|VK_ADD_DRIVER_FILES|VK_LAYER_PATH|VK_ADD_LAYER_PATH|__EGL_VENDOR_LIBRARY_FILENAMES|__EGL_VENDOR_LIBRARY_DIRS|GIO_EXTRA_MODULES|GTK_PATH|GTK_MODULES)$/i;
 const LIBRARIES = ['CustomGLFWPath', 'CustomOpenALPath'];
 
 const isOn = (cfg, key) => String(cfg.get(key, '')) === 'true';
@@ -50,7 +57,8 @@ function javaAgents(icfg, gcfg) {
   const on = (cfg, key) => String(cfg.get(key, '')) === 'true';
   const pick = (key, override) => String((on(icfg, override) ? icfg.get(key, '') : gcfg.get(key, '')) || '');
   const found = [];
-  const options = (text) => [...String(text).matchAll(RISKY_JVM_ALL)].map((m) => m[2]);
+  // (an @file of arguments shows as "@…")
+  const options = (text) => [...String(text).matchAll(RISKY_JVM_ALL)].map((m) => (m[2] === '@' ? '@…' : m[2]));
   const args = pick('JvmArgs', 'OverrideJavaArgs');
   for (const o of new Set(options(args))) found.push({ key: 'JvmArgs', value: o });
   for (const r of parseEnv(pick('Env', 'OverrideEnv'))) {

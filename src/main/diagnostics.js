@@ -205,7 +205,8 @@ async function redactorFor(src) {
   let accounts = null;
   if (src.accountsFile) {
     try {
-      accounts = JSON.parse(await fsp.readFile(src.accountsFile, 'utf8'));
+      // (it may be encrypted: read through the vault, prism/accountvault.js)
+      accounts = JSON.parse(await require('./prism/accountvault').readText(src.accountsFile));
     } catch {
       accounts = null;
     }

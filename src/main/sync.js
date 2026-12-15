@@ -7,11 +7,10 @@
 // Nothing is ever deleted: when two profiles are joined, the main one's mods
 // and settings win and anything that does not fit goes to a backup folder
 // inside the shared one. Leaving the sync gives each profile a full copy.
-const os = require('node:os');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { execFile } = require('node:child_process');
-const { Instances, gameDirOf } = require('./prism/instances');
+const { Instances } = require('./prism/instances');
 const groups = require('./prism/groups');
 const { exists, uniqueDirName, safeName } = require('./util/fsx');
 const { fileUrl } = require('./urls');
