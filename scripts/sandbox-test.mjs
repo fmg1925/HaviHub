@@ -69,12 +69,19 @@ fs.mkdirSync(classes, { recursive: true });
 fs.copyFileSync(path.join(root, 'scripts', 'sandbox', 'Probe.java'), path.join(work, 'Probe.java'));
 execFileSync(bin('javac'), ['--release', '8', '-d', classes, path.join(work, 'Probe.java')], { stdio: 'inherit' });
 
+// the probe connects and closes without reading the answer: Windows then
+// resets the connection, which must not end this test (an 'error' with no
+// listener would)
+const answer = (text) => (s) => {
+  s.on('error', () => {});
+  s.end(text);
+};
 // a server on this computer: reachable with the network on (Linux)
-const server = net.createServer((s) => s.end('hello\n'));
+const server = net.createServer(answer('hello\n'));
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 // and one on a web port (8080, or another of them): not reachable for a game without web pages
-const webServer = net.createServer((s) => s.end('HTTP/1.0 200 OK\r\n\r\n'));
+const webServer = net.createServer(answer('HTTP/1.0 200 OK\r\n\r\n'));
 let webPort = 0;
 for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
   const ok = await new Promise((r) => {
