@@ -223,6 +223,8 @@ async function initPrism() {
   services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: path.join(app.getPath('userData'), 'cache') });
   // and the ones found here, from what the games did, waiting to be reviewed (modreview.js)
   services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get() });
+  // the notes about servers the person wrote (serverreview.js)
+  services.serverreview = new (require('../serverreview').ServerReview)({ file: path.join(app.getPath('userData'), 'server-review.json') });
   services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning });
   services.security = new Security({
     content,

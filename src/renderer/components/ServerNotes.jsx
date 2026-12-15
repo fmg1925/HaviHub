@@ -1,11 +1,13 @@
 // Havi Hub's notes about a server (pay to win, scams, gambling…), as tags in
 // the server lists; a click shows them all, each with the link to its
-// evidence. And the dialog to propose one for the list.
-import { useState } from 'react';
+// evidence. The dialog to propose one for the list, and the list of the ones
+// the person wrote (kept on this computer: main/serverreview.js).
+import { useEffect, useState } from 'react';
 import { Modal } from './Modal.jsx';
 import { Button, Input, Select, TextArea } from './ui.jsx';
 import Icon from './Icon.jsx';
-import { call } from '../lib/api.js';
+import { call, on } from '../lib/api.js';
+import { formatDateTime } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { noteText } from '../lib/modnotes.js';
@@ -14,6 +16,8 @@ import { KINDS, SEVERITIES, hostOf, serverEntry } from '../../shared/servernotes
 
 const ISSUES = 'https://github.com/havihub/HaviHub/issues/new';
 const kindOf = (n) => SERVER_NOTE_KIND[n.kind] || SERVER_NOTE_KIND.other;
+// a note the person wrote: not sent, or copied (proposed)
+const mineLabel = (n) => (n.status === 'copied' ? t('Escrito por ti · copiado') : t('Escrito por ti · sin enviar'));
 
 function ServerNotesDialog({ name, notes, onResolve }) {
   return (
@@ -35,6 +39,7 @@ function ServerNotesDialog({ name, notes, onResolve }) {
               <Icon name={k.icon} size={20} />
               <div>
                 <strong>{k.label()}</strong>
+                {n.mine ? <span className="modnote-local">{mineLabel(n)}</span> : null}
                 <p>{noteText(n)}</p>
                 {n.evidence ? (
                   <button className="link-btn" onClick={() => call('app.openExternal', n.evidence)}>
@@ -67,7 +72,7 @@ export default function ServerNotes({ server, className = '' }) {
       {kinds.map((n) => {
         const k = kindOf(n);
         return (
-          <button key={n.kind} type="button" className={`modnote sev-${n.severity}`} data-tip={noteText(n)} onClick={open}>
+          <button key={n.kind} type="button" className={`modnote sev-${n.severity} ${n.mine ? 'local' : ''}`} data-tip={n.mine ? `${mineLabel(n)}: ${noteText(n)}` : noteText(n)} onClick={open}>
             <Icon name={k.icon} size={14} />
             {k.label()}
           </button>
@@ -102,19 +107,38 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
   const name = server.name || host;
   const okSource = /^https:\/\/[^\s]+$/.test(evidence.trim());
   const ready = es.trim() && okSource;
+  const [busy, setBusy] = useState('');
   const entry = () => serverEntry({ name, address: host, slug: server.slug, kind, severity, es, en, evidence });
   const SEV = { danger: t('Grave (rojo)'), warn: t('Cuidado (amarillo)'), info: t('Informativo') };
 
-  const copy = async () => {
-    await call('app.copyText', entry());
-    app.toast(t('Copiado: pégalo en src/shared/server-notes.json.'), { type: 'success' });
-    onResolve(true);
+  // kept in Havi Hub (Ajustes → Privacidad → Avisos en tu PC), sent or not:
+  // it shows next to the server, and goes in the export for the lists
+  const keep = (status) =>
+    call('serverreview.add', { name, address: host, slug: server.slug }, { kind, severity, text: { es: es.trim(), en: en.trim() }, evidence: evidence.trim() }).then((r) => (status && r ? call('serverreview.setStatus', r.key, r.id, status) : r));
+  const run = (what, fn) => async () => {
+    setBusy(what);
+    try {
+      await fn();
+      onResolve(true);
+    } catch (e) {
+      app.showError(e);
+      setBusy('');
+    }
   };
-  const propose = async () => {
+  const save = run('save', async () => {
+    await keep(null);
+    app.toast(t('Guardado en Ajustes → Privacidad → Avisos en tu PC.'), { type: 'success' });
+  });
+  const copy = run('copy', async () => {
+    await call('app.copyText', entry());
+    await keep('copied');
+    app.toast(t('Copiado: pégalo en src/shared/server-notes.json. También quedó guardado en Avisos en tu PC.'), { type: 'success' });
+  });
+  const propose = run('gh', async () => {
     const body = `${t('Aviso propuesto para {server}.', { server: name })}\n\n\`\`\`json\n${entry()}\n\`\`\`\n`;
     await call('app.openExternal', `${ISSUES}?${new URLSearchParams({ title: t('Aviso para el servidor {server}', { server: name }), body })}`);
-    onResolve(true);
-  };
+    await keep('copied');
+  });
 
   return (
     <Modal
@@ -127,11 +151,14 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
           <Button variant="ghost" onClick={() => onResolve(false)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="flat" icon="copy" disabled={!ready} onClick={copy}>
+          <Button variant="flat" icon="copy" disabled={!ready || Boolean(busy)} loading={busy === 'copy'} onClick={copy}>
             {t('Copiar para la lista')}
           </Button>
-          <Button variant="primary" icon="external" disabled={!ready} onClick={propose}>
+          <Button variant="flat" icon="external" disabled={!ready || Boolean(busy)} loading={busy === 'gh'} onClick={propose}>
             {t('Proponer en GitHub')}
+          </Button>
+          <Button variant="primary" icon="check" disabled={!ready || Boolean(busy)} loading={busy === 'save'} onClick={save}>
+            {t('Guardar')}
           </Button>
         </>
       }
@@ -151,5 +178,96 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
         <p className="muted small">{t('Sin una fuente que lo pruebe (su tienda, sus reglas, una noticia) el aviso no entra en la lista. La propuesta lleva la dirección del servidor ({host}); en GitHub la lees antes de enviarla.', { host })}</p>
       </div>
     </Modal>
+  );
+}
+
+// Ajustes → Privacidad → Avisos en tu PC: the notes about servers the person
+// wrote, to copy, propose or delete (nothing is sent by itself)
+export function ServerReviewList() {
+  const app = useApp();
+  const [servers, setServers] = useState(null);
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    const load = () =>
+      call('serverreview.list')
+        .then(setServers)
+        .catch(() => setServers([]));
+    load();
+    return on('serverreview:changed', load);
+  }, []);
+  if (!servers || !servers.length) return null;
+  const act = async (id, fn) => {
+    setBusy(id);
+    try {
+      await fn();
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+  const copy = (s) =>
+    act(`copy:${s.key}`, async () => {
+      await call('app.copyText', await call('serverreview.entry', s.key));
+      for (const n of s.notes) await call('serverreview.setStatus', s.key, n.id, 'copied');
+      app.toast(t('Copiado: pégalo en src/shared/server-notes.json.'), { type: 'success' });
+    });
+  const propose = (s) =>
+    act(`gh:${s.key}`, async () => {
+      const entry = await call('serverreview.entry', s.key);
+      const body = `${t('Aviso propuesto para {server}.', { server: s.name })}\n\n\`\`\`json\n${entry}\n\`\`\`\n`;
+      await call('app.openExternal', `${ISSUES}?${new URLSearchParams({ title: t('Aviso para el servidor {server}', { server: s.name }), body })}`);
+      for (const n of s.notes) await call('serverreview.setStatus', s.key, n.id, 'copied');
+    });
+  const remove = async (s, n) => {
+    const ok = await app.confirm({ title: t('Borrar tu aviso'), message: t('Se borra el aviso que escribiste sobre {mod}. No se puede deshacer.', { mod: s.name }), confirmLabel: t('Borrar'), danger: true });
+    if (ok) act(`r:${s.key}:${n.id}`, () => call('serverreview.remove', s.key, n.id));
+  };
+  return (
+    <div className="modreview">
+      <h4>{t('Servidores')}</h4>
+      {servers.map((s) => (
+        <div key={s.key} className="modreview-mod">
+          <div className="modreview-head">
+            <strong>{s.name}</strong>
+            {s.match.address ? <span className="muted small">{s.match.address.join(', ')}</span> : null}
+            <span className="spacer" />
+            <Button size="sm" icon="copy" loading={busy === `copy:${s.key}`} onClick={() => copy(s)}>
+              {t('Copiar para la lista')}
+            </Button>
+            <Button size="sm" icon="external" loading={busy === `gh:${s.key}`} onClick={() => propose(s)}>
+              {t('Proponer en GitHub')}
+            </Button>
+          </div>
+          {s.notes.map((n) => {
+            const k = kindOf(n);
+            return (
+              <div key={n.id} className={`modnote-item sev-${n.severity}`}>
+                <Icon name={k.icon} size={18} />
+                <div className="modreview-text">
+                  <strong>{k.label()}</strong>
+                  <span className="modnote-local">{mineLabel(n)}</span>
+                  <p>{noteText(n)}</p>
+                  <span className="muted small">
+                    {t('Escrito el {when}', { when: formatDateTime(n.first) })}
+                    {n.evidence ? (
+                      <>
+                        {' · '}
+                        <button className="link-btn" onClick={() => call('app.openExternal', n.evidence)}>
+                          {t('Ver la fuente')}
+                        </button>
+                      </>
+                    ) : null}
+                  </span>
+                </div>
+                <Button size="sm" variant="ghost" loading={busy === `r:${s.key}:${n.id}`} onClick={() => remove(s, n)}>
+                  {t('Borrar')}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
   );
 }
