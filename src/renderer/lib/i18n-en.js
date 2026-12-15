@@ -2543,5 +2543,6 @@ export default {
  "Ver sus mods ({n})": "See its mods ({n})",
  "{name} no se pudo iniciar: Forge tenía que preparar sus archivos la primera vez. Havi Hub ya los preparó: vuelve a iniciarlo.": "{name} could not start: Forge had to prepare its files on the first start. Havi Hub prepared them: start it again.",
  "{name} no se pudo iniciar: Java {have} no acepta {options}. Havi Hub lo quitó de los argumentos de Java de este perfil: vuelve a iniciarlo.": "{name} could not start: Java {have} does not accept {options}. Havi Hub took it out of this profile's Java arguments: start it again.",
- "¿Anotar qué hacen los mods?": "Record what mods do?"
+ "¿Anotar qué hacen los mods?": "Record what mods do?",
+ "Se cerró «{name}»: el juego seguía abierto después de salir de él.": "«{name}» was closed: the game was still open after you quit it."
 };

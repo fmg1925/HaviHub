@@ -14,6 +14,7 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
+const { closeHungGames, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { acceptedJavaMajors, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const { TaskManager } = require('../tasks');
@@ -196,6 +197,8 @@ async function initPrism() {
           // a start that ended before the game ran: why, when it can be told
           // Forge's install step outside the sandbox, when it is to be done (app/sandbox.js)
           beforeStart: async (id) => sandbox.forgeBeforeLaunch(id, await need('instances').locate(id)),
+          // a game left open after the player quit it would take this start (prism/hunggames.js)
+          closeHung: () => closeHung(GRACE_PLAY),
           whyFailed: async (id) => {
             const root = await need('instances').locate(id);
             const dataDir = state.ctx && state.ctx.dataDir;
@@ -304,6 +307,46 @@ async function initPrism() {
   await setupWatchers();
   await repairEnvOnce(instances).catch((e) => console.error('env repair', e));
   startSessionRenewal();
+  startHungWatch();
+}
+
+// Games left open after the player quit them (prism/hunggames.js), closed:
+// in every profiles' folder; the person is told which
+async function closeHung(grace) {
+  if (!state.ctx) return [];
+  const { instanceDirs } = await state.ctx.dirs();
+  const closed = [];
+  for (const dir of instanceDirs) closed.push(...(await closeHungGames({ instancesDir: dir, gameDir: (id) => gameDirOf(path.join(dir, id)), grace })));
+  for (const c of closed) {
+    console.warn(`a game left open after quitting was closed: ${c.id} (pid ${c.pid})`);
+    const inst = await Promise.resolve()
+      .then(() => need('instances').get(c.id))
+      .catch(() => null);
+    events.emit('toast', { message: 'Se cerró «{name}»: el juego seguía abierto después de salir de él.', vars: { name: (inst && inst.name) || c.id }, type: 'info' });
+  }
+  return closed;
+}
+
+// every half minute (on Windows, where looking costs more, only while a
+// game Havi Hub started is open), and once soon after starting
+let hungTimer = null;
+function startHungWatch() {
+  if (hungTimer) return;
+  let busy = false;
+  const run = async (always) => {
+    if (busy) return;
+    const s = state.services;
+    if (!always && process.platform === 'win32' && !(s && s.launcher && s.launcher.runningIds().length)) return;
+    busy = true;
+    try {
+      await closeHung(GRACE_WATCH);
+    } finally {
+      busy = false;
+    }
+  };
+  setTimeout(() => run(true).catch(() => {}), 10 * 1000).unref();
+  hungTimer = setInterval(() => run(false).catch(() => {}), 30 * 1000);
+  hungTimer.unref();
 }
 
 // Minecraft sessions last a day: the Microsoft accounts' sessions are renewed
