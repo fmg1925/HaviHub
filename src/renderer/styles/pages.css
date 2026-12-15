@@ -6810,3 +6810,270 @@ span.season-preset-state:not(.btn) {
   border-radius: 2px;
   margin-right: 6px;
 }
+
+/* ---- History, Safety and the automatic tests of a profile ---- */
+.history-list,
+.safety-list,
+.lan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.history-list > li {
+  background: var(--surface2);
+  border-radius: 3px;
+}
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.history-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: auto;
+  min-width: 0;
+}
+.history-main small {
+  color: var(--text-muted);
+}
+.history-detail {
+  padding: 4px 16px 14px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.history-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 20px;
+}
+.history-preview h5 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--text2);
+}
+.history-preview ul {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
+  max-height: 180px;
+  overflow: auto;
+}
+.history-preview li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.safety-list > li {
+  background: var(--surface2);
+  border-radius: 3px;
+  padding: 8px 12px;
+}
+.safety-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.safety-row small {
+  margin-right: auto;
+}
+.risk-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--accent-soft);
+  color: var(--text2);
+  white-space: nowrap;
+}
+.risk-badge.risk-high {
+  background: color-mix(in srgb, var(--danger) 25%, transparent);
+  color: color-mix(in srgb, var(--danger) 70%, var(--text));
+}
+.risk-badge.risk-medium {
+  background: color-mix(in srgb, var(--warning) 25%, transparent);
+  color: color-mix(in srgb, var(--warning) 70%, var(--text));
+}
+.modcheck-signs {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  font-size: 13px;
+  color: var(--text2);
+}
+.modcheck section h4 {
+  margin: 0 0 4px;
+}
+.modcheck ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.activity-table td {
+  font-size: 13px;
+}
+.activity-target {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono, monospace);
+}
+.activity-table tr.act-exec td:nth-child(2),
+.activity-table tr.act-net td:nth-child(2) {
+  color: var(--warning);
+}
+.lab-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 10px 12px;
+  background: var(--surface2);
+  border-radius: 3px;
+}
+.lab-option > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-right: auto;
+  min-width: 0;
+}
+.lab-option.focus {
+  outline: 2px solid var(--accent);
+}
+.lab-mods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 12px;
+  max-height: 220px;
+  overflow: auto;
+}
+.lab-culprit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  margin: 0;
+}
+.bench-table td.better {
+  color: var(--success, #3fb950);
+}
+.bench-table td.worse {
+  color: var(--danger);
+}
+.bench-table tr.best td {
+  background: var(--accent-soft);
+}
+.firewall-host {
+  font-size: 18px;
+  word-break: break-all;
+  margin: 0;
+}
+.row-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lan-code {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 10px;
+  background: var(--surface2);
+  border-radius: 3px;
+}
+.lan-list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface2);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.lan-list > li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lan-list > li.active {
+  outline: 2px solid var(--accent);
+}
+.srvprof-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+}
+.srvprof-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  background: var(--surface2);
+  border-radius: 3px;
+}
+.srvprof-row img,
+.srvprof-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  flex: none;
+}
+.srvprof-row > div {
+  display: flex;
+  flex-direction: column;
+  margin-right: auto;
+  min-width: 0;
+}
+.srvprof-missing {
+  font-size: 13px;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+/* a saved server's name and Havi Hub's notes about it (ServerNotes.jsx) */
+.server-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+/* Performance tab: the profile's Java, memory and variables (LaunchSettings.jsx) */
+.launch-settings-head {
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  gap: 12px;
+}
+.launch-settings-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.launch-settings-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

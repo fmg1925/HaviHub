@@ -12,13 +12,21 @@
 //     next start), and its game folder (.minecraft) read-write;
 //   - read-only: the engine's files, the libraries and assets every profile
 //     shares, its Java, the system's libraries, fonts and drivers;
-//   - optionally: the network (on by default), the Downloads folder
+//   - optionally: the network (all of it by default; or, on Linux, servers
+//     and LAN without web pages: Landlock closes the web ports and a proxy
+//     outside lets through only Mojang's and Microsoft's), the Downloads folder
 //     (read-only, on by default) and folders the person adds;
 //   - sound through a sound server of its own that can't record, and no
 //     camera, USB devices, disks or the computer's identity: each of them
 //     only for a profile given it (by the person in its options, or a
 //     verified voice chat mod the microphone: see modperms.js);
 //   - nothing else of the person's home folder, nor other profiles.
+// And the process itself: no Java agents (-javaagent… in its arguments or in
+// JAVA_TOOL_OPTIONS and the like: the Security Manager is gone, see
+// prism/launchsettings.js), none of the environment's keys for other
+// services, limits on its memory, processor and tasks (a systemd scope on
+// Linux, the Job Object on Windows) and, on Linux, bubblewrap's own (a PID
+// namespace, no_new_privs, no capabilities) plus a seccomp filter (seccomp.js).
 // What the game can't do from inside, the part outside does for it: open the
 // links and folders it asks for (only web pages, its folders, its pictures)
 // and, on Windows, keep the mouse pointer in its window while playing.
@@ -29,6 +37,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const seccomp = require('./seccomp');
 
 const SANDBOX_NAME = 'havihub-sandbox';
 // the AppContainer every sandboxed game runs in (Windows)
@@ -82,7 +91,10 @@ function withSandbox(userCmd, prefix) {
 }
 
 // ------------------------------------------------------------ settings
-const DEFAULTS = { enabled: true, network: true, downloads: false, folders: [], off: [] };
+const DEFAULTS = { enabled: true, network: true, networkMode: 'all', limits: true, downloads: false, folders: [], off: [] };
+// The game's network: everything ('all'), servers and LAN but no web pages
+// ('games', Linux: see GUARD_PY), or nothing ('none')
+const NET_MODES = ['all', 'games', 'none'];
 
 function settingsOf(config) {
   const s = (config && config.sandbox) || {};
@@ -93,7 +105,18 @@ function settingsOf(config) {
   const enabled = !(s.enabled === false && s.optedOut === true);
   // what each profile was given (Opciones del perfil → Al iniciar → Permisos)
   const allow = require('./modperms').cleanAllow(s.allow);
-  return { ...DEFAULTS, ...s, enabled, network: s.network !== false, downloads: s.downloads === true, folders, off, allow };
+  // (a setting from before the network modes: on or off)
+  const networkMode = NET_MODES.includes(s.networkMode) ? s.networkMode : s.network === false ? 'none' : 'all';
+  // a profile's own network, instead of the general one (Opciones del perfil)
+  const netProfile = {};
+  for (const [id, m] of Object.entries(s.netProfile && typeof s.netProfile === 'object' ? s.netProfile : {})) if (id && NET_MODES.includes(m)) netProfile[id] = m;
+  return { ...DEFAULTS, ...s, enabled, networkMode, network: networkMode !== 'none', netProfile, limits: s.limits !== false, downloads: s.downloads === true, folders, off, allow };
+}
+
+// The network a profile's game gets: its own, or the general one
+function netModeOf(settings, id) {
+  const own = settings && settings.netProfile && id ? settings.netProfile[id] : null;
+  return NET_MODES.includes(own) ? own : (settings && settings.networkMode) || 'all';
 }
 
 // What every sandboxed game may read (ro) or change (rw), besides its own
@@ -462,6 +485,92 @@ function safeReaddir(p) {
   }
 }
 
+// The wrapper's part for 'games' (servers and LAN, no web pages): the proxy
+// outside the sandbox, and the guard in front of the game inside it (Python's
+// own: GUARD_PY, PROXY_PY). What it can't make, it doesn't start the game
+// without.
+const GAMES_SH = (guard, proxy, netDir) => `# No web pages for this game (Ajustes > Privacidad > Red): the proxy to
+# Mojang and Microsoft, here outside the sandbox, and the guard in front of
+# the game inside it
+prpid=""
+pdir=""
+py=$(command -v python3 2>/dev/null) || py=""
+case "$py" in
+  /usr/*|/bin/*) ;;
+  *) echo "Havi Hub: keeping the game off web pages needs Python 3 (python3) installed in the system; the game was not started. Install it, or choose another network option in Ajustes > Privacidad." >&2; exit 1 ;;
+esac
+if [ ! -f ${shq(guard)} ] || [ ! -f ${shq(proxy)} ]; then
+  echo "Havi Hub: the sandbox's network guard is missing; the game was not started." >&2
+  exit 1
+fi
+pdir=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-proxy.XXXXXX" 2>/dev/null) || pdir=""
+if [ -n "$pdir" ]; then
+  "$py" -I -S ${shq(proxy)} "$pdir/port"${netDir ? ` --ask ${shq(path.join(netDir, 'ask'))} --allow ${shq(path.join(netDir, 'allow'))}/"$INST_ID.txt" --profile "$INST_ID"` : ''} ${MOJANG_DOMAINS.map(shq).join(' ')} </dev/null >/dev/null &
+  prpid=$!
+  i=0
+  while [ ! -s "$pdir/port" ] && [ "$i" -lt 50 ] && kill -0 "$prpid" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+fi
+proxyport=$(cat "$pdir/port" 2>/dev/null) || proxyport=""
+case "$proxyport" in
+  ''|*[!0-9]*)
+    [ -n "$prpid" ] && kill "$prpid" 2>/dev/null
+    [ -n "$pdir" ] && rm -rf -- "$pdir"
+    echo "Havi Hub: the game's proxy to Mojang and Microsoft didn't start; the game was not started." >&2
+    exit 1 ;;
+esac
+echo "Havi Hub: the game reaches servers and LAN games but no web pages; Minecraft's own (sign-in, skins, Realms) goes only to Mojang and Microsoft." >&2
+set -- "$py" -I -S /run/havihub/havihub-guard.py --block ${WEB_PORTS.join(',')} --proxy "$proxyport" -- "$@"
+`;
+
+// The wrapper's part for the limits (cgroups, through the person's systemd):
+// the game's memory (Java's heap and half again, plus 2 GB for the rest of
+// Java, the mods' own and the graphics driver's; at most what the computer
+// has), 4096 tasks (processes and threads: a fork bomb stops there) and all
+// the processor but one core (with 3 or more), so that a mod gone wrong, or
+// a miner, can't take the whole computer. Without systemd's user session,
+// the game starts without them, and says so.
+const LIMITS_SH = `scope=""
+if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet --collect -- true >/dev/null 2>&1; then
+  heap=0
+  for a in "$@"; do
+    case "$a" in
+      -Xmx*)
+        v=\${a#-Xmx}
+        case "$v" in
+          *[gG]) n=\${v%?}; u=1024 ;;
+          *[mM]) n=\${v%?}; u=1 ;;
+          *[kK]) n=\${v%?}; u=0 ;;
+          *) n=$v; u=-1 ;;
+        esac
+        case "$n" in
+          ''|*[!0-9]*) ;;
+          *) if [ "$u" -gt 0 ]; then heap=$((n * u)); elif [ "$u" -eq 0 ]; then heap=$((n / 1024)); else heap=$((n / 1048576)); fi ;;
+        esac ;;
+    esac
+  done
+  total=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
+  case "$total" in ''|*[!0-9]*) total=0 ;; esac
+  if [ "$heap" -gt 0 ]; then mem=$((heap * 3 / 2 + 2048)); else mem=$((total * 9 / 10)); fi
+  [ "$total" -gt 0 ] && [ "$mem" -gt $((total * 95 / 100)) ] && mem=$((total * 95 / 100))
+  cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || cpus=1
+  case "$cpus" in ''|*[!0-9]*) cpus=1 ;; esac
+  scope="systemd-run --user --scope --quiet --collect --unit=havihub-game-$$ -p TasksMax=4096"
+  said="4096 tasks"
+  if [ "$mem" -ge 1024 ]; then
+    scope="$scope -p MemoryMax=\${mem}M"
+    said="\${mem} MB of memory, $said"
+  fi
+  if [ "$cpus" -ge 3 ]; then
+    scope="$scope -p CPUQuota=$(((cpus - 1) * 100))%"
+    said="$said and $(((cpus - 1) * 100))% of the processor"
+  fi
+  scope="$scope --"
+  echo "Havi Hub: the game may use up to $said." >&2
+else
+  echo "Havi Hub: without systemd's user session, the game's memory, processes and processor are not limited." >&2
+fi
+`;
+
 // The wrapper the engine runs: adds the profile (read-only), its game folder
 // (read-write) and the Java it starts, then runs everything after "--" in
 // the sandbox. Profiles the person took out of the sandbox run as they are.
@@ -469,7 +578,12 @@ function safeReaddir(p) {
 // see OPEN_SHIM); open: the folders the game may ask to open besides its own;
 // mic: the profiles that may use the microphone (a voice chat mod); wayland:
 // the Wayland helper (WAYLAND_PY).
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {} }) {
+// seccomp: the system call filter's file (seccomp.js; '' without one);
+// netMode: 'all', 'games' (no web pages: guard and proxy, GUARD_PY and
+// PROXY_PY) or 'none'; limits: the game's memory, tasks and processor
+// limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
+// performance meter, the only Java agent allowed.
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '' }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -480,6 +594,11 @@ function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], m
   // what linuxArgs hid, back for a profile given it (grantArgs)
   const back = (perm, v) => (extra[perm] && extra[perm].length ? `[ -n "$${v}" ] && set -- ${extra[perm].map(shq).join(' ')} "$@"\n` : '');
   const openDirs = open.map(shq).join(' ');
+  // the network of this game: the general one, or its profile's own
+  const byMode = (m) => Object.keys(netProfile).filter((id) => netProfile[id] === m && NET_MODES.includes(m)).sort();
+  const netCase = NET_MODES.filter((m) => byMode(m).length).map((m) => `  ${byMode(m).map(shq).join('|')}) netmode=${m} ;;`).join('\n');
+  const netSelect = `netmode=${NET_MODES.includes(netMode) ? netMode : 'all'}\n${netCase ? `case "\${INST_ID:-}" in\n${netCase}\nesac\n` : ''}`;
+  const anyGames = netMode === 'games' || byMode('games').length > 0;
   return `#!/bin/sh
 # Havi Hub: runs the game in a sandbox (bubblewrap). Written by Havi Hub at
 # every start; changes made here are lost.
@@ -488,7 +607,31 @@ ${skip}if [ -z "\${INST_DIR:-}" ] || [ -z "\${INST_MC_DIR:-}" ]; then
   echo "Havi Hub: the sandbox did not get the profile's folders (INST_DIR, INST_MC_DIR); the game was not started." >&2
   exit 1
 fi
-# the Java being started (and the folder it really is in, behind links)
+# Java agents (-javaagent, -agentpath, -agentlib), a boot class path or a
+# command to run on errors: code that isn't a mod, which nothing checks.
+# Havi Hub refuses them before starting a game (app/sandbox.js); this, for a
+# game started any other way. Its own performance meter is the only agent.
+for a in "$@"; do
+  case "$a" in
+    -javaagent*|-agentpath*|-agentlib*|-Xbootclasspath*|-XX:OnError*|-XX:OnOutOfMemoryError*)
+      echo "Havi Hub: the game was not started: $a loads code into Java that isn't a mod, or runs a command, and the sandbox doesn't allow it." >&2
+      exit 1 ;;
+  esac
+done
+for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do
+  eval "o=\\\${$v:-}"
+  [ -n "$o" ] || continue
+  if ! printf '%s\\n' "$o" | awk -v ok=${shq(benchDir ? `-javaagent:${px.join(benchDir, 'havihub-bench-')}` : '')} -v q="'" ${shq(AGENT_AWK)}; then
+    echo "Havi Hub: the game was not started: $v loads code into Java that isn't a mod, or runs a command, and the sandbox doesn't allow it." >&2
+    exit 1
+  fi
+done
+# the network: everything, servers and LAN without web pages, or none
+# (Ajustes > Privacidad > Red, or the profile's own in Opciones del perfil)
+${netSelect}prpid=""
+pdir=""
+proxyport=""
+${anyGames ? `if [ "$netmode" = games ]; then\n${GAMES_SH(guard, proxy, netDir)}fi\n` : ''}# the Java being started (and the folder it really is in, behind links)
 java=""
 for a in "$@"; do
   case "$a" in */bin/java|*/bin/javaw) java="$a"; break ;; esac
@@ -512,6 +655,13 @@ if [ -L "$jhome" ]; then
 else
   set -- --ro-bind-try "$jhome" "$jhome" -- "$@"
 fi
+# the guard that keeps the game off web pages (see above)
+[ -n "$proxyport" ] && set -- --ro-bind ${shq(guard)} /run/havihub/havihub-guard.py "$@"
+# not the person's keys and passwords for other services, which programs
+# keep in the environment (GITHUB_TOKEN, AWS_SECRET_ACCESS_KEY…)
+set -f
+for v in $(awk ${shq(SECRET_AWK)} </dev/null 2>/dev/null); do set -- --unsetenv "$v" "$@"; done
+set +f
 mkdir -p -- "$INST_MC_DIR" 2>/dev/null
 # the profile's folders where they really are, behind links (/home → /var/home…)
 ireal=$(readlink -f -- "$INST_DIR" 2>/dev/null) || ireal="$INST_DIR"
@@ -699,13 +849,13 @@ if [ -n "$run" ] && [ -S "$wsock" ]; then
     echo "Havi Hub: this desktop can't limit the game's Wayland connection (security-context-v1): it can read the clipboard and capture the screen." >&2
   fi
 fi
-# the game's sound server and Wayland connection end with it, even if this
-# script is stopped first
-if [ -n "$spid$wpid" ]; then
-  ( while kill -0 $$ 2>/dev/null; do sleep 2; done; kill $spid $wpid 2>/dev/null; for d in "$sound" "$wl"; do [ -n "$d" ] && rm -rf -- "$d"; done ) </dev/null >/dev/null 2>&1 &
+# the game's sound server, Wayland connection and proxy end with it, even if
+# this script is stopped first
+if [ -n "$spid$wpid$prpid" ]; then
+  ( while kill -0 $$ 2>/dev/null; do sleep 2; done; kill $spid $wpid $prpid 2>/dev/null; for d in "$sound" "$wl" "$pdir"; do [ -n "$d" ] && rm -rf -- "$d"; done ) </dev/null >/dev/null 2>&1 &
 fi
 # what a game that was stopped all at once left, after a day
-[ -n "$run" ] && find "$run" -maxdepth 1 \\( -name 'havihub-sound.*' -o -name 'havihub-wayland.*' \\) -mmin +1440 -exec rm -rf -- {} + 2>/dev/null
+[ -n "$run" ] && find "$run" -maxdepth 1 \\( -name 'havihub-sound.*' -o -name 'havihub-wayland.*' -o -name 'havihub-proxy.*' \\) -mmin +1440 -exec rm -rf -- {} + 2>/dev/null
 
 ipc=""
 shims=${shq(shims)}
@@ -766,7 +916,19 @@ if [ -n "$given" ]; then
 else
   echo "Havi Hub: the game runs in a sandbox (bubblewrap), without microphone, camera, USB devices, disks or the computer's identity." >&2
 fi
-${shq(bwrap)} \\
+${limits ? LIMITS_SH : 'scope=""\n'}# the system calls the game never needs (seccomp, see seccomp.js), refused:
+# bubblewrap reads the filter from descriptor 10 and puts it on the game
+sc=${shq(filter)}
+if [ -n "$sc" ]; then
+  if ! exec 10<"$sc"; then
+    echo "Havi Hub: the sandbox's system call filter ($sc) can't be read; the game was not started." >&2
+    exit 1
+  fi
+  set -- --seccomp 10 "$@"
+fi
+# no network at all: a network of its own, empty
+[ "$netmode" = none ] && set -- --unshare-net "$@"
+$scope ${shq(bwrap)} \\
   ${fixed} \\
   --ro-bind "$ireal" "$ireal" \\
   --ro-bind "$INST_DIR" "$INST_DIR" \\
@@ -777,9 +939,9 @@ ${shq(bwrap)} \\
   --chdir "$INST_MC_DIR" \\
   "$@" 9>&-
 code=$?
-exec 9>&-
-kill $spid $wpid 2>/dev/null
-for d in "$sound" "$wl"; do [ -n "$d" ] && rm -rf -- "$d"; done
+exec 9>&- 10<&-
+kill $spid $wpid $prpid 2>/dev/null
+for d in "$sound" "$wl" "$pdir"; do [ -n "$d" ] && rm -rf -- "$d"; done
 exit $code
 `;
 }
@@ -880,6 +1042,427 @@ def main():
 main()
 `;
 
+// ------------------------------------------------------------ no web pages
+// The game with servers and LAN but no web pages ('games'): inside the
+// sandbox, Landlock (Linux 6.7 or newer) refuses it TCP connections to these
+// ports, where the web is (and the usual proxies); what Minecraft itself
+// needs from the web goes through PROXY_PY, to Mojang and Microsoft only.
+// (UDP isn't covered by Landlock: a mod could still talk over it, to a
+// server of its own; and to its own server on a port of a game server.)
+const WEB_PORTS = [80, 443, 8080, 8443, 8000, 8008, 8888, 3128, 1080, 9050, 9150];
+// signing in to servers, skins, the profile's keys, Realms, telemetry
+const MOJANG_DOMAINS = ['mojang.com', 'minecraft.net', 'minecraftservices.com', 'minecraft-services.net'];
+const SECCOMP_FILE = 'havihub-seccomp.bpf';
+const GUARD_HELPER = 'havihub-guard.py';
+const PROXY_HELPER = 'havihub-proxy.py';
+
+// Runs in the sandbox, in front of the game: python3 -I -S, standard library only
+const GUARD_PY = `# Havi Hub: starts the game (inside the sandbox) without access to web pages.
+# Landlock (Linux 6.7 or newer) refuses it TCP connections to the web's
+# ports; servers and LAN games, on their own ports, work as always. What
+# Minecraft itself needs from the web (signing in to servers, skins, Realms)
+# goes through Havi Hub's proxy, which reaches only Mojang and Microsoft:
+# its address goes to the game as --proxyHost/--proxyPort, added to the
+# launch lines the engine sends on the standard input. Written by Havi Hub;
+# changes made here are lost.
+#   python3 -I -S havihub-guard.py --block 80,443,... --proxy <port> -- <command>
+import ctypes, os, struct, sys
+
+def fail(msg, code=125):
+    sys.stderr.write('Havi Hub: ' + msg + '\\n')
+    sys.exit(code)
+
+def main():
+    args = sys.argv[1:]
+    if '--' not in args:
+        fail('the sandbox guard got no command.')
+    cut = args.index('--')
+    opts, cmd = args[:cut], args[cut + 1:]
+    if not cmd:
+        fail('the sandbox guard got no command.')
+    block, proxy = set(), 0
+    i = 0
+    while i < len(opts):
+        if opts[i] == '--block' and i + 1 < len(opts):
+            block = {int(p) for p in opts[i + 1].split(',') if p.isdigit()}
+            i += 2
+        elif opts[i] == '--proxy' and i + 1 < len(opts):
+            proxy = int(opts[i + 1])
+            i += 2
+        else:
+            fail('the sandbox guard got an unknown option: ' + opts[i])
+    if proxy in block:
+        fail('the proxy port is a blocked one.')
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
+    abi = libc.syscall(444, None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+    if abi < 4:
+        fail("this computer can't keep the game away from web pages (it needs Linux 6.7 or newer, with Landlock on). The game was not started; choose another network option in Ajustes > Privacidad.")
+    # handled: TCP connect (LANDLOCK_ACCESS_NET_CONNECT_TCP); TCP bind stays free
+    attr = struct.pack('=QQ', 0, 2)
+    fd = libc.syscall(444, ctypes.c_char_p(attr), ctypes.c_size_t(len(attr)), ctypes.c_uint32(0))
+    if fd < 0:
+        fail('Landlock refused the rules (' + os.strerror(ctypes.get_errno()) + ').')
+    rule = ctypes.create_string_buffer(16)
+    for port in range(65536):
+        if port in block:
+            continue
+        struct.pack_into('=QQ', rule, 0, 2, port)
+        # landlock_add_rule(fd, LANDLOCK_RULE_NET_PORT, &rule, 0)
+        if libc.syscall(445, fd, 2, rule, 0) != 0:
+            fail('Landlock refused a rule (' + os.strerror(ctypes.get_errno()) + ').')
+    # (bubblewrap set no_new_privs already; asked again, it costs nothing)
+    libc.prctl(38, 1, 0, 0, 0)
+    if libc.syscall(446, fd, 0) != 0:
+        fail('Landlock refused to apply the rules (' + os.strerror(ctypes.get_errno()) + ').')
+    os.close(fd)
+
+    if proxy:
+        # the engine's launch lines, with the proxy for Minecraft's own web
+        # requests, before "launch" (not for the old games that start
+        # without Minecraft's Main: they don't know those options)
+        r, w = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            os.close(r)
+            legacy = False
+            added = False
+            src = os.fdopen(0, 'rb', buffering=0)
+            out = os.fdopen(w, 'wb', buffering=0)
+            pending = b''
+            try:
+                while True:
+                    chunk = src.read(65536)
+                    if not chunk:
+                        break
+                    pending += chunk
+                    while b'\\n' in pending:
+                        line, pending = pending.split(b'\\n', 1)
+                        bare = line.rstrip(b'\\r')
+                        if bare == b'launcher legacy':
+                            legacy = True
+                        if bare == b'launch' and not added and not legacy:
+                            added = True
+                            out.write(b'param --proxyHost\\nparam 127.0.0.1\\nparam --proxyPort\\nparam ' + str(proxy).encode() + b'\\n')
+                        out.write(line + b'\\n')
+                if pending:
+                    out.write(pending)
+            except (BrokenPipeError, OSError):
+                pass
+            os._exit(0)
+        os.close(w)
+        os.dup2(r, 0)
+        os.close(r)
+    try:
+        os.execvp(cmd[0], cmd)
+    except OSError as e:
+        fail('could not start ' + cmd[0] + ': ' + e.strerror, 127)
+
+main()
+`;
+
+// Runs outside the sandbox, started by the wrapper (see linuxScript)
+const PROXY_PY = `# Havi Hub: the only way to the web for a game that may not reach web pages
+# (see havihub-guard.py). A SOCKS5 proxy on this computer's own address that
+# connects only to Mojang's and Microsoft's servers, on the web's ports:
+# Minecraft gives it an address (it looks names up itself), so the name is
+# taken from what the game sends first, the TLS server name (SNI) or the
+# HTTP Host, and the proxy connects to that name itself. Written by Havi
+# Hub; changes made here are lost.
+# A name that isn't theirs can be asked about: the proxy writes a request in
+# Havi Hub's folder (--ask), Havi Hub asks the person, and the answer comes
+# back next to it; the names the person allowed for this profile for good are
+# in its own list (--allow, one per line), read again when it changes.
+#   python3 -I -S havihub-proxy.py <port file> [--ask <folder> --allow <file> --profile <id>] <allowed domain>...
+import json, os, socket, struct, sys, threading, time
+
+PORTS = (80, 443)
+MAX_CONN = 48
+IDLE = 300
+
+ASK_WAIT = 60
+MAX_ASKING = 5
+
+def plain_host(host):
+    h = (host or '').lower().rstrip('.')
+    if not h or len(h) > 253 or '.' not in h or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789.-' for c in h):
+        return ''
+    return h
+
+def allowed(host, domains):
+    h = plain_host(host)
+    return bool(h) and any(h == d or h.endswith('.' + d) for d in domains)
+
+class Asker:
+    # the person's answers: for good (their list), or for this game
+    def __init__(self, askdir, allowfile, profile):
+        self.askdir = askdir
+        self.allowfile = allowfile
+        self.profile = profile
+        self.lock = threading.RLock()
+        self.answers = {}
+        self.cache = {'m': None, 'h': set()}
+
+    def listed(self, host):
+        try:
+            m = os.stat(self.allowfile).st_mtime_ns
+        except OSError:
+            return False
+        with self.lock:
+            if self.cache['m'] != m:
+                try:
+                    with open(self.allowfile, encoding='utf-8') as f:
+                        self.cache['h'] = set(x.strip().lower() for x in f if x.strip())
+                except OSError:
+                    self.cache['h'] = set()
+                self.cache['m'] = m
+            return host in self.cache['h']
+
+    def may(self, host, port):
+        h = plain_host(host)
+        if not h:
+            return False
+        if self.listed(h):
+            return True
+        if not self.askdir or not os.path.isdir(self.askdir):
+            return False
+        with self.lock:
+            a = self.answers.get(h)
+            if a in ('allow', 'deny'):
+                return a == 'allow'
+            mine = a is None
+            if mine:
+                if sum(1 for v in self.answers.values() if isinstance(v, threading.Event)) >= MAX_ASKING:
+                    return False
+                a = threading.Event()
+                self.answers[h] = a
+        if mine:
+            result = self.ask(h, port)
+            with self.lock:
+                self.answers[h] = result
+            a.set()
+        else:
+            a.wait(ASK_WAIT + 5)
+        with self.lock:
+            ok = self.answers.get(h) == 'allow'
+        return ok or self.listed(h)
+
+    def ask(self, host, port):
+        name = os.urandom(8).hex()
+        req = os.path.join(self.askdir, name + '.req')
+        ans = os.path.join(self.askdir, name + '.ans')
+        try:
+            with open(req + '.tmp', 'w', encoding='utf-8') as f:
+                json.dump({'profile': self.profile, 'host': host, 'port': port, 'at': int(time.time() * 1000)}, f)
+            os.rename(req + '.tmp', req)
+        except OSError:
+            return 'deny'
+        result = 'deny'
+        until = time.time() + ASK_WAIT
+        while time.time() < until:
+            try:
+                with open(ans, encoding='utf-8') as f:
+                    a = f.read().strip()
+                result = 'allow' if a in ('once', 'always') else 'deny'
+                break
+            except OSError:
+                pass
+            if self.listed(host):
+                result = 'allow'
+                break
+            time.sleep(0.25)
+        for p in (req, ans):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+        return result
+
+def recv_exact(s, n):
+    b = b''
+    while len(b) < n:
+        c = s.recv(n - len(b))
+        if not c:
+            raise ConnectionError('closed')
+        b += c
+    return b
+
+def sni_of(data):
+    # a TLS ClientHello's server name, or None when more bytes are needed,
+    # or '' when there is none
+    hs = b''
+    i = 0
+    while True:
+        if len(data) < i + 5:
+            return None
+        if data[i] != 0x16:
+            return ''
+        n = struct.unpack('>H', data[i + 3:i + 5])[0]
+        if len(data) < i + 5 + n:
+            return None
+        hs += data[i + 5:i + 5 + n]
+        i += 5 + n
+        if len(hs) >= 4:
+            if hs[0] != 1:
+                return ''
+            need = struct.unpack('>I', b'\\0' + hs[1:4])[0] + 4
+            if len(hs) >= need:
+                break
+    try:
+        p = 4 + 2 + 32
+        p += 1 + hs[p]
+        p += 2 + struct.unpack('>H', hs[p:p + 2])[0]
+        p += 1 + hs[p]
+        end = p + 2 + struct.unpack('>H', hs[p:p + 2])[0]
+        p += 2
+        while p + 4 <= end:
+            t, n = struct.unpack('>HH', hs[p:p + 4])
+            p += 4
+            if t == 0:
+                q = p + 2
+                while q + 3 <= p + n:
+                    kind, m = hs[q], struct.unpack('>H', hs[q + 1:q + 3])[0]
+                    if kind == 0:
+                        return hs[q + 3:q + 3 + m].decode('ascii', 'replace')
+                    q += 3 + m
+                return ''
+            p += n
+    except (IndexError, struct.error):
+        return ''
+    return ''
+
+def host_of(data):
+    # an HTTP request's Host, or None when more bytes are needed
+    if b'\\r\\n\\r\\n' not in data:
+        return None if len(data) < 16384 else ''
+    for line in data.split(b'\\r\\n\\r\\n', 1)[0].split(b'\\r\\n')[1:]:
+        k, _, v = line.partition(b':')
+        if k.strip().lower() == b'host':
+            return v.strip().decode('ascii', 'replace').rsplit(':', 1)[0] if not v.strip().startswith(b'[') else ''
+    return ''
+
+def pipe(a, b):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d:
+                break
+            b.sendall(d)
+    except OSError:
+        pass
+    for s in (a, b):
+        try:
+            s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+def serve(c, domains, slots, asker):
+    up = None
+    try:
+        c.settimeout(30)
+        v, n = recv_exact(c, 2)
+        if v != 5:
+            return
+        methods = recv_exact(c, n)
+        if 0 not in methods:
+            c.sendall(b'\\x05\\xff')
+            return
+        c.sendall(b'\\x05\\x00')
+        ver, cmd, _, atyp = recv_exact(c, 4)
+        if atyp == 1:
+            recv_exact(c, 4)
+        elif atyp == 3:
+            recv_exact(c, recv_exact(c, 1)[0])
+        elif atyp == 4:
+            recv_exact(c, 16)
+        else:
+            return
+        port = struct.unpack('>H', recv_exact(c, 2))[0]
+        if cmd != 1 or port not in PORTS:
+            c.sendall(b'\\x05\\x02\\x00\\x01' + b'\\0' * 6)
+            return
+        # "connected": then the game's first bytes say where it really goes
+        c.sendall(b'\\x05\\x00\\x00\\x01' + b'\\0' * 6)
+        data = b''
+        host = None
+        while host is None:
+            d = c.recv(16384)
+            if not d:
+                return
+            data += d
+            if len(data) > 65536:
+                return
+            host = sni_of(data) if port == 443 else host_of(data)
+        if not allowed(host, domains) and not (asker and asker.may(host, port)):
+            sys.stderr.write('Havi Hub: refused a connection from the game to %s:%d (only Mojang, Microsoft and what you allowed)\\n' % (host or '?', port))
+            return
+        up = socket.create_connection((host, port), timeout=20)
+        up.sendall(data)
+        c.settimeout(IDLE)
+        up.settimeout(IDLE)
+        t = threading.Thread(target=pipe, args=(up, c), daemon=True)
+        t.start()
+        pipe(c, up)
+        t.join(IDLE)
+    except (OSError, ConnectionError, ValueError):
+        pass
+    finally:
+        for s in (c, up):
+            if s:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+        slots.release()
+
+def main():
+    portfile = sys.argv[1]
+    args = sys.argv[2:]
+    opts = {}
+    while args and args[0] in ('--ask', '--allow', '--profile') and len(args) > 1:
+        opts[args[0]] = args[1]
+        args = args[2:]
+    domains = [d.lower() for d in args]
+    asker = None
+    if '--allow' in opts:
+        asker = Asker(opts.get('--ask', ''), opts['--allow'], opts.get('--profile', ''))
+    ls = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    ls.bind(('127.0.0.1', 0))
+    ls.listen(64)
+    tmp = portfile + '.tmp'
+    with open(tmp, 'w') as f:
+        f.write(str(ls.getsockname()[1]))
+    os.rename(tmp, portfile)
+    slots = threading.BoundedSemaphore(MAX_CONN)
+    parent = os.getppid()
+
+    def watch():
+        while os.getppid() == parent:
+            time.sleep(2)
+        os._exit(0)
+    threading.Thread(target=watch, daemon=True).start()
+    while True:
+        c, _ = ls.accept()
+        if not slots.acquire(blocking=False):
+            c.close()
+            continue
+        threading.Thread(target=serve, args=(c, domains, slots, asker), daemon=True).start()
+
+main()
+`;
+
+// The names of the variables the game doesn't get: the person's keys and
+// passwords for other services (programs keep them in the environment), and
+// the ways to their desktop session and agents
+const SECRET_AWK = 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /TOKEN|SECRET|PASSW|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL|_AUTH($|_)|^AWS_|^AZURE_|^GOOGLE_APPLICATION|^GITHUB_|^GH_|^GITLAB_|^NPM_|^OPENAI|^ANTHROPIC|^CLAUDE|^HF_|^HUGGING|^BW_SESSION|^OP_SESSION|^VAULT_|^KUBECONFIG$|^DOCKER_|^SSH_|^GPG_|^GNUPGHOME$|^HAVIHUB_|^DBUS_|^SESSION_MANAGER$|^PIPEWIRE_REMOTE$/ && k ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print k } }';
+
+// Whether a variable Java reads its options from (JAVA_TOOL_OPTIONS...)
+// brings an agent: exits 1 if so. ok: Havi Hub's own performance meter
+// ("-javaagent:<its folder>/havihub-bench-"), the only agent allowed
+const AGENT_AWK = '{ s = $0; while (ok != "" && (i = index(s, ok)) > 0) { r = substr(s, i + length(ok)); if (match(r, /^[0-9a-f]+\\.jar=[0-9a-f-]+/)) s = substr(s, 1, i - 1) substr(r, RLENGTH + 1); else break } if (s ~ ("(^|[[:space:]\\"" q "])-(javaagent|agentpath|agentlib|Xbootclasspath|XX:OnError|XX:OnOutOfMemoryError)")) bad = 1 } END { exit bad }';
+
 // The game's xdg-open: hands what it is given to the wrapper, outside the
 // sandbox (see linuxScript)
 const OPEN_SHIM = `#!/bin/sh
@@ -947,8 +1530,13 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 
 // ------------------------------------------------------------ Windows
 // The policy the helper reads: one "key<TAB>value" per line.
-function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera = [], name = APPCONTAINER }) {
+// netOn / netOff: the profiles with a network of their own, different from
+// the general one ('games' is Linux only: it counts as the whole network)
+function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera = [], netOn = [], netOff = [], limits = false, name = APPCONTAINER }) {
   const lines = [`name\t${name}`, `net\t${network ? 1 : 0}`];
+  for (const id of netOn) lines.push(`neton\t${id}`);
+  for (const id of netOff) lines.push(`netoff\t${id}`);
+  if (limits) lines.push('limits\t1');
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
   for (const p of rw) lines.push(`rw\t${p}`);
@@ -962,7 +1550,7 @@ function windowsPolicy({ ro, rw, network, assetsDir, off = [], mic = [], camera 
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
 // opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given), mic (the profiles that get the microphone) }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {} }) {
+async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '' }) {
   // grants: profile id → the permissions its game gets (app/sandbox-perms.js)
   const given = (perm) => [...new Set([...(perm === 'mic' ? mic : []), ...Object.keys(grants).filter((id) => (grants[id] || []).includes(perm))])].sort();
   await fsp.mkdir(dir, { recursive: true });
@@ -971,22 +1559,71 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     const user = os.userInfo();
     const files = await sandboxFiles(dir, { user, groupName: groupNameOf(user.gid) });
     await writeIfChanged(path.join(dir, WAYLAND_HELPER), WAYLAND_PY, 0o644);
-    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, env, home, protect: [...protect, path.dirname(dir)], files });
+    // (the network is chosen in the script, by profile: netmode)
+    const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: true, assetsDir, env, home, protect: [...protect, path.dirname(dir)], files });
     const shims = path.join(dir, 'bin');
     await fsp.mkdir(shims, { recursive: true });
     await writeIfChanged(path.join(shims, 'xdg-open'), OPEN_SHIM, 0o755);
     const open = [...paths.ro, ...paths.rw].filter((p) => !(assetsDir && (p === path.dirname(assetsDir) || isInside(p, path.dirname(assetsDir)) || isInside(assetsDir, p))) || settings.folders.some((f) => f.path === p));
     const extra = Object.keys(grants).length ? grantArgs() : {};
-    await writeIfChanged(script, linuxScript({ bwrap: bwrap || 'bwrap', args, off: settings.off, shims, open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i), mic, grants, extra, wayland: path.join(dir, WAYLAND_HELPER) }), 0o755);
+    // the system call filter (seccomp.js), and what keeps the game off web pages
+    let filter = '';
+    if (seccomp.supported()) {
+      filter = path.join(dir, SECCOMP_FILE);
+      await writeBinaryIfChanged(filter, seccomp.filter(), 0o444);
+    }
+    await writeIfChanged(path.join(dir, GUARD_HELPER), GUARD_PY, 0o644);
+    await writeIfChanged(path.join(dir, PROXY_HELPER), PROXY_PY, 0o644);
+    // where the proxy asks Havi Hub about a site, and each profile's allowed
+    // sites (app/firewall.js)
+    const netDir = path.join(dir, 'net');
+    for (const d of ['ask', 'allow']) await fsp.mkdir(path.join(netDir, d), { recursive: true, mode: 0o700 });
+    await writeIfChanged(
+      script,
+      linuxScript({
+        bwrap: bwrap || 'bwrap',
+        args,
+        off: settings.off,
+        shims,
+        open: open.concat(paths.rw).filter((p, i, a) => a.indexOf(p) === i),
+        mic,
+        grants,
+        extra,
+        wayland: path.join(dir, WAYLAND_HELPER),
+        seccomp: filter,
+        netMode: settings.networkMode,
+        netProfile: settings.netProfile || {},
+        guard: path.join(dir, GUARD_HELPER),
+        proxy: path.join(dir, PROXY_HELPER),
+        limits: settings.limits,
+        benchDir,
+        netDir,
+      }),
+      0o755,
+    );
     return wrapperPrefix({ launcher: script, platform });
   }
   if (platform === 'win32') {
     if (!helperExe) return '';
     const policy = path.join(dir, `${SANDBOX_NAME}.txt`);
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera') }));
+    const own = settings.netProfile || {};
+    const netOn = Object.keys(own).filter((id) => own[id] !== 'none').sort();
+    const netOff = Object.keys(own).filter((id) => own[id] === 'none').sort();
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, network: settings.network, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netOff, limits: settings.limits }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';
+}
+
+async function writeBinaryIfChanged(file, buf, mode) {
+  const old = await fsp.readFile(file).catch(() => null);
+  if (!old || !old.equals(buf)) {
+    const tmp = `${file}.${process.pid}.tmp`;
+    await fsp.rm(tmp, { force: true });
+    await fsp.writeFile(tmp, buf, { mode: 0o644 });
+    await fsp.rename(tmp, file);
+  }
+  if (mode) await fsp.chmod(file, mode).catch(() => {});
 }
 
 async function writeIfChanged(file, text, mode) {
@@ -1001,6 +1638,13 @@ async function writeIfChanged(file, text, mode) {
 
 module.exports = {
   SANDBOX_NAME,
+  NET_MODES,
+  WEB_PORTS,
+  MOJANG_DOMAINS,
+  GUARD_PY,
+  PROXY_PY,
+  SECRET_AWK,
+  AGENT_AWK,
   hiddenHardware,
   hiddenHardwareByKind,
   grantArgs,
@@ -1015,6 +1659,7 @@ module.exports = {
   prefixOf,
   withSandbox,
   settingsOf,
+  netModeOf,
   allowedPaths,
   isInside,
   linuxArgs,

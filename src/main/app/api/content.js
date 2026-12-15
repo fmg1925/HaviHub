@@ -24,7 +24,14 @@ const handlers = {
   // files no profile uses: down to the limit, or all of them
   'store.prune': async (all = false) => store.prune(all ? 0 : undefined),
   // ---- content ----
+  // Havi Hub's notes about mods (telemetry, ads, incompatible…), for the cards
+  'modnotes.list': async () => need('modnotes').get(),
+  // and about servers (pay to win, scams…), for the server lists
+  'servernotes.list': async () => need('servernotes').get(),
   'content.list': async (id, kind, opts) => need('content').list(id, kind, opts),
+  // "provider:projectId" of what a profile has, including the files that came
+  // without metadata (a modpack's), recognized by their hash (platforms/adopt.js)
+  'content.installedKeys': async (id, kind, opts) => need('platforms').installedKeys(id, kind, { world: opts && typeof opts.world === 'string' ? opts.world : undefined }),
   'content.setEnabled': async (id, kind, files, enabled, opts) => {
     for (const f of [].concat(files)) await need('content').setEnabled(id, kind, f, enabled, opts);
   },
@@ -52,7 +59,11 @@ const handlers = {
   'content.checkUpdates': async (id, kind, opts) => need('platforms').checkUpdates(id, kind, opts),
   'content.cachedUpdates': async (id, kind, opts = {}) => need('platforms').cachedUpdates(id, kind, opts.world),
   'content.update': async (id, kind, fileName, upd, opts) => need('platforms').applyUpdate(id, kind, fileName, upd, opts),
-  'content.updateAll': async (id, kind, opts) => need('platforms').updateAll(id, kind, opts),
+  'content.updateAll': async (id, kind, opts) => {
+    // the profile before updating all of a kind, in its history (history.js)
+    await need('history').snapshot(String(id || ''), { reason: 'update' }).catch((e) => console.error('history', e.message));
+    return need('platforms').updateAll(id, kind, opts);
+  },
   'content.enrich': async (items) => need('platforms').enrich(items),
   'content.projectOf': async (id, kind, fileName, opts) => need('platforms').projectOf(id, kind, fileName, opts || {}),
   'content.versions': async (id, kind, fileName, opts) => need('platforms').versionsFor(id, kind, fileName, opts || {}),

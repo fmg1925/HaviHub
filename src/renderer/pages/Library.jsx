@@ -419,6 +419,7 @@ export default function Library() {
         <Popover anchor={importMenu.anchor} open={importMenu.open} onClose={importMenu.close} className="menu">
           <MenuItem icon="cube" label={t('Desde otro launcher…')} hint={t('CurseForge, Modrinth o Prism Launcher')} onClick={() => (importMenu.close(), app.openDialog(ImportLaunchersDialog, {}))} />
           <MenuItem icon="box" label={t('Desde un archivo (.zip / .mrpack)…')} onClick={() => (importMenu.close(), importArchive())} />
+          <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro equipo con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
         </Popover>
         <Button
           variant="flat"

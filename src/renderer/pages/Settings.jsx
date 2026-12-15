@@ -22,11 +22,13 @@ import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette } from '../lib/theme.js';
 import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
-import { sandboxOn, confirmSandboxOff } from '../lib/sandbox.js';
+import { sandboxOn, confirmSandboxOff, NET_HINTS, NET_LABEL, globalNetMode } from '../lib/sandbox.js';
 import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/seasons.js';
 import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
+import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
+import ModReviewSection from '../components/ModReviewSection.jsx';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -491,7 +493,7 @@ export default function Settings() {
           {section === 'privacy' ? (
             <>
               <h1>{t('Privacidad')}</h1>
-              <Section desc={t('Havi Hub no envía estadísticas ni datos de uso, y no tiene servidores propios: tus cuentas, perfiles y ajustes quedan en tu PC. Se conecta solo a: Microsoft y Mojang (cuentas, skins y archivos del juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (versiones del motor), los servidores de Minecraft que agregas o abres, y las redes de Havikun que se muestran en Inicio.')}>
+              <Section desc={t('Havi Hub no envía estadísticas ni datos de uso, y no tiene servidores propios: tus cuentas, perfiles y ajustes quedan en tu PC. Se conecta solo a: Microsoft y Mojang (cuentas, skins y archivos del juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (versiones del motor y, una vez al día, la lista de avisos sobre mods), los servidores de Minecraft que agregas o abres, y las redes de Havikun que se muestran en Inicio.')}>
                 <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
                   {t('Ver la política de privacidad')}
                 </button>
@@ -505,6 +507,7 @@ export default function Settings() {
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
               </Section>
               <SandboxSection app={app} config={config} cset={cset} />
+              <ModReviewSection />
               <DiscordSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>
                 <Field label={t('Ocultar las direcciones IP de los servidores')} hint={t('En el menú Jugar se muestra 2*.***.**.151 en vez de la IP completa')}>
@@ -538,7 +541,10 @@ export default function Settings() {
                 <div className={igd.enabled ? '' : 'disabled-block'}>
                   <h4 className="set-sub">{t('Video')}</h4>
                   <Field label={t('Pantalla completa')}>
-                    <Toggle checked={igd.fullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
+                    <Toggle checked={igd.fullscreen || igd.forceFullscreen} disabled={igd.forceFullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
+                  </Field>
+                  <Field label={t('Siempre en pantalla completa')} hint={t('Cada vez que inicias un juego, aunque la hayas quitado dentro del juego. Útil en Wayland y escritorios en mosaico (Hyprland, Sway…), que si no le dan a la ventana solo una parte de la pantalla.')}>
+                    <Toggle checked={Boolean(igd.forceFullscreen)} onChange={(v) => setIgd(v ? { forceFullscreen: true, fullscreen: true } : { forceFullscreen: false })} />
                   </Field>
                   <Field label={t('Movimiento de cámara al caminar')}>
                     <Toggle checked={igd.bobView} onChange={(v) => setIgd({ bobView: v })} />
@@ -614,7 +620,7 @@ export default function Settings() {
                   <div className="row end">
                     <Button
                       variant="outline"
-                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: {}, lang: igd.lang || '' })}
+                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, forceFullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: {}, lang: igd.lang || '' })}
                     >
                       {t('Restablecer valores')}
                     </Button>
@@ -715,6 +721,7 @@ export default function Settings() {
               </Section>
               <Section title={t('Argumentos adicionales por defecto')}>
                 <CommitInput mono area value={pget('JvmArgs', '')} placeholder={t('Ejemplo: -XX:+UseG1GC')} onCommit={(v) => pset('JvmArgs', v)} />
+                <JavaArgsWarning args={pget('JvmArgs', '')} />
               </Section>
               <Section title={t('Comandos personalizados')} desc={t('Variables disponibles: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
                 <span className="label">{t('Antes de iniciar')}</span>
@@ -1438,6 +1445,7 @@ function SeasonOpacity({ title, desc, value, usual, cssVar, none, onCommit }) {
 
 // The game sandbox (src/main/sandbox.js): mods see only their profile and
 // what is allowed here. Applies from the next game started.
+
 function SandboxSection({ app, config, cset }) {
   const [st, setSt] = useState(null);
   useEffect(() => {
@@ -1449,6 +1457,8 @@ function SandboxSection({ app, config, cset }) {
   const add = (write) => call('sandbox.addFolder', write).catch(app.showError);
   const supported = st ? st.supported : platform === 'linux' || platform === 'win32';
   const on = sandboxOn(sb);
+  // (a setting from before the network modes: on or off)
+  const netMode = globalNetMode(sb);
   const toggle = async (v) => {
     if (v) return set({ enabled: true, optedOut: false });
     if (await confirmSandboxOff(app)) set({ enabled: false, optedOut: true });
@@ -1477,8 +1487,15 @@ function SandboxSection({ app, config, cset }) {
       </Field>
       {on ? (
         <>
-          <Field label={t('Permitir la conexión a internet')} hint={t('Sin internet no puedes entrar a servidores ni cargar skins.')}>
-            <Toggle checked={sb.network !== false} onChange={(v) => set({ network: v })} />
+          <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Al iniciar).')}`}>
+            <Select
+              value={netMode}
+              onChange={(v) => set({ networkMode: v, network: v !== 'none' })}
+              options={['all', ...(platform === 'linux' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
+            />
+          </Field>
+          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del PC: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>
+            <Toggle checked={sb.limits !== false} onChange={(v) => set({ limits: v })} />
           </Field>
           <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, paquetes de recursos o schematics desde ahí.')}>
             <Toggle checked={sb.downloads === true} onChange={(v) => set({ downloads: v })} />

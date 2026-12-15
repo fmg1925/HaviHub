@@ -58,7 +58,14 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
 });
 
 test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, downloads: false, folders: [], off: [], allow: {} });
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, networkMode: 'all', netProfile: {}, limits: true, downloads: false, folders: [], off: [], allow: {} });
+  // the network: everything, servers and LAN without web pages, or nothing
+  // (a setting from before the modes: on or off)
+  assert.equal(sb.settingsOf({ sandbox: { network: false } }).networkMode, 'none');
+  assert.equal(sb.settingsOf({ sandbox: { networkMode: 'games' } }).network, true);
+  assert.equal(sb.settingsOf({ sandbox: { networkMode: 'none', network: true } }).network, false);
+  assert.equal(sb.settingsOf({ sandbox: { networkMode: 'web?' } }).networkMode, 'all');
+  assert.equal(sb.settingsOf({ sandbox: { limits: false } }).limits, false);
   // what each profile was given: only the known permissions, only when on
   assert.deepEqual(sb.settingsOf({ sandbox: { allow: { a: { mic: true, camera: false, root: true }, b: { usb: 'yes' }, c: null } } }).allow, { a: { mic: true } });
   // off only when turned off past the warning, not as saved by an earlier version
@@ -172,7 +179,7 @@ test("links and folders the game asks to open go through the wrapper, outside th
   assert.match(script, /head -c 67108864 <&8 >"\$f"/);
   assert.match(script, /xdg-open "\$f"/);
   // the game's exit code comes back, and the pipe closes with it
-  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-\n(?:.*\n){0,2}exit \$code/);
+  assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-[^\n]*\n(?:.*\n){0,2}exit \$code/);
   assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);
 });
 
@@ -343,4 +350,180 @@ test('bubblewrap missing: the install command of this Linux', () => {
   assert.equal(sb.bwrapInstallCommand(() => {
     throw new Error('no file');
   }), 'sudo apt install bubblewrap');
+});
+
+test('the wrapper: no Java agents, none of the person\'s keys, the system call filter, and limits when asked', () => {
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], seccomp: '/u/sandbox/havihub-seccomp.bpf', limits: true, benchDir: '/d/libraries/havihub' });
+  assert.match(script, /-javaagent\*\|-agentpath\*\|-agentlib\*\|-Xbootclasspath\*/);
+  assert.match(script, /for v in JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS; do/);
+  assert.ok(script.includes("awk -v ok='-javaagent:/d/libraries/havihub/havihub-bench-'"));
+  assert.match(script, /set -- --unsetenv "\$v" "\$@"/);
+  assert.match(script, /exec 10<"\$sc"/);
+  assert.match(script, /set -- --seccomp 10 "\$@"/);
+  assert.match(script, /systemd-run --user --scope --quiet --collect --unit=havihub-game-\$\$ -p TasksMax=4096/);
+  assert.match(script, /\n\$scope 'bwrap' \\\n/);
+  // without limits nor a filter: neither
+  const plain = sb.linuxScript({ bwrap: 'bwrap', args: [] });
+  assert.doesNotMatch(plain, /systemd-run/);
+  assert.match(plain, /\nsc=''\n/);
+  // servers and LAN without web pages: the proxy outside, the guard inside
+  const games = sb.linuxScript({ bwrap: 'bwrap', args: [], netMode: 'games', guard: '/u/sandbox/havihub-guard.py', proxy: '/u/sandbox/havihub-proxy.py' });
+  assert.ok(games.includes("'/u/sandbox/havihub-proxy.py' \"$pdir/port\" 'mojang.com' 'minecraft.net' 'minecraftservices.com' 'minecraft-services.net'"));
+  assert.ok(games.includes(`--block ${sb.WEB_PORTS.join(',')} --proxy "$proxyport" -- "$@"`));
+  assert.ok(games.includes("[ -n \"$proxyport\" ] && set -- --ro-bind '/u/sandbox/havihub-guard.py' /run/havihub/havihub-guard.py \"$@\""));
+  assert.doesNotMatch(plain, /havihub-proxy\.py/);
+});
+
+test('which variables the game doesn\'t get, and which agents it may have', () => {
+  const { execFileSync } = require('node:child_process');
+  let awk = '';
+  for (const a of ['gawk', 'mawk', 'awk']) {
+    try {
+      execFileSync(a, ['BEGIN { exit 0 }']);
+      awk = a;
+      break;
+    } catch {
+      /* next */
+    }
+  }
+  if (!awk) return;
+  const env = { PATH: process.env.PATH, GITHUB_TOKEN: 'x', my_api_key: 'y', AWS_SECRET_ACCESS_KEY: 'z', SSH_AUTH_SOCK: 's', XAUTHORITY: 'keep', INST_ID: 'keep', DISPLAY: 'keep', LD_PRELOAD: '', MANGOHUD: 'keep' };
+  const out = execFileSync(awk, [sb.SECRET_AWK], { env }).toString().trim().split('\n').sort();
+  assert.deepEqual(out, ['AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'my_api_key']);
+  const agent = (v) => {
+    try {
+      execFileSync(awk, ['-v', 'ok=-javaagent:/d/libraries/havihub/havihub-bench-', '-v', "q='", sb.AGENT_AWK], { input: `${v}\n` });
+      return 'ok';
+    } catch {
+      return 'refused';
+    }
+  };
+  assert.equal(agent('-Xss2m -Dfile.encoding=UTF-8'), 'ok');
+  assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=20261214-001122-a1b2c3'), 'ok');
+  assert.equal(agent('"-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=20261214-001122-a1b2c3"'), 'ok');
+  assert.equal(agent('-javaagent:/home/a/evil.jar'), 'refused');
+  assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-0123456789ab.jar=1 -agentpath:/x.so'), 'refused');
+  assert.equal(agent("'-agentlib:jdwp=transport=dt_socket,server=y'"), 'refused');
+  assert.equal(agent('-javaagent:/d/libraries/havihub/havihub-bench-../../evil.jar=1'), 'refused');
+});
+
+test('Windows: the limits go in the policy', () => {
+  assert.match(sb.windowsPolicy({ ro: [], rw: [], network: true, limits: true }), /\r\nlimits\t1\r\n/);
+  assert.doesNotMatch(sb.windowsPolicy({ ro: [], rw: [], network: true }), /limits/);
+});
+
+test('a profile that would start Java with an agent is found, in its own settings or the general ones', () => {
+  const { javaAgents } = require('../src/main/prism/launchsettings');
+  const { IniFile } = require('../src/main/util/ini');
+  const own = new IniFile('[General]\nOverrideJavaArgs=true\nJvmArgs=-Xmx4G -javaagent:/x/a.jar -XX:+UseG1GC -agentlib:jdwp=transport=dt_socket\nOverrideEnv=true\nEnv="{\\"JAVA_TOOL_OPTIONS\\":\\"-agentpath:/lib/x.so\\",\\"OTHER\\":\\"-javaagent:no\\"}"\n');
+  const global = new IniFile('[General]\nJvmArgs=-javaagent:global.jar\n');
+  assert.deepEqual(javaAgents(own, global), [
+    { key: 'JvmArgs', value: '-javaagent' },
+    { key: 'JvmArgs', value: '-agentlib' },
+    { key: 'Env JAVA_TOOL_OPTIONS', value: '-agentpath' },
+  ]);
+  // a profile with no settings of its own uses the general ones
+  assert.deepEqual(javaAgents(new IniFile(''), global), [{ key: 'JvmArgs', value: '-javaagent' }]);
+  // its own arguments, without agents, are what count
+  assert.deepEqual(javaAgents(new IniFile('[General]\nOverrideJavaArgs=true\nJvmArgs=-XX:+UseZGC -Dfoo=-javaagent\n'), global), []);
+});
+
+// The proxy of the network "Solo servidores y LAN" asks Havi Hub about a site
+// that isn't Mojang's (app/firewall.js answers): denied, allowed for this
+// game, or in the profile's list (not asked)
+test('the games proxy asks about other sites and does what the answer says', { skip: process.platform === 'win32' || require('node:child_process').spawnSync('python3', ['-c', '1']).status !== 0, timeout: 60000 }, async () => {
+  const { spawn } = require('node:child_process');
+  const net = require('node:net');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
+  const ask = path.join(dir, 'ask');
+  fs.mkdirSync(ask);
+  const allow = path.join(dir, 'p.txt');
+  fs.writeFileSync(allow, 'listed.havi.invalid\n');
+  const script = path.join(dir, 'proxy.py');
+  fs.writeFileSync(script, sb.PROXY_PY);
+  const portFile = path.join(dir, 'port');
+  const proc = spawn('python3', ['-I', '-S', script, portFile, '--ask', ask, '--allow', allow, '--profile', 'p', 'minecraft.net'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = '';
+  proc.stderr.on('data', (d) => (err += d));
+  const wait = async (fn, ms = 8000) => {
+    const until = Date.now() + ms;
+    for (;;) {
+      const v = fn();
+      if (v) return v;
+      if (Date.now() > until) throw new Error('timed out');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  // a SOCKS5 connection to port 80 that sends an HTTP request for `host`
+  const request = async (host) => {
+    const port = Number(fs.readFileSync(portFile, 'utf8'));
+    const s = net.connect(port, '127.0.0.1');
+    await new Promise((r) => s.once('connect', r));
+    s.write(Buffer.from([5, 1, 0]));
+    s.write(Buffer.from([5, 1, 0, 1, 127, 0, 0, 1, 0, 80]));
+    s.write(`GET / HTTP/1.1\r\nHost: ${host}\r\n\r\n`);
+    return new Promise((resolve) => {
+      s.on('error', () => {});
+      s.on('close', resolve);
+      // (read: a socket nobody reads never says it closed)
+      s.resume();
+    });
+  };
+  try {
+    await wait(() => fs.existsSync(portFile));
+    // denied
+    const closed = request('pack.havi.invalid');
+    const req = await wait(() => fs.readdirSync(ask).find((f) => f.endsWith('.req')));
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(ask, req), 'utf8'))).sort(), ['at', 'host', 'port', 'profile']);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ask, req), 'utf8')).host, 'pack.havi.invalid');
+    fs.writeFileSync(path.join(ask, req.replace('.req', '.ans')), 'deny');
+    await closed;
+    await wait(() => err.includes('refused a connection from the game to pack.havi.invalid'));
+    await wait(() => !fs.readdirSync(ask).length);
+    // allowed for this game: no refusal (the connection itself fails: no such site)
+    const second = request('skins.havi.invalid');
+    const req2 = await wait(() => fs.readdirSync(ask).find((f) => f.endsWith('.req')));
+    fs.writeFileSync(path.join(ask, req2.replace('.req', '.ans')), 'once');
+    await second;
+    // a site in the profile's list: no question
+    await request('listed.havi.invalid');
+    assert.deepEqual(fs.readdirSync(ask).filter((f) => f.endsWith('.req')), []);
+    assert.ok(!err.includes('skins.havi.invalid') && !err.includes('listed.havi.invalid'), err);
+  } finally {
+    proc.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Each profile can have a network of its own (Opciones del perfil), the
+// general one being the default
+test('a profile\'s own network: in the Linux script by profile, and in the Windows policy', () => {
+  const st = sb.settingsOf({ sandbox: { networkMode: 'games', netProfile: { vanilla: 'all', dudoso: 'none', raro: 'web?', '': 'none' } } });
+  assert.deepEqual(st.netProfile, { vanilla: 'all', dudoso: 'none' });
+  assert.equal(sb.netModeOf(st, 'vanilla'), 'all');
+  assert.equal(sb.netModeOf(st, 'dudoso'), 'none');
+  assert.equal(sb.netModeOf(st, 'otro'), 'games');
+  // Linux: the network is chosen when the game starts, by its profile
+  const sh = sb.linuxScript({ args: ['--ro-bind', '/usr', '/usr'], netMode: 'all', netProfile: { "it's mine": 'none', b: 'games' }, guard: '/g.py', proxy: '/p.py', netDir: '/n' });
+  assert.match(sh, /^netmode=all$/m);
+  assert.match(sh, /'it'\\''s mine'\) netmode=none ;;/);
+  assert.match(sh, /'b'\) netmode=games ;;/);
+  assert.match(sh, /if \[ "\$netmode" = games \]; then/);
+  assert.match(sh, /\[ "\$netmode" = none \] && set -- --unshare-net "\$@"/);
+  // nothing for 'games' when no profile uses it
+  assert.doesNotMatch(sb.linuxScript({ args: [], netMode: 'all' }), /netmode" = games|havihub-proxy\.XXXXXX/);
+  // with 'games' as the general one, a profile with all the network skips it
+  assert.match(sb.linuxScript({ args: [], netMode: 'games', netProfile: { a: 'all' } }), /^netmode=games$/m);
+  // Windows: the profiles with and without network, besides the general one
+  const pol = sb.windowsPolicy({ ro: [], rw: [], network: false, netOn: ['a'], netOff: ['b'] });
+  assert.match(pol, /^net\t0\r$/m);
+  assert.match(pol, /^neton\ta\r$/m);
+  assert.match(pol, /^netoff\tb\r$/m);
+});
+
+test('the per-profile network runs for real: the wrapper is valid shell for each mode', { skip: process.platform === 'win32' }, () => {
+  const { spawnSync } = require('node:child_process');
+  const sh = sb.linuxScript({ args: ['--ro-bind', '/usr', '/usr'], netMode: 'games', netProfile: { a: 'none', b: 'all' }, guard: '/g.py', proxy: '/p.py', netDir: '/n', seccomp: '' });
+  const r = spawnSync('sh', ['-n'], { input: sh });
+  assert.equal(r.status, 0, String(r.stderr));
 });

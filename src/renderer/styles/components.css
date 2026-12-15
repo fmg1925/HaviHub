@@ -2920,3 +2920,130 @@ html[data-quiet] .sleigh-run {
     animation: none;
   }
 }
+
+/* Havi Hub's notes about a mod (components/ModNotes.jsx): telemetry, ads,
+   incompatible… on its card, in the searches and in a profile's list */
+.modnotes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.modnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid currentColor;
+  background: transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 8px;
+  cursor: pointer;
+  color: var(--text2);
+  white-space: nowrap;
+}
+.modnote.compact {
+  padding: 3px 5px;
+}
+.modnote.sev-warn {
+  color: var(--warning);
+}
+.modnote.sev-danger {
+  color: var(--danger);
+}
+.modnote:hover {
+  background: var(--surface2);
+}
+.modnotes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.modnote-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.modnote-item > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.modnote-item.sev-warn > svg {
+  color: var(--warning);
+}
+.modnote-item.sev-danger > svg {
+  color: var(--danger);
+}
+.modnote-item p {
+  margin: 4px 0;
+}
+/* a note found on this computer, still in review (main/modreview.js) */
+.modnote.local {
+  border-style: dashed;
+  opacity: 0.85;
+}
+.modnote-local {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+/* Ajustes → Privacidad → Avisos detectados en tu PC (ModReviewSection.jsx) */
+.modreview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+}
+.modreview-mod {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface2);
+}
+.modreview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.modreview-head .spacer {
+  flex: 1;
+}
+.modreview-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* notes of many mods (ModsNotesSummary), mod by mod (ModsNotesDialog) */
+.inst-header-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.inst-header-notes:empty {
+  display: none;
+}
+.mp-content-notes {
+  margin: 0 0 8px;
+}
+.project-notes-actions {
+  gap: 16px;
+}
+.modnotes-mods {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modnotes-mod > strong {
+  display: block;
+  margin-bottom: 6px;
+}

@@ -8,6 +8,7 @@ const fsp = require('node:fs/promises');
 const sandbox = require('../sandbox');
 const { IniFile } = require('../util/ini');
 const { UserError } = require('../../shared/usertext');
+const { javaAgents } = require('../prism/launchsettings');
 const state = require('./state');
 const { engineDir } = require('./system');
 
@@ -64,6 +65,12 @@ async function wrapperFor(exe, { id } = {}) {
   });
   const st = await status();
   if (!st.available) throw unavailableError(st);
+  // servers and LAN without web pages: Linux only (Landlock, ../sandbox.js)
+  if (sandbox.netModeOf(s, id) === 'games' && process.platform !== 'linux') {
+    const e = new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux. Elige otra opción de red en Ajustes → Privacidad o en las opciones del perfil.');
+    e.code = 'SANDBOX_UNAVAILABLE';
+    throw e;
+  }
   const dataDir = state.ctx.dataDir;
   const dirs = await state.ctx.dirs().catch(() => ({}));
   const paths = sandbox.allowedPaths({ dataDir, engineExe: exe, ownEngineDir: engineDir(), downloadsDir: downloadsDir(dirs), settings: s });
@@ -83,6 +90,8 @@ async function wrapperFor(exe, { id } = {}) {
     paths,
     assetsDir,
     protect: [app.getPath('userData'), dataDir, engineDir()].filter(Boolean),
+    // (Havi Hub's performance meter: the only Java agent a sandboxed game may have, app/bench.js)
+    benchDir: path.join(dataDir, 'libraries', 'havihub'),
   });
 }
 
@@ -109,6 +118,29 @@ async function applyToInstance(root, prefix) {
   await cfg.save(file);
 }
 
+// A sandboxed game doesn't start with a Java agent (-javaagent, -agentpath,
+// -agentlib), a boot class path or a command to run on errors, in its Java
+// arguments or in the variables Java reads them from (launchsettings.js):
+// code that isn't one of its mods, which nothing checks, and -agentlib:jdwp
+// lets anyone who reaches its port take the game over. A profile taken out
+// of the sandbox (or the sandbox off) starts as it is. (Havi Hub's own
+// performance meter goes in a variable of the start only, app/bench.js.)
+async function checkJavaAgents(id, root) {
+  const s = settingsNow();
+  if (!id || !root || !s.enabled || !sandbox.supported() || s.off.includes(id) || !state.ctx) return;
+  const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
+  const gcfg = await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg'));
+  const found = javaAgents(icfg, gcfg);
+  if (!found.length) return;
+  const own = found.some((f) => (f.key === 'JvmArgs' ? String(icfg.get('OverrideJavaArgs', '')) === 'true' : String(icfg.get('OverrideEnv', '')) === 'true'));
+  const options = [...new Set(found.map((f) => f.value))].join(', ');
+  const e = own
+    ? new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos de Java o de las variables de entorno en Opciones del perfil (Java y memoria, Al iniciar), o abre este perfil sin aislamiento en Opciones del perfil → Al iniciar.', { options })
+    : new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos o de las variables de entorno en Ajustes → Java y memoria, o abre este perfil sin aislamiento en Opciones del perfil → Al iniciar.', { options });
+  e.code = 'JAVA_AGENT';
+  throw e;
+}
+
 // The folders a person can add: never one that holds Havi Hub's own data
 // (accounts, settings) or the engine.
 function checkFolder(dir) {
@@ -123,4 +155,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { status, wrapperFor, applyToInstance, checkFolder, helperExe, unavailableError };
+module.exports = { status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, helperExe, unavailableError };
