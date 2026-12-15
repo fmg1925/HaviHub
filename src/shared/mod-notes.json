@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "updated": "2026-12-14",
   "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso de un mod lleva un enlace a su prueba (los de modpacks pueden no llevarlo: se ve al abrirlo). Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
   "mods": [
@@ -327,6 +327,29 @@
             "en": "It needs more memory than the game alone. If it stutters, its own guide advises giving the game 6–8 GB with a 4–8 core processor, or 12–16 GB with 10 cores or more, and using a collector such as ZGC (Java 21 or newer)."
           },
           "evidence": "https://modrinth.com/mod/distanthorizons"
+        }
+      ]
+    },
+    {
+      "name": "Fabulously Optimized",
+      "match": {
+        "modrinth": [
+          "1KVo5zza",
+          "fabulously-optimized"
+        ],
+        "curseforge": [
+          "fabulously-optimized"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "bloated",
+          "severity": "info",
+          "text": {
+            "es": "Su nombre dice «Optimized», pero según su propia lista de mods solo una parte es de rendimiento (la sección «Smooth»). El resto son gráficos al estilo OptiFine (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), funciones (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) y bibliotecas para ellos. Si solo buscas FPS, puedes desactivar los que no uses.",
+            "en": "Its name says “Optimized”, but by its own mod list only part of it is about performance (the “Smooth” section). The rest are OptiFine-style graphics (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), features (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) and libraries for them. If you only want FPS, you can disable the ones you don't use."
+          },
+          "evidence": "https://wiki.download.fo/included-mods"
         }
       ]
     }
