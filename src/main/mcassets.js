@@ -4,7 +4,6 @@
 // not allow passing them on); it only shows what the installed game contains.
 // With no game downloaded yet, the latest release's client .jar is fetched
 // once from Mojang's servers, the same file a first launch would download.
-const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { readEntries } = require('./util/zip');

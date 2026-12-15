@@ -87,7 +87,6 @@ try {
     await resize(w);
     await page.waitForTimeout(250);
     const tags = await page.evaluate((sel) => {
-      const zoom = window.__zoom || 1;
       const head = document.querySelector(sel);
       const col = head.querySelector('.inst-header-titles, .mr-inst-head-text');
       const name = col.querySelector('h1, h2, .mr-inst-name');
@@ -250,9 +249,10 @@ try {
     await page.waitForSelector('.proj-row >> text=Fabulously');
     await page.locator('.proj-row', { hasText: 'Fabulously' }).first().click();
   } else {
-    await page.locator('.mr-navbtn').first().click();
-    await page.waitForSelector('.mr-pop-card', { timeout: 15000 });
-    await page.locator('.mr-pop-card', { hasText: 'Fabulously' }).first().click();
+    // (the home page has no popular modpacks: Explorar opens on them)
+    await page.locator('.mr-navbtn[aria-label="Explorar"]').click();
+    await page.waitForSelector('.mr-result >> text=Fabulously', { timeout: 15000 });
+    await page.locator('.mr-result', { hasText: 'Fabulously' }).first().click();
   }
   await page.waitForSelector('.project-head', { timeout: 15000 });
   await page.locator('.link-btn', { hasText: /^Proponer un aviso$/ }).click();

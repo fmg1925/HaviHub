@@ -1,5 +1,5 @@
 // "My Modpacks": group cards + instance cards, like the reference layout.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Spinner, Empty, Checkbox, ExpandingSearch } from '../components/ui.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';

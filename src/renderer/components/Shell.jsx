@@ -1,7 +1,7 @@
 // App chrome: title bar, left sidebar, game header (search + account) and top tabs.
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
-import { IconButton, Progress, Button } from './ui.jsx';
+import { Progress, Button } from './ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useMenu } from './Menu.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';

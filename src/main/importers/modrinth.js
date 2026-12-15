@@ -14,6 +14,8 @@ function candidates() {
   const home = os.homedir();
   const extra = (process.env.HAVIHUB_IMPORT_MR_DIRS || '').split(path.delimiter).filter(Boolean);
   const list = [...extra];
+  // (the tests: only their own folders, see importer.js)
+  if (process.env.HAVIHUB_MOCK_NET) return list;
   if (process.platform === 'win32') {
     const appdata = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
     list.push(path.join(appdata, 'ModrinthApp'), path.join(appdata, 'com.modrinth.theseus'));

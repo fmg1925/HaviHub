@@ -51,7 +51,10 @@ for (const layout of ['curseforge', 'modrinth']) {
       await page.waitForSelector('.proj-row >> text=Fabulously');
       await page.locator('.proj-row', { hasText: 'Fabulously' }).first().click();
     } else {
-      await page.locator('.mr-pop-card', { hasText: 'Fabulously' }).first().click();
+      // (the home page has no popular modpacks: Explorar opens on them)
+      await page.locator('.mr-navbtn[aria-label="Explorar"]').click();
+      await page.waitForSelector('.mr-result >> text=Fabulously', { timeout: 15000 });
+      await page.locator('.mr-result', { hasText: 'Fabulously' }).first().click();
     }
     await page.waitForSelector('.project-head');
     await page.locator('.project-actions button', { hasText: 'Elegir contenido' }).click();
@@ -75,7 +78,8 @@ for (const layout of ['curseforge', 'modrinth']) {
       return (l.instances || (l.value && l.value.instances) || (l.result && l.result.instances) || []).filter((i) => i.managed && i.managed.type).map((i) => i.gameDir);
     });
     const dir = insts[0];
-    const mods = dir && fs.existsSync(path.join(dir, 'mods')) ? fs.readdirSync(path.join(dir, 'mods')) : [];
+    // (.index: what each mod is, for the engine; not a mod)
+    const mods = dir && fs.existsSync(path.join(dir, 'mods')) ? fs.readdirSync(path.join(dir, 'mods')).filter((f) => !f.startsWith('.')) : [];
     check(`${layout}: the unchecked file was not installed`, dir && !mods.includes(first) && mods.length === rows - 1, `${first} | ${mods.join(',')}`);
     await page.screenshot({ path: path.join(out, `${layout}-after.png`) });
     check(`${layout}: no page errors`, errors.length === 0, errors.slice(0, 3).join(' | '));

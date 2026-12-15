@@ -1,4 +1,5 @@
-// Content table for mods / resource packs / shaders / data packs.
+// Content table for mods / resource packs / shaders / data packs. What it
+// does with them is the Modrinth layout's too (lib/contentActions.js).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import ModNotes from '../../components/ModNotes.jsx';
@@ -9,7 +10,7 @@ import { call, pathForFile } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatSize, formatDate } from '../../lib/format.js';
 import { showInstallResult } from '../../lib/actions.js';
-import { checkModPerms } from '../../lib/sandboxPerms.js';
+import * as act from '../../lib/contentActions.js';
 import SwitchVersionDialog from '../../dialogs/SwitchVersionDialog.jsx';
 import { updateProjects } from '../../lib/updateProjects.js';
 import { downServices } from '../browseShared.jsx';
@@ -20,7 +21,7 @@ const KIND_TYPE = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'sh
 
 // The jar's own declaration wins when it is explicit (Fabric/Quilt); otherwise
 // use what Modrinth/CurseForge say.
-function envOf(item, ex) {
+export function envOf(item, ex) {
   if (item.env === 'client' || item.env === 'server') return item.env;
   return (ex && ex.env) || item.env || (ex && ex.serverSide === 'unsupported' ? 'client' : '');
 }
@@ -56,7 +57,7 @@ const VIEWS = [
   { id: 'table', icon: 'table', label: () => t('Tabla') },
   { id: 'list', icon: 'list', label: () => t('Lista') },
 ];
-const KIND_LABEL = { mods: () => t('Mods'), resourcepacks: () => t('Resource packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data packs') };
+const KIND_LABEL = { mods: () => t('Mods'), resourcepacks: () => t('Resource Packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data Packs') };
 const RELEASE = { release: 'R', beta: 'B', alpha: 'A' };
 // Modrinth gives categories as slugs ("game-mechanics"), CurseForge as names
 const LOADER_SLUGS = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloader', 'minecraft', 'vanilla', 'iris', 'optifine', 'canvas']);
@@ -196,42 +197,28 @@ export default function ContentTab({ instance, kind, world, onCount }) {
 
   const toggle = async (item, enabled) => {
     setItems((l) => l.map((i) => (i.fileName === item.fileName ? { ...i, enabled } : i)));
-    try {
-      await call('content.setEnabled', instance.id, kind, item.fileName, enabled, opts);
-    } catch (e) {
-      app.showError(e);
-    }
+    await act.setEnabled(app, instance, [item], enabled, { kind, world });
+    load();
+  };
+
+  const scope = { kind, world };
+  const setAllEnabled = async (list, enabled) => {
+    await act.setEnabled(app, instance, list, enabled, scope);
     load();
   };
 
   const remove = async (list) => {
-    const ok = await app.confirm({
-      title: list.length === 1 ? t('Eliminar {name}', { name: list[0].name }) : t('Eliminar {n} elementos', { n: list.length }),
-      message: t('Se moverán a la papelera.'),
-      confirmLabel: t('Eliminar'),
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await call('content.remove', instance.id, kind, list.map((i) => i.fileName), opts);
-      setSelected(new Set());
-    } catch (e) {
-      app.showError(e);
-    }
+    if (!(await act.removeItems(app, instance, list, scope))) return;
+    setSelected(new Set());
     load();
   };
 
   // a locked file stays on its version: update checks and "Actualizar todo" skip it
   const setLocked = async (list, locked) => {
-    const names = list.map((i) => i.fileName);
+    const names = list.filter((i) => !i.isDir).map((i) => i.fileName);
     setItems((l) => l.map((i) => (names.includes(i.fileName) ? { ...i, locked } : i)));
     if (locked) setUpdates((u) => Object.fromEntries(Object.entries(u).filter(([f]) => !names.includes(f))));
-    try {
-      await call('content.setLocked', instance.id, kind, names, locked, opts);
-      app.toast(locked ? (names.length === 1 ? t('{name} queda en esta versión: no se actualizará.', { name: list[0].name }) : t('{n} elementos quedan en su versión.', { n: names.length })) : t('Se volverá a buscar actualizaciones para {name}.', { name: names.length === 1 ? list[0].name : t('{n} elementos', { n: names.length }) }), { type: 'success' });
-    } catch (e) {
-      app.showError(e);
-    }
+    await act.lockItems(app, instance, list, locked, scope);
     load();
   };
 
@@ -242,10 +229,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     return updateAll([item]);
   };
 
-  const iconOf = (item) => {
-    const ex = item.meta ? extra[`${item.meta.provider}:${item.meta.projectId}`] : null;
-    return item.icon || (ex && ex.icon) || null;
-  };
+  const iconOf = (item) => act.iconOf(extra, item);
 
   // "Update all": choose which ones (all checked) in a dialog
   const updateAll = async (only) => {
@@ -272,33 +256,14 @@ export default function ContentTab({ instance, kind, world, onCount }) {
 
   // Clicking a mod, pack or shader opens its page (files added by hand are
   // looked up by their hash first)
-  const openProject = async (item) => {
-    let target = item.meta && item.meta.projectId ? { source: item.meta.provider, projectId: item.meta.projectId } : null;
-    if (!target) {
-      setOpening(item.fileName);
-      target = await call('content.projectOf', instance.id, kind, item.fileName, opts).catch(() => null);
-      setOpening('');
-    }
-    if (!target) {
-      app.toast(t('{name} no está en CurseForge ni en Modrinth (se agregó a mano), así que no tiene página.', { name: item.name }), { type: 'info' });
-      return;
-    }
-    app.navigate({ page: 'project', source: target.source, id: target.projectId, instanceId: instance.id, world });
-  };
+  const openProject = (item) => act.openProject(app, instance, item, { kind, world, onLooking: (on) => setOpening(on ? item.fileName : '') });
 
   const addFiles = async (paths) => {
-    try {
-      const added = await call('content.addFiles', instance.id, kind, { ...opts, ...(paths ? { paths } : {}) });
-      if (added && added.length) app.toast(t('Agregado: {list}', { list: added.join(', ') }), { type: 'success' });
-      if (added && added.length && kind === 'mods') await checkModPerms(app, instance.id);
-      load();
-    } catch (e) {
-      app.showError(e);
-    }
+    if ((await act.addFiles(app, instance, kind, { world, paths })).length) load();
   };
 
-  const exOf = (item) => (item.meta ? extra[`${item.meta.provider}:${item.meta.projectId}`] : null);
-  const authorOfItem = (item) => item.authors[0] || ((exOf(item) || {}).author) || '';
+  const exOf = (item) => act.extraOf(extra, item);
+  const authorOfItem = (item) => act.authorOf(extra, item);
   const setOne = (fileName, v) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -353,7 +318,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   const sortBy = (key) => setSort((s) => ({ key, dir: s.key === key ? -s.dir : 1 }));
 
   if (kind === 'datapacks' && !world && error) {
-    return <Empty icon="layers" title={t('Data packs')} text={error} />;
+    return <Empty icon="layers" title={t('Data Packs')} text={error} />;
   }
 
   return (
@@ -379,10 +344,10 @@ export default function ContentTab({ instance, kind, world, onCount }) {
         {selItems.length ? (
           <div className="bulk-bar">
             <span className="bulk-count">{t('{n} seleccionados', { n: selItems.length })}</span>
-            <Button size="sm" variant="secondary" icon="check" onClick={() => Promise.all(selItems.map((i) => call('content.setEnabled', instance.id, kind, i.fileName, true, opts))).then(load)}>
+            <Button size="sm" variant="secondary" icon="check" onClick={() => setAllEnabled(selItems, true)}>
               {t('Activar')}
             </Button>
-            <Button size="sm" variant="secondary" icon="eyeOff" onClick={() => Promise.all(selItems.map((i) => call('content.setEnabled', instance.id, kind, i.fileName, false, opts))).then(load)}>
+            <Button size="sm" variant="secondary" icon="eyeOff" onClick={() => setAllEnabled(selItems, false)}>
               {t('Desactivar')}
             </Button>
             {selItems.some((i) => updates[i.fileName]) ? (
@@ -545,7 +510,6 @@ export default function ContentTab({ instance, kind, world, onCount }) {
       ) : view === 'tiles' ? (
         <div className="ctiles">
           {visible.map((item) => {
-            const upd = updates[item.fileName];
             const author = authorOfItem(item);
             const on = selected.has(item.fileName);
             return (

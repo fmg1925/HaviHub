@@ -5,7 +5,6 @@ import ImportLaunchersDialog from "../dialogs/ImportLaunchersDialog.jsx";
 import { Button, Empty } from "../components/ui.jsx";
 import InstanceImage, { LoaderIcon } from "../components/InstanceImage.jsx";
 import { useApp } from "../lib/store.jsx";
-import { call } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { formatPlaytime, timeAgo } from "../lib/format.js";
 import { InstanceCard, useInstanceContextMenu } from "./Library.jsx";

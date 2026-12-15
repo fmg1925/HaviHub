@@ -1,0 +1,12 @@
+dist/
+release/
+node_modules/
+build/
+fixtures/
+docs/
+package-lock.json
+src/renderer/lib/i18n-en.js
+src/renderer/components/icons-bold.js
+src/renderer/lib/icon-symbols.js
+src/renderer/lib/mc-symbols.js
+*.md

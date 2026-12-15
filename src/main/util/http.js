@@ -10,7 +10,6 @@ const { pipeline } = require('node:stream/promises');
 const { currentSignal, throwIfCancelled, cancelledError } = require('./cancel');
 const { UserError } = require('../../shared/usertext');
 
-// eslint-disable-next-line no-undef
 const USER_AGENT = `HaviHub/${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'} (Minecraft launcher)`;
 
 let fetchImpl = null;

@@ -34,9 +34,10 @@ for (let i = 1; i <= 19; i++) SOUNDS[`cave${i}`] = `minecraft/sounds/ambient/cav
 for (let i = 1; i <= 6; i++) SOUNDS[`grass${i}`] = `minecraft/sounds/step/grass${i}.ogg`;
 for (let i = 1; i <= 4; i++) SOUNDS[`snow${i}`] = `minecraft/sounds/step/snow${i}.ogg`;
 
-function assetRoots(dataDirs) {
-  const home = os.homedir();
-  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+// home: the folder the other launchers' assets are looked for in (tests give
+// their own, so the sounds of this computer's games don't count)
+function assetRoots(dataDirs, home = os.homedir()) {
+  const appData = (home === os.homedir() && process.env.APPDATA) || path.join(home, 'AppData', 'Roaming');
   const roots = [...dataDirs.filter(Boolean).map((d) => path.join(d, 'assets'))];
   if (process.platform === 'win32') {
     roots.push(path.join(appData, '.minecraft', 'assets'), path.join(appData, 'PrismLauncher', 'assets'), path.join(appData, 'ModrinthApp', 'meta', 'assets'), path.join(home, 'curseforge', 'minecraft', 'Install', 'assets'));
@@ -50,8 +51,10 @@ function assetRoots(dataDirs) {
 
 class McSounds {
   // fetch: { http, cacheDir } to get from Mojang what is not on this computer
-  constructor(getDataDirs, fetch = null) {
+  // home: see assetRoots
+  constructor(getDataDirs, fetch = null, { home } = {}) {
     this.getDataDirs = getDataDirs;
+    this.home = home;
     this.fetch = fetch;
     this.found = null; // name -> file
     this.index = null; // the latest release's asset index (objects), when fetched
@@ -122,7 +125,7 @@ class McSounds {
 
   async locate() {
     const found = {};
-    for (const root of assetRoots(this.getDataDirs())) {
+    for (const root of assetRoots(this.getDataDirs(), this.home)) {
       let indexes = [];
       try {
         const dir = path.join(root, 'indexes');

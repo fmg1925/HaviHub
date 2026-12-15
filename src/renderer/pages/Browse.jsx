@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Button, Tabs, Pills, Select, Spinner, Empty, SourceBadge, Checkbox, useDebounced, SearchInput, EnvBadge } from '../components/ui.jsx';
-import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';

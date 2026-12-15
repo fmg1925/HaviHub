@@ -437,6 +437,17 @@ export function AppProvider({ children }) {
         });
         if (e.code === 'NO_ENGINE') {
           toast(e.message, { type: 'error', duration: 10000, action: { label: t('Abrir ajustes'), onClick: () => navigate({ page: 'settings', section: 'launcher' }) } });
+        } else if (e.code === 'NEEDS_FIREWALL') {
+          // Windows: the firewall's rules for a game without web pages (once per profile)
+          const ok = await confirm({
+            title: t('Dejar a {name} sin páginas web', { name: inst ? inst.name : id }),
+            message: t('Para que este perfil llegue a servidores y partidas LAN pero no a páginas web, Windows tiene que agregar unas reglas a su firewall (y dejar que el juego hable con Havi Hub, que lo conecta solo con Mojang y Microsoft). Windows te va a pedir permiso de administrador una vez para este perfil.'),
+            confirmLabel: t('Continuar'),
+          });
+          if (!ok) return;
+          const done = await call('sandbox.setupFirewall', [id]).catch((err) => (showError(err), null));
+          if (done) launch(id, opts);
+          else if (done === false) toast(t('Las reglas del firewall no quedaron hechas (¿se canceló el permiso de administrador?). El juego no se inició.'), { type: 'error', duration: 10000 });
         } else if (e.code === 'NEEDS_LOGIN') {
           // loaded here: the dialog itself uses this store
           const { default: AddAccountDialog } = await import('../dialogs/AddAccountDialog.jsx');

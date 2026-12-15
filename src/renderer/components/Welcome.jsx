@@ -113,7 +113,9 @@ function InstanceStep({ onDone }) {
     let alive = true;
     call('import.detectAll')
       .then((d) => {
-        const list = [...(d.prism || []), ...(d.curseforge || []), ...(d.modrinth || [])].filter((x) => x.count && !x.shared && !x.error);
+        const list = Object.values(d || {})
+          .flat()
+          .filter((x) => x && x.count && !x.shared && !x.error);
         const names = [...new Set(list.map((x) => x.label))];
         const launchers = new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(names);
         if (alive) setFound({ n: list.reduce((n, x) => n + x.count, 0), launchers });

@@ -10,7 +10,11 @@ const { killTree } = require('../engine');
 const { UserError } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, whyFailed, closeHung, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, whyFailed, closeHung, beforeEngine, engineIdle, console: gameConsole } = {}) {
+    // the accounts the engine reads, out of their encryption before it
+    // starts, and back in once no engine is open (accountvault.js)
+    this.beforeEngine = beforeEngine || (async () => {});
+    this.engineIdle = engineIdle || (() => {});
     // the game's console (gameconsole.js): what the engine and the game say, for the Console tab
     this.console = gameConsole || null;
     this.ensureJava = ensureJava || (async () => null);
@@ -63,6 +67,7 @@ class Launcher {
     const forge = await this.beforeStart(id).catch((e) => ({ ok: false, output: String(e.message || e) }));
     // a Java the person chose that had to give way is said in the console
     await this.openConsole(id, { server, world, offline, offlineName, javaReplaced: java && java.replaced ? { ...java.replaced, now: java.major } : null, javaKept: java && java.kept ? java.kept : null, forge });
+    await this.beforeEngine().catch((e) => console.error('accounts for the engine', e.message));
     const args = ['--dir', ctx.dataDir, '--launch', id];
     if (server) args.push('--server', server);
     else if (world) args.push('--world', world);
@@ -89,8 +94,12 @@ class Launcher {
     // "Starting…" until the game itself writes its log
     this.emit('instance:running', { id, running: true, preparing: true, startedAt });
     this.watchGameStart(id, entry);
+    const idle = () => {
+      if (!this.anyEngineRunning()) Promise.resolve().then(() => this.engineIdle()).catch(() => {});
+    };
     child.on('error', (err) => {
       this.running.delete(id);
+      idle();
       this.emit('instance:running', { id, running: false, error: String(err.message || err) });
       this.closeConsole(id, { kind: 'failed', error: String(err.message || err) });
     });
@@ -104,6 +113,7 @@ class Launcher {
           entry.child = other[1].child;
           other[1].child.once('exit', () => {
             this.running.delete(id);
+            idle();
             this.emit('instance:running', { id, running: false, code: 0 });
             this.closeConsole(id, { kind: 'closed', code: 0 });
           });
@@ -111,6 +121,7 @@ class Launcher {
         }
       }
       this.running.delete(id);
+      idle();
       const done = (end) => {
         this.closeConsole(id, { ...end, code });
         const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own), removed: end.why.removed || [] } : null;

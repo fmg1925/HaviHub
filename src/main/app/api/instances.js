@@ -23,7 +23,7 @@ const { emit } = require('../events');
 const { hideToTray } = require('../tray');
 const { minimizeWindow } = require('../window');
 const { repairInstance } = require('../repair');
-const { trash, pickFiles, saveDialog, toBuffer } = require('../helpers');
+const { pickFiles, saveDialog, toBuffer } = require('../helpers');
 
 // Starting a profile: its account, then the engine. extraEnv: variables for
 // the game, only from Havi Hub's own code (a benchmark, app/bench.js)
@@ -69,6 +69,9 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   }
   return r;
 }
+
+// the game's folders the page may ask to open
+const OPEN_SUB = /^[a-z][a-z0-9_-]{0,31}$/i;
 
 const handlers = {
   // ---- instances ----
@@ -197,6 +200,8 @@ const handlers = {
   },
   'instances.openFolder': async (id, sub) => {
     const root = await need('instances').locate(id);
+    // (a folder of the game's, by its name: logs, saves, screenshots…)
+    if (sub && !OPEN_SUB.test(String(sub))) throw new UserError('Esa carpeta no es del perfil.');
     const target = sub ? path.join(gameDirOf(root), sub) : gameDirOf(root);
     await fsp.mkdir(target, { recursive: true });
     return shell.openPath(target);

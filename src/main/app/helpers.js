@@ -1,9 +1,20 @@
 // Small things several API methods use: the system's file dialogs, the trash,
 // and turning what the page sends (bytes, data: URLs) into Buffers.
+const path = require('node:path');
 const { dialog, shell, nativeImage } = require('electron');
 const state = require('./state');
 
 const trash = (p) => shell.trashItem(p);
+
+// What the person chose in a dialog of this session: the settings that make
+// Havi Hub run a program or use a folder for its data take only those, never
+// a path the page made up
+const picked = new Set();
+const remember = (list) => {
+  for (const p of list) if (p) picked.add(path.resolve(p));
+  return list;
+};
+const wasPicked = (p) => Boolean(p) && picked.has(path.resolve(String(p)));
 
 async function pickFiles(opts = {}) {
   const r = await dialog.showOpenDialog(state.win, {
@@ -11,7 +22,12 @@ async function pickFiles(opts = {}) {
     filters: opts.filters,
     title: opts.title,
   });
-  return r.canceled ? [] : r.filePaths;
+  return r.canceled ? [] : remember(r.filePaths);
+}
+
+async function pickFolder(opts = {}) {
+  const r = await dialog.showOpenDialog(state.win, { properties: ['openDirectory', 'createDirectory'], title: opts.title, defaultPath: opts.defaultPath });
+  return r.canceled ? '' : remember(r.filePaths)[0];
 }
 
 async function saveDialog(opts = {}) {
@@ -40,4 +56,4 @@ function toBuffer(bytes) {
   return Buffer.from(bytes);
 }
 
-module.exports = { trash, pickFiles, saveDialog, decodePng, toBuffer };
+module.exports = { trash, pickFiles, pickFolder, wasPicked, saveDialog, decodePng, toBuffer };

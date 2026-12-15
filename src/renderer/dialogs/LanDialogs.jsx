@@ -85,6 +85,7 @@ export function LanShareDialog({ instance, onResolve }) {
             <li>{t('Escribe este código:')}</li>
           </ol>
           <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
+          {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro PC, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
           <p className="muted">
             {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
           </p>
@@ -175,8 +176,9 @@ export function LanReceiveDialog({ onResolve }) {
                 <div>
                   <b>{f.name}</b>
                   <small className="muted">
-                    {[f.mc, f.loader].filter(Boolean).join(' · ')} · {formatSize(f.size)} · {t('desde {pc}', { pc: f.from || f.address })}
+                    {[f.mc, f.loader].filter(Boolean).join(' · ')} · {formatSize(f.size)} · {t('desde {pc}', { pc: f.from && f.from !== f.address ? `${f.from} (${f.address})` : f.address })}
                   </small>
+                  {f.twin ? <small className="lan-twin">{t('Otro equipo anuncia un perfil igual: elige el que viene de la dirección que muestra el PC que lo comparte.')}</small> : null}
                 </div>
               </li>
             ))}

@@ -120,6 +120,10 @@ const handlers = {
 
   // ---- game sandbox ----
   'sandbox.status': async () => sandbox.status({ fresh: true }),
+  // Windows: the firewall's rules for games without web pages (app/winfirewall.js);
+  // Windows asks the person for an administrator. ids: those profiles, or
+  // every profile without web pages
+  'sandbox.setupFirewall': async (ids) => sandbox.setupFirewall(Array.isArray(ids) ? ids.map(String).slice(0, 2000) : null),
   // a folder every sandboxed game may read (or also change)
   'sandbox.addFolder': async (write) => {
     const r = await dialog.showOpenDialog(state.win, { properties: ['openDirectory', 'createDirectory'] });
@@ -162,7 +166,7 @@ const handlers = {
     id = String(id || '');
     const sb = require('../../sandbox');
     if (!id || (mode !== null && !sb.NET_MODES.includes(mode))) throw new UserError('Opción de red desconocida');
-    if (mode === 'games' && process.platform !== 'linux') throw new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux.');
+    if (mode === 'games' && process.platform !== 'linux' && process.platform !== 'win32') throw new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux y Windows.');
     const cur = state.config.get().sandbox || {};
     const now = { ...(cur.netProfile && typeof cur.netProfile === 'object' ? cur.netProfile : {}) };
     if (mode === null) delete now[id];

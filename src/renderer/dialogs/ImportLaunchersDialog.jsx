@@ -1,6 +1,7 @@
-// Import profiles from other launchers: CurseForge, Modrinth and/or Prism
-// Launcher (also PolyMC / MultiMC). First pick where from (one, two or all),
-// then tick the profiles.
+// Import profiles from other launchers: CurseForge, Modrinth, Prism Launcher
+// (also PolyMC / MultiMC), ATLauncher, the FTB App and Technic. First pick
+// where from (one, two or all), then tick the profiles. The last three are
+// shown only when they are on this computer, or when the folder is looked for.
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import Icon from '../components/Icon.jsx';
@@ -10,13 +11,25 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm, getLanguage } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
-import BrandLogo from '../components/BrandLogo.jsx';
+import BrandLogo, { BRAND_NAMES } from '../components/BrandLogo.jsx';
 
 const KINDS = [
   { source: 'curseforge', name: 'CurseForge', icon: 'fire' },
   { source: 'modrinth', name: 'Modrinth', icon: 'package' },
   { source: 'prism', name: 'Prism Launcher', icon: 'prism' },
+  // (no logo of theirs ships with Havi Hub: a symbol stands in)
+  { source: 'atlauncher', name: 'ATLauncher', icon: 'box', more: true },
+  { source: 'ftb', name: 'FTB App', icon: 'anvil', more: true },
+  { source: 'technic', name: 'Technic', icon: 'wrench', more: true },
 ];
+const FOLDER_TITLE = {
+  curseforge: () => t('Carpeta "Instances" de CurseForge'),
+  modrinth: () => t('Carpeta de la app de Modrinth'),
+  prism: () => t('Carpeta de datos de Prism Launcher'),
+  atlauncher: () => t('Carpeta de ATLauncher'),
+  ftb: () => t('Carpeta .ftba de la FTB App'),
+  technic: () => t('Carpeta .technic de Technic'),
+};
 const keyOf = (s) => `${s.source}|${s.dir}`;
 const join = (list) => new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(list);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -46,9 +59,7 @@ function SourceCard({ s, on, onToggle, onPick }) {
   const usable = Boolean(s.dir) && !s.shared && !s.error;
   return (
     <div className={`src-card src-${s.source} ${on ? 'on' : ''} ${usable ? '' : 'off'}`} onClick={() => (usable ? onToggle(!on) : onPick())}>
-      <span className="src-card-logo">
-        <BrandLogo brand={s.source} size={32} />
-      </span>
+      <span className="src-card-logo">{BRAND_NAMES[s.source] ? <BrandLogo brand={s.source} size={32} /> : <Icon name={kind.icon} size={26} />}</span>
       <span className="src-card-main">
         <strong>{s.label || kind.name}</strong>
         <small>
@@ -113,21 +124,20 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
           const found = k.source === 'prism' ? (d.prism || []).map((p) => ({ source: 'prism', dir: p.dataDir, label: p.label, count: p.count, shared: p.shared })) : (d[k.source] || []).map((x) => ({ source: k.source, dir: x.dir, label: k.name, count: x.count, error: x.error }));
           const legacy = k.source === 'prism' && app.config && app.config.legacyPrismDir;
           if (legacy && !found.some((f) => f.dir.toLowerCase() === legacy.toLowerCase())) found.unshift({ source: 'prism', dir: legacy, label: 'Prism Launcher', count: null });
-          list.push(...(found.length ? found : [{ source: k.source, dir: '', label: k.name }]));
+          // (a launcher that is less common shows only when it is here)
+          list.push(...(found.length ? found : k.more ? [] : [{ source: k.source, dir: '', label: k.name }]));
         }
         setSources(list);
         setPicked(new Set(list.filter((s) => s.dir && !s.shared && !s.error && s.count).map(keyOf)));
       })
       .catch((e) => {
-        setSources(kinds.map((k) => ({ source: k.source, dir: '', label: k.name })));
+        setSources(kinds.filter((k) => !k.more).map((k) => ({ source: k.source, dir: '', label: k.name })));
         setError(e.message);
       });
   }, []);
 
   const pickFolder = async (source) => {
-    const p = await call('app.pickFolder', {
-      title: source === 'curseforge' ? t('Carpeta "Instances" de CurseForge') : source === 'modrinth' ? t('Carpeta de la app de Modrinth') : t('Carpeta de datos de Prism Launcher'),
-    });
+    const p = await call('app.pickFolder', { title: FOLDER_TITLE[source]() });
     if (!p) return;
     try {
       const d = await call('import.listFrom', source, p);

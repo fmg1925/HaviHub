@@ -87,20 +87,14 @@ for (const layout of ['curseforge', 'modrinth']) {
     await page.waitForTimeout(1000);
     check(`${layout}: no button once up to date`, (await page.locator('.pack-update-btn').count()) === 0);
 
-    // deleting: asked twice, for good
+    // deleting: asked once, for good (without typing the name)
     if (layout === 'curseforge') await page.locator('.inst-header .kebab').click();
     else await page.locator('.mr-inst-head .mr-icon-btn.quiet').click();
     await page.locator('.menu-item', { hasText: 'Eliminar perfil' }).click();
     await page.waitForSelector('.delete-profiles');
     await page.screenshot({ path: path.join(out, `${layout}-4-delete-1.png`) });
-    await page.locator('.delete-profiles button', { hasText: 'Continuar' }).click();
     const del = page.locator('.delete-profiles button', { hasText: 'Eliminar para siempre' });
-    check(`${layout}: the delete button waits for the name`, await del.isDisabled());
-    await page.locator('.delete-profiles input').fill('Fabulously');
-    check(`${layout}: half the name is not enough`, await del.isDisabled());
-    await page.locator('.delete-profiles input').fill('Fabulously Optimized');
-    await page.screenshot({ path: path.join(out, `${layout}-5-delete-2.png`) });
-    check(`${layout}: with the name it can be deleted`, !(await del.isDisabled()));
+    check(`${layout}: it says it is for good, and can be deleted straight away`, (await page.locator('.delete-profiles').innerText()).includes('para siempre') && !(await del.isDisabled()));
     await del.click();
     await page.waitForTimeout(1500);
     check(`${layout}: the profile's folder is gone`, !fs.existsSync(instRoot));

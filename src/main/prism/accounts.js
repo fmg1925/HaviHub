@@ -2,7 +2,9 @@
 // Minecraft Services API using the token Prism already stored.
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
-const { readJson, writeJson, parseLenientJson } = require('../util/fsx');
+const { parseLenientJson } = require('../util/fsx');
+// (accounts.json is read and written through the vault: it may be encrypted)
+const vault = require('./accountvault');
 const http = require('../util/http');
 const { UserError } = require('../../shared/usertext');
 const msarenew = require('./msarenew');
@@ -38,7 +40,7 @@ class Accounts {
   }
 
   async raw() {
-    return readJson(this.ctx.accountsFile(), { formatVersion: 3, accounts: [] });
+    return vault.readJson(this.ctx.accountsFile(), { formatVersion: 3, accounts: [] });
   }
 
   async list() {
@@ -80,7 +82,7 @@ class Accounts {
   // Strict read used before writing: never rewrite accounts.json from a
   // fallback/empty object (that would sign the user out of everything).
   async rawStrict() {
-    const text = await fsp.readFile(this.ctx.accountsFile(), 'utf8');
+    const text = await vault.readText(this.ctx.accountsFile());
     const data = parseLenientJson(text);
     if (!data || !Array.isArray(data.accounts)) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
     return data;
@@ -99,7 +101,7 @@ class Accounts {
       if (a.profile && a.profile.id === profileId) a.active = true;
       else delete a.active;
     }
-    await writeJson(this.ctx.accountsFile(), data, 4);
+    await vault.writeJson(this.ctx.accountsFile(), data, 4);
   }
 
   // An offline account, like Prism's "Add offline account": only once a
@@ -125,14 +127,14 @@ class Accounts {
     };
     data.formatVersion = data.formatVersion || 3;
     data.accounts = [...accounts, account];
-    await writeJson(this.ctx.accountsFile(), data, 4);
+    await vault.writeJson(this.ctx.accountsFile(), data, 4);
     return { id: account.profile.id, name };
   }
 
   async remove(profileId) {
     const data = await this.rawStrict();
     data.accounts = (data.accounts || []).filter((a) => !(a.profile && a.profile.id === profileId));
-    await writeJson(this.ctx.accountsFile(), data, 4);
+    await vault.writeJson(this.ctx.accountsFile(), data, 4);
   }
 
   // Microsoft refused to renew this account (with the refresh token it has now)
@@ -166,7 +168,7 @@ class Accounts {
       const now = data.accounts[i];
       const merged = { ...now, 'msa-client-id': next['msa-client-id'], msa: next.msa, utoken: next.utoken, 'xrp-mc': next['xrp-mc'], ygg: next.ygg };
       data.accounts[i] = merged;
-      await writeJson(this.ctx.accountsFile(), data, 4);
+      await vault.writeJson(this.ctx.accountsFile(), data, 4);
       this.renewFailed.delete(profileId);
       return merged;
     })();
@@ -297,7 +299,7 @@ class Accounts {
       if (activeCape) p.cape = activeCape.id;
       else delete p.cape;
     }
-    await writeJson(this.ctx.accountsFile(), data, 4);
+    await vault.writeJson(this.ctx.accountsFile(), data, 4);
     return this.list();
   }
 }

@@ -146,7 +146,7 @@ export default function MrInstance() {
           { value: 'content', label: t('Contenido'), icon: 'puzzle' },
           { value: 'worlds', label: t('Mundos'), icon: 'globe', count: worlds ? worlds.length : undefined },
           { value: 'console', label: t('Consola'), icon: 'terminal' },
-          { value: 'logs', label: t('Registros'), icon: 'logs' },
+          { value: 'logs', label: t('Logs'), icon: 'logs' },
           { value: 'screenshots', label: t('Capturas'), icon: 'image' },
           { value: 'bench', label: t('Rendimiento'), icon: 'timer' },
           { value: 'history', label: t('Historial'), icon: 'history' },

@@ -7014,6 +7014,9 @@ span.season-preset-state:not(.btn) {
 .lan-list > li.active {
   outline: 2px solid var(--accent);
 }
+.lan-twin {
+  color: var(--warning);
+}
 .srvprof-list {
   display: flex;
   flex-direction: column;

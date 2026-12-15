@@ -66,6 +66,32 @@ public class Probe {
         System.out.println(k[1] + "=" + e.getClass().getSimpleName());
       }
     }
+    // places outside this computer ("remote": ["host:port", ...]): a web page's port, or a server's
+    Matcher rm = Pattern.compile("\"remote\":\\[([^\\]]*)\\]").matcher(json);
+    if (rm.find()) {
+      Matcher one = Pattern.compile("\"([^\":]+):(\\d+)\"").matcher(rm.group(1));
+      while (one.find()) {
+        try (Socket s = new Socket()) {
+          s.connect(new InetSocketAddress(one.group(1), Integer.parseInt(one.group(2))), 5000);
+          System.out.println("remote-" + one.group(1) + "-" + one.group(2) + "=connected");
+        } catch (Exception e) {
+          System.out.println("remote-" + one.group(1) + "-" + one.group(2) + "=" + e.getClass().getSimpleName());
+        }
+      }
+    }
+    // Minecraft's way to Mojang through the proxy it is given ("viaProxy": "host"): SOCKS, then TLS
+    Matcher vp = Pattern.compile("\"viaProxy\":\"([^\"]+)\",\"proxyPort\":(\\d+)").matcher(json);
+    if (vp.find()) {
+      try (Socket raw = new Socket(new Proxy(Proxy.Type.SOCKS, new InetSocketAddress("127.0.0.1", Integer.parseInt(vp.group(2)))))) {
+        raw.connect(InetSocketAddress.createUnresolved(vp.group(1), 443), 10000);
+        raw.setSoTimeout(15000);
+        javax.net.ssl.SSLSocket tls = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(raw, vp.group(1), 443, true);
+        tls.startHandshake();
+        System.out.println("proxied=ok");
+      } catch (Exception e) {
+        System.out.println("proxied=" + e.getClass().getSimpleName());
+      }
+    }
     System.out.flush();
     System.exit(7);
   }

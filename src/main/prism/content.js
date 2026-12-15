@@ -74,9 +74,6 @@ async function writeLocks(indexDir, set) {
   await gamefs.writeFile(indexDir, file, JSON.stringify([...set].sort(), null, 2));
 }
 
-function tomlString(s) {
-  return "'" + String(s).replace(/'/g, "’") + "'";
-}
 function tomlBasic(s) {
   return JSON.stringify(String(s));
 }

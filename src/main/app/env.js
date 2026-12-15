@@ -10,10 +10,8 @@ const isDev = process.argv.includes('--dev');
 const APP_REFERER = 'https://havihub.github.io/'; // the app's identifier (build.appId, io.github.havihub), as an address
 // Same ID as the installer's Start menu shortcut, so Windows groups and pins the window under it
 const APP_ID = 'io.github.havihub';
-// eslint-disable-next-line no-undef
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : app.getVersion();
 // the commit the build comes from (scripts/build.mjs), shown next to the version in reports
-// eslint-disable-next-line no-undef
 const BUILD_COMMIT = typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : '';
 // The page's files. The main process is bundled into a single dist/main.js
 // (scripts/build.mjs), so __dirname is dist/ for every part of it.
@@ -78,7 +76,6 @@ function start() {
   // links of synced profiles that still point into an old folder (another launcher was open during the move)
   else if (env.legacyRoots.length) relinkSynced(app.getPath('userData'), env.legacyRoots);
   if (process.env.HAVIHUB_MOCK_NET) {
-    // eslint-disable-next-line import/no-dynamic-require
     http.setFetch(require(process.env.HAVIHUB_MOCK_NET).fetch);
   }
 }
