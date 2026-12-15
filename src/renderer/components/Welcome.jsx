@@ -17,11 +17,12 @@ import { Progress, Spinner } from './ui.jsx';
 import { Logo } from './Shell.jsx';
 import { LayoutChoice } from './LayoutPicker.jsx';
 import { SocialChoice } from './SocialChoice.jsx';
+import { ACTIVITY_TEXT } from '../lib/activityText.js';
 import CreateInstanceDialog from '../dialogs/CreateInstanceDialog.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 
 // the steps after the greeting, shown as the bar at the top of each one
-const STEPS = ['layout', 'socials', 'instance', 'prepare'];
+const STEPS = ['layout', 'socials', 'activity', 'instance', 'prepare'];
 
 // the welcome's main button (the white one at the end of each step)
 function Go({ children, onClick, disabled, loading, icon = 'arrowRight' }) {
@@ -34,10 +35,33 @@ function Go({ children, onClick, disabled, loading, icon = 'arrowRight' }) {
 }
 
 const socialsAsked = (config) => Boolean(config && config.privacy && config.privacy.socialAsked);
+const activityAsked = (config) => Boolean(config && config.privacy && config.privacy.activityAsked);
+
+// Whether every profile records what its mods do (activity.js), as two cards
+function ActivityChoice({ value, onChange }) {
+  const options = [
+    { value: true, icon: 'eye', title: t('Anotarlo en todos los perfiles'), text: t('Así se sabe qué hace cada mod y cada modpack que pruebes. Cada perfil puede apagarlo en su pestaña Seguridad.') },
+    { value: false, icon: 'eyeOff', title: t('Solo en los perfiles que yo elija'), text: t('Se activa perfil por perfil, en su pestaña Seguridad.') },
+  ];
+  return (
+    <div className="cb-options" role="radiogroup">
+      {options.map((o) => (
+        <button key={String(o.value)} role="radio" aria-checked={value === o.value} className={`cb-option ${value === o.value ? 'on' : ''}`} onClick={() => onChange(o.value)}>
+          <span className="cb-pic act-pic">
+            <Icon name={o.icon} size={40} />
+          </span>
+          <strong>{o.title}</strong>
+          <span>{o.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function firstStep(config, instances) {
   if (!config.layout) return 'hello';
   if (!socialsAsked(config)) return 'socials';
+  if (!activityAsked(config)) return 'activity';
   if (!instances.length) return 'instance';
   return 'prepare';
 }
@@ -212,6 +236,7 @@ function Welcome({ onDone, only = null }) {
   const [layout, setLayout] = useState((app.config && app.config.layout) || 'curseforge');
   // on unless the person chooses otherwise
   const [socialChoice, setSocialChoice] = useState(!(app.config && app.config.privacy && app.config.privacy.socialAutoload === false));
+  const [activityChoice, setActivityChoice] = useState(Boolean(app.config && app.config.privacy && app.config.privacy.activityAll));
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
@@ -221,9 +246,13 @@ function Welcome({ onDone, only = null }) {
     await app.updateConfig({ welcomeDone: true, tourPending: !(app.config && app.config.tourDone) }).catch(() => {});
     setTimeout(onDone, 280);
   };
-  const afterSocials = () => {
+  const afterActivity = () => {
     if (app.instances.length) afterInstance();
     else setStep('instance');
+  };
+  const afterSocials = () => {
+    if (!activityAsked(app.config)) setStep('activity');
+    else afterActivity();
   };
   const afterLayout = () => {
     if (!socialsAsked(app.config)) setStep('socials');
@@ -287,6 +316,28 @@ function Welcome({ onDone, only = null }) {
             await app.updateConfig({ privacy: { socialAutoload: socialChoice, socialAsked: true } }).catch(() => {});
             setBusy(false);
             afterSocials();
+          }}
+        >
+          {t('Continuar')}
+        </Go>
+      </>
+    );
+  } else if (step === 'activity') {
+    body = (
+      <>
+        <h1 id="welcome-title">{t('¿Anotar qué hacen los mods?')}</h1>
+        <p className="welcome-lead">{ACTIVITY_TEXT()}</p>
+        <div className="welcome-x">
+          <ActivityChoice value={activityChoice} onChange={setActivityChoice} />
+        </div>
+        <p className="welcome-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Privacidad.')}</p>
+        <Go
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            await app.updateConfig({ privacy: { activityAll: activityChoice, activityAsked: true } }).catch(() => {});
+            setBusy(false);
+            afterActivity();
           }}
         >
           {t('Continuar')}

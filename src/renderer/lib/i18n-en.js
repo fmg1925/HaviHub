@@ -2528,5 +2528,20 @@ export default {
  "Pásalo con sus mods y ajustes a otro PC de tu red, con un código de 6 cifras.": "Send it with its mods and settings to another computer on your network, with a 6-digit code.",
  "Si juegas igual, no se volverá a preguntar por estos archivos.": "If you play anyway, you won't be asked about these files again.",
  "Va sin cifrar y sin tus datos (Java, comandos): úsalo solo en redes de confianza.": "It goes unencrypted and without your data (Java, commands): only use it on networks you trust.",
- "Ya no son el archivo que se descargó, como pasa con algunos virus. Si no los cambiaste tú, vuelve atrás en el historial o reinstálalos.": "They're no longer the file that was downloaded, as happens with some viruses. If you didn't change them, go back in the history or reinstall them."
+ "Ya no son el archivo que se descargó, como pasa con algunos virus. Si no los cambiaste tú, vuelve atrás en el historial o reinstálalos.": "They're no longer the file that was downloaded, as happens with some viruses. If you didn't change them, go back in the history or reinstall them.",
+ "Anotarlo en todos los perfiles": "Record it in every profile",
+ "Así se sabe qué hace cada mod y cada modpack que pruebes. Cada perfil puede apagarlo en su pestaña Seguridad.": "So you know what every mod and modpack you try does. Each profile can turn it off in its Security tab.",
+ "Cada perfil puede apagarlo en su pestaña Seguridad.": "Each profile can turn it off in its Security tab.",
+ "Descargarlo y ver el contenido": "Download it and see the contents",
+ "Este servidor no deja leer el contenido sin descargar el modpack entero.": "This server doesn't let the contents be read without downloading the whole modpack.",
+ "Leyendo sus mods…": "Reading its mods…",
+ "Mientras juegas, Havi Hub anota qué archivos lee y escribe cada mod fuera del juego, a qué se conecta y qué programas inicia. Queda solo en tu PC; con eso se ven los mods y modpacks que hacen cosas raras, y puedes exportarlo para las listas de avisos. Cuesta muy poco y necesita Java 14 o más nuevo.": "While you play, Havi Hub records which files each mod reads and writes outside the game, what it connects to and which programs it starts. It stays on your PC only; it shows the mods and modpacks that do odd things, and you can export it for the notes lists. It costs very little and needs Java 14 or newer.",
+ "Para ver su contenido hay que descargar el modpack.": "To see its contents the modpack has to be downloaded.",
+ "Qué hacen los mods": "What mods do",
+ "Se activa perfil por perfil, en su pestaña Seguridad.": "Turned on profile by profile, in its Security tab.",
+ "Solo en los perfiles que yo elija": "Only in the profiles I choose",
+ "Ver sus mods ({n})": "See its mods ({n})",
+ "{name} no se pudo iniciar: Forge tenía que preparar sus archivos la primera vez. Havi Hub ya los preparó: vuelve a iniciarlo.": "{name} could not start: Forge had to prepare its files on the first start. Havi Hub prepared them: start it again.",
+ "{name} no se pudo iniciar: Java {have} no acepta {options}. Havi Hub lo quitó de los argumentos de Java de este perfil: vuelve a iniciarlo.": "{name} could not start: Java {have} does not accept {options}. Havi Hub took it out of this profile's Java arguments: start it again.",
+ "¿Anotar qué hacen los mods?": "Record what mods do?"
 };

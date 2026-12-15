@@ -186,6 +186,16 @@ export function isInstalled(installed, p) {
   return projectNameKeys(p).some((k) => installed.has(k));
 }
 
+// The profile made from this modpack of the catalog (the newest, when there
+// are several), or null: its Install button opens it instead
+export function packProfile(instances, p) {
+  if (!p || p.type !== 'modpack' || !Array.isArray(instances)) return null;
+  const sourceOf = (type) => (type === 'flame' ? 'curseforge' : type === 'modrinth' ? 'modrinth' : '');
+  const same = (inst, q) => q && q.id && inst.managed && inst.managed.id && sourceOf(inst.managed.type) === q.source && String(inst.managed.id) === String(q.id);
+  const found = instances.filter((i) => same(i, p) || same(i, p.alsoOn));
+  return found.sort((a, b) => (b.created || 0) - (a.created || 0))[0] || null;
+}
+
 // Install a project: modpacks create a new instance, everything else goes into
 // an instance (the one we are browsing for, or one the user picks).
 export function useInstaller() {

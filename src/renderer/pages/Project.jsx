@@ -3,13 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { renderBody } from '../lib/richText.js';
 import Icon from '../components/Icon.jsx';
 import ModNotes, { ModpackModsNotesDialog, ProposeModNoteDialog } from '../components/ModNotes.jsx';
+import ModpackContents, { usePackContents, PackModsNotes } from '../components/ModpackContents.jsx';
 import { Button, Tabs, Spinner, Empty, SourceBadge, Select, EnvBadge } from '../components/ui.jsx';
 import { compareVersions } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
-import { useInstalled, isInstalled, useInstaller, useHiddenProjects } from './browseShared.jsx';
+import { useInstalled, isInstalled, useInstaller, useHiddenProjects, packProfile } from './browseShared.jsx';
 import { projectKey } from '../../shared/hiddenProjects.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import { typeAllowed, modLoadersFor, versionCompatible } from '../../shared/compat.js';
@@ -102,6 +103,8 @@ export default function Project() {
   const loaderLabel = (l) => ({ neoforge: 'NeoForge', fabric: 'Fabric', forge: 'Forge', quilt: 'Quilt', liteloader: 'LiteLoader', iris: 'Iris', optifine: 'OptiFine', canvas: 'Canvas', vanilla: 'Vanilla' })[l] || l.charAt(0).toUpperCase() + l.slice(1);
 
   const body = useMemo(() => (p ? renderBody(p.body, p.bodyFormat) : ''), [p]);
+  // a modpack's mods, with their notes (a quick look from the server)
+  const contents = usePackContents(p && p.type === 'modpack' ? p : null);
 
   if (error)
     return (
@@ -122,6 +125,8 @@ export default function Project() {
 
   const inst = instance && isInstalled(installed, p);
   const key = `${p.source}:${p.id}`;
+  // a modpack already installed (not when adding to a profile)
+  const profile = instance ? null : packProfile(app.instances, { ...p, alsoOn: p.alsoOn || route.alsoOn });
 
   return (
     <div className="page project-page">
@@ -145,8 +150,13 @@ export default function Project() {
           </div>
           <p className="project-summary">{p.description}</p>
           <ModNotes item={p} />
+          {p.type === 'modpack' ? <PackModsNotes project={p} contents={contents} /> : null}
           <div className="row wrap project-notes-actions">
-            {p.type === 'modpack' ? (
+            {p.type === 'modpack' && contents.state === 'ready' ? (
+              <button className="link-btn" onClick={() => setTab('contents')}>
+                {t('Ver sus mods ({n})', { n: contents.entries.filter((e) => e.folder === 'mods').length })}
+              </button>
+            ) : p.type === 'modpack' && contents.state !== 'loading' ? (
               <button className="link-btn" onClick={() => app.openDialog(ModpackModsNotesDialog, { project: p })}>
                 {t('Ver los avisos de sus mods')}
               </button>
@@ -175,6 +185,11 @@ export default function Project() {
             <Button variant="secondary" size="lg" icon="check" disabled>
               {t('Instalado')}
             </Button>
+          ) : profile ? (
+            // a modpack already installed: its profile
+            <Button variant="primary" size="lg" icon="play" data-tip={profile.name} onClick={() => app.navigate({ page: 'instance', id: profile.id })}>
+              {t('Ver perfil')}
+            </Button>
           ) : (
             <Button
               variant="primary"
@@ -188,7 +203,7 @@ export default function Project() {
               {p.type === 'modpack' ? t('Instalar modpack') : compat.ok === false ? t('No compatible') : instance ? t('Instalar en {name}', { name: instance.name }) : t('Instalar…')}
             </Button>
           )}
-          {p.type === 'modpack' && !inst ? (
+          {p.type === 'modpack' && !inst && !profile ? (
             <Button variant="secondary" size="lg" icon="listOptions" disabled={busy.has(key)} data-tip={t('Elige qué mods, resource packs y shaders instalar')} onClick={() => install(p, { customize: true })}>
               {t('Elegir contenido…')}
             </Button>
@@ -239,6 +254,7 @@ export default function Project() {
         onChange={setTab}
         tabs={[
           { value: 'description', label: t('Descripción') },
+          ...(p.type === 'modpack' ? [{ value: 'contents', label: t('Contenido'), count: contents.entries ? contents.entries.length : 0 }] : []),
           { value: 'versions', label: t('Versiones') },
           { value: 'gallery', label: t('Galería'), count: p.gallery ? p.gallery.length : 0 },
         ]}
@@ -331,6 +347,7 @@ export default function Project() {
             )}
           </div>
         ) : null}
+        {tab === 'contents' && p.type === 'modpack' ? <ModpackContents project={p} contents={contents} /> : null}
         {tab === 'gallery' ? (
           p.gallery && p.gallery.length ? (
             <div className="gallery">

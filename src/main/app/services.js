@@ -15,7 +15,7 @@ const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
-const { acceptedJavaMajors, skipsJavaCheck, javaProblem } = require('../prism/javacheck');
+const { acceptedJavaMajors, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
@@ -194,7 +194,24 @@ async function initPrism() {
             return javaInstaller.ensureFor(instCfg, inst.mcVersion, { accepted, skipCheck: skipsJavaCheck(instCfg, globalCfg) });
           },
           // a start that ended before the game ran: why, when it can be told
-          whyFailed: async (id) => javaProblem(await need('instances').locate(id), state.ctx && state.ctx.dataDir),
+          // Forge's install step outside the sandbox, when it is to be done (app/sandbox.js)
+          beforeStart: async (id) => sandbox.forgeBeforeLaunch(id, await need('instances').locate(id)),
+          whyFailed: async (id) => {
+            const root = await need('instances').locate(id);
+            const dataDir = state.ctx && state.ctx.dataDir;
+            const java = await javaProblem(root, dataDir);
+            // an option Java refuses: out of this profile's Java arguments, for the next start
+            if (java && java.kind === 'vmOption') {
+              const fixed = await dropRefusedOptions(root, dataDir).catch(() => ({ removed: [] }));
+              if (fixed.removed.length) return { ...java, removed: fixed.removed, own: fixed.own };
+            }
+            if (java) return java;
+            // a sandboxed Forge game's first start, when the engine had only
+            // just downloaded Forge (Windows: the helper can't do the step
+            // before the game): done now, for the next start
+            const forge = await sandbox.forgeBeforeLaunch(id, root).catch(() => null);
+            return forge && forge.ok ? { kind: 'forgeFiles' } : null;
+          },
         }),
     modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit, content }),
     serverpack: new ServerPack({ instances, tasks }),
@@ -237,6 +254,7 @@ async function initPrism() {
   });
   services.activity = new Activity({
     dir: path.join(app.getPath('userData'), 'activity'),
+    allProfiles: () => Boolean(((state.config && state.config.get().privacy) || {}).activityAll),
     dataDir: () => (state.ctx && state.ctx.dataDir) || '',
     content,
     cache: jars,

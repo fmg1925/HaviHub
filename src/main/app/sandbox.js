@@ -9,6 +9,9 @@ const sandbox = require('../sandbox');
 const { IniFile } = require('../util/ini');
 const { UserError } = require('../../shared/usertext');
 const { javaAgents } = require('../prism/launchsettings');
+const forge = require('../prism/forgeinstall');
+const { effectiveJavaPath } = require('../prism/javacheck');
+const { findJavas } = require('../java');
 const state = require('./state');
 const { engineDir } = require('./system');
 
@@ -141,6 +144,48 @@ async function checkJavaAgents(id, root) {
   throw e;
 }
 
+// Forge's install step for a game that starts in the sandbox (Forge and
+// NeoForge through ForgeWrapper, prism/forgeinstall.js): the file the
+// sandbox's script reads for the profile (Linux: it does the step when the
+// engine has just downloaded what it needs), and the step itself, now, when
+// what it needs is already there (Windows, where the helper can't do it).
+// null when there was nothing to do, else { ok, output }.
+async function forgeBeforeLaunch(id, root) {
+  if (!id || !root || !state.ctx) return null;
+  const s = settingsNow();
+  const dir = path.join(app.getPath('userData'), 'sandbox', sandbox.FORGE_DIR);
+  const file = path.join(dir, path.basename(root));
+  const sandboxed = s.enabled && sandbox.supported() && !s.off.includes(id);
+  const setup = sandboxed ? await forge.forgeSetupOf(root, state.ctx.dataDir) : null;
+  if (!setup) {
+    await fsp.rm(file, { force: true }).catch(() => {});
+    return null;
+  }
+  const java = await javaForForge(root);
+  await forge.writeRunner(dir);
+  if (process.platform === 'linux') {
+    const text = forge.scriptFile({ java: java || '', classDir: dir, setup });
+    // (one path a line: a path with a line break in it can't be written so)
+    if (text.split('\n').length === 8) await fsp.writeFile(file, text, { mode: 0o600 });
+  }
+  if (!java || !(await forge.needsInstall(setup))) return null;
+  return forge.runInstall(setup, { java, classDir: dir });
+}
+
+// The Java for it: the profile's own (any from 8 on runs Forge's installer),
+// else the newest one found on this computer. java, not javaw (Windows).
+async function javaForForge(root) {
+  const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
+  const gcfg = await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg'));
+  let java = effectiveJavaPath(icfg, gcfg);
+  if (!java || !fs.existsSync(java)) {
+    const found = await findJavas().catch(() => []);
+    java = found.length ? found[0].path : '';
+  }
+  const plain = java.replace(/javaw\.exe$/i, 'java.exe');
+  return plain !== java && fs.existsSync(plain) ? plain : java;
+}
+
 // The folders a person can add: never one that holds Havi Hub's own data
 // (accounts, settings) or the engine.
 function checkFolder(dir) {
@@ -155,4 +200,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, helperExe, unavailableError };
+module.exports = { status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, forgeBeforeLaunch, helperExe, unavailableError };

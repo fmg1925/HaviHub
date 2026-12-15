@@ -87,6 +87,10 @@ const DEFAULTS = {
     // updating); until then nothing loads on its own.
     socialAutoload: true,
     socialAsked: false,
+    // what mods do (activity.js), recorded in every profile: each can still be
+    // turned off on its own (Seguridad). Asked in the welcome; off until then
+    activityAll: false,
+    activityAsked: false,
   },
   // festive: the scene chosen during a season ({ key: 'christmas-2026', mode }); snowShield: the Christmas snow does not fall over the 3D view
   skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false, sound: false },

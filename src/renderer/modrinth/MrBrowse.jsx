@@ -13,7 +13,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -37,7 +37,7 @@ function FilterSection({ title, children, open: initial = true }) {
   );
 }
 
-function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext, issue }) {
+function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext, issue, profile, onProfile }) {
   const updated = p.updated ? Date.parse(p.updated) : 0;
   const env = p.type === 'mod' ? envInfo(p.env) : null;
   // as many tags as Modrinth shows next to a button: 4, or 5 without the
@@ -69,6 +69,12 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
               {t('No compatible')}
             </button>
           </span>
+        ) : profile ? (
+          // a modpack already installed: its profile
+          <button className="mr-btn" onClick={onProfile} data-tip={profile.name} data-tip-pos="left">
+            <Icon name="play" size={17} />
+            {t('Ver perfil')}
+          </button>
         ) : (
           <button className="mr-btn brand" disabled={busy} onClick={onInstall}>
             {busy ? <Spinner size={16} /> : <Icon name="download" size={17} />}
@@ -354,6 +360,8 @@ export default function MrBrowse() {
                 installed={instance ? isInstalled(installed, p) : false}
                 busy={busy.has(key)}
                 issue={instance ? compatIssue(p, instance, type) : null}
+                profile={instance ? null : packProfile(app.instances, p)}
+                onProfile={() => app.navigate({ page: 'instance', id: packProfile(app.instances, p).id })}
                 onInstall={() => install(p, { instanceId: instance ? instance.id : undefined, world: route.world })}
                 onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, instanceId: instance ? instance.id : undefined, alsoOn: p.alsoOn, world: route.world })}
                 onContext={(e) =>

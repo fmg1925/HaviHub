@@ -29,6 +29,7 @@ import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
 import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
 import ModReviewSection from '../components/ModReviewSection.jsx';
+import { ACTIVITY_TEXT } from '../lib/activityText.js';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -507,6 +508,13 @@ export default function Settings() {
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
               </Section>
               <SandboxSection app={app} config={config} cset={cset} />
+              {/* what mods do, in every profile (activity.js): each profile can
+                  still turn it off in its Seguridad tab */}
+              <Section title={t('Qué hacen los mods')} desc={ACTIVITY_TEXT()}>
+                <Field label={t('Anotarlo en todos los perfiles')} hint={t('Cada perfil puede apagarlo en su pestaña Seguridad.')}>
+                  <Toggle checked={Boolean(config.privacy.activityAll)} onChange={(v) => cset({ privacy: { activityAll: v, activityAsked: true } })} />
+                </Field>
+              </Section>
               <ModReviewSection />
               <DiscordSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>

@@ -116,4 +116,56 @@ async function javaProblem(root, dataDir, { run = runJava } = {}) {
   return option ? { kind: 'vmOption', java, have: have || 0, option, own } : null;
 }
 
-module.exports = { acceptedJavaMajors, skipsJavaCheck, effectiveJavaPath, effectiveJvmArgs, javaProblem };
+// The Java arguments without the option Java refused (as refusedOption names
+// it: UseZGC for -XX:+UseZGC, a module for --add-modules, --enable-preview…)
+function withoutOption(args, option) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const xx = /^-XX:[+-]?([^=]+)(=.*)?$/.exec(a);
+    if (xx && xx[1] === option) continue;
+    if (a === option || a.startsWith(`${option}=`)) continue;
+    // a module: out of --add-modules's list, and the option gone with its list
+    const joined = /^--add-modules=(.*)$/.exec(a);
+    if (a === '--add-modules' || joined) {
+      const list = joined ? joined[1] : args[i + 1] || '';
+      if (!joined) i++;
+      const left = list.split(',').filter((m) => m && m !== option);
+      if (left.length) out.push(...(joined ? [`--add-modules=${left.join(',')}`] : ['--add-modules', left.join(',')]));
+      continue;
+    }
+    out.push(a);
+  }
+  return out;
+}
+
+// The arguments as one line again (quoted where they have spaces)
+const joinArgs = (args) => args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ');
+
+// A profile that didn't start because Java refused an option of its Java
+// arguments: the option out of them, and again until Java takes them all
+// (at most 5). The launcher-wide arguments stay as they are: the profile gets
+// its own, the same without that option. Returns the options taken out ([]
+// when none), with whose they were (own).
+async function dropRefusedOptions(root, dataDir, { run = runJava, max = 5 } = {}) {
+  const removed = [];
+  let own = true;
+  for (let i = 0; i < max; i++) {
+    const why = await javaProblem(root, dataDir, { run });
+    if (!why || why.kind !== 'vmOption') break;
+    const file = path.join(root, 'instance.cfg');
+    const icfg = await IniFile.load(file);
+    const gcfg = dataDir ? await IniFile.load(path.join(dataDir, 'prismlauncher.cfg')) : null;
+    const { args } = effectiveJvmArgs(icfg, gcfg);
+    const left = withoutOption(args, why.option);
+    if (left.length === args.length) break; // (not one Havi Hub can find in them)
+    if (!why.own) own = false;
+    icfg.set('OverrideJavaArgs', true);
+    icfg.set('JvmArgs', joinArgs(left));
+    await icfg.save(file);
+    removed.push(why.option);
+  }
+  return { removed, own };
+}
+
+module.exports = { acceptedJavaMajors, skipsJavaCheck, effectiveJavaPath, effectiveJvmArgs, javaProblem, withoutOption, dropRefusedOptions };

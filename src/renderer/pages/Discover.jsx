@@ -7,7 +7,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useProjectMenu } from './browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useProjectMenu, packProfile } from './browseShared.jsx';
 import { MrTabs } from '../modrinth/MrInstance.jsx';
 import { SafeImg, probe, isBad, useBrokenImages } from '../lib/images.jsx';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
@@ -32,6 +32,7 @@ export function IconArt({ icon, showIcon = true }) {
 }
 
 function Carousel({ items, onOpen, onInstall, onContext, busy }) {
+  const app = useApp();
   const [i, setI] = useState(0);
   const [leaving, setLeaving] = useState(null); // { idx, dir, key }
   const timer = useRef(null);
@@ -93,19 +94,34 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
             <ModNotes item={x} />
           </div>
         </div>
-        <Button
-          variant="primary"
-          size="lg"
-          icon="download"
-          tabIndex={cls.startsWith('leave') ? -1 : undefined}
-          loading={busy.has(`${x.source}:${x.id}`)}
-          onClick={(e) => {
-            e.stopPropagation();
-            onInstall(x);
-          }}
-        >
-          {t('Instalar')}
-        </Button>
+        {packProfile(app.instances, x) ? (
+          // a modpack already installed: its profile
+          <Button
+            size="lg"
+            icon="play"
+            tabIndex={cls.startsWith('leave') ? -1 : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              app.navigate({ page: 'instance', id: packProfile(app.instances, x).id });
+            }}
+          >
+            {t('Ver perfil')}
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="lg"
+            icon="download"
+            tabIndex={cls.startsWith('leave') ? -1 : undefined}
+            loading={busy.has(`${x.source}:${x.id}`)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInstall(x);
+            }}
+          >
+            {t('Instalar')}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -143,6 +159,7 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
 // A row of cards. On hover a card's picture gets shorter and "Install" appears
 // under the name, the way the CurseForge app does it.
 function Row({ title, items, onOpen, onInstall, onContext, busy, onMore, mr }) {
+  const app = useApp();
   const ref = useRef(null);
   useBrokenImages();
   // learn which pictures are broken (the cards would load them anyway)
@@ -173,6 +190,7 @@ function Row({ title, items, onOpen, onInstall, onContext, busy, onMore, mr }) {
         {items.map((p) => {
           const key = `${p.source}:${p.id}`;
           const installing = busy && busy.has(key);
+          const profile = packProfile(app.instances, p);
           return (
             <div key={key} className={`disc-card ${installing ? 'installing' : ''}`} role="link" tabIndex={0} onClick={() => onOpen(p)} onContextMenu={onContext ? (e) => onContext(e, p) : undefined} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(p)}>
               <div className="disc-card-img" style={{ backgroundImage: picOf(p) ? `url("${picOf(p)}")` : undefined }}>
@@ -191,16 +209,17 @@ function Row({ title, items, onOpen, onInstall, onContext, busy, onMore, mr }) {
                 </div>
               </div>
               <Button
-                variant="primary"
+                variant={profile ? undefined : 'primary'}
                 className="disc-card-install"
                 tabIndex={-1}
                 loading={installing}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onInstall(p);
+                  if (profile) app.navigate({ page: 'instance', id: profile.id });
+                  else onInstall(p);
                 }}
               >
-                {t('Instalar')}
+                {profile ? t('Ver perfil') : t('Instalar')}
               </Button>
             </div>
           );

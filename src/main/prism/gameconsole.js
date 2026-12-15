@@ -62,6 +62,11 @@ const TEXT = {
     crashed: 'El juego se cerró por un error. Detalles en: {file}',
     failed: 'El juego no llegó a iniciar.',
     javaOld: 'La Java elegida ({java}, Java {have}) es demasiado antigua para esta versión: se usa Java {now}, instalada por Havi Hub.',
+    forgeDone: 'Forge preparó sus archivos (el primer inicio de esta versión) fuera del aislamiento, sin los mods.',
+    forgeFailed: 'Forge no pudo preparar sus archivos fuera del aislamiento; puede que el juego no inicie:',
+    whyVmOptionRemoved: 'Java {have} ({java}) no acepta {options} de los argumentos de Java. Havi Hub lo quitó de los argumentos de Java de este perfil (Opciones del perfil → Java y memoria): vuelve a iniciar el juego.',
+    whyForgeFiles: 'Forge tenía que preparar sus archivos la primera vez, y dentro del aislamiento no puede (la carpeta de librerías es de solo lectura). Havi Hub ya los preparó: vuelve a iniciar el juego.',
+    javaKept: 'Se usa la Java que elegiste ({java}, Java {have}), aunque el motor solo da por buena Java {list} para esta versión: este perfil ya no hace esa comprobación. Si el juego no abre, elige Java {list} en Opciones del perfil.',
     javaRefused:
       'La comprobación de Java del motor no acepta la Java elegida ({java}, Java {have}) para esta versión: se usa Java {now}, instalada por Havi Hub. Para usar la tuya, activa "Ignorar comprobación de compatibilidad de Java" en Opciones del perfil.',
     whyIncompatible:
@@ -103,6 +108,11 @@ const TEXT = {
     crashed: 'The game closed because of an error. Details in: {file}',
     failed: 'The game did not get to start.',
     javaOld: 'The chosen Java ({java}, Java {have}) is too old for this version: using Java {now}, set up by Havi Hub.',
+    forgeDone: 'Forge prepared its files (the first start of this version) outside the sandbox, without the mods.',
+    forgeFailed: 'Forge could not prepare its files outside the sandbox; the game may not start:',
+    whyVmOptionRemoved: 'Java {have} ({java}) does not accept {options} in the Java arguments. Havi Hub took it out of this profile\'s Java arguments (Profile Options → Java and memory): start the game again.',
+    whyForgeFiles: "Forge had to prepare its files on the first start, and inside the sandbox it can't (the libraries folder is read-only). Havi Hub prepared them: start the game again.",
+    javaKept: "Using the Java you chose ({java}, Java {have}), though the engine only accepts Java {list} for this version: this profile no longer runs that check. If the game doesn't start, choose Java {list} in the profile options.",
     javaRefused:
       'The launcher\'s Java check does not accept the chosen Java ({java}, Java {have}) for this version: using Java {now}, set up by Havi Hub. To use yours, turn on "Skip Java compatibility check" in Profile Options.',
     whyIncompatible:
@@ -127,6 +137,8 @@ const fill = (text, vars) => text.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === u
 function whyText(T, why) {
   if (why && why.kind === 'incompatible') return fill(T.whyIncompatible, { have: why.have, java: why.java, list: (why.accepted || []).join(', ') });
   if (why && why.kind === 'missing') return fill(T.whyMissing, { java: why.java });
+  if (why && why.kind === 'forgeFiles') return T.whyForgeFiles;
+  if (why && why.kind === 'vmOption' && why.removed && why.removed.length) return fill(T.whyVmOptionRemoved, { have: why.have, java: why.java, options: why.removed.join(', ') });
   if (why && why.kind === 'vmOption') return fill(T.whyVmOption, { have: why.have, java: why.java, option: why.option, where: why.own ? T.whereOwn : T.whereGlobal });
   return T.whyUnknown;
 }
@@ -204,7 +216,7 @@ class GameConsole {
     return TEXT[this.language() === 'en' ? 'en' : 'es'];
   }
 
-  async header(id, game, root, { server, world, offline, offlineName, javaReplaced } = {}) {
+  async header(id, game, root, { server, world, offline, offlineName, javaReplaced, javaKept, forge } = {}) {
     const T = this.text();
     const inst = await this.instances.get(id);
     const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
@@ -228,6 +240,11 @@ class GameConsole {
       const r = javaReplaced;
       out.push(line(fill(r.major && r.major < r.now ? T.javaOld : T.javaRefused, { java: r.java, have: r.major || '?', now: r.now }), 'WARN'));
     }
+    if (forge) {
+      out.push(line(forge.ok ? T.forgeDone : T.forgeFailed, forge.ok ? 'INFO' : 'WARN'));
+      if (!forge.ok) for (const l of String(forge.output || '').split('\n').filter(Boolean).slice(-8)) out.push(line(l, 'WARN'));
+    }
+    if (javaKept) out.push(line(fill(T.javaKept, { java: javaKept.java, have: javaKept.major, list: (javaKept.accepted || []).join(', ') }), 'WARN'));
     const min = effective(icfg, gcfg, 'MinMemAlloc', 'OverrideMemory');
     const max = effective(icfg, gcfg, 'MaxMemAlloc', 'OverrideMemory');
     if (min || max) out.push(line(`${T.memory}: ${min ? `${T.min} ${min} MB` : ''}${min && max ? ' · ' : ''}${max ? `${T.max} ${max} MB` : ''}`));
