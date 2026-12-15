@@ -120,7 +120,7 @@ async function run({ network, networkMode, netProfile, limits = false, downloads
   const code = await new Promise((r) => child.on('exit', r));
   const res = {};
   for (const line of out.split(/\r?\n/)) {
-    const m = /^(\w[\w-]*)=(.*)$/.exec(line);
+    const m = /^(\w[\w.-]*)=(.*)$/.exec(line);
     if (m) res[m[1]] = m[2];
   }
   return { code, res, out, err };
@@ -156,7 +156,8 @@ async function windowsNoWeb() {
   const probe = { remote: ['example.com:443', 'example.com:80', 'portquiz.net:25565'], viaProxy: 'sessionserver.mojang.com', proxyPort: gamesProxy.port };
   const w = await run({ networkMode: 'games', downloadsOn: true, stdin: 'param --demo\nlaunch\n', proxies: { [me.id]: gamesProxy.port }, probe });
   if (w.code !== 7) console.log('--- stdout\n' + w.out + '\n--- stderr\n' + w.err);
-  expect(w.code === 7 && w.res['remote-example.com-443'] !== 'connected' && w.res['remote-example.com-80'] !== 'connected', `without web pages, a web page is not reached (${w.res['remote-example.com-443']}, ${w.res['remote-example.com-80']})`);
+  const tried = (v) => v !== undefined && v !== 'connected';
+  expect(w.code === 7 && tried(w.res['remote-example.com-443']) && tried(w.res['remote-example.com-80']), `without web pages, a web page is not reached (${w.res['remote-example.com-443']}, ${w.res['remote-example.com-80']})`);
   if (outside.server) expect(w.res['remote-portquiz.net-25565'] === 'connected', `and a server on its own port is (${w.res['remote-portquiz.net-25565']})`);
   else console.log('(portquiz.net:25565 not reachable from this machine: the server check is skipped)');
   expect(w.res.proxied === 'ok', `Minecraft's own web requests reach Mojang through Havi Hub's proxy (${w.res.proxied})`);
