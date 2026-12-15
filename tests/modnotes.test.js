@@ -162,3 +162,13 @@ test('a proposed note for a mod or a modpack is an entry the list accepts', () =
   assert.equal(kept.mods[0].notes.length, 1);
   assert.equal(kept.mods[0].notes[0].evidence, undefined);
 });
+
+test('a modpack that brings mods that are not what it is for (bloated): Fabulously Optimized, by its own list', () => {
+  const list = cleanNotes(require('../src/shared/mod-notes.json'));
+  const idx = indexNotes(list);
+  const fo = notesFor(idx, { source: 'modrinth', id: '1KVo5zza' });
+  assert.deepEqual(fo.map((n) => n.kind), ['bloated']);
+  assert.equal(fo[0].evidence, 'https://wiki.download.fo/included-mods');
+  // the same pack found on CurseForge by its slug
+  assert.equal(notesFor(idx, { source: 'curseforge', id: '0', slug: 'fabulously-optimized' })[0].kind, 'bloated');
+});

@@ -6,8 +6,9 @@
 const { cleanText } = require('./limits.js');
 
 // What a note can be about, worst first
-// (missingMods: a modpack that has to have mods downloaded apart, not in it)
-const KINDS = ['malware', 'corruption', 'telemetry', 'ads', 'incompatible', 'missingMods', 'cpu', 'memory', 'abandoned', 'needsConfig', 'other'];
+// (missingMods: a modpack that has to have mods downloaded apart, not in it;
+// bloated: a modpack with many mods that aren't what it is for)
+const KINDS = ['malware', 'corruption', 'telemetry', 'ads', 'incompatible', 'missingMods', 'bloated', 'cpu', 'memory', 'abandoned', 'needsConfig', 'other'];
 const SEVERITIES = ['danger', 'warn', 'info'];
 const SOURCES = ['modrinth', 'curseforge', 'modId'];
 const MAX_MODS = 5000;
