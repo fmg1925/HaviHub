@@ -387,7 +387,7 @@ export default {
  "Elegir imagen…": "Choose image…",
  "Elegir mundo o servidor": "Choose world or server",
  "Elegir…": "Choose…",
- "Elige de dónde quieres traer tus perfiles: uno, dos o todos a la vez.": "Choose where to bring your profiles from: one, two or all of them at once.",
+ "Elige de dónde traer tus perfiles. Puedes marcar varios.": "Choose where to bring your profiles from. You can pick several.",
  "Elige la versión de Minecraft y, si quieres, un cargador de mods como Fabric o Forge.": "Choose the Minecraft version and, if you like, a mod loader such as Fabric or Forge.",
  "Elige una base y cambia cualquier color abajo: todos los colores de la app son personalizables.": "Pick a base and change any color below: every color in the app is customizable.",
  "Elige una versión.": "Choose a version.",
@@ -2640,5 +2640,15 @@ export default {
  "Las sesiones de tus cuentas se guardan cifradas con la protección del sistema mientras no juegas: una copia de la carpeta o un respaldo no las lleva.": "Your accounts' sessions are saved encrypted with the system's protection while you're not playing: a copy of the folder or a backup doesn't carry them.",
  "Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.": "Only in its own data folder: the one you use now may belong to another launcher, which reads them unencrypted.",
  "Hay otro igual en tu red: elige el de la dirección que muestra el PC que lo comparte.": "There's another one just like it on your network: pick the one from the address the sharing PC shows.",
- "Este PC no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.": "This PC has no system keyring (on Linux, GNOME Keyring or KWallet): they're saved unencrypted."
+ "Este PC no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.": "This PC has no system keyring (on Linux, GNOME Keyring or KWallet): they're saved unencrypted.",
+ "Mientras juegas, ve qué archivos tocan los mods, a qué se conectan y qué programas abren. Solo queda en tu PC.": "While you play, it sees which files mods touch, what they connect to and which programs they open. It stays on your PC only.",
+ "Casi no gasta y necesita Java 14 o más nuevo.": "It costs almost nothing and needs Java 14 or newer.",
+ "En todos los perfiles": "In every profile",
+ "Verás qué hace cada mod o modpack que pruebes.": "You'll see what every mod or modpack you try does.",
+ "Solo donde yo elija": "Only where I choose",
+ "Lo activas en la pestaña Seguridad del perfil.": "You turn it on in the profile's Security tab.",
+ "¿Vigilar lo que hacen los mods?": "Watch what mods do?",
+ "Tus sesiones quedan cifradas mientras no juegas: una copia de la carpeta o un respaldo no las lleva.": "Your sessions stay encrypted while you're not playing: a copy of the folder or a backup doesn't carry them.",
+ "Cifrar las sesiones": "Encrypt the sessions",
+ "Al jugar se descifran y al cerrar el juego se vuelven a cifrar.": "They're decrypted while you play and encrypted again when the game closes."
 };

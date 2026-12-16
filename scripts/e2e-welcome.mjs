@@ -124,9 +124,16 @@ async function originals(page) {
     await page.locator('.welcome .cb-option', { hasText: 'Solo cuando abra una' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     // what mods do: asked next, off unless chosen
-    await page.locator('.welcome h1', { hasText: '¿Anotar qué hacen los mods?' }).waitFor();
-    check('A: noting what mods do comes off', (await page.locator('.welcome .cb-option[aria-checked="true"]', { hasText: 'Solo en los perfiles que yo elija' }).count()) === 1);
-    await page.locator('.welcome .cb-option', { hasText: 'Anotarlo en todos los perfiles' }).click();
+    // (named as in each profile's Seguridad tab, in a few short lines)
+    await page.locator('.welcome h1', { hasText: '¿Vigilar lo que hacen los mods?' }).waitFor();
+    check('A: watching what mods do comes off', (await page.locator('.welcome .cb-option[aria-checked="true"]', { hasText: 'Solo donde yo elija' }).count()) === 1);
+    const actText = await page.evaluate(() => ({ lead: document.querySelector('.welcome-lead').innerText, cards: [...document.querySelectorAll('.welcome .cb-option > span:last-child')].map((x) => x.innerText) }));
+    check('A: watching what mods do, said short', actText.lead.length <= 110 && actText.cards.every((c) => c.length <= 60) && !/Havi Hub/.test(actText.lead), JSON.stringify(actText));
+    await page.waitForTimeout(300);
+    // no game files yet: an icon stands in for each item
+    check('A: without the game, each choice still has its picture', (await page.locator('.welcome .act-pic svg').count()) === 2);
+    await shot('A3c-activity');
+    await page.locator('.welcome .cb-option', { hasText: 'En todos los perfiles' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await page.waitForSelector('.welcome-instance .welcome-card');
     check('A: noting what mods do, in every profile', configOf(userData).privacy.activityAll === true && configOf(userData).privacy.activityAsked === true);
@@ -256,7 +263,7 @@ async function originals(page) {
   const data = path.join(work, 'B-data');
   fs.mkdirSync(path.dirname(gameJar(data)), { recursive: true });
   fs.writeFileSync(gameJar(data), await clientJar());
-  const env = { HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data };
+  const env = { HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_ACTIVITY_ASK: '1' };
   let run = await launch(env);
   try {
     await run.page.waitForSelector('.welcome-hello', { timeout: 30000 });
@@ -278,6 +285,14 @@ async function originals(page) {
     check('B: the next start picks up at the same step', (await run.page.locator('.welcome-hello').count()) === 0);
     await run.page.waitForTimeout(400);
     await run.shot('B1-resumed');
+    await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+    // with the game there, the choices show its spyglass and compass
+    await run.page.locator('.welcome h1', { hasText: '¿Vigilar lo que hacen los mods?' }).waitFor();
+    await run.page.waitForFunction(() => document.querySelectorAll('.welcome .act-pic img').length === 2, null, { timeout: 15000 }).catch(() => {});
+    const actPics = await run.page.evaluate(() => [...document.querySelectorAll('.welcome .act-pic')].map((x) => { const i = x.querySelector('img'); return i ? { w: i.getBoundingClientRect().width, loaded: i.complete && i.naturalWidth > 0, pixelated: getComputedStyle(i).imageRendering } : null; }));
+    check('B: the two choices show Minecraft items, big and crisp', actPics.length === 2 && actPics.every((p) => p && p.loaded && p.w >= 64 && p.pixelated === 'pixelated'), JSON.stringify(actPics));
+    await run.page.waitForTimeout(300);
+    await run.shot('B1b-activity');
     await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await run.page.waitForSelector('.welcome-instance .welcome-card');
     check('B: the channels keep loading on their own', configOf(userData).privacy.socialAutoload === true && configOf(userData).privacy.socialAsked === true);

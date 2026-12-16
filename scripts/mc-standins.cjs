@@ -60,6 +60,20 @@ function textures() {
       if (y === 0 || y === 13 || x === 8 || x === 119) return [74, 54, 20];
       return [232, 196, 86];
     }),
+    // two items (16×16, a transparent background): a tube on a diagonal and a
+    // round dial with a needle
+    'item/spyglass': picture(16, 16, (x, y) => {
+      const d = x + y - 15; // across the diagonal
+      if (Math.abs(d) > 1 || x < 2 || x > 13) return null;
+      return x < 6 ? [196, 140, 60] : shade([170, 120, 70], 0.85 + speckle(x, y, 6) * 0.3);
+    }),
+    'item/compass_16': picture(16, 16, (x, y) => {
+      const r = Math.hypot(x - 7.5, y - 7.5);
+      if (r > 6.5) return null;
+      if (r > 5.2) return [90, 90, 96];
+      if (Math.abs(x - 7.5) < 1 && y < 8) return [210, 50, 40];
+      return [214, 214, 218];
+    }),
   };
 }
 

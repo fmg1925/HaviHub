@@ -2380,6 +2380,32 @@ html[data-quiet] .sleigh-run {
 .cb-option.on .act-pic {
   color: var(--accent);
 }
+/* the Minecraft item, crisp, on a soft glow that lights up when chosen */
+.act-pic {
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--text) 7%, transparent), transparent 62%), var(--bg);
+  transition: background 0.2s;
+}
+.cb-option.on .act-pic {
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 62%), var(--bg);
+}
+.act-item {
+  width: 80px;
+  height: 80px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+  opacity: 0.75;
+  transition: transform 0.2s, opacity 0.2s;
+}
+.cb-option:hover .act-item,
+.cb-option.on .act-item {
+  opacity: 1;
+}
+.cb-option.on .act-item {
+  transform: scale(1.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .act-item { transition: none; }
+}
 .welcome .cb-pic,
 .close-ask .cb-pic {
   --accent: #eb622b; /* the tray icon in the app icon's orange */

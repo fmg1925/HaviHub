@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
 import { t, getLanguage } from '../lib/i18n.js';
-import { brandReady, mcSettled, reloadMcTextures, useMcTextures } from '../lib/mc-textures.js';
+import { brandReady, mcSettled, mcUrl, reloadMcTextures, useMcTextures } from '../lib/mc-textures.js';
 import { needsWelcome } from '../lib/welcome.js';
 import Icon from './Icon.jsx';
 import { Progress, Spinner } from './ui.jsx';
@@ -38,18 +38,19 @@ const socialsAsked = (config) => Boolean(config && config.privacy && config.priv
 const activityAsked = (config) => Boolean(config && config.privacy && config.privacy.activityAsked);
 
 // Whether every profile records what its mods do (activity.js), as two cards
+// with Minecraft's spyglass and compass (the game's own textures; an icon
+// while there are none)
 function ActivityChoice({ value, onChange }) {
+  useMcTextures();
   const options = [
-    { value: true, icon: 'eye', title: t('Anotarlo en todos los perfiles'), text: t('Así se sabe qué hace cada mod y cada modpack que pruebes. Cada perfil puede apagarlo en su pestaña Seguridad.') },
-    { value: false, icon: 'eyeOff', title: t('Solo en los perfiles que yo elija'), text: t('Se activa perfil por perfil, en su pestaña Seguridad.') },
+    { value: true, icon: 'eye', item: 'item/spyglass', title: t('En todos los perfiles'), text: t('Verás qué hace cada mod o modpack que pruebes.') },
+    { value: false, icon: 'eyeOff', item: 'item/compass_16', title: t('Solo donde yo elija'), text: t('Lo activas en la pestaña Seguridad del perfil.') },
   ];
   return (
     <div className="cb-options" role="radiogroup">
       {options.map((o) => (
         <button key={String(o.value)} role="radio" aria-checked={value === o.value} className={`cb-option ${value === o.value ? 'on' : ''}`} onClick={() => onChange(o.value)}>
-          <span className="cb-pic act-pic">
-            <Icon name={o.icon} size={40} />
-          </span>
+          <span className="cb-pic act-pic">{mcUrl(o.item) ? <img className="act-item" src={mcUrl(o.item)} alt="" draggable={false} /> : <Icon name={o.icon} size={40} />}</span>
           <strong>{o.title}</strong>
           <span>{o.text}</span>
         </button>
@@ -327,7 +328,7 @@ function Welcome({ onDone, only = null }) {
   } else if (step === 'activity') {
     body = (
       <>
-        <h1 id="welcome-title">{t('¿Anotar qué hacen los mods?')}</h1>
+        <h1 id="welcome-title">{t('¿Vigilar lo que hacen los mods?')}</h1>
         <p className="welcome-lead">{ACTIVITY_TEXT()}</p>
         <div className="welcome-x">
           <ActivityChoice value={activityChoice} onChange={setActivityChoice} />

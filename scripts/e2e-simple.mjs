@@ -335,6 +335,9 @@ try {
   });
   const zoomR = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
   check('Ajustes: descriptions readable (12.8px or more on screen)', review.descPx * zoomR >= 12.75, String(review.descPx * zoomR));
+  const priv = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.set-section')].map((x) => [(x.querySelector('h3') || {}).innerText, ((x.querySelector('.set-desc') || {}).innerText || '').trim()])));
+  check('Privacidad: watching mods, named as in Seguridad', 'Vigilar lo que hacen los mods' in priv && !('Qué hacen los mods' in priv), JSON.stringify(Object.keys(priv)));
+  check('Privacidad: watching mods and accounts in one short line each', ['Vigilar lo que hacen los mods', 'Cuentas'].every((k) => (priv[k] || '').length <= 110), JSON.stringify([priv['Vigilar lo que hacen los mods'], priv['Cuentas'], priv['Qué hacen los mods']]));
   check('Avisos en tu PC: one short line', review.lines.length === 1 && review.lines[0].length <= 160, JSON.stringify(review.lines.map((l) => l.length)));
   check('Avisos en tu PC: no file paths or developer words', !/src\/|evidence|\.json|Havi Hub/.test(review.text), (review.text.match(/[^\n]*(src\/|evidence|\.json|Havi Hub)[^\n]*/) || [''])[0]);
   check('Avisos en tu PC: copy and propose as small buttons with a tip', review.rowButtons.includes('[Copiar]') && review.rowButtons.includes('[Proponer en GitHub]'), JSON.stringify(review.rowButtons));

@@ -29,7 +29,7 @@ import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
 import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
 import ModReviewSection from '../components/ModReviewSection.jsx';
-import { ACTIVITY_TEXT } from '../lib/activityText.js';
+import { ACTIVITY_TEXT, ACTIVITY_NEEDS } from '../lib/activityText.js';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -510,14 +510,14 @@ export default function Settings() {
               <SandboxSection app={app} config={config} cset={cset} />
               {/* what mods do, in every profile (activity.js): each profile can
                   still turn it off in its Seguridad tab */}
-              <Section title={t('Qué hacen los mods')} desc={ACTIVITY_TEXT()}>
-                <Field label={t('Anotarlo en todos los perfiles')} hint={t('Cada perfil puede apagarlo en su pestaña Seguridad.')}>
+              <Section title={t('Vigilar lo que hacen los mods')} desc={ACTIVITY_TEXT()}>
+                <Field label={t('En todos los perfiles')} hint={`${t('Cada perfil puede apagarlo en su pestaña Seguridad.')} ${ACTIVITY_NEEDS()}`}>
                   <Toggle checked={Boolean(config.privacy.activityAll)} onChange={(v) => cset({ privacy: { activityAll: v, activityAsked: true } })} />
                 </Field>
               </Section>
               {/* the accounts' sessions, encrypted while no game is open (prism/accountvault.js) */}
-              <Section title={t('Cuentas')} desc={t('Las sesiones de tus cuentas se guardan cifradas con la protección del sistema mientras no juegas: una copia de la carpeta o un respaldo no las lleva.')}>
-                <Field label={t('Guardar las sesiones cifradas')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este PC no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Mientras juegas, el motor las necesita sin cifrar; se vuelven a cifrar al cerrar el juego.')}>
+              <Section title={t('Cuentas')} desc={t('Tus sesiones quedan cifradas mientras no juegas: una copia de la carpeta o un respaldo no las lleva.')}>
+                <Field label={t('Cifrar las sesiones')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este PC no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Al jugar se descifran y al cerrar el juego se vuelven a cifrar.')}>
                   <Toggle checked={config.privacy.sealAccounts !== false} onChange={(v) => cset({ privacy: { sealAccounts: v } })} />
                 </Field>
               </Section>
