@@ -10,6 +10,7 @@ import { formatCount, timeAgo } from '../lib/format.js';
 import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
+import TrustMark from '../components/TrustMark.jsx';
 
 export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, actionLabel, profile, onProfile }) {
   return (
@@ -32,6 +33,7 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, a
             <Icon name="history" size={16} />
             {timeAgo(p.updated)}
           </span>
+          <TrustMark p={p} />
           {(p.categories || []).slice(0, 3).map((c) => (
             <span key={c} className="chip">
               {c}

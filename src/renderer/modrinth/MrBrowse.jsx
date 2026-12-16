@@ -3,6 +3,7 @@
 // sidebar. Inside an instance ("Add content") it only offers what works there
 // (see shared/compat.js).
 import { useEffect, useMemo, useRef, useState } from 'react';
+import TrustMark from '../components/TrustMark.jsx';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Checkbox, Spinner, Toggle, Pills, useDebounced, envInfo } from '../components/ui.jsx';
@@ -93,6 +94,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
             {formatCount(p.follows)}
           </span>
         ) : null}
+        <TrustMark p={p} />
         {updated ? (
           // only how long ago, as Modrinth's list does ("Updated …" in its tooltip)
           <small data-tip={t('Actualizado {when}', { when: timeAgo(updated).toLowerCase() })}>

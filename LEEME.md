@@ -497,6 +497,10 @@ Ahí quedan también los avisos que escribes tú con **Proponer un aviso** (de u
 
 Tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`; no van los nombres de tus perfiles ni las direcciones de tu red local. No se envía nada: tú decides a quién pasarlo.
 
+### Qué tan conocido es un proyecto
+
+Al lado de cada resultado, al explorar, hay un escudo chico con uno, dos o tres puntos encendidos: cuánta gente lo usa, si se actualiza seguido y hace cuánto existe. Al pasar el mouse dice el nivel (**Confianza alta**, **Confianza media** o **Poco conocido**) y por qué; en la página del proyecto también dice si su código es abierto. No es un aviso: Modrinth y CurseForge revisan todo lo que publican. Solo ayuda a elegir entre dos mods parecidos.
+
 ### Instalar desde Descubrir (sin abrir un perfil)
 
 1. Presiona **Instalar** en un mod, shader, etc. En el diseño CurseForge, el botón aparece al pasar el mouse por la tarjeta.
@@ -791,6 +795,7 @@ La primera versión. Esto es todo lo que trae:
 |---|---|
 | **Java y memoria en una sola sección**: memoria (con el control o escribiendo los MB), Java, argumentos, comandos, variables de entorno, librerías nativas (GLFW y OpenAL, con su ruta), arreglos para versiones antiguas y, en Linux, GameMode, MangoHud, tarjeta gráfica dedicada y Zink. Cada perfil puede cambiar cualquiera de estos | Ajustes → Java y memoria; Opciones del perfil (punto 5) |
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
+| **Qué tan conocido es un proyecto**: un escudo chico con 1 a 3 puntos al explorar; al pasar el mouse, por qué | Explorar y la página de cada proyecto (punto 7) |
 | **Puntos de restauración de cada mundo**: uno al cerrar el juego por cada mundo jugado, y los que guardes tú; vuelve a uno (con Deshacer) o ábrelo como mundo aparte | Mundos → el reloj de cada mundo (punto 5) |
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |

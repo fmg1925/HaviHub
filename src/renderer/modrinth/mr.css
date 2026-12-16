@@ -1581,6 +1581,13 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
   height: 1.25rem;
   flex-shrink: 0;
 }
+.mr-result-stats .trust-mark {
+  gap: 0.25rem;
+}
+.mr-result-stats .trust-mark svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
 .mr-result-stats small {
   flex-basis: 100%;
   justify-content: flex-end;

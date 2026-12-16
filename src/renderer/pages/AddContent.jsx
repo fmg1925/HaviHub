@@ -3,6 +3,7 @@
 // (the profile's version and loader first), the content type, sort and filter
 // controls, then one wide row per project with its stats and an Install button.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import TrustMark from '../components/TrustMark.jsx';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Button, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
@@ -108,6 +109,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, is
               {formatDate(updated)}
             </span>
           ) : null}
+          <TrustMark p={p} />
           {versions ? (
             <span data-tip={t('Versiones del juego')}>
               <Icon name="gamepad" size={21} />

@@ -2857,5 +2857,15 @@ export default {
  "Ya se está guardando un punto de ese mundo": "A point of that world is already being saved",
  "{n} puntos de restauración · el último {when}": "{n} restore points · the last one {when}",
  "1 punto de restauración · {when}": "1 restore point · {when}",
- "¿Eliminar el punto del {when}? Se moverá a la papelera.": "Delete the point from {when}? It will be moved to the trash."
+ "¿Eliminar el punto del {when}? Se moverá a la papelera.": "Delete the point from {when}? It will be moved to the trash.",
+ "Confianza alta": "High trust",
+ "Confianza media": "Medium trust",
+ "Es muy nuevo": "It's very new",
+ "Lo usa mucha gente": "Many people use it",
+ "Lo usan millones de personas": "Millions of people use it",
+ "No se actualiza hace más de un año": "Not updated in over a year",
+ "Poco conocido": "Little known",
+ "Se actualiza seguido": "Updated often",
+ "Su código es abierto": "Its code is open",
+ "Todavía lo usa poca gente": "Few people use it yet"
 };

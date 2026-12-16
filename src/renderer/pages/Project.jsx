@@ -1,6 +1,7 @@
 // Project page (mod / modpack / pack): description, versions, gallery.
 import { useEffect, useMemo, useState } from 'react';
 import { renderBody } from '../lib/richText.js';
+import TrustMark from '../components/TrustMark.jsx';
 import Icon from '../components/Icon.jsx';
 import ModNotes, { ModpackModsNotesDialog, ProposeModNoteDialog } from '../components/ModNotes.jsx';
 import ModpackContents, { usePackContents, PackModsNotes } from '../components/ModpackContents.jsx';
@@ -164,6 +165,7 @@ export default function Project() {
               <Icon name="history" size={16} /> {t('Actualizado {when}', { when: timeAgo(p.updated).toLowerCase() })}
             </span>
             {p.license ? <span>{p.license}</span> : null}
+            <TrustMark p={p} label />
           </div>
           <p className="project-summary">{p.description}</p>
           <ModNotes item={p} />
