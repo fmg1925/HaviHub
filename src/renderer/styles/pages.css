@@ -3929,7 +3929,7 @@ body.col-resizing * {
   margin-bottom: 6px;
 }
 .set-desc {
-  font-size: 15px;
+  font-size: 16px;
   max-width: 760px;
 }
 .set-sub {
@@ -7127,4 +7127,9 @@ span.season-preset-state:not(.btn) {
 .lan-steps > li::marker {
   color: var(--accent);
   font-weight: 700;
+}
+/* readable at the default zoom (0.8): labels and hints in dialogs */
+.modal-body .label,
+.modal-body .small {
+  font-size: 15px;
 }

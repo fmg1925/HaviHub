@@ -84,9 +84,9 @@ function publicStatus() {
 // game at the end of a standard run)
 async function start(id, opts, deps) {
   if (active) throw new UserError('Ya hay una medición en curso.');
-  if (!available()) throw new UserError('Esta versión de Havi Hub no trae el medidor de rendimiento.');
+  if (!available()) throw new UserError('Esta versión no trae el medidor de rendimiento.');
   if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
-  if (!state.ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
+  if (!state.ctx) throw new UserError('La carpeta de datos no está disponible.');
   const o = bench.runOptions(opts);
   const inst = await deps.instances.get(id);
   if (o.scenario === 'standard' && !benchworld.supported(inst.mcVersion)) throw new UserError('La prueba estándar necesita Minecraft 1.14 o más nuevo; usa el modo libre.');
@@ -102,11 +102,11 @@ async function start(id, opts, deps) {
 //           length, timeoutMs, variant }
 async function runOnce(id, opts, deps) {
   if (active) throw new UserError('Ya hay una medición en curso.');
-  if (!available()) throw new UserError('Esta versión de Havi Hub no trae el medidor de rendimiento.');
+  if (!available()) throw new UserError('Esta versión no trae el medidor de rendimiento.');
   // (the previous test's game may still be closing)
   for (let until = Date.now() + 30000; deps.launcher.anyEngineRunning() && Date.now() < until; ) await new Promise((r) => setTimeout(r, 500));
   if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
-  if (!state.ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
+  if (!state.ctx) throw new UserError('La carpeta de datos no está disponible.');
   const inst = await deps.instances.get(id);
   const scenario = opts.scenario === 'standard' && benchworld.supported(inst.mcVersion) ? 'standard' : 'free';
   const o = {

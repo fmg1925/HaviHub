@@ -95,7 +95,7 @@ function PrismShare({ app }) {
     }
     const ok = await app.confirm({
       title: t('Dejar de compartir los perfiles'),
-      message: t('Havi Hub volverá a usar su propia carpeta de perfiles. Los perfiles compartidos siguen en Prism Launcher; los que dejaste guardados en Havi Hub vuelven a aparecer.'),
+      message: t('Vuelve a usarse la carpeta de perfiles propia. Los compartidos siguen en Prism Launcher; los que dejaste guardados aquí vuelven a aparecer.'),
       confirmLabel: t('Dejar de compartir'),
     });
     if (!ok) return;
@@ -119,7 +119,7 @@ function PrismShare({ app }) {
         <span className="sync-member-text">
           <strong>{on ? t('Todos los perfiles están compartidos') : t('Compartir todos los perfiles')}</strong>
           <span className="muted">
-            {on && st ? (st.missing ? t('No se encuentra la carpeta de Prism Launcher ({dir}); Havi Hub usa su propia carpeta mientras tanto.', { dir: st.prismDir }) : t('Carpeta compartida: {dir}', { dir: st.instancesDir })) : t('Havi Hub y Prism Launcher usan la misma carpeta de perfiles.')}
+            {on && st ? (st.missing ? t('No se encuentra la carpeta de Prism Launcher ({dir}); mientras tanto se usa la propia.', { dir: st.prismDir }) : t('Carpeta compartida: {dir}', { dir: st.instancesDir })) : t('Havi Hub y Prism Launcher usan la misma carpeta de perfiles.')}
           </span>
         </span>
         {on && st && !st.missing ? (
@@ -168,7 +168,7 @@ export default function SyncProfilesDialog({ onResolve }) {
     const main = s.profiles.find((p) => p.dir === mainDir);
     const ok = await app.confirm({
       title: t('Sincronizar {name}', { name: s.name }),
-      message: t('Los perfiles elegidos pasarán a usar una sola carpeta dentro de los datos de Havi Hub, y en cada launcher quedará un enlace a ella. Se quedan los mods y ajustes de {launcher}; los mundos, capturas y paquetes de recursos de todos se juntan. Nada se borra: lo que no quepa queda en una copia de respaldo.', { launcher: main.label }),
+      message: t('Los perfiles elegidos usarán una sola carpeta, con un enlace en cada launcher. Se quedan los mods y ajustes de {launcher}; los mundos, capturas y paquetes de recursos se juntan. Nada se borra: lo que no quepa queda en una copia.', { launcher: main.label }),
       confirmLabel: t('Sincronizar'),
     });
     if (!ok) return;
@@ -204,7 +204,7 @@ export default function SyncProfilesDialog({ onResolve }) {
         </Button>
       }
     >
-      <p className="sync-intro">{t('Un perfil sincronizado usa una sola carpeta en todos los launchers: juegas en Prism Launcher, CurseForge, Modrinth o Havi Hub y los mundos, mods y ajustes son los mismos. Cada launcher conserva sus cuentas y su configuración.')}</p>
+      <p className="sync-intro">{t('Un perfil sincronizado usa una sola carpeta en todos los launchers: mismos mundos, mods y ajustes en Prism Launcher, CurseForge, Modrinth o Havi Hub. Cada launcher conserva sus cuentas y su configuración.')}</p>
       {open.length ? (
         <div className="banner warn">
           <Icon name="alert" size={20} />

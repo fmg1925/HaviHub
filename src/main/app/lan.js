@@ -34,7 +34,7 @@ const MAX_FOUND = 32;
 const lanDir = () => path.join(app.getPath('userData'), 'lan');
 const need = (name) => {
   const s = state.services && state.services[name];
-  if (!s) throw new UserError('Havi Hub todavía está cargando. Prueba de nuevo en un momento.');
+  if (!s) throw new UserError('Todavía está cargando. Prueba de nuevo en un momento.');
   return s;
 };
 const safeEq = (a, b) => {

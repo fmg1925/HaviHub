@@ -545,7 +545,7 @@ async function setupWatchers() {
 // A service, or the error the page shows when the data folder is not available
 function need(name) {
   if (!state.services || !state.services[name]) {
-    const e = new UserError('La carpeta de datos de Havi Hub no está disponible. Revisa Ajustes → Avanzado.');
+    const e = new UserError('La carpeta de datos no está disponible. Revisa Ajustes → Avanzado.');
     e.code = 'NO_DATA';
     throw e;
   }

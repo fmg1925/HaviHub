@@ -47,7 +47,7 @@ async function withDb(root, fn) {
   try {
     sqlite = require('node:sqlite');
   } catch {
-    const e = new UserError('Esta versión de Havi Hub no puede leer la base de datos de Modrinth.');
+    const e = new UserError('Esta versión no puede leer la base de datos de Modrinth.');
     e.code = 'NO_SQLITE';
     throw e;
   }

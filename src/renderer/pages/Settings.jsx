@@ -85,7 +85,7 @@ function MicrosoftAppSection() {
   return (
     <Section
       title={t('Inicio de sesión de Microsoft')}
-      desc={t('Havi Hub inicia sesión con su propia aplicación de Microsoft, aprobada por Mojang. Si registraste una tuya y Mojang la aprobó, pega aquí su ID (la guía explica los pasos). Vacío: se usa la de Havi Hub.')}
+      desc={t('El inicio de sesión usa una aplicación de Microsoft propia, aprobada por Mojang. Si registraste una tuya y Mojang la aprobó, pega aquí su ID (la guía explica los pasos). Vacío: se usa la incluida.')}
     >
       <div className="row">
         <Input className="grow" value={value} onChange={setValue} maxLength={36} placeholder="00000000-0000-0000-0000-000000000000" />
@@ -157,7 +157,7 @@ function LicensesDialog({ onResolve }) {
           </div>
           {shown && shown.which === 'havi' ? <pre className="license-texts">{shown.text}</pre> : null}
         </div>
-        <p className="muted">{t('Havi Hub se hace con estos programas de código abierto. Sus licencias piden nombrar a sus autores, así que aquí están.')}</p>
+        <p className="muted">{t('Hecho con estos programas de código abierto. Sus licencias piden nombrar a sus autores, así que aquí están.')}</p>
         <div className="licenses">
           {rows.map(([name, license, version]) => (
             <div key={name} className="license-row">
@@ -314,9 +314,9 @@ function LaunchBehavior({ config, cset, canMinimize = true }) {
   const mode = config.closeOnLaunch ? 'close' : config.trayOnLaunch ? 'tray' : config.minimizeOnLaunch ? 'minimize' : 'none';
   const hint =
     mode === 'tray'
-      ? t('Havi Hub se esconde junto al reloj de Windows y no aparece en Alt+Tab ni en la barra de tareas. Vuelve solo cuando cierras el juego, o con un clic en su ícono.')
+      ? t('Se esconde junto al reloj de Windows, fuera de Alt+Tab y de la barra de tareas. Vuelve solo al cerrar el juego, o con un clic en su ícono.')
       : mode === 'minimize' && !canMinimize
-        ? t('Este escritorio no minimiza ventanas, así que Havi Hub sigue abierto. Para quitarlo de la vista, elige esconderlo en la bandeja.')
+        ? t('Este escritorio no minimiza ventanas, así que sigue abierto. Para quitarlo de la vista, elige esconderlo en la bandeja.')
         : undefined;
   return (
     <Field label={t('Havi Hub')} hint={hint}>
@@ -429,7 +429,7 @@ export default function Settings() {
                 title={t('API key de CurseForge')}
                 desc={
                   appState.cfBuiltin
-                    ? t('Havi Hub ya trae su propia API key de CurseForge para buscar y descargar. Si tienes una key tuya, pégala aquí y se usará en su lugar.')
+                    ? t('Ya viene con una API key de CurseForge. Si tienes una tuya, pégala aquí y se usará en su lugar.')
                     : t('CurseForge exige una API key propia para que otras apps puedan buscar y descargar. Es gratis: entra a console.curseforge.com con tu cuenta, crea una organización y genera una key. Pégala aquí.')
                 }
               >
@@ -502,7 +502,7 @@ export default function Settings() {
               {/* Havikun's channels: loading them is on by default; turned off, they
                   stay on the Home page and load only when one is opened */}
               <Section title={t('Redes de Havikun en Inicio')} desc={t('Apenas abres Havi Hub, muestran los últimos videos de Havikun en YouTube, si está en vivo en Twitch y sus links de Linktree. Es una forma de apoyarlo sin pagar nada.')}>
-                <Field label={t('Cargarlas automáticamente')} hint={t('Para mostrarlas, Havi Hub se conecta a YouTube, Twitch y Linktree (y a X, Instagram y TikTok cuando abres esas), que reciben tu dirección IP como cualquier página que visitas.')}>
+                <Field label={t('Cargarlas automáticamente')} hint={t('Para mostrarlas se conecta a YouTube, Twitch y Linktree (y a X, Instagram y TikTok cuando abres esas), que reciben tu dirección IP como cualquier página que visitas.')}>
                   <Toggle checked={config.privacy.socialAutoload !== false} onChange={(v) => cset({ privacy: { socialAutoload: v, socialAsked: true } })} />
                 </Field>
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
@@ -516,8 +516,8 @@ export default function Settings() {
                 </Field>
               </Section>
               {/* the accounts' sessions, encrypted while no game is open (prism/accountvault.js) */}
-              <Section title={t('Cuentas')} desc={t('Las sesiones de tus cuentas (con las que entras sin volver a escribir la contraseña) se guardan cifradas con la protección del sistema mientras no hay un juego abierto: una copia de la carpeta o un respaldo no las lleva.')}>
-                <Field label={t('Guardar las sesiones cifradas')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este PC no tiene una protección que usar (en Linux, un llavero como GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia de Havi Hub: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Mientras juegas, el motor las necesita sin cifrar; se vuelven a cifrar al cerrar el juego.')}>
+              <Section title={t('Cuentas')} desc={t('Las sesiones de tus cuentas se guardan cifradas con la protección del sistema mientras no juegas: una copia de la carpeta o un respaldo no las lleva.')}>
+                <Field label={t('Guardar las sesiones cifradas')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este PC no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Mientras juegas, el motor las necesita sin cifrar; se vuelven a cifrar al cerrar el juego.')}>
                   <Toggle checked={config.privacy.sealAccounts !== false} onChange={(v) => cset({ privacy: { sealAccounts: v } })} />
                 </Field>
               </Section>
@@ -549,7 +549,7 @@ export default function Settings() {
             <>
               <h1>Minecraft</h1>
               <Section title={t('Ajustes del juego por defecto')} desc={t('Se aplican a tus perfiles al jugar. Lo que cambies dentro del juego se mantiene mientras no cambies ese ajuste aquí.')}>
-                <Field label={t('Personalizar los ajustes del juego')} hint={t('Si está desactivado, Havi Hub no toca los ajustes del juego')}>
+                <Field label={t('Personalizar los ajustes del juego')} hint={t('Si está desactivado, no se tocan los ajustes del juego')}>
                   <Toggle checked={igd.enabled} onChange={(v) => setIgd({ enabled: v })} />
                 </Field>
                 <div className={igd.enabled ? '' : 'disabled-block'}>
@@ -719,7 +719,7 @@ export default function Settings() {
                 </div>
                 {javas ? (
                   <div className="java-list">
-                    {javas.length === 0 ? <p className="muted">{t('No se encontraron instalaciones de Java. Havi Hub puede descargarlas automáticamente.')}</p> : null}
+                    {javas.length === 0 ? <p className="muted">{t('No se encontraron instalaciones de Java. Se pueden descargar automáticamente.')}</p> : null}
                     {javas.map((j) => (
                       <button key={j.path} className={`java-item ${pget('JavaPath') === j.path ? 'active' : ''}`} onClick={() => pset('JavaPath', j.path)}>
                         <span className="java-major">Java {j.major || '?'}</span>
@@ -843,7 +843,7 @@ function EngineStatus({ app }) {
         <strong>{t('Motor de juego')}</strong>
         <span>{line}</span>
         <small>
-          {st.lastCheck ? t('Última revisión: {when}', { when: timeAgo(st.lastCheck) }) : t('Havi Hub revisa si hay una versión nueva cada vez que se abre.')}
+          {st.lastCheck ? t('Última revisión: {when}', { when: timeAgo(st.lastCheck) }) : t('Al abrirse, revisa si hay una versión nueva.')}
           {st.error ? ` · ${t(st.error)}` : ''}
         </small>
         {st.installing ? <Progress value={st.progress} indeterminate={!st.progress} className="engine-progress" /> : null}
@@ -870,7 +870,7 @@ function SyncSummary({ app }) {
             <div className={`sync-summary-row ${share.missing ? 'warn' : ''}`}>
               <Icon name={share.missing ? 'alert' : 'link'} size={18} />
               <strong>{t('Todos los perfiles')}</strong>
-              <span className="muted">{share.missing ? t('No se encuentra la carpeta de Prism Launcher ({dir}); Havi Hub usa su propia carpeta mientras tanto.', { dir: share.prismDir }) : 'Prism Launcher'}</span>
+              <span className="muted">{share.missing ? t('No se encuentra la carpeta de Prism Launcher ({dir}); mientras tanto se usa la propia.', { dir: share.prismDir }) : 'Prism Launcher'}</span>
             </div>
           ) : null}
           {groups.map((g) => (
@@ -916,10 +916,10 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
       </Section>
       <Section title={t('Comportamiento')}>
         <h4 className="set-sub">{t('Al cerrar la ventana')}</h4>
-        <Field label={t('Al cerrar con la X, dejar Havi Hub en la bandeja')} hint={t('La ventana se esconde junto al reloj de Windows y Havi Hub sigue abierto. Para salir del todo: clic derecho en su ícono → Salir de Havi Hub.')}>
+        <Field label={t('Al cerrar con la X, dejar Havi Hub en la bandeja')} hint={t('La ventana se esconde junto al reloj de Windows y sigue abierta. Para salir del todo: clic derecho en su ícono → Salir de Havi Hub.')}>
           <Toggle checked={config.closeToTray === true} onChange={(v) => cset({ closeToTray: v })} />
         </Field>
-        <Field label={t('Liberar memoria mientras está en la bandeja')} hint={t('Tras un minuto escondido en la bandeja, Havi Hub guarda su ventana y le deja esa memoria al juego. Al volver abre en la misma página; las descargas y el juego siguen igual.')}>
+        <Field label={t('Liberar memoria mientras está en la bandeja')} hint={t('Tras un minuto en la bandeja, la ventana se libera y su memoria queda para el juego. Al volver abre en la misma página; las descargas y el juego siguen igual.')}>
           <Toggle checked={config.sleepInTray !== false} onChange={(v) => cset({ sleepInTray: v })} />
         </Field>
         <h4 className="set-sub">{t('Al iniciar el juego')}</h4>
@@ -978,7 +978,7 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
           <Toggle checked={Boolean(config.backupWorldsBeforeUpdate)} onChange={(v) => cset({ backupWorldsBeforeUpdate: v })} />
         </Field>
       </Section>
-      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Algunos autores no permiten que otros launchers bajen sus mods: Havi Hub los busca en Modrinth o te pide bajarlos desde el navegador.')}>
+      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Algunos autores no permiten que otros launchers bajen sus mods: se buscan en Modrinth o se bajan desde el navegador.')}>
         <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
           <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
         </Field>
@@ -1116,7 +1116,7 @@ function LinuxMenuSection({ app }) {
     setBusy(key);
     try {
       setSt(await call(method));
-      if (method === 'linux.menuInstallSystem') app.toast(t('Havi Hub ya aparece en el menú de todos los usuarios.'), { type: 'success' });
+      if (method === 'linux.menuInstallSystem') app.toast(t('Ya aparece en el menú de todos los usuarios.'), { type: 'success' });
     } catch (e) {
       app.showError(e);
     } finally {
@@ -1481,7 +1481,7 @@ function SandboxSection({ app, config, cset }) {
   return (
     <Section
       title={t('Aislamiento del juego')}
-      desc={t('El juego y sus mods se ejecutan en una zona aislada: solo ven la carpeta de su perfil y lo que permitas aquí. Un mod malicioso no puede leer tus cuentas guardadas, tus navegadores, Discord, tus claves ni los archivos de otros launchers. Es una capa más de protección, no una garantía: descarga mods solo de fuentes confiables.')}
+      desc={t('El juego y sus mods solo ven la carpeta de su perfil y lo que permitas aquí: un mod malicioso no puede leer tus cuentas, navegadores, Discord ni otros launchers. Es una capa más, no una garantía.')}
     >
       {!supported ? <p className="muted small">{t('Disponible en Windows y Linux.')}</p> : null}
       {supported && st && !st.available ? (
@@ -1507,7 +1507,7 @@ function SandboxSection({ app, config, cset }) {
               onChange={async (v) => {
                 await set({ networkMode: v, network: v !== 'none' });
                 // Windows: the firewall's rules for every profile at once, instead of one question per profile
-                if (v === 'games' && platform === 'win32' && (await app.confirm({ title: t('Preparar el Firewall de Windows'), message: t('Para dejar a los juegos sin páginas web, Windows agrega unas reglas a su firewall para cada perfil. ¿Las preparo ahora para todos tus perfiles? Windows te va a pedir permiso de administrador una vez. Si no, te lo pide cada perfil la primera vez que lo juegues.'), confirmLabel: t('Preparar ahora'), cancelLabel: t('Después') }))) {
+                if (v === 'games' && platform === 'win32' && (await app.confirm({ title: t('Preparar el Firewall de Windows'), message: t('Para dejar a los juegos sin páginas web, Windows agrega unas reglas a su firewall por perfil. ¿Las preparo ahora para todos? Pedirá permiso de administrador una vez; si no, lo pedirá cada perfil al jugarlo.'), confirmLabel: t('Preparar ahora'), cancelLabel: t('Después') }))) {
                   const ok = await call('sandbox.setupFirewall', null).catch((e) => (app.showError(e), null));
                   if (ok) app.toast(t('Listo: tus perfiles quedan sin páginas web.'), { type: 'success' });
                   else if (ok === false) app.toast(t('Las reglas del firewall no quedaron hechas (¿se canceló el permiso de administrador?). Cada perfil lo pedirá al jugarlo.'), { type: 'warning', duration: 10000 });
@@ -1546,11 +1546,11 @@ function SandboxSection({ app, config, cset }) {
               {t('Agregar carpeta (lectura y escritura)')}
             </Button>
           </div>
-          <p className="muted small">{t('El juego aislado no tiene acceso al micrófono, la cámara, el USB ni los datos de tus discos. Cada perfil puede permitir uno por separado en Opciones del perfil → Al iniciar. Los mods de chat de voz verificados (Simple Voice Chat, Plasmo Voice) usan el micrófono sin que hagas nada.')}</p>
+          <p className="muted small">{t('El juego aislado no usa micrófono, cámara, USB ni tus discos. Cada perfil puede permitir uno en Opciones del perfil → Al iniciar. Los chats de voz verificados (Simple Voice Chat, Plasmo Voice) usan el micrófono solos.')}</p>
           <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.')}</p>
           <p className="muted small">
             {platform === 'win32'
-              ? t('Limitaciones: un juego aislado no puede conectarse a un servidor abierto en este mismo PC (localhost) ni mostrar tu actividad en Discord, y puede ver los nombres de las carpetas que llevan a su perfil (no lo que tienen dentro).')
+              ? t('Limitaciones: un juego aislado no entra a servidores de este mismo PC (localhost) ni muestra tu actividad en Discord, y ve los nombres de las carpetas que llevan a su perfil (no su contenido).')
               : t('Limitaciones: en escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.')}
           </p>
         </>
@@ -1577,7 +1577,7 @@ function DiscordSection({ app, config, cset }) {
         <Toggle checked={d.showProfile} disabled={!d.enabled} onChange={(v) => set({ showProfile: v })} />
       </Field>
       {!builtin ? (
-        <Field label={t('ID de la aplicación de Discord')} hint={t('Esta versión de Havi Hub no trae uno. Crea una aplicación en el portal de desarrolladores de Discord y pega aquí su Application ID.')}>
+        <Field label={t('ID de la aplicación de Discord')} hint={t('Esta versión no trae uno. Crea una aplicación en el portal de desarrolladores de Discord y pega aquí su Application ID.')}>
           <Input
             value={id}
             maxLength={24}
@@ -1597,7 +1597,7 @@ function DiagnosticsSection({ app }) {
   return (
     <Section
       title={t('Información de diagnóstico')}
-      desc={t('Guarda en un ZIP los logs de Havi Hub, del motor y de tus perfiles jugados hace poco, junto con datos de tu PC (sistema, CPU, RAM, GPU). Sirve para adjuntarlo a un reporte. Las contraseñas, tokens, nombres de cuenta, tu usuario del PC, correos e IPs se tapan antes de guardarlo.')}
+      desc={t('Guarda en un ZIP los logs del launcher, del motor y de tus últimas partidas, con datos de tu PC, para adjuntarlo a un reporte. Contraseñas, cuentas, correos e IPs van tapados.')}
     >
       <div className="row">
         <Button
@@ -1629,7 +1629,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
   return (
     <>
       <h1>{t('Avanzado')}</h1>
-      <Section title={t('Carpeta de datos de Havi Hub')} desc={t('Dónde se guardan tus perfiles, cuentas y skins. Cambiarla no mueve los archivos: Havi Hub empezará a usar la carpeta elegida.')}>
+      <Section title={t('Carpeta de datos de Havi Hub')} desc={t('Dónde se guardan tus perfiles, cuentas y skins. Cambiarla no mueve los archivos: solo se empieza a usar la carpeta elegida.')}>
         <div className="row">
           <Input className="grow" value={app.appState.prism.dataDir || ''} readOnly />
           <Button
@@ -1664,7 +1664,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
           ) : null}
         </div>
       </Section>
-      <Section title={t('Motor personalizado')} desc={t('Para usuarios avanzados: usar otro motor compatible en vez del que Havi Hub descarga y actualiza solo.')}>
+      <Section title={t('Motor personalizado')} desc={t('Para usuarios avanzados: usar otro motor compatible en vez del que se descarga y actualiza solo.')}>
         <div className="row">
           <Input className="grow" value={(app.config && app.config.engineExe) || ''} readOnly placeholder={t('Automático (recomendado)')} />
           <Button

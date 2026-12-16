@@ -106,8 +106,8 @@ export default function BlockedFilesDialog({ entries, onResolve }) {
       <div className="stack">
         <p className="muted">
           {mode === 'window'
-            ? t('Sus autores solo permiten descargarlos desde la página de CurseForge. Havi Hub abre esa página en una ventana: la descarga empieza sola en unos segundos y queda instalada en el perfil. Si la página te pide algo (por ejemplo, confirmar que no eres un robot), hazlo ahí.')
-            : t('Se abre la página de cada archivo en tu navegador. Descárgalo ahí: Havi Hub lo encuentra en tu carpeta de Descargas y lo instala solo.')}
+            ? t('Sus autores solo permiten descargarlos desde CurseForge. Se abre su página en una ventana: la descarga empieza sola y queda instalada en el perfil. Si la página te pide algo (como confirmar que no eres un robot), hazlo ahí.')
+            : t('Se abre la página de cada archivo en tu navegador. Descárgalo ahí: se encuentra en tu carpeta de Descargas y se instala solo.')}
         </p>
         <div className="blocked-list">
           {items.map((it) => (

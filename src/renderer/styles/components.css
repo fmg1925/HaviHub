@@ -2865,13 +2865,14 @@ html[data-quiet] .sleigh-run {
 }
 .mp-text small {
   color: var(--text2);
+  font-size: 14px;
 }
 .mp-badge {
   padding: 2px 8px;
   border-radius: 10px;
   background: rgba(var(--accent-rgb), 0.14);
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 .mp-content-modal .modal-foot,

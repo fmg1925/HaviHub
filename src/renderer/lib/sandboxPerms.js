@@ -24,7 +24,7 @@ export async function checkModPerms(app, instanceId) {
       message: [
         t('En "{name}", {mods} usa algo que el juego aislado tiene bloqueado: {perm}. Esa parte del mod no funcionará (el resto del juego sí).', { name, mods: names.join(', '), perm: info.label }),
         '',
-        t('No es un mod verificado: Havi Hub no puede asegurar que sea seguro. Para que funcione tendrías que permitirlo en este perfil, y antes verás todos sus riesgos.'),
+        t('No es un mod verificado: no se puede asegurar que sea seguro. Para que funcione tendrías que permitirlo en este perfil, y antes verás sus riesgos.'),
       ].join('\n'),
       confirmLabel: t('Permitir…'),
       cancelLabel: t('Dejarlo bloqueado'),

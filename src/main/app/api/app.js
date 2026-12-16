@@ -122,7 +122,7 @@ const handlers = {
   // file would run it if it is a program
   'app.openPath': async (p) => {
     const st = await fsp.stat(String(p || '')).catch(() => null);
-    if (!st || (!st.isDirectory() && !OPENABLE_FILE.test(String(p)))) throw new UserError('Havi Hub solo abre carpetas e imágenes.');
+    if (!st || (!st.isDirectory() && !OPENABLE_FILE.test(String(p)))) throw new UserError('Solo se pueden abrir carpetas e imágenes.');
     return shell.openPath(p);
   },
   'app.showItem': async (p) => shell.showItemInFolder(p),
@@ -173,7 +173,7 @@ const handlers = {
     return handlers['linux.menuState']();
   },
   'linux.menuInstallSystem': async () => {
-    if (!process.env.APPIMAGE) throw new UserError('Esta opción es para la versión AppImage. Con el paquete .deb, Havi Hub ya aparece para todos los usuarios.');
+    if (!process.env.APPIMAGE) throw new UserError('Esta opción es para la versión AppImage. Con el paquete .deb ya aparece para todos los usuarios.');
     const iconFile = path.join(env.RENDERER_DIR, 'static', 'icon.png');
     const r = await installSystemMenuEntry({ appImage: process.env.APPIMAGE, iconFile });
     return { ...r, ...(await handlers['linux.menuState']()) };

@@ -148,7 +148,7 @@ class Importer {
 
   async refuseShared(srcDir) {
     if (await this.isShared(srcDir)) {
-      const e = new UserError('Havi Hub ya comparte los perfiles con esta instalación de Prism Launcher: no hace falta importarlos.');
+      const e = new UserError('Ya compartes los perfiles con esta instalación de Prism Launcher: no hace falta importarlos.');
       e.code = 'SHARED';
       throw e;
     }
@@ -198,7 +198,7 @@ class Importer {
   // opts: { srcDir, ids, move, accounts, skins, groups, shared, globals }
   async run(opts) {
     const ctx = this.ctxProvider();
-    if (!ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
+    if (!ctx) throw new UserError('La carpeta de datos no está disponible.');
     await this.refuseShared(opts.srcDir);
     const src = new PrismContext(path.resolve(opts.srcDir), null);
     const srcInstances = new Instances(src, this.appConfig);
@@ -444,7 +444,7 @@ class Importer {
   async runFrom(opts) {
     if (opts.source === 'prism' || !opts.source) return this.run(opts);
     const ctx = this.ctxProvider();
-    if (!ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
+    if (!ctx) throw new UserError('La carpeta de datos no está disponible.');
     const { profiles, shared, skip, launch } = await this.externalProfiles(opts.source, opts.srcDir);
     const chosen = profiles.filter((p) => (opts.ids || []).includes(p.id));
     const ownDirs = await ctx.dirs();

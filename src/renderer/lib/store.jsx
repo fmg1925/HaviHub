@@ -441,7 +441,7 @@ export function AppProvider({ children }) {
           // Windows: the firewall's rules for a game without web pages (once per profile)
           const ok = await confirm({
             title: t('Dejar a {name} sin páginas web', { name: inst ? inst.name : id }),
-            message: t('Para que este perfil llegue a servidores y partidas LAN pero no a páginas web, Windows tiene que agregar unas reglas a su firewall (y dejar que el juego hable con Havi Hub, que lo conecta solo con Mojang y Microsoft). Windows te va a pedir permiso de administrador una vez para este perfil.'),
+            message: t('Para que este perfil llegue a servidores y LAN pero no a páginas web, Windows tiene que agregar unas reglas a su firewall. Te pedirá permiso de administrador una vez para este perfil.'),
             confirmLabel: t('Continuar'),
           });
           if (!ok) return;
@@ -480,9 +480,9 @@ export function AppProvider({ children }) {
             : why && why.kind === 'missing'
               ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
               : why && why.kind === 'forgeFiles'
-                ? t('{name} no se pudo iniciar: Forge tenía que preparar sus archivos la primera vez. Havi Hub ya los preparó: vuelve a iniciarlo.', { name })
+                ? t('{name} no se pudo iniciar: Forge tenía que preparar sus archivos la primera vez. Ya están listos: vuelve a iniciarlo.', { name })
               : why && why.kind === 'vmOption' && why.removed && why.removed.length
-                ? t('{name} no se pudo iniciar: Java {have} no acepta {options}. Havi Hub lo quitó de los argumentos de Java de este perfil: vuelve a iniciarlo.', { name, have: why.have, options: why.removed.join(', ') })
+                ? t('{name} no se pudo iniciar: Java {have} no acepta {options}. Se quitó de los argumentos de Java del perfil: vuelve a iniciarlo.', { name, have: why.have, options: why.removed.join(', ') })
                 : why && why.kind === 'vmOption'
                 ? why.own
                   ? t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java de este perfil.', { name, have: why.have, option: why.option })

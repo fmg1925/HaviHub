@@ -272,6 +272,23 @@ try {
   await page.screenshot({ path: path.join(out, `simple-propose-${LAYOUT}.png`) });
   await page.keyboard.press('Escape');
 
+  // the modpack's contents, read without downloading it: easy to read,
+  // and its "Opcional" tags as quiet as the others
+  await page.locator('.project-head ~ * [role="tab"], [role="tab"]', { hasText: /^Contenido/ }).first().click();
+  await page.waitForSelector('.pack-contents-list .mp-row, .project-body button:has-text("Descargarlo y ver el contenido")', { timeout: 20000 });
+  if (await page.locator('.project-body button', { hasText: 'Descargarlo y ver el contenido' }).count()) await page.locator('.project-body button', { hasText: 'Descargarlo y ver el contenido' }).click();
+  await page.waitForSelector('.pack-contents-list .mp-row', { timeout: 60000 });
+  const mp = await page.evaluate(() => {
+    const px = (e) => (e ? parseFloat(getComputedStyle(e).fontSize) : 0);
+    const row = document.querySelector('.pack-contents-list .mp-row');
+    const badges = [...document.querySelectorAll('.pack-contents-list .mp-badge')].slice(0, 3).map((b) => ({ px: px(b), h: b.getBoundingClientRect().height, border: getComputedStyle(b).borderTopStyle }));
+    return { name: px(row.querySelector('.mp-text strong')), small: px(row.querySelector('.mp-text small')), badges };
+  });
+  const zoomM = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+  check('Contenido del modpack: names and details readable on screen', mp.name * zoomM >= 12.75 && (!mp.small || mp.small * zoomM >= 11.2), JSON.stringify([mp.name * zoomM, mp.small * zoomM]));
+  check('Contenido del modpack: tags like the others (13px, no border, 20px high at most on screen)', mp.badges.every((b) => b.px >= 13 && b.border === 'none' && b.h * zoomM <= 20.5), JSON.stringify(mp.badges));
+  await page.screenshot({ path: path.join(out, `simple-packcontents-${LAYOUT}.png`) });
+
   // the same form for a server: no file paths, the rest folded
   if (LAYOUT === 'curseforge') await page.locator('.top-tab', { hasText: 'Servidores' }).click();
   else await page.locator('.mr-navbtn[aria-label="Servidores"]').click();
@@ -285,10 +302,15 @@ try {
       labels: [...m.querySelectorAll('.label')].filter(shown).map((l) => l.innerText.trim()),
       text: m.innerText,
       more: [...m.querySelectorAll('button')].some((b) => /Más opciones/.test(b.innerText)),
+      px: Math.min(...[...m.querySelectorAll('.label, .modal-body p')].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize))),
+      footRows: new Set([...m.querySelectorAll('.modal-foot button')].map((b) => Math.round(b.getBoundingClientRect().top))).size,
     };
   });
   check('Aviso de servidor: type, what happens and a link in sight', JSON.stringify(sform.labels) === JSON.stringify(['Tipo de aviso', 'Qué pasa', 'Enlace que lo prueba']), JSON.stringify(sform.labels));
   check('Aviso de servidor: severity and English folded in "Más opciones"', sform.more && !/Gravedad|En inglés/.test(sform.labels.join()));
+  const zoomS = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+  check('Aviso de servidor: labels and hints readable (12px or more on screen)', sform.px * zoomS >= 12, String(sform.px * zoomS));
+  check('Aviso de servidor: the buttons fit in one row', sform.footRows === 1, String(sform.footRows));
   check('Aviso de servidor: no file paths or developer words', !/src\/|evidence|\.json|Havi Hub/.test(sform.text), (sform.text.match(/[^\n]*(src\/|evidence|\.json|Havi Hub)[^\n]*/) || [''])[0]);
   await page.screenshot({ path: path.join(out, `simple-propose-server-${LAYOUT}.png`) });
   await page.keyboard.press('Escape');
@@ -305,11 +327,14 @@ try {
     const row = sec.querySelector('.modreview-mod');
     return {
       lines: [...sec.querySelectorAll('.set-desc')].map((p) => p.innerText.trim()),
+      descPx: parseFloat(getComputedStyle(sec.querySelector('.set-desc')).fontSize),
       text: sec.innerText,
       rowButtons: [...row.querySelectorAll('button')].map((b) => (b.innerText.trim() || `[${b.getAttribute('aria-label') || b.getAttribute('data-tip')}]`)),
       serverButtons: [...sec.querySelectorAll('.modreview-mod')].filter((r) => /Ejemplo/.test(r.innerText)).flatMap((r) => [...r.querySelector('.modreview-head').querySelectorAll('button')].map((b) => (b.innerText.trim() || `[${b.getAttribute('aria-label')}]`))),
     };
   });
+  const zoomR = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+  check('Ajustes: descriptions readable (12.8px or more on screen)', review.descPx * zoomR >= 12.75, String(review.descPx * zoomR));
   check('Avisos en tu PC: one short line', review.lines.length === 1 && review.lines[0].length <= 160, JSON.stringify(review.lines.map((l) => l.length)));
   check('Avisos en tu PC: no file paths or developer words', !/src\/|evidence|\.json|Havi Hub/.test(review.text), (review.text.match(/[^\n]*(src\/|evidence|\.json|Havi Hub)[^\n]*/) || [''])[0]);
   check('Avisos en tu PC: copy and propose as small buttons with a tip', review.rowButtons.includes('[Copiar]') && review.rowButtons.includes('[Proponer en GitHub]'), JSON.stringify(review.rowButtons));

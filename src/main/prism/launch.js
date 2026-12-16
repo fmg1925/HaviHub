@@ -44,7 +44,7 @@ class Launcher {
   // app/bench.js); only Havi Hub's own code passes them, never the page
   async launch(id, { server, world, profile, offline, offlineName, extraEnv } = {}) {
     const ctx = this.ctxProvider();
-    if (!ctx) throw Object.assign(new UserError('La carpeta de datos de Havi Hub no está disponible.'), { code: 'NO_DATA' });
+    if (!ctx) throw Object.assign(new UserError('La carpeta de datos no está disponible.'), { code: 'NO_DATA' });
     if (this.running.has(id) || this.starting.has(id)) return { already: true };
     this.starting.add(id);
     this.emit('instance:running', { id, running: true, preparing: true });

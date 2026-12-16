@@ -3,4 +3,4 @@
 import { t } from './i18n.js';
 
 export const ACTIVITY_TEXT = () =>
-  t('Mientras juegas, Havi Hub anota qué archivos lee y escribe cada mod fuera del juego, a qué se conecta y qué programas inicia. Queda solo en tu PC; con eso se ven los mods y modpacks que hacen cosas raras, y puedes exportarlo para las listas de avisos. Cuesta muy poco y necesita Java 14 o más nuevo.');
+  t('Mientras juegas, anota qué archivos toca cada mod fuera del juego, a qué se conecta y qué programas abre, para ver los que hacen cosas raras. Queda en tu PC, casi no gasta y necesita Java 14 o más nuevo.');

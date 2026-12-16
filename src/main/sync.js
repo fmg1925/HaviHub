@@ -157,7 +157,7 @@ class SyncManager {
 
   storeRoot() {
     const ctx = this.ctxProvider();
-    if (!ctx) throw new UserError('La carpeta de datos de Havi Hub no está disponible.');
+    if (!ctx) throw new UserError('La carpeta de datos no está disponible.');
     return path.join(ctx.dataDir, 'synced');
   }
 

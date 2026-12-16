@@ -54,7 +54,7 @@ export default function ModReviewSection({ profileId = null }) {
   const propose = (m) =>
     act(`gh:${m.key}`, async () => {
       const entry = await call('modreview.entry', m.key);
-      const body = `${t('Avisos que Havi Hub detectó en mis partidas para {mod}. Falta la fuente de cada uno (evidence).', { mod: m.name })}\n\n\`\`\`json\n${entry}\n\`\`\`\n`;
+      const body = `${t('Avisos vistos en mis partidas para {mod}. Falta un enlace que pruebe cada uno.', { mod: m.name })}\n\n\`\`\`json\n${entry}\n\`\`\`\n`;
       const url = `${ISSUES}?${new URLSearchParams({ title: t('Avisos para {mod}', { mod: m.name }), body })}`;
       await call('app.openExternal', url);
       await call('modreview.setStatus', m.key, null, 'copied');

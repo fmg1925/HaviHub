@@ -55,7 +55,7 @@ function topics(app) {
         },
         {
           q: t('Un mod de CurseForge no se descarga'),
-          a: t('Algunos autores solo permiten descargar sus mods desde la página de CurseForge. En esos casos, Havi Hub abre esa página en una ventana y completa la instalación por ti. Si lo prefieres, también puedes descargarlo desde tu navegador.'),
+          a: t('Algunos autores solo permiten descargar sus mods desde CurseForge. En esos casos se abre su página en una ventana y la instalación se completa sola. También puedes descargarlo desde tu navegador.'),
         },
         {
           q: t('¿Por qué CurseForge pide una API key?'),
@@ -94,7 +94,7 @@ function topics(app) {
         },
         {
           q: t('¿De dónde salen las texturas y los sonidos de Minecraft?'),
-          a: t('Havi Hub no incluye archivos del juego: usa los del Minecraft instalado en tu PC. Si todavía no tienes ninguno, Havi Hub descarga el archivo del juego una sola vez desde Mojang.'),
+          a: t('No incluye archivos del juego: usa los del Minecraft instalado en tu PC. Si no tienes ninguno, se descargan una sola vez desde Mojang.'),
         },
       ],
     },
@@ -105,12 +105,12 @@ function topics(app) {
       items: [
         {
           q: t('¿Qué pasa al cerrar con la X o al jugar?'),
-          a: t('Havi Hub puede quedarse en la bandeja del sistema, junto al reloj. Después de un minuto ahí, libera su memoria para que el juego la aproveche, y vuelve a abrirse con un clic. Puedes elegir este comportamiento en Ajustes → Launcher.'),
+          a: t('Puede quedarse en la bandeja del sistema, junto al reloj. Tras un minuto ahí libera su memoria para el juego, y vuelve con un clic. Se elige en Ajustes → Launcher.'),
           go: { label: t('Ir a Ajustes del launcher'), icon: 'settings', run: settings('launcher') },
         },
         {
           q: t('¿Qué son los temas festivos?'),
-          a: t('En Halloween, Navidad y Año Nuevo, Havi Hub se decora solo con bloques y sonidos de Minecraft. Si prefieres no verlos, puedes desactivarlos en Ajustes → Temas.'),
+          a: t('En Halloween, Navidad y Año Nuevo se decora solo con bloques y sonidos de Minecraft. Se desactiva en Ajustes → Temas.'),
           go: { label: t('Ir a Temas'), icon: 'palette', run: settings('themes') },
         },
         {

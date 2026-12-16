@@ -77,9 +77,9 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false }
           </>
         ) : (
           <>
-            {relogin && expired ? <p>{t('Microsoft ya no renueva la sesión de {name} (por ejemplo, si cambiaste la contraseña o pasaron meses sin usarla), así que tiene que entrar una vez más. Usa la misma cuenta de siempre: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
-            {relogin && !expired ? <p>{t('Havi Hub ahora inicia sesión con su propia aplicación de Microsoft, así que {name} tiene que entrar una vez más. Usa la misma cuenta de siempre: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
-            <p>{t('Microsoft solo permite iniciar sesión en Minecraft desde aplicaciones aprobadas. Havi Hub usa para esto su motor de juego, que mostrará un momento su ventana de inicio de sesión.')}</p>
+            {relogin && expired ? <p>{t('Microsoft ya no renueva la sesión de {name} (por ejemplo, si cambiaste la contraseña o pasaron meses), así que tiene que entrar una vez más. Usa la misma cuenta: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
+            {relogin && !expired ? <p>{t('El inicio de sesión ahora usa una aplicación propia de Microsoft, así que {name} tiene que entrar una vez más. Usa la misma cuenta: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
+            <p>{t('Microsoft solo permite iniciar sesión en Minecraft desde aplicaciones aprobadas, así que se usa el motor del juego: verás un momento su ventana de inicio de sesión.')}</p>
             {error ? <div className="form-error">{error}</div> : null}
             <div className="row end">
               <Button variant="ghost" onClick={cancel}>

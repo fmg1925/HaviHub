@@ -210,7 +210,7 @@ function PrepareStep({ onDone }) {
   return (
     <>
       <h1 id="welcome-title">{t('Preparando Minecraft')}</h1>
-      <p className="welcome-lead">{t('Havi Hub descarga una sola vez los archivos del juego desde Mojang para mostrar sus imágenes, como su título y sus bloques.')}</p>
+      <p className="welcome-lead">{t('Los archivos del juego se descargan una sola vez desde Mojang para mostrar sus imágenes, como su título y sus bloques.')}</p>
       <div className="welcome-download">
         {failed ? (
           <>
@@ -306,7 +306,7 @@ function Welcome({ onDone, only = null }) {
           <SocialChoice value={socialChoice} onChange={setSocialChoice} />
         </div>
         <p className="welcome-note">
-          {t('Para mostrarlas, Havi Hub se conecta a YouTube, Twitch y Linktree, que reciben tu dirección IP como cualquier página que visitas.')} {t('Puedes cambiarlo cuando quieras en Ajustes → Privacidad.')}{' '}
+          {t('Para mostrarlas se conecta a YouTube, Twitch y Linktree, que reciben tu dirección IP como cualquier página que visitas.')} {t('Puedes cambiarlo cuando quieras en Ajustes → Privacidad.')}{' '}
           <button className="welcome-link" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
             {t('Ver la política de privacidad')}
           </button>

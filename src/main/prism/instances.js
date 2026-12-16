@@ -583,7 +583,7 @@ class Instances {
       lines.set(k, v);
       n++;
     }
-    if (n && !(await writeOptions(file, lines))) throw new UserError('El options.txt de este perfil es un enlace a otro archivo: Havi Hub no lo cambia');
+    if (n && !(await writeOptions(file, lines))) throw new UserError('El options.txt de este perfil es un enlace a otro archivo: no se cambia');
     return { changed: n };
   }
 

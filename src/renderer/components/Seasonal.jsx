@@ -969,7 +969,7 @@ export function ScareNotice() {
       const off = await app.confirm({
         title: t("Aviso: sustos en la semana de Halloween"),
         message: t(
-          "Del 25 de octubre al 1 de noviembre, Havi Hub puede dar un susto de vez en cuando: una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando. Si tienes epilepsia fotosensible, un problema del corazón, ansiedad, o simplemente no te gustan los sustos, desactívalos ahora. También se cambia después en Ajustes → Temas → Sustos ocultos.",
+          "Del 25 de octubre al 1 de noviembre puede haber algún susto de vez en cuando: una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando. Si tienes epilepsia fotosensible, un problema del corazón, ansiedad, o simplemente no te gustan los sustos, desactívalos ahora. También se cambia después en Ajustes → Temas → Sustos ocultos.",
         ),
         confirmLabel: t("Desactivar los sustos"),
         cancelLabel: t("Dejarlos activados"),

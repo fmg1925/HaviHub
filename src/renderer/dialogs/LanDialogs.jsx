@@ -178,7 +178,7 @@ export function LanReceiveDialog({ onResolve }) {
                   <small className="muted">
                     {[f.mc, f.loader].filter(Boolean).join(' · ')} · {formatSize(f.size)} · {t('desde {pc}', { pc: f.from && f.from !== f.address ? `${f.from} (${f.address})` : f.address })}
                   </small>
-                  {f.twin ? <small className="lan-twin">{t('Otro equipo anuncia un perfil igual: elige el que viene de la dirección que muestra el PC que lo comparte.')}</small> : null}
+                  {f.twin ? <small className="lan-twin">{t('Hay otro igual en tu red: elige el de la dirección que muestra el PC que lo comparte.')}</small> : null}
                 </div>
               </li>
             ))}

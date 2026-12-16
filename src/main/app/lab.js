@@ -193,8 +193,8 @@ class Lab {
   }
 
   async start(kind, id, opts = {}) {
-    if (session && !session.finished) throw new UserError('Havi Hub ya está probando algo en un perfil. Espera a que termine o detenlo.');
-    if (this.d.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes: Havi Hub necesita empezar el juego desde cero en cada prueba.');
+    if (session && !session.finished) throw new UserError('Ya hay una prueba en curso en un perfil. Espera a que termine o detenla.');
+    if (this.d.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes: cada prueba empieza el juego desde cero.');
     if (!['bisect', 'fpsCost', 'javaTune'].includes(kind)) throw new Error('unknown test');
     const inst = await this.d.instances.get(id);
     session = { kind, id, name: inst.name, startedAt: Date.now(), status: { phase: 'preparing' }, log: [], result: null, cancelled: false, finished: false };

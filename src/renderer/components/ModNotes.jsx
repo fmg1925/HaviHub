@@ -267,7 +267,7 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
     <Modal
       title={t('Proponer un aviso para {mod}', { mod: item.name })}
       icon="tag"
-      width={560}
+      width={720}
       onClose={() => onResolve(false)}
       footer={
         <>

@@ -60,7 +60,7 @@ export function JavaFields({ s }) {
         />
       </OverrideBlock>
       <OverrideBlock title={t('Instalación de Java')} enabled={bool('OverrideJavaLocation')} onToggle={(v) => set('OverrideJavaLocation', v)}>
-        <Field label={t('Elegir Java automáticamente')} hint={t('Havi Hub elige (y descarga si hace falta) la versión de Java correcta para cada versión de Minecraft')}>
+        <Field label={t('Elegir Java automáticamente')} hint={t('Se elige (y se descarga si hace falta) la Java correcta para cada versión de Minecraft')}>
           <Toggle checked={bool('AutomaticJava')} onChange={(v) => set('AutomaticJava', v)} disabled={!bool('OverrideJavaLocation')} />
         </Field>
         <div className="row">

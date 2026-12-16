@@ -145,7 +145,7 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
     <Modal
       title={t('Proponer un aviso para {server}', { server: name })}
       icon="tag"
-      width={560}
+      width={720}
       onClose={() => onResolve(false)}
       footer={
         <>
