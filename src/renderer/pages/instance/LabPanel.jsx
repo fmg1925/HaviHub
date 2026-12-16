@@ -140,14 +140,14 @@ export default function LabPanel({ instance, focus }) {
           {t('Empezar')}
         </Button>
       </div>
-      <div className="lab-option">
+      <div className={`lab-option ${focus === 'javaTune' ? 'focus' : ''}`}>
         <div>
           <b>{t('La mejor Java para este perfil')}</b>
           <p className="bench-note">
             {t('Prueba cada Java instalada y elige la que da menos tirones.')} <Help text={t('Prueba cada Java que acepta esta versión de Minecraft con varios recolectores de memoria (G1, ZGC, Shenandoah). Gana la de mejor 1% de FPS más bajos.')} />
           </p>
         </div>
-        <Button disabled={busy || other} onClick={() => start('javaTune', {})}>
+        <Button variant={focus === 'javaTune' ? 'primary' : 'secondary'} disabled={busy || other} onClick={() => start('javaTune', {})}>
           {t('Empezar')}
         </Button>
       </div>

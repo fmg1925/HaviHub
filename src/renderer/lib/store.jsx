@@ -7,6 +7,7 @@ import { activeSeason, seasonColorsOn } from '../../shared/seasons.js';
 import { setLanguage, t } from './i18n.js';
 import { ConfirmDialog, PromptDialog } from '../components/Modal.jsx';
 import ModpackKeysDialog from '../dialogs/ModpackKeysDialog.jsx';
+import CrashDoctorDialog from '../dialogs/CrashDoctorDialog.jsx';
 import { capturingInput } from './inputCapture.js';
 import { setQuiet } from './quiet.js';
 import { loadMcTextures, useMcTextures } from './mc-textures.js';
@@ -471,7 +472,13 @@ export function AppProvider({ children }) {
       const name = inst ? inst.name : id;
       if (crash) {
         navigate({ page: 'instance', id, tab: 'logs', logFile: crash.file });
-        toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000, action: inst && inst.loader ? { label: t('Buscar el mod culpable'), onClick: () => navigate({ page: 'instance', id, tab: 'bench', lab: 'bisect' }) } : undefined });
+        // the crash doctor says why in plain words, when it can tell (main/crashdoctor.js)
+        call('crash.diagnose', id, crash.file)
+          .catch(() => null)
+          .then((d) => {
+            if (d && inst) openDialog(CrashDoctorDialog, { instance: inst, diagnosis: d });
+            else toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000, action: inst && inst.loader ? { label: t('Buscar el mod culpable'), onClick: () => navigate({ page: 'instance', id, tab: 'bench', lab: 'bisect' }) } : undefined });
+          });
       } else if (failed) {
         // the engine's Java check said no (it says so only in its own console, kept closed)
         const text =
@@ -493,7 +500,7 @@ export function AppProvider({ children }) {
     };
     window.addEventListener('havihub:crashed', onCrash);
     return () => window.removeEventListener('havihub:crashed', onCrash);
-  }, [instances, navigate, toast]);
+  }, [instances, navigate, toast, openDialog]);
 
   const activeAccount = accounts.find((a) => a.active) || accounts[0] || null;
 

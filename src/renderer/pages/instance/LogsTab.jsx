@@ -16,6 +16,7 @@ import { call, on } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatSize, timeAgo } from '../../lib/format.js';
 import { diagnoseLog } from '../../../shared/logdiag.js';
+import CrashDoctorDialog from '../../dialogs/CrashDoctorDialog.jsx';
 
 const LINE_RE = /^(\[[^\]]*\])\s*(\[[^\]]*?\/(INFO|WARN|WARNING|ERROR|FATAL|DEBUG|TRACE)\])(:?)(.*)$/;
 const CHUNK = 250;
@@ -155,6 +156,21 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
 
   // common failures (missing dependency, wrong Java, out of memory) explained above the log
   const findings = useMemo(() => (text ? diagnoseLog(text) : []), [text]);
+  // a crash report: the crash doctor says why, and how to fix it (main/crashdoctor.js)
+  const [doctor, setDoctor] = useState(null);
+  // (in latest.log, only a cause it is sure of: a long log has harmless errors too)
+  const isCrashFile = !consoleMode && !launcherWhich && (/^crash-reports\//.test(current) || /^hs_err_pid\d+\.log$/i.test(current));
+  const askDoctor = isCrashFile || (!consoleMode && current === LATEST);
+  const loaded = text !== null;
+  useEffect(() => {
+    setDoctor(null);
+    if (!askDoctor || !loaded) return undefined;
+    let alive = true;
+    call('crash.diagnose', instance.id, current).then((d) => alive && setDoctor(d && (isCrashFile || d.kind !== 'suspect') ? d : null), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [instance.id, current, isCrashFile, askDoctor, loaded]);
   const upload = async () => {
     setUploading(true);
     try {
@@ -233,7 +249,24 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           ))}
         </Popover>
       </div>
-      {findings.length ? (
+      {doctor ? (
+        <div className="log-diagnosis doctor-banner" role="status">
+          <Icon name="wrench" size={20} />
+          <div className="log-diagnosis-list">
+            <p>
+              <strong>{t(doctor.title, doctor.vars)}</strong> {t(doctor.detail, doctor.vars)}
+            </p>
+          </div>
+          {doctor.actions.length ? (
+            <Button size="sm" variant="primary" icon="wrench" onClick={() => app.openDialog(CrashDoctorDialog, { instance, diagnosis: doctor })}>
+              {t('Cómo arreglarlo')}
+            </Button>
+          ) : null}
+          <Button size="sm" icon="upload" loading={uploading} disabled={!text} onClick={upload}>
+            {t('Subir a mclo.gs')}
+          </Button>
+        </div>
+      ) : findings.length ? (
         <div className="log-diagnosis" role="status">
           <Icon name="alert" size={20} />
           <div className="log-diagnosis-list">

@@ -25,7 +25,11 @@ const { emit } = require('../events');
 const { hideToTray } = require('../tray');
 const { minimizeWindow } = require('../window');
 const { repairInstance } = require('../repair');
-const { pickFiles, saveDialog, toBuffer } = require('../helpers');
+const { pickFiles, saveDialog, toBuffer, trash } = require('../helpers');
+const os = require('node:os');
+const crashdoctor = require('../../crashdoctor');
+const { IniFile } = require('../../util/ini');
+const { resolveRelInside, safeRelPath } = require('../../util/safepath');
 
 // Starting a profile: its account, then the engine. extraEnv: variables for
 // the game, only from Havi Hub's own code (a benchmark, app/bench.js)
@@ -80,7 +84,52 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
 // the game's folders the page may ask to open
 const OPEN_SUB = /^[a-z][a-z0-9_-]{0,31}$/i;
 
+// The crash doctor (crashdoctor.js): what it needs to know about a profile
+async function doctorFacts(id) {
+  const mods = ((await need('content').list(id, 'mods').catch(() => ({ items: [] }))).items || []).map((i) => ({ name: i.name, modId: i.modId, provides: i.provides, fileName: i.fileName, enabled: i.enabled, mtime: i.mtime }));
+  const own = await need('instances').getSettings(id).catch(() => ({}));
+  const global = state.ctx && state.ctx.dataDir ? await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg')).catch(() => null) : null;
+  const memoryMb = Number(String(own.OverrideMemory) === 'true' ? own.MaxMemAlloc : global ? global.get('MaxMemAlloc', '') : '') || 0;
+  return { mods, memoryMb, totalMemoryMb: Math.round(os.totalmem() / 1048576) };
+}
+
 const handlers = {
+  // why a game closed, in plain words (null when it can't tell)
+  'crash.diagnose': async (id, rel) => {
+    const inst = await need('instances').get(String(id || ''));
+    const text = await crashdoctor.readCrash(gameDirOf(inst.root), String(rel || ''));
+    return crashdoctor.diagnose(text, await doctorFacts(inst.id));
+  },
+  // the one-click fixes it offers (the others are a page away)
+  'crash.fix': async (id, action = {}) => {
+    const inst = await need('instances').get(String(id || ''));
+    if (need('launcher').isRunning(inst.id)) throw new UserError('Cierra el juego antes');
+    if (action.kind === 'disable') {
+      const items = (await need('content').list(inst.id, 'mods')).items || [];
+      const it = items.find((i) => i.fileName === action.fileName);
+      if (!it) throw new UserError('Ese mod ya no está en el perfil.');
+      if (it.enabled) await need('content').setEnabled(inst.id, 'mods', it.fileName, false);
+      return { done: 'disable', name: it.name };
+    }
+    if (action.kind === 'memory') {
+      const total = Math.round(os.totalmem() / 1048576);
+      const mb = Math.round(Number(action.mb));
+      if (!Number.isFinite(mb) || mb < 512 || mb > Math.max(1024, total * 0.85)) throw new UserError('Esa cantidad de memoria no se puede usar en este equipo.');
+      const own = await need('instances').getSettings(inst.id).catch(() => ({}));
+      const min = Math.min(Number(own.MinMemAlloc) || 512, mb);
+      await need('instances').setSettings(inst.id, { OverrideMemory: true, MaxMemAlloc: mb, MinMemAlloc: min });
+      return { done: 'memory', mb };
+    }
+    if (action.kind === 'trashConfig') {
+      const rel = safeRelPath(String(action.rel || ''));
+      if (!rel || !/^(config|defaultconfigs)\//.test(rel)) throw new UserError('Ese archivo no se puede quitar desde aquí.');
+      const file = await resolveRelInside(gameDirOf(inst.root), rel);
+      await trash(file);
+      return { done: 'trashConfig', rel };
+    }
+    throw new UserError('No se puede hacer eso desde aquí.');
+  },
+
   // ---- instances ----
   'instances.list': async () => need('instances').list(),
   'instances.get': async (id) => need('instances').get(id),

@@ -167,6 +167,75 @@
 .log-diagnosis .btn {
   flex: none;
 }
+.log-diagnosis.doctor-banner {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.log-diagnosis.doctor-banner .log-diagnosis-list {
+  flex-basis: 260px;
+}
+
+/* Crash doctor: why the game closed, in plain words, and the fix */
+.doctor {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface2));
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+}
+.doctor-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.doctor.memory .doctor-ico,
+.doctor.tooMuchMemory .doctor-ico,
+.doctor.java .doctor-ico,
+.doctor.config .doctor-ico,
+.doctor.suspect .doctor-ico {
+  color: var(--warning, #e0a63a);
+  background: color-mix(in srgb, var(--warning, #e0a63a) 16%, transparent);
+}
+.doctor-text {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.doctor-text h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.doctor-text p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+.doctor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.doctor-actions .btn {
+  max-width: 100%;
+}
+.doctor-actions .btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @keyframes log-diag-in {
   from {
     opacity: 0;

@@ -218,7 +218,22 @@ Los resultados se quedan en la computadora (en la carpeta `benchmarks` de los da
 
 ### Si el juego se cierra por un error
 
-Si el juego se cae, Havi Hub vuelve al frente, te avisa y abre el registro del perfil (la pestaña **Consola**, en **Logs guardados**) con el archivo que explica el error (el informe de error del juego, si lo hay). Ahí puedes subirlo con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
+Si el juego se cae, Havi Hub vuelve al frente y abre el registro del perfil (la pestaña **Consola**, en **Logs guardados**) con el archivo que explica el error (el informe de error del juego, si lo hay). Si entiende qué pasó, te lo dice en palabras simples en **Por qué se cerró**, con el arreglo a un clic cuando lo hay:
+
+| Qué pasó | Qué te ofrece |
+|---|---|
+| A un mod le falta otro | **Buscar** el que falta |
+| Un mod es para otra versión de Minecraft, o pide otra versión de otro mod | **Otra versión** de ese mod, o **Desactivarlo** |
+| Dos mods no funcionan juntos, o un mod está dos veces | **Desactivar** uno |
+| Un mod chocó con otro o con esta versión | **Otra versión** de ese mod, o **Desactivarlo** |
+| Al juego le faltó memoria | **Darle** más memoria (sin pasar de lo que tu equipo puede dar) |
+| Le diste más memoria de la que tu equipo tiene | **Darle** una cantidad que sí puede |
+| El perfil necesita otra Java | **Buscar la mejor Java** (en **Rendimiento**) |
+| Un archivo de ajustes de un mod está dañado | **Quitar el archivo** (va a la papelera; el mod crea uno nuevo) |
+| El driver de la tarjeta de video falta o falló | Qué instalar |
+| Una criatura o un bloque del mundo lo causa | **Desactivar** el mod que aparece en el error |
+
+Desactivar un mod no lo borra: vuelve a activarlo cuando quieras en **Contenido**. Lo mismo aparece arriba del informe, con **Cómo arreglarlo**. Si no logra entender el error, te avisa como siempre y puedes subir el informe con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
 
 Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**. Cuando la Java elegida no acepta una opción de los argumentos de Java (una de otra versión, como `-XX:+UseCompactObjectHeaders`, que es de Java 24 en adelante, en un perfil con Java 17), Havi Hub prueba esa Java con esos argumentos, quita la opción que rechaza de los argumentos de ese perfil (si eran los globales, el perfil pasa a tener los suyos, iguales pero sin ella; los de los demás perfiles no cambian) y te dice cuál quitó: vuelve a iniciarlo. Si un juego se queda abierto después de salir de él (algunos mods dejan Java funcionando sin ventana, y entonces el siguiente perfil no abre), Havi Hub lo cierra: al minuto, o a los 20 segundos si pulsas **Jugar** en otro perfil. Solo cierra los que ya escribieron en su registro que salían y llevan ese rato sin hacer nada; un juego abierto, aunque tengas dos a la vez, no se toca. La pestaña **Consola** del perfil, en **En vivo**, muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs guardados** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del equipo tapados, listos para subir con un clic.
 
@@ -765,7 +780,7 @@ La primera versión. Esto es todo lo que trae:
 |---|---|
 | **Java y memoria en una sola sección**: memoria (con el control o escribiendo los MB), Java, argumentos, comandos, variables de entorno, librerías nativas (GLFW y OpenAL, con su ruta), arreglos para versiones antiguas y, en Linux, GameMode, MangoHud, tarjeta gráfica dedicada y Zink. Cada perfil puede cambiar cualquiera de estos | Ajustes → Java y memoria; Opciones del perfil (punto 5) |
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
-| **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente y abre el registro del perfil con el archivo que explica el error; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
+| **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
 | **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |
 | **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 y se actualiza solo. Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
