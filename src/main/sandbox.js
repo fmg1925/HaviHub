@@ -1485,7 +1485,7 @@ main()
 // The names of the variables the game doesn't get: the person's keys and
 // passwords for other services (programs keep them in the environment), and
 // the ways to their desktop session and agents
-const SECRET_AWK = 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /TOKEN|SECRET|PASSW|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL|_AUTH($|_)|^AWS_|^AZURE_|^GOOGLE_APPLICATION|^GITHUB_|^GH_|^GITLAB_|^NPM_|^OPENAI|^ANTHROPIC|^CLAUDE|^HF_|^HUGGING|^BW_SESSION|^OP_SESSION|^VAULT_|^KUBECONFIG$|^DOCKER_|^SSH_|^GPG_|^GNUPGHOME$|^HAVIHUB_|^DBUS_|^SESSION_MANAGER$|^PIPEWIRE_REMOTE$/ && k ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print k } }';
+const SECRET_AWK = 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /TOKEN|SECRET|PASSW|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL|_AUTH($|_)|^AWS_|^AZURE_|^GOOGLE_APPLICATION|^GITHUB_|^GH_|^GITLAB_|^NPM_|^OPENAI|^HF_|^HUGGING|^BW_SESSION|^OP_SESSION|^VAULT_|^KUBECONFIG$|^DOCKER_|^SSH_|^GPG_|^GNUPGHOME$|^HAVIHUB_|^DBUS_|^SESSION_MANAGER$|^PIPEWIRE_REMOTE$/ && k ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print k } }';
 
 // Whether a variable Java reads its options from (JAVA_TOOL_OPTIONS...)
 // brings an agent: exits 1 if so. ok: Havi Hub's own performance meter
