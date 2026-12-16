@@ -329,7 +329,8 @@ function Shell() {
     <>
       {tree}
       <SafetyHost />
-      <WelcomeGate after={app.config && app.config.welcomeDone ? <Tour /> : null} />
+      {/* the tour waits for the welcome, if there is one; Ayuda → Ver el tutorial starts it at any time */}
+      <WelcomeGate after={<Tour />} />
     </>
   );
 }
