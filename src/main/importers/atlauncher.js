@@ -15,7 +15,8 @@ function candidates() {
   const h = home();
   if (process.platform === 'win32') {
     const appdata = process.env.APPDATA || path.join(h, 'AppData', 'Roaming');
-    list.push(path.join(appdata, 'ATLauncher'), path.join(h, 'ATLauncher'));
+    // (the installer puts it in AppData; the portable .exe, wherever it was opened)
+    list.push(path.join(appdata, 'ATLauncher'), path.join(h, 'ATLauncher'), ...['Desktop', 'Downloads', 'Documents'].map((d) => path.join(h, d, 'ATLauncher')));
   } else if (process.platform === 'darwin') {
     list.push(path.join(h, 'Library', 'Application Support', 'ATLauncher'));
   } else {

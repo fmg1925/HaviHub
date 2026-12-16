@@ -129,7 +129,8 @@ const openProfile = async () => {
     if (await group.count()) await group.first().click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).first().click();
   }
-  await page.locator(MR ? '.mr-tab' : '.tab', { hasText: /^Logs$/ }).first().click();
+  await page.locator(MR ? '.mr-tab' : '.tab', { hasText: /^Consola$/ }).first().click();
+  await page.locator('.log-views button', { hasText: 'Logs guardados' }).click();
   await page.waitForSelector('.log-line', { timeout: 15000 });
 };
 

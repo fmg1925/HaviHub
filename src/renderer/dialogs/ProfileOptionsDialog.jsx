@@ -73,7 +73,7 @@ function ProfileSandbox({ app, id, name }) {
     <div className="override on">
       <div className="override-head">
         <div>
-          <h4>{t('Aislar el juego del resto del PC')}</h4>
+          <h4>{t('Aislar el juego del resto del equipo')}</h4>
           <p className="muted small">{isolated ? t('Los mods de este perfil solo ven su propia carpeta y lo que permitas en Ajustes → Privacidad.') : t('Este perfil se abre sin aislamiento: sus mods tienen acceso a todo tu PC. Úsalo solo si un mod no funciona aislado y confías en él.')}</p>
         </div>
         <Toggle

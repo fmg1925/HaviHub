@@ -287,7 +287,7 @@ class EngineManager {
     this.isRunning = isRunning || (() => false);
     this.customExe = customExe || (() => '');
     this.stateFile = path.join(dir, 'engine.json');
-    this.state = { version: '', pending: '', latest: '', published: '', lastCheck: 0, previous: '', verified: '', skipVersion: '', rolledBack: null };
+    this.state = { version: '', pending: '', latest: '', published: '', lastCheck: 0, previous: '', verified: '', skipVersion: '', rolledBack: null, played: '', gameFails: 0 };
     this.checking = null;
     this.installing = null;
     this.progress = 0;
@@ -606,11 +606,52 @@ class EngineManager {
     return this.rollback(v, res);
   }
 
+  // A game that got going: the engine it ran on is known to work.
+  async gameStarted() {
+    const v = this.state.version;
+    if (this.customExe() || !v) return;
+    // after going back for this reason: the old engine works, so the newer one was the cause
+    const back = this.state.rolledBack;
+    const confirm = back && back.reason === 'game' && back.to === v && !back.confirmed;
+    if (this.state.played === v && !this.state.gameFails && !confirm) return;
+    this.state.played = v;
+    this.state.gameFails = 0;
+    if (confirm) this.state.rolledBack = { ...back, confirmed: true };
+    await this.save();
+  }
+
+  // A game that ended before it got going ('failed'). An engine that starts
+  // can still fail to start games (a changed command line or log, things the
+  // start check cannot see): when a just updated engine, that has never
+  // started a game, fails twice in a row and the one before it did start
+  // games, Havi Hub goes back to that one. If the old engine fails too, the
+  // engine was not the cause: the newer one may be installed again later.
+  async gameFailed() {
+    const v = this.state.version;
+    if (this.customExe() || !v || this.isRunning()) return null;
+    const back = this.state.rolledBack;
+    if (back && back.reason === 'game' && back.to === v && !back.confirmed && this.state.skipVersion === back.from) {
+      this.state.skipVersion = '';
+      await this.save();
+      return null;
+    }
+    if (this.state.played === v) return null;
+    const snap = await readJson(path.join(this.snapshotDir(), 'snapshot.json'), null);
+    const prev = snap && snap.version;
+    if (!prev || prev === v || (this.state.played && this.state.played !== prev)) return null;
+    this.state.gameFails = (this.state.gameFails || 0) + 1;
+    await this.save();
+    if (this.state.gameFails < 2) return null;
+    if (!(await this.checkVersion(prev, { probe: false })).ok) return null;
+    this.state.gameFails = 0;
+    return this.rollback(v, { reason: 'game' });
+  }
+
   async rollback(failed, res) {
     const snap = await readJson(path.join(this.snapshotDir(), 'snapshot.json'), null);
     const prev = (snap && snap.version) || this.state.previous;
     const usable = prev && prev !== failed && (await this.checkVersion(prev, { probe: false })).ok;
-    const why = res.reason === 'start' ? 'no arranca' : res.reason === 'corrupt' ? 'tiene archivos dañados' : 'no está completo';
+    const why = res.reason === 'game' ? 'no logra iniciar el juego' : res.reason === 'start' ? 'no arranca' : res.reason === 'corrupt' ? 'tiene archivos dañados' : 'no está completo';
     if (usable) {
       for (const f of (snap && snap.files) || []) {
         if (f.from === this.stateFile) continue;
@@ -623,7 +664,9 @@ class EngineManager {
       this.state.previous = '';
       this.state.verified = prev;
       // an engine that doesn't start isn't downloaded again until a newer one is out
-      this.state.skipVersion = res.reason === 'start' ? failed : '';
+      this.state.skipVersion = res.reason === 'start' || res.reason === 'game' ? failed : '';
+      // the old engine started games before
+      if (res.reason === 'game') this.state.played = prev;
       this.state.rolledBack = { from: failed, to: prev, reason: res.reason, at: Date.now() };
       await this.save();
       await fsp.rm(this.versionDir(failed), { recursive: true, force: true }).catch(() => {});

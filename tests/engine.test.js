@@ -389,6 +389,76 @@ test('engine update: snapshot, integrity check and rollback', { skip: process.pl
   await fsp.rm(base, { recursive: true, force: true });
 });
 
+// An engine that starts but cannot start games: back to the one that could
+test('engine update: games that never get going take it back to the engine before', { skip: process.platform === 'win32' }, async () => {
+  const { writeIntegrity } = require('../src/main/engine');
+  const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-engine-game-'));
+  const toasts = [];
+  const mk = () => new EngineManager({ dir: path.join(base, 'engine'), emit: (ev, x) => ev === 'toast' && toasts.push(x) });
+  const putVersion = async (v) => {
+    const dir = path.join(base, 'engine', 'versions', v);
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(path.join(dir, 'PrismLauncher'), `#!/bin/sh\nexit 0\n#${'x'.repeat(1100)}\n`, { mode: 0o755 });
+    await writeIntegrity(dir);
+  };
+  await putVersion('9.0');
+  const eng = await mk().load();
+  eng.state.version = '9.0';
+  await eng.gameStarted();
+  assert.equal(eng.state.played, '9.0');
+  // a failed start on an engine that played before changes nothing
+  assert.equal(await eng.gameFailed(), null);
+  assert.equal(eng.state.gameFails, 0);
+
+  // update to 9.1, which starts but never gets a game going
+  assert.equal(await eng.snapshot(), '9.0');
+  await putVersion('9.1');
+  eng.state.version = '9.1';
+  await eng.save();
+  assert.equal(await eng.gameFailed(), null, 'one failure can be anything (a download, Java)');
+  const rb = await (await mk().load()).gameFailed();
+  assert.deepEqual([rb.from, rb.to, rb.reason], ['9.1', '9.0', 'game']);
+  const after = await mk().load();
+  assert.equal(after.state.version, '9.0');
+  assert.equal(after.state.skipVersion, '9.1');
+  assert.ok(!fs.existsSync(path.join(base, 'engine', 'versions', '9.1')));
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].vars.why, 'no logra iniciar el juego');
+
+  // the old engine fails too: the engine was not the cause, 9.1 may come back
+  const again = await mk().load();
+  assert.equal(await again.gameFailed(), null);
+  assert.equal(again.state.skipVersion, '');
+  // (had the old engine started a game, 9.1 would have stayed skipped)
+  again.state.skipVersion = '9.1';
+  again.state.rolledBack = { ...again.state.rolledBack, confirmed: false };
+  await again.gameStarted();
+  assert.equal(again.state.rolledBack.confirmed, true);
+  await again.gameFailed();
+  assert.equal(again.state.skipVersion, '9.1');
+  after.state.skipVersion = '';
+  assert.equal(after.state.skipVersion, '');
+  assert.equal(after.state.version, '9.0');
+
+  // an engine that played once is not taken back by later failures
+  await putVersion('9.2');
+  assert.equal(await after.snapshot(), '9.0');
+  after.state.version = '9.2';
+  await after.gameStarted();
+  await after.gameFailed();
+  await after.gameFailed();
+  assert.equal(after.state.version, '9.2');
+
+  // nothing to go back to (a first install): nothing happens
+  const lone = path.join(base, 'lone');
+  const first = await new EngineManager({ dir: lone }).load();
+  first.state.version = '9.3';
+  await first.gameFailed();
+  assert.equal(await first.gameFailed(), null);
+  assert.equal(first.state.version, '9.3');
+  await fsp.rm(base, { recursive: true, force: true });
+});
+
 // Going back to the engine before an update must not lose an account added
 // (or a token renewed) since the snapshot: accounts.json is only restored when
 // the newer engine left it in a format the older one may not read.

@@ -70,9 +70,20 @@ function mcVersionIn(text) {
 
 // A game's version.json: the Minecraft version and the loader it starts
 async function fromVersionJson(file) {
+  let text;
+  try {
+    text = await fsp.readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+  return fromVersionText(text);
+}
+
+// The same, from the file's text (one read out of a .jar)
+function fromVersionText(text) {
   let j;
   try {
-    j = JSON.parse((await fsp.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+    j = JSON.parse(String(text).replace(/^\uFEFF/, ''));
   } catch {
     return null;
   }
@@ -93,4 +104,4 @@ function extraDirs(name) {
   return (process.env[name] || '').split(path.delimiter).filter(Boolean);
 }
 
-module.exports = { when, seconds, bareVersion, loaderFromName, loaderFromLibraries, mcVersionIn, fromVersionJson, readJson, home, extraDirs };
+module.exports = { when, seconds, bareVersion, loaderFromName, loaderFromLibraries, mcVersionIn, fromVersionJson, fromVersionText, readJson, home, extraDirs };

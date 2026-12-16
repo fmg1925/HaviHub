@@ -1,8 +1,13 @@
 // CurseForge-style tooltips. Any element with data-tip="text" shows one while
-// hovered (data-tip-pos: top | bottom | right | left, default top).
+// hovered (data-tip-pos: top | bottom | right | left, default top). Over a
+// wide element (a whole table cell, a long row) a tip above or below it
+// points at the mouse instead of the element's middle, so it shows up where
+// the person is looking.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const GAP = 10;
+// wider than this, a tip above or below follows the mouse across it
+const WIDE = 240;
 
 function place(rect, pos, w, h) {
   let x;
@@ -37,6 +42,10 @@ export default function TooltipLayer() {
   useEffect(() => {
     let timer = null;
     let current = null;
+    let mouseX = 0;
+    const move = (e) => {
+      mouseX = e.clientX;
+    };
     const hide = () => {
       clearTimeout(timer);
       current = null;
@@ -51,13 +60,19 @@ export default function TooltipLayer() {
       if (!el || !el.getAttribute('data-tip')) return;
       timer = setTimeout(() => {
         if (!el.isConnected) return;
-        setTip({ text: el.getAttribute('data-tip'), pos: el.getAttribute('data-tip-pos') || 'top', rect: el.getBoundingClientRect(), id: Date.now() });
+        const pos = el.getAttribute('data-tip-pos') || 'top';
+        let rect = el.getBoundingClientRect();
+        if ((pos === 'top' || pos === 'bottom') && rect.width > WIDE && mouseX >= rect.left && mouseX <= rect.right) {
+          rect = { left: mouseX, right: mouseX, width: 0, top: rect.top, bottom: rect.bottom, height: rect.height };
+        }
+        setTip({ text: el.getAttribute('data-tip'), pos, rect, id: Date.now() });
       }, 380);
     };
     const leaveWindow = (e) => {
       if (!e.relatedTarget) hide();
     };
     document.addEventListener('mouseover', over);
+    document.addEventListener('mousemove', move, { passive: true });
     document.addEventListener('mouseout', leaveWindow);
     document.addEventListener('mousedown', hide, true);
     document.addEventListener('keydown', hide, true);
@@ -66,6 +81,7 @@ export default function TooltipLayer() {
     return () => {
       clearTimeout(timer);
       document.removeEventListener('mouseover', over);
+      document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseout', leaveWindow);
       document.removeEventListener('mousedown', hide, true);
       document.removeEventListener('keydown', hide, true);

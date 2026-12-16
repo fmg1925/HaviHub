@@ -1,5 +1,6 @@
 // The logos of the launchers and sites Havi Hub works with, as their owners
-// publish them: Prism Launcher (CC BY-SA 4.0), CurseForge, Modrinth. Minecraft
+// publish them: Prism Launcher (CC BY-SA 4.0), CurseForge, Modrinth, and the
+// ones Havi Hub can also import from: ATLauncher, the FTB App, Technic. Minecraft
 // is shown as a grass block, drawn as the game's inventory draws it from the
 // game's own textures (lib/mc-textures.js); no image of Mojang's ships with the
 // app. The box stays empty while those are first looked for, and Havi Hub's
@@ -8,15 +9,18 @@
 import prismSvg from '../brands/prism.svg';
 import curseforgeSvg from '../brands/curseforge.svg';
 import modrinthSvg from '../brands/modrinth.svg';
+import atlauncherSvg from '../brands/atlauncher.svg';
+import ftbSvg from '../brands/ftb.svg';
+import technicSvg from '../brands/technic.svg';
 import { mcSettled, mcUrl, useMcTextures } from '../lib/mc-textures.js';
 import { symbolUrl } from '../lib/instance-icons.js';
 import { useTrimmed } from '../lib/trim.js';
 
-const SVG = { prism: prismSvg, curseforge: curseforgeSvg, modrinth: modrinthSvg };
+const SVG = { prism: prismSvg, curseforge: curseforgeSvg, modrinth: modrinthSvg, atlauncher: atlauncherSvg, ftb: ftbSvg, technic: technicSvg };
 // how much of the box each mark fills, so they look the same size side by side
-const FILL = { prism: 0.94, curseforge: 1, modrinth: 0.9 };
+const FILL = { prism: 0.94, curseforge: 1, modrinth: 0.9, atlauncher: 0.96, ftb: 0.96, technic: 0.86 };
 
-export const BRAND_NAMES = { prism: 'Prism Launcher', curseforge: 'CurseForge', modrinth: 'Modrinth', minecraft: 'Minecraft' };
+export const BRAND_NAMES = { prism: 'Prism Launcher', curseforge: 'CurseForge', modrinth: 'Modrinth', minecraft: 'Minecraft', atlauncher: 'ATLauncher', ftb: 'FTB App', technic: 'Technic' };
 
 function GrassBlock({ size, className, label }) {
   useMcTextures();

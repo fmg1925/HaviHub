@@ -140,14 +140,13 @@ export default function MrInstance() {
       <PackBackupNotice instance={instance} layout="modrinth" />
       <MrTabs
         tour="instance-tabs"
-        value={tab}
+        value={tab === 'logs' ? 'console' : tab}
         onChange={(v) => app.patchRoute({ tab: v })}
         tabs={[
           { value: 'content', label: t('Contenido'), icon: 'puzzle' },
           { value: 'worlds', label: t('Mundos'), icon: 'globe', count: worlds ? worlds.length : undefined },
-          { value: 'console', label: t('Consola'), icon: 'terminal' },
-          { value: 'logs', label: t('Logs'), icon: 'logs' },
           { value: 'screenshots', label: t('Capturas'), icon: 'image' },
+          { value: 'console', label: t('Consola'), icon: 'terminal' },
           { value: 'bench', label: t('Rendimiento'), icon: 'timer' },
           { value: 'history', label: t('Historial'), icon: 'history' },
           { value: 'safety', label: t('Seguridad'), icon: 'shield' },
@@ -156,8 +155,8 @@ export default function MrInstance() {
       <div className="mr-inst-body">
         {tab === 'content' ? <MrContent instance={instance} /> : null}
         {tab === 'worlds' ? <WorldsTab instance={instance} worlds={worlds} reload={loadWorlds} /> : null}
-        {tab === 'console' ? <LogsTab key="console" instance={instance} consoleMode /> : null}
-        {tab === 'logs' ? <LogsTab key="logs" instance={instance} file={route.logFile} /> : null}
+        {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
+        {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
         {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
         {tab === 'bench' ? <BenchTab instance={instance} lab={route.lab} /> : null}
         {tab === 'history' ? <HistoryTab instance={instance} /> : null}

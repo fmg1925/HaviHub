@@ -2,9 +2,11 @@
 // recent logs picker, live tail of latest.log, upload to mclo.gs.
 // Also Havi Hub's own log and the engine's (rel 'launcher:app',
 // 'launcher:engine'), for a game that did not even start.
-// consoleMode: the game's console instead (logs/havihub-console.log, see
-// main/prism/gameconsole.js): how the game was started, the engine's warnings
-// and errors and the game's own lines, live, for the last start.
+// One tab with two views, switched at the top: "En vivo", the game's console
+// (logs/havihub-console.log, see main/prism/gameconsole.js: how the game was
+// started, the engine's warnings and errors and the game's own lines, live,
+// for the last start), and "Logs guardados", the log files and crash reports
+// kept in the profile, chosen at the bottom.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { IconButton, Spinner, Checkbox, Button } from '../../components/ui.jsx';
@@ -56,9 +58,29 @@ function highlight(text, q) {
   return parts;
 }
 
-// file: the log to show first (a crash report after a crash)
-export default function LogsTab({ instance, file, consoleMode = false }) {
+// The two views, as a switch at the start of the toolbar. "En vivo" shows a
+// pulsing dot while the game is open.
+function ViewSwitch({ view, onView, live }) {
+  return (
+    <div className="log-views" role="tablist" aria-label={t('Qué ver')}>
+      <button type="button" role="tab" aria-selected={view === 'console'} className={view === 'console' ? 'on' : ''} onClick={() => onView('console')}>
+        {live ? <span className="live-dot" aria-hidden="true" /> : <Icon name="terminal" size={18} />}
+        {t('En vivo')}
+      </button>
+      <button type="button" role="tab" aria-selected={view === 'logs'} className={view === 'logs' ? 'on' : ''} onClick={() => onView('logs')}>
+        <Icon name="logs" size={18} />
+        {t('Logs guardados')}
+      </button>
+    </div>
+  );
+}
+
+// view: 'console' (live) or 'logs' (saved files); file: the log to show
+// first (a crash report after a crash)
+export default function LogsTab({ instance, file, view = 'console', onView = () => {} }) {
   const app = useApp();
+  const consoleMode = view !== 'logs';
+  const live = app.running && app.running.has && app.running.has(instance.id);
   const [files, setFiles] = useState([]);
   const [launcherFiles, setLauncherFiles] = useState([]);
   const [picked, setCurrent] = useState(file || LATEST);
@@ -154,6 +176,8 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
   return (
     <div className="logs-tab">
       <div className="logs-toolbar">
+        <ViewSwitch view={consoleMode ? 'console' : 'logs'} onView={onView} live={live} />
+        <span className="logs-toolbar-sep" aria-hidden="true" />
         <IconButton icon="lineNumbers" size={24} active={numbers} title={t('Números de línea')} onClick={() => setNumbers((v) => !v)} />
         <IconButton icon="wrap" size={24} active={wrap} title={t('Ajustar líneas')} onClick={() => setWrap((v) => !v)} />
         <IconButton icon="copy" size={22} title={t('Copiar todo')} onClick={() => call('app.copyText', text || '').then(() => app.toast(t('Log copiado'), { type: 'success' }))} />
@@ -242,6 +266,9 @@ export default function LogsTab({ instance, file, consoleMode = false }) {
             <Icon name="terminal" size={36} />
             <strong>{t('La consola está vacía')}</strong>
             <span>{t('Inicia el juego desde Havi Hub y aquí verás en vivo todo lo que pasa: cómo se inicia, los avisos y errores del motor y cada línea del juego.')}</span>
+            <Button size="sm" variant="secondary" icon="logs" onClick={() => onView('logs')}>
+              {t('Ver los logs guardados')}
+            </Button>
           </div>
         ) : !text ? (
           <div className="log-empty muted">{t('El log está vacío.')}</div>

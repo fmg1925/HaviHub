@@ -324,7 +324,7 @@ async function receive(key, code) {
         out.on('finish', () => (total && got !== total ? reject(new UserError('La descarga se cortó. Prueba de nuevo.')) : resolve()));
         res.pipe(out);
       });
-      req.on('timeout', () => req.destroy(new UserError('El otro equipo no responde. Comprueba que estáis en la misma red.')));
+      req.on('timeout', () => req.destroy(new UserError('El otro equipo no responde. Comprueba que ambos estén en la misma red.')));
       req.on('error', reject);
     });
   } catch (e) {

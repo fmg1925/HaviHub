@@ -120,7 +120,7 @@ perfil NUEVO C, instalado con el SHA-1 del original: { fromStore: true } -> JAR-
 
 ### 1.3 Media: lecturas que siguen enlaces sirven para sacar archivos privados
 
-El mismo patrón aparece en tres funciones nuevas o cambiadas. El proceso principal lee archivos de la carpeta del juego con `stat`, `readFile` o `readdir`, que siguen enlaces, y el resultado sale del PC.
+El mismo patrón aparece en tres funciones nuevas o cambiadas. El proceso principal lee archivos de la carpeta del juego con `stat`, `readFile` o `readdir`, que siguen enlaces, y el resultado sale del equipo.
 
 - **Exportar diagnóstico** (`diagnostics.js`: `readText`, `newest`). Lee `logs/latest.log`, `crash-reports/*.txt` y `hs_err_pid*.log`. Si un mod hace que `latest.log` apunte a `~/.ssh/id_ed25519`, o que la carpeta `crash-reports` apunte a `~/.ssh` o a `~/Documentos`, esos archivos entran en el ZIP pensado para adjuntar a un reporte. **Reproducido:** el ZIP incluyó `profiles/A/logs/latest.log` y `profiles/A/crash-reports/backup-clave.txt` con la clave. La redacción automática no cubre claves privadas.
 - **Visor de logs y subida a mclo.gs** (`prism/logs.js`). `list()` sí descarta los enlaces (`Dirent.isFile()`), pero `read(id, rel)` abre por defecto `logs/latest.log` y lo sigue. Lo que se muestra es lo que la pestaña Logs sube a mclo.gs, un servicio público, y su enlace va en el reporte de error (`shared/bugreport.js`, CONTRIBUTING.md).

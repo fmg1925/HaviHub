@@ -229,7 +229,8 @@ try {
     // the other tabs
     await page.locator('.mr-tab', { hasText: 'Mundos' }).click();
     await cap('05-worlds', 900);
-    await page.locator('.mr-tab', { hasText: /^Logs$/ }).click();
+    await page.locator('.mr-tab', { hasText: /^Consola$/ }).click();
+    await page.locator('.log-views button', { hasText: 'Logs guardados' }).click();
     await cap('05b-logs', 1200);
     await page.locator('.mr-tab', { hasText: 'Contenido' }).click();
     // kebab menu

@@ -18,6 +18,11 @@ function emit(channel, payloadIn) {
   if (channel === 'instance:running' && mcAssets && !mcAssets.lastKey) mcAssets.recheck().catch(() => {});
   // a benchmark run: how its game ended (a crash is a result too)
   if (channel === 'instance:running' && payload && payload.running === false) require('./bench').onGameEnded(payload);
+  // the engine: a game that got going, or one that never did (engine.js)
+  if (channel === 'instance:running' && payload && state.engine) {
+    if (payload.running && payload.preparing === false) state.engine.gameStarted().catch(() => {});
+    else if (payload.running === false && payload.failed) state.engine.gameFailed().catch((e) => console.error('engine game check', e));
+  }
   // a recorded game's activity (activity.js) into the profile's record
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.activity) {
     state.services.activity

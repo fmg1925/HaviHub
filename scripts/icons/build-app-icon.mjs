@@ -1,5 +1,6 @@
 // Builds the Havi Hub app icon: an orange voxel "H" (seen from the front, with
-// its top and right sides showing) on a night-blue tile with pixel stars.
+// its top and right sides showing) on a night-blue tile with pixel stars
+// (also in the small sizes, drawn on whole pixels).
 // Writes build/icon.svg, build/icon.png (512), build/icon.ico (16–256),
 // src/renderer/static/icon.png / icon.ico and src/renderer/lib/brand-mark.js
 // (the H alone, for the title bar). Needs Playwright's Chromium to rasterize.
@@ -104,6 +105,15 @@ function appIconSvg({ size = 512, small = false } = {}) {
     for (const [x, y, w, a] of STARS) s += `<rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#ffffff" fill-opacity="${a}"/>`;
     // one pixel sparkle
     s += '<path fill="#ffe7b0" fill-opacity=".9" d="M404 84h10v10h-10zM394 94h10v10h-10zM414 94h10v10h-10zM404 104h10v10h-10zM404 94h10v10h-10z"/>';
+  }
+  if (small) {
+    // a hint of the same night sky at 16–32 px: a few faint whole-pixel stars
+    // and one warm pixel for the sparkle, kept quiet so the H stays the focus
+    const u = 512 / size;
+    const px = (x, y, a, fill = '#ffffff') => `<rect x="${Math.round(x / u) * u}" y="${Math.round(y / u) * u}" width="${u}" height="${u}" fill="${fill}" fill-opacity="${a}"/>`;
+    s += px(448, 40, 0.75, '#ffe7b0');
+    s += px(48, 48, 0.4);
+    if (size >= 24) s += px(470, 250, 0.3);
   }
   s += `<ellipse cx="256" cy="${small ? 280 : 300}" rx="${small ? 230 : 210}" ry="${small ? 200 : 180}" fill="url(#glow)"/>`;
   // a soft shadow under the H

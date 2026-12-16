@@ -289,7 +289,7 @@ export default function SyncProfilesDialog({ onResolve }) {
                 </div>
               ))
             ) : (
-              <p className="muted small">{t('No hay más perfiles de CurseForge ni de Modrinth en este computador.')}</p>
+              <p className="muted small">{t('No hay más perfiles de CurseForge ni de Modrinth en este equipo.')}</p>
             )}
           </section>
           <p className="muted small sync-note">

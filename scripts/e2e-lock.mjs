@@ -56,7 +56,7 @@ for (const layout of ['curseforge', 'modrinth']) {
       if (await tab.count()) await tab.click();
       await page.waitForSelector('.mr-tr:not(.mr-th)');
       await page.evaluate(() => window.havihub.call('content.checkUpdates', '26.2 Vanilla', 'mods'));
-      await page.locator('.mr-tab', { hasText: /^Logs$/ }).click();
+      await page.locator('.mr-tab', { hasText: /^Consola$/ }).click();
       await page.locator('.mr-tab', { hasText: 'Contenido' }).click();
       row = () => page.locator('.mr-tr', { hasText: 'AppleSkin' });
       await page.waitForSelector('.mr-tr .mr-icon-btn.brand');

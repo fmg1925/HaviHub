@@ -127,7 +127,8 @@ try {
     await shot('07-worlds');
     await page.locator('.subtab', { hasText: 'Data Packs' }).click();
     await shot('07b-datapacks');
-    await page.locator('.tab', { hasText: 'Logs' }).click();
+    await page.locator('.tab', { hasText: /^Consola$/ }).click();
+    await page.locator('.log-views button', { hasText: 'Logs guardados' }).click();
     await page.waitForSelector('.log-line');
     await shot('08-logs');
     await page.locator('.recent-logs').click();

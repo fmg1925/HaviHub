@@ -48,7 +48,7 @@ try {
   const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
   await page.locator('.mr-navbtn[aria-label="Ajustes"]').click();
   await page.locator('.settings-item', { hasText: 'Privacidad' }).click();
-  const field = page.locator('.field', { hasText: 'Aislar el juego del resto del PC' }).first();
+  const field = page.locator('.field', { hasText: 'Aislar el juego del resto del equipo' }).first();
   const sw = field.locator('[role="switch"]');
   await sw.waitFor();
   check('A: on, although saved as off by an earlier version', (await sw.getAttribute('aria-checked')) === 'true');
@@ -83,7 +83,7 @@ try {
   await page.locator('.mr-icon-btn[aria-label="Opciones del perfil"]').click();
   await page.waitForSelector('.options-layout');
   await page.locator('.options-nav-item', { hasText: 'Al iniciar' }).click();
-  const row = page.locator('.override', { hasText: 'Aislar el juego del resto del PC' });
+  const row = page.locator('.override', { hasText: 'Aislar el juego del resto del equipo' });
   await row.waitFor();
   await row.locator('.override-head [role="switch"]').click();
   const pd = page.locator('.modal', { hasText: '¿Abrir este perfil sin aislamiento?' });

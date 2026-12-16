@@ -162,7 +162,7 @@ export default function BenchTab({ instance, lab }) {
         <section className="bench-card">
           <h3>
             <Icon name="zap" size={20} /> {t('Medir rendimiento')}
-            <Help text={t('Mide segundo a segundo y guarda también la Java, los mods, los ajustes de video y los datos de este PC. Todo queda en tu PC.')} />
+            <Help text={t('Mide segundo a segundo y guarda también la Java, los mods, los ajustes de video y los datos de este equipo. Todo queda en tu PC.')} />
           </h3>
           <p className="bench-text">{t('FPS, TPS, memoria y CPU, para comparar perfiles, Javas o equipos.')}</p>
           <Field label={t('Prueba')}>
@@ -181,7 +181,7 @@ export default function BenchTab({ instance, lab }) {
                 {t('Un mundo de prueba, siempre igual: la cámara vuela 60 s por la misma ruta y luego se borra.')}{' '}
                 <Help text={t('Misma semilla, de día y sin lluvia. La cámara vuela hacia el este en modo espectador generando terreno nuevo, y un corral con 150 animales da al servidor el mismo trabajo. Calienta 10 s y mide 60 s. Los mods que cambian la generación del mundo cambian también el terreno.')} />
               </p>
-              <p className="bench-note">{t('No toques el ratón ni el teclado ni cambies de ventana.')}</p>
+              <p className="bench-note">{t('No toques el mouse ni el teclado ni cambies de ventana.')}</p>
               <Checkbox checked={repeat} onChange={setRepeat} label={t('Repetir 3 veces y dar la media (unos 5 minutos)')} />
             </>
           ) : (
@@ -419,7 +419,7 @@ function Detail({ r }) {
     [t('Tick del mundo'), s.mspt ? `${num(s.mspt.avg, 2)} ms ${t('de media')} · p95 ${num(s.mspt.p95, 2)} · ${t('máx.')} ${num(s.mspt.max, 2)} · TPS ${num(s.tps && s.tps.avg, 2)} (${t('mín.')} ${num(s.tps && s.tps.min, 2)})` : t('Sin mundo de un jugador: solo FPS')],
     [t('Memoria'), s.heap ? `${s.heap.avg} MB ${t('de media')} · ${t('máx.')} ${s.heap.max} MB · ${t('asignada')} ${h.maxHeap ? `${Math.round(h.maxHeap / 1048576)} MB` : '?'}` : '—'],
     [t('Recolector'), s.gc ? `${(h.gc || []).join(', ')} · ${s.gc.count} ${t('pasadas')} (${num(s.gc.perMinute, 1)}/min) · ${s.gc.ms} ms (${num(s.gc.timePct, 2)}%)` : '—'],
-    ['CPU', s.cpu ? `${t('el juego')} ${num(s.cpu.avg)}% (${t('máx.')} ${num(s.cpu.max)}%) · ${t('todo el PC')} ${num(s.sysCpu && s.sysCpu.avg)}% · ${s.threads || '?'} ${t('hilos')}` : '—'],
+    ['CPU', s.cpu ? `${t('el juego')} ${num(s.cpu.avg)}% (${t('máx.')} ${num(s.cpu.max)}%) · ${t('todo el equipo')} ${num(s.sysCpu && s.sysCpu.avg)}% · ${s.threads || '?'} ${t('hilos')}` : '—'],
     ['Java', `${java(r)} · ${h['java.vm.name'] || ''} (${h['java.vm.vendor'] || ''})`],
     [t('Argumentos de Java'), (h.jvmArgs || []).join(' ') || '—'],
     [t('Juego'), `Minecraft ${(c.profile && c.profile.mcVersion) || '?'}${c.profile && c.profile.loader ? ` · ${c.profile.loader.id} ${c.profile.loader.version || ''}` : ''} · ${(c.mods || []).length} mods${c.shaders ? ` · shaders: ${c.shaders}` : ''}`],
@@ -427,7 +427,7 @@ function Detail({ r }) {
     [t('Ajustes'), Object.entries(c.options || {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || '—'],
     [t('Prueba'), `${scenarioName(r)}${r.scenario === 'standard' ? ` (v${r.scenarioVersion || 1}, ${t('semilla')} ${r.seed || '?'})` : ''}${r.repeat ? ` · ${t('Prueba {i} de {n}', { i: r.repeat.index, n: r.repeat.total })}` : ''}`],
     ...(r.end === 'crashed' ? [[t('Error'), `${t('Se cerró por un error')}${r.crash && r.crash.crash ? ` · ${r.crash.crash}` : ''}${r.crash && r.crash.code !== null && r.crash.code !== undefined ? ` · ${t('código')} ${r.crash.code}` : ''}`]] : []),
-    [t('Este PC'), [pc.cpu, pc.threads ? `${pc.threads} ${t('hilos')}` : '', pc.ramMB ? `${Math.round(pc.ramMB / 1024)} GB RAM` : '', ...gpu, h.glDriver ? `${t('controlador')} ${h.glDriver}` : '', pc.os].filter(Boolean).join(' · ')],
+    [t('Este equipo'), [pc.cpu, pc.threads ? `${pc.threads} ${t('hilos')}` : '', pc.ramMB ? `${Math.round(pc.ramMB / 1024)} GB RAM` : '', ...gpu, h.glDriver ? `${t('controlador')} ${h.glDriver}` : '', pc.os].filter(Boolean).join(' · ')],
   ];
   return (
     <div className="bench-detail-body">
@@ -580,7 +580,7 @@ function Compare({ runs, onClear }) {
           {text(t('Juego'), (r) => (r.context && r.context.profile ? `${r.context.profile.mcVersion} ${r.context.profile.loader ? `${r.context.profile.loader.id} ${r.context.profile.loader.version || ''}` : ''}` : ''))}
           {text('Shaders', (r) => (r.context && r.context.shaders) || '')}
           {text(t('Duración'), (r) => `${num(g(r).seconds)} s`)}
-          {text(t('Este PC'), (r) => (r.context && r.context.computer ? `${r.context.computer.cpu} · ${Math.round((r.context.computer.ramMB || 0) / 1024)} GB` : ''))}
+          {text(t('Este equipo'), (r) => (r.context && r.context.computer ? `${r.context.computer.cpu} · ${Math.round((r.context.computer.ramMB || 0) / 1024)} GB` : ''))}
           {optionKeys.map((k) => text(k, (r) => (r.context && r.context.options && r.context.options[k]) || ''))}
         </tbody>
       </table>

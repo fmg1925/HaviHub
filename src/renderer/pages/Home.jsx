@@ -150,7 +150,7 @@ export default function Home() {
             >
               <Icon name="shirt" size={28} />
               <strong>{t("Cambiar skin")}</strong>
-              <span className="muted">{t("Vista 3D con capas y élitros")}</span>
+              <span className="muted">{t("Con capas y élitros")}</span>
             </button>
             <button
               className="quick"

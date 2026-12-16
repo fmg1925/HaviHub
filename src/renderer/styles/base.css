@@ -491,6 +491,8 @@ img {
   border-bottom: 1px solid var(--border);
 }
 .top-tab {
+  flex: none;
+  white-space: nowrap;
   font-size: 22px;
   line-height: 30px;
   color: var(--text-muted);

@@ -42,7 +42,7 @@ const makeJar = (file, entries) =>
   });
 
 const PROFILE = '26.2 Vanilla';
-const PERMS = process.platform === 'win32' ? ['Micrófono', 'Cámara web'] : ['Micrófono', 'Cámara web', 'Dispositivos USB', 'Discos', 'Pantalla y portapapeles', 'Identidad del PC'];
+const PERMS = process.platform === 'win32' ? ['Micrófono', 'Cámara web'] : ['Micrófono', 'Cámara web', 'Dispositivos USB', 'Discos', 'Pantalla y portapapeles', 'Identidad del equipo'];
 
 async function run(layout) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-sandbox-perms-'));
@@ -103,7 +103,7 @@ async function run(layout) {
 
     await openProfile();
     await openOptions();
-    const block = page.locator('.override', { hasText: 'Aislar el juego del resto del PC' });
+    const block = page.locator('.override', { hasText: 'Aislar el juego del resto del equipo' });
     await block.locator('.sandbox-perm').first().waitFor();
     const rows = block.locator('.sandbox-perm');
     const titles = await rows.locator('.sandbox-perm-title strong').allInnerTexts();

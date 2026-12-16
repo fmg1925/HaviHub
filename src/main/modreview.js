@@ -424,7 +424,7 @@ class ModReview {
       const e = await this.entry(m.key);
       if (e && e.notes.length) mods.push(e);
     }
-    return { version: 1, about: 'Havi Hub: avisos sobre mods y modpacks anotados en este PC (en revisión, sin enviar).', mods };
+    return { version: 1, about: 'Havi Hub: avisos sobre mods y modpacks anotados en este equipo (en revisión, sin enviar).', mods };
   }
 
   // a mod's entry for Havi Hub's list (shared/mod-notes.json): the notes

@@ -39,7 +39,7 @@ const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse']);
 function crumbsFor(route, app) {
   const inst = route.instanceId || route.id ? app.instances.find((i) => i.id === (route.instanceId || route.id)) : null;
   const TYPE = { modpack: t('Modpacks'), mod: t('Mods'), resourcepack: t('Resource Packs'), shader: t('Shaders'), datapack: t('Data Packs'), world: t('Mundos') };
-  const TAB = { worlds: t('Mundos'), logs: t('Logs'), screenshots: t('Capturas'), bench: t('Rendimiento') };
+  const TAB = { worlds: t('Mundos'), console: t('Consola'), logs: t('Logs guardados'), screenshots: t('Capturas'), bench: t('Rendimiento') };
   switch (route.page) {
     case 'instance':
       return [{ label: t('Biblioteca'), to: { page: 'library' } }, { label: inst ? inst.name : route.id, to: { page: 'instance', id: route.id } }, ...(route.tab && TAB[route.tab] ? [{ label: TAB[route.tab] }] : [])];
@@ -233,9 +233,10 @@ function NavBar() {
       </div>
       <NavButton icon="compass" tour="discover" label={t('Descubrir')} active={page === 'discover'} onClick={() => navigate({ page: 'discover' })} />
       <NavButton icon="search" tour="browse" label={t('Explorar')} active={browsing} onClick={() => navigate({ page: 'browse', type: route.type && browsing ? route.type : 'modpack' })} />
-      <NavButton icon="shirt" tour="skins" label={t('Skins')} active={page === 'skins'} onClick={() => navigate({ page: 'skins' })} />
-      <NavButton icon="image" tour="screenshots" label={t('Capturas')} active={page === 'screenshots'} onClick={() => navigate({ page: 'screenshots' })} />
+      {/* the same order as the CurseForge layout's tabs */}
       <NavButton icon="server" tour="servers" label={t('Servidores')} active={page === 'servers'} onClick={() => navigate({ page: 'servers' })} />
+      <NavButton icon="image" tour="screenshots" label={t('Capturas')} active={page === 'screenshots'} onClick={() => navigate({ page: 'screenshots' })} />
+      <NavButton icon="shirt" tour="skins" label={t('Skins')} active={page === 'skins'} onClick={() => navigate({ page: 'skins' })} />
       {shownRecent.length ? <span className="mr-nav-sep" /> : null}
       {shownRecent.map((i) => (
         <QuickInstance key={i.id} inst={i} active={route.page === 'instance' && route.id === i.id} />

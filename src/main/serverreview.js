@@ -127,7 +127,7 @@ class ServerReview {
       const e = await this.entry(s.key);
       if (e && e.notes.length) servers.push(e);
     }
-    return { version: 1, about: 'Havi Hub: avisos sobre servidores anotados en este PC (sin enviar).', servers };
+    return { version: 1, about: 'Havi Hub: avisos sobre servidores anotados en este equipo (sin enviar).', servers };
   }
 }
 

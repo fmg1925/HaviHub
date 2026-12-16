@@ -45,7 +45,7 @@ export default function LabPanel({ instance, focus }) {
   const start = async (kind, opts) => {
     const ok = await app.confirm({
       title: KIND_NAME[kind](),
-      message: t('{name} se abrirá y cerrará varias veces solo. Puede tardar unos minutos: no toques el ratón ni el teclado. Al terminar, el perfil queda como estaba.', { name: instance.name }),
+      message: t('{name} se abrirá y cerrará varias veces solo. Puede tardar unos minutos: no toques el mouse ni el teclado. Al terminar, el perfil queda como estaba.', { name: instance.name }),
       confirmLabel: t('Empezar'),
     });
     if (!ok) return;

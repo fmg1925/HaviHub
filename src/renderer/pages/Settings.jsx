@@ -517,7 +517,7 @@ export default function Settings() {
               </Section>
               {/* the accounts' sessions, encrypted while no game is open (prism/accountvault.js) */}
               <Section title={t('Cuentas')} desc={t('Tus sesiones quedan cifradas mientras no juegas: una copia de la carpeta o un respaldo no las lleva.')}>
-                <Field label={t('Cifrar las sesiones')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este PC no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Al jugar se descifran y al cerrar el juego se vuelven a cifrar.')}>
+                <Field label={t('Cifrar las sesiones')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este equipo no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Al jugar se descifran y al cerrar el juego se vuelven a cifrar.')}>
                   <Toggle checked={config.privacy.sealAccounts !== false} onChange={(v) => cset({ privacy: { sealAccounts: v } })} />
                 </Field>
               </Section>
@@ -1261,7 +1261,7 @@ function ThemeSection({ app, config, cset }) {
       </Section>
       <SeasonsSection app={app} config={config} cset={cset} />
       <Section title={t('Paleta de colores')}>
-        <div className="row">
+        <div className="row wrap">
           <Button variant="secondary" icon="history" onClick={() => app.setConfigKey('palette', {}).then(() => cset(ownThemePatch(app)))}>
             {t('Restablecer al tema base')}
           </Button>
@@ -1496,7 +1496,7 @@ function SandboxSection({ app, config, cset }) {
           </span>
         </div>
       ) : null}
-      <Field label={t('Aislar el juego del resto del PC')} hint={on ? t('Activado: recomendado. Se aplica la próxima vez que abras un perfil.') : t('Desactivado: los mods tienen acceso a todo tu PC.')}>
+      <Field label={t('Aislar el juego del resto del equipo')} hint={on ? t('Activado: recomendado. Se aplica la próxima vez que abras un perfil.') : t('Desactivado: los mods tienen acceso a todo tu PC.')}>
         <Toggle checked={on} disabled={!supported} onChange={toggle} />
       </Field>
       {on ? (
@@ -1516,7 +1516,7 @@ function SandboxSection({ app, config, cset }) {
               options={['all', ...(platform === 'linux' || platform === 'win32' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
             />
           </Field>
-          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del PC: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>
+          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del equipo: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>
             <Toggle checked={sb.limits !== false} onChange={(v) => set({ limits: v })} />
           </Field>
           <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, paquetes de recursos o schematics desde ahí.')}>
@@ -1538,7 +1538,7 @@ function SandboxSection({ app, config, cset }) {
           ) : (
             <p className="muted small">{t('Ninguna. Agrega una si un mod necesita leer archivos fuera de su perfil.')}</p>
           )}
-          <div className="row">
+          <div className="row wrap">
             <Button variant="outline" onClick={() => add(false)}>
               {t('Agregar carpeta (solo lectura)')}
             </Button>
@@ -1599,7 +1599,7 @@ function DiagnosticsSection({ app }) {
       title={t('Información de diagnóstico')}
       desc={t('Guarda en un ZIP los logs del launcher, del motor y de tus últimas partidas, con datos de tu PC, para adjuntarlo a un reporte. Contraseñas, cuentas, correos e IPs van tapados.')}
     >
-      <div className="row">
+      <div className="row wrap">
         <Button
           variant="outline"
           icon="download"
@@ -1800,7 +1800,7 @@ function AccountsSection({ app }) {
             </div>
           ))}
         </div>
-        <div className="row">
+        <div className="row wrap">
           <Button variant="primary" icon="microsoft" onClick={() => app.openDialog(AddAccountDialog, {})}>
             {t('Agregar cuenta de Microsoft')}
           </Button>

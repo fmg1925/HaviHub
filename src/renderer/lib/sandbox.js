@@ -20,7 +20,7 @@ export function confirmSandboxOff(app, name) {
     `• ${t('Vaciar billeteras de criptomonedas y llevarse tus claves y documentos.')}`,
     `• ${t('Ver, cambiar o borrar tus archivos, fotos y los mundos de tus otros perfiles.')}`,
     `• ${t('Cifrar tus archivos para pedirte un rescate.')}`,
-    `• ${t('Instalar programas que se abren solos con el PC, como keyloggers o mineros de criptomonedas.')}`,
+    `• ${t('Instalar programas que se abren solos con el equipo, como keyloggers o mineros de criptomonedas.')}`,
     `• ${t('Infectar tus otros perfiles y launchers, para seguir ahí aunque borres el mod.')}`,
     '',
     t('Ya ha pasado: en 2023, mods infectados con fractureiser se propagaron así por CurseForge y robaron cuentas y contraseñas.'),
@@ -64,7 +64,7 @@ export function permInfo(perm) {
       risks: [
         t('Encender tu cámara y sacar fotos o grabar video sin avisarte (en algunas cámaras, sin que se prenda la luz).'),
         t('Enviar esas imágenes a internet: pueden usarse para extorsionarte o acosarte.'),
-        t('Ver tu cara, tu casa, quién está contigo y a qué hora estás frente al PC.'),
+        t('Ver tu cara, tu casa, quién está contigo y a qué hora estás frente a la computadora.'),
         t('Saber la marca, el modelo y el número de serie de tu cámara.'),
       ],
     },
@@ -105,9 +105,9 @@ export function permInfo(perm) {
     },
     identity: {
       icon: 'id',
-      label: t('Identidad del PC'),
+      label: t('Identidad del equipo'),
       desc: t('Para mods que piden la identidad del equipo (algunas licencias o anticheats).'),
-      title: t('¿Permitir la identidad del PC en este perfil?'),
+      title: t('¿Permitir la identidad del equipo en este perfil?'),
       risks: [
         t('Ver el modelo y el número de serie de tu PC y de su placa base, y la dirección MAC de tus tarjetas de red.'),
         t('Leer el ID de tu equipo, tu nombre de usuario y los demás usuarios del sistema.'),

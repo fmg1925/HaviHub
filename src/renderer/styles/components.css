@@ -458,6 +458,7 @@
   gap: 6px;
 }
 .tab {
+  white-space: nowrap;
   font-size: 20px;
   color: var(--text-muted);
   padding: 10px 20px 12px;
@@ -955,6 +956,7 @@ img.brand-logo {
   font-size: 17px;
   color: var(--text2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-hint {
   color: var(--text2);
@@ -973,6 +975,7 @@ img.brand-logo {
 }
 .field-row .field-control .slider {
   width: 460px;
+  max-width: 100%;
 }
 
 /* ---------------------------------------------------------------- client / server side */
@@ -1495,6 +1498,7 @@ img.brand-logo {
   opacity: calc(0.9 * var(--backdrop-opacity, 0.4));
 }
 .season-corner {
+  flex: none;
   margin-left: auto;
   align-self: flex-end;
   display: flex;
@@ -2606,6 +2610,11 @@ html[data-quiet] .sleigh-run {
   line-height: 1.5;
   color: var(--text2);
 }
+/* a step without a title lets its text take the title's place */
+.tour-head + p {
+  font-size: 15px;
+  color: var(--text);
+}
 .tour-foot {
   display: flex;
   align-items: center;
@@ -3116,4 +3125,11 @@ html[data-quiet] .sleigh-run {
   align-items: center;
   gap: 4px;
   align-self: flex-start;
+}
+
+/* a narrow window: the profile tabs need the room the season's decoration takes */
+@media (max-width: 1100px) {
+  .top-tabs .season-corner {
+    display: none;
+  }
 }

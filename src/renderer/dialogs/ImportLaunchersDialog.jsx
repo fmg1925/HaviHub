@@ -1,8 +1,9 @@
 // Import profiles from other launchers: CurseForge, Modrinth, Prism Launcher
 // (also PolyMC / MultiMC), ATLauncher, the FTB App and Technic. First pick
-// where from (one, two or all), then tick the profiles. The last three are
-// shown only when they are on this computer, or when the folder is looked for.
-import { useEffect, useMemo, useState } from 'react';
+// where from (one, two or all), then tick the profiles. The last three, used
+// by fewer people, wait folded under "Otros launchers": what was found of
+// them, and where to look for them, shows only once that is opened.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import Icon from '../components/Icon.jsx';
 import { Button, Checkbox, Spinner, Progress } from '../components/ui.jsx';
@@ -17,7 +18,6 @@ const KINDS = [
   { source: 'curseforge', name: 'CurseForge', icon: 'fire' },
   { source: 'modrinth', name: 'Modrinth', icon: 'package' },
   { source: 'prism', name: 'Prism Launcher', icon: 'prism' },
-  // (no logo of theirs ships with Havi Hub: a symbol stands in)
   { source: 'atlauncher', name: 'ATLauncher', icon: 'box', more: true },
   { source: 'ftb', name: 'FTB App', icon: 'anvil', more: true },
   { source: 'technic', name: 'Technic', icon: 'wrench', more: true },
@@ -31,6 +31,7 @@ const FOLDER_TITLE = {
   technic: () => t('Carpeta .technic de Technic'),
 };
 const keyOf = (s) => `${s.source}|${s.dir}`;
+const isMore = (source) => Boolean((KINDS.find((k) => k.source === source) || {}).more);
 const join = (list) => new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(list);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -54,12 +55,12 @@ function OptionTile({ icon, title, detail, on, onChange, tone = '' }) {
   );
 }
 
-function SourceCard({ s, on, onToggle, onPick }) {
+function SourceCard({ s, on, onToggle, onPick, compact = false }) {
   const kind = KINDS.find((k) => k.source === s.source);
   const usable = Boolean(s.dir) && !s.shared && !s.error;
   return (
-    <div className={`src-card src-${s.source} ${on ? 'on' : ''} ${usable ? '' : 'off'}`} onClick={() => (usable ? onToggle(!on) : onPick())}>
-      <span className="src-card-logo">{BRAND_NAMES[s.source] ? <BrandLogo brand={s.source} size={32} /> : <Icon name={kind.icon} size={26} />}</span>
+    <div className={`src-card src-${s.source} ${compact ? 'compact' : ''} ${on ? 'on' : ''} ${usable ? '' : 'off'}`} onClick={() => (usable ? onToggle(!on) : onPick())}>
+      <span className="src-card-logo">{BRAND_NAMES[s.source] ? <BrandLogo brand={s.source} size={compact ? 24 : 32} /> : <Icon name={kind.icon} size={compact ? 20 : 26} />}</span>
       <span className="src-card-main">
         <strong>{s.label || kind.name}</strong>
         <small>
@@ -102,6 +103,72 @@ function SourceCard({ s, on, onToggle, onPick }) {
   );
 }
 
+// ATLauncher, the FTB App and Technic, folded: their logos and, when some of
+// their profiles were found, how many. Opened, each one as a smaller card.
+function OtherLaunchers({ kinds, sources, picked, setPicked, pickFolder, open, setOpen }) {
+  const found = sources.filter((s) => s.dir && !s.error && s.count).reduce((n, s) => n + s.count, 0);
+  const chosen = sources.filter((s) => picked.has(keyOf(s))).length;
+  const box = useRef(null);
+  // opened: brought into view (the dialog scrolls when it is taller than the window)
+  useEffect(() => {
+    if (open && box.current) box.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [open]);
+  if (!kinds.length) return null;
+  return (
+    <div ref={box} className={`src-others ${open ? 'open' : ''}`}>
+      <button type="button" className="src-others-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="src-others-logos" aria-hidden="true">
+          {kinds.map((k) => (
+            <span key={k.source} className={`src-mini src-${k.source}`}>
+              <BrandLogo brand={k.source} size={15} title="" />
+            </span>
+          ))}
+        </span>
+        <span className="src-others-text">
+          <strong>{t('Otros launchers')}</strong>
+          <small>{join(kinds.map((k) => k.name))}</small>
+        </span>
+        {chosen ? (
+          <span className="src-others-badge on">{chosen === 1 ? t('1 elegido') : t('{n} elegidos', { n: chosen })}</span>
+        ) : found ? (
+          <span className="src-others-badge">{found === 1 ? t('1 perfil encontrado') : t('{n} perfiles encontrados', { n: found })}</span>
+        ) : null}
+        <Icon name="chevronDown" size={18} className="src-others-chev" />
+      </button>
+      {open ? (
+        <div className="src-others-body">
+          {sources.map((s) => (
+            <SourceCard
+              key={keyOf(s) || s.source}
+              s={s}
+              compact
+              on={picked.has(keyOf(s))}
+              onPick={() => pickFolder(s.source)}
+              onToggle={(v) =>
+                setPicked((ps) => {
+                  const n = new Set(ps);
+                  if (v) n.add(keyOf(s));
+                  else n.delete(keyOf(s));
+                  return n;
+                })
+              }
+            />
+          ))}
+          <div className="src-more quiet">
+            {kinds
+              .filter((k) => sources.some((s) => s.source === k.source && s.dir))
+              .map((k) => (
+                <button key={k.source} className="link-btn" onClick={() => pickFolder(k.source)}>
+                  {t('¿Tu {name} está en otra carpeta?', { name: k.name })}
+                </button>
+              ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ImportLaunchersDialog({ onResolve, only = null }) {
   const app = useApp();
   const [sources, setSources] = useState(null);
@@ -113,6 +180,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
   const [opts, setOpts] = useState({ groups: true, accounts: true, skins: true, globals: true, shared: true, move: false });
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
+  const [othersOpen, setOthersOpen] = useState(false);
   const task = app.tasks.find((x) => x.kind === 'import' && x.status === 'running');
   const kinds = only ? KINDS.filter((k) => only.includes(k.source)) : KINDS;
 
@@ -124,14 +192,14 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
           const found = k.source === 'prism' ? (d.prism || []).map((p) => ({ source: 'prism', dir: p.dataDir, label: p.label, count: p.count, shared: p.shared })) : (d[k.source] || []).map((x) => ({ source: k.source, dir: x.dir, label: k.name, count: x.count, error: x.error }));
           const legacy = k.source === 'prism' && app.config && app.config.legacyPrismDir;
           if (legacy && !found.some((f) => f.dir.toLowerCase() === legacy.toLowerCase())) found.unshift({ source: 'prism', dir: legacy, label: 'Prism Launcher', count: null });
-          // (a launcher that is less common shows only when it is here)
-          list.push(...(found.length ? found : k.more ? [] : [{ source: k.source, dir: '', label: k.name }]));
+          list.push(...(found.length ? found : [{ source: k.source, dir: '', label: k.name }]));
         }
         setSources(list);
-        setPicked(new Set(list.filter((s) => s.dir && !s.shared && !s.error && s.count).map(keyOf)));
+        // (what is folded under "Otros launchers" is ticked by the person)
+        setPicked(new Set(list.filter((s) => s.dir && !s.shared && !s.error && s.count && !isMore(s.source)).map(keyOf)));
       })
       .catch((e) => {
-        setSources(kinds.filter((k) => !k.more).map((k) => ({ source: k.source, dir: '', label: k.name })));
+        setSources(kinds.map((k) => ({ source: k.source, dir: '', label: k.name })));
         setError(e.message);
       });
   }, []);
@@ -144,6 +212,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
       const s = { source, dir: d.dataDir, label: KINDS.find((k) => k.source === source).name, count: d.instances.length };
       setSources((l) => [...l.filter((x) => !(x.source === source && !x.dir) && keyOf(x) !== keyOf(s)), s]);
       setPicked((ps) => new Set(ps).add(keyOf(s)));
+      if (isMore(source)) setOthersOpen(true);
       setLists((m) => ({ ...m, [keyOf(s)]: d }));
       setSelected((m) => ({ ...m, [keyOf(s)]: new Set(d.instances.filter((i) => !i.exists).map((i) => i.id)) }));
       setError('');
@@ -260,32 +329,37 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
             </div>
           ) : (
             <div className="src-cards">
-              {sources.map((s) => (
-                <SourceCard
-                  key={keyOf(s) || s.source}
-                  s={s}
-                  on={picked.has(keyOf(s))}
-                  onPick={() => pickFolder(s.source)}
-                  onToggle={(v) =>
-                    setPicked((ps) => {
-                      const n = new Set(ps);
-                      if (v) n.add(keyOf(s));
-                      else n.delete(keyOf(s));
-                      return n;
-                    })
-                  }
-                />
-              ))}
+              {sources
+                .filter((s) => !isMore(s.source))
+                .map((s) => (
+                  <SourceCard
+                    key={keyOf(s) || s.source}
+                    s={s}
+                    on={picked.has(keyOf(s))}
+                    onPick={() => pickFolder(s.source)}
+                    onToggle={(v) =>
+                      setPicked((ps) => {
+                        const n = new Set(ps);
+                        if (v) n.add(keyOf(s));
+                        else n.delete(keyOf(s));
+                        return n;
+                      })
+                    }
+                  />
+                ))}
             </div>
           )}
           {error ? <div className="form-error">{error}</div> : null}
           <div className="src-more">
-            {kinds.map((k) => (
-              <button key={k.source} className="link-btn" onClick={() => pickFolder(k.source)}>
-                {t('¿Tu {name} está en otra carpeta?', { name: k.name })}
-              </button>
-            ))}
+            {kinds
+              .filter((k) => !k.more)
+              .map((k) => (
+                <button key={k.source} className="link-btn" onClick={() => pickFolder(k.source)}>
+                  {t('¿Tu {name} está en otra carpeta?', { name: k.name })}
+                </button>
+              ))}
           </div>
+          {sources ? <OtherLaunchers kinds={kinds.filter((k) => k.more)} sources={sources.filter((s) => isMore(s.source))} picked={picked} setPicked={setPicked} pickFolder={pickFolder} open={othersOpen} setOpen={setOthersOpen} /> : null}
         </>
       ) : (
         <>

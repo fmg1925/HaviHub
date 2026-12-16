@@ -43,8 +43,7 @@ const STEPS = (layout, inst) =>
       open: 'account',
       targets: ['account', '.account-menu'],
       icon: 'users',
-      title: t('Tu cuenta y tu skin'),
-      text: t('Cambia de cuenta o agrega una. Tu skin, en 3D, en Skins.'),
+      text: t('Cambia de cuenta, agrega una nueva o cambia tu skin.'),
     },
     {
       id: 'layout',
@@ -236,7 +235,7 @@ export default function Tour() {
   const last = i === steps.length - 1;
 
   return createPortal(
-    <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div className="tour" role="dialog" aria-modal="true" aria-labelledby={step.title ? 'tour-title' : undefined} aria-label={step.title ? undefined : step.text}>
       {/* everything dimmed but the lit parts */}
       <svg className="tour-shade" width="100%" height="100%" aria-hidden="true">
         <defs>
@@ -262,7 +261,7 @@ export default function Tour() {
             {t('Saltar tutorial')}
           </button>
         </div>
-        <h3 id="tour-title">{step.title}</h3>
+        {step.title ? <h3 id="tour-title">{step.title}</h3> : null}
         <p>{step.text}</p>
         <div className="tour-foot">
           <span className="tour-dots" aria-hidden="true">

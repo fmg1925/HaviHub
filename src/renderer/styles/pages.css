@@ -989,13 +989,25 @@
 }
 .inst-tabs-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
+  column-gap: 12px;
+  row-gap: 8px;
   margin-top: 16px;
 }
 .add-content {
+  flex: none;
+  margin-left: auto;
   margin-bottom: 4px;
   font-weight: 400;
+}
+/* a narrower window: the profile's tabs closer together, so the button still fits beside them */
+@media (max-width: 1250px) {
+  .inst-tabs-row .tab {
+    padding: 10px 13px 12px;
+    font-size: 18px;
+  }
 }
 .instance-page .subtabs {
   margin-top: 24px;
@@ -1015,6 +1027,7 @@
 }
 .content-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-height: 56px;
@@ -2044,8 +2057,10 @@
 }
 .logs-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  row-gap: 8px;
   background: var(--surface);
   padding: 10px 14px;
   border-radius: 2px 2px 0 0;
@@ -2053,6 +2068,73 @@
 .logs-toolbar .icon-btn {
   width: 42px;
   height: 42px;
+}
+/* the two views of the tab: the live console and the saved logs */
+.log-views {
+  display: flex;
+  flex-shrink: 0;
+  height: 42px;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 3px;
+  background: var(--surface2);
+}
+.log-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text2);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.log-views button:hover {
+  color: var(--text);
+}
+.log-views button.on {
+  background: var(--surface3);
+  color: var(--text);
+}
+.log-views button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.live-dot {
+  width: 9px;
+  height: 9px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: #3fcf6b;
+  box-shadow: 0 0 0 0 rgba(63, 207, 107, 0.6);
+  animation: live-pulse 1.6s ease-out infinite;
+}
+@keyframes live-pulse {
+  70% {
+    box-shadow: 0 0 0 7px rgba(63, 207, 107, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(63, 207, 107, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+.logs-toolbar-sep {
+  width: 1px;
+  height: 26px;
+  margin: 0 8px;
+  flex-shrink: 0;
+  background: var(--border);
+}
+.console-empty .btn {
+  margin-top: 6px;
 }
 .log-search {
   display: flex;
@@ -2063,6 +2145,8 @@
   border-radius: 3px;
   padding: 0 8px 0 14px;
   width: 320px;
+  min-width: 190px;
+  flex: 0 1 320px;
   color: var(--text-muted);
   margin-right: 12px;
 }
@@ -3992,7 +4076,9 @@ body.col-resizing * {
   display: flex;
 }
 .keycap-btn {
-  min-width: 290px;
+  flex: 0 1 290px;
+  width: 290px;
+  min-width: 0;
   max-width: 290px;
   height: 46px;
   background: var(--surface2);
@@ -4970,6 +5056,168 @@ span.season-preset-state:not(.btn) {
 }
 .src-card-check {
   flex-shrink: 0;
+}
+/* ATLauncher, the FTB App and Technic: folded under "Otros launchers", a step
+   quieter than the three main ones (smaller, dimmer until pointed at) */
+.src-others {
+  border: 1.5px dashed var(--border);
+  border-radius: 4px;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+.src-others.open {
+  border-style: solid;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+.src-others-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  text-align: left;
+  color: var(--text2);
+  border-radius: 3px;
+  opacity: 0.78;
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+.src-others-head:hover,
+.src-others.open .src-others-head {
+  opacity: 1;
+}
+.src-others-head:hover {
+  background: color-mix(in srgb, var(--surface2) 60%, transparent);
+}
+.src-others-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* the three logos, overlapping a little, in the width of a main card's logo */
+.src-others-logos {
+  width: 52px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+.src-mini {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #16181c;
+  box-shadow: 0 0 0 2px var(--surface);
+  filter: grayscale(0.55);
+  transition: filter 0.2s ease;
+}
+.src-mini + .src-mini {
+  margin-left: -4px;
+}
+.src-others-head:hover .src-mini,
+.src-others.open .src-mini {
+  filter: none;
+}
+.src-others-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.src-others-text strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.src-others-text small {
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.src-others-badge {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--text2);
+  background: var(--surface2);
+}
+.src-others-badge.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.src-others-chev {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.25s ease;
+}
+.src-others.open .src-others-chev {
+  transform: rotate(180deg);
+}
+.src-others-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 12px 12px;
+  animation: src-others-in 0.22s ease-out;
+}
+@keyframes src-others-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .src-others-body {
+    animation: none;
+  }
+}
+.src-card.compact {
+  gap: 14px;
+  padding: 9px 12px;
+  border-width: 1px;
+}
+.src-card.compact:not(.on) {
+  opacity: 0.82;
+}
+.src-card.compact:hover {
+  opacity: 1;
+}
+.src-card.compact .src-card-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+}
+.src-card.compact .src-card-main strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.src-card.compact .src-card-main small {
+  font-size: 13px;
+}
+.src-card.compact .src-card-main .src-card-path {
+  font-size: 12px;
+}
+.src-atlauncher .src-card-logo,
+.src-mini.src-atlauncher {
+  background: #e4e8e5;
+}
+.src-ftb .src-card-logo,
+.src-technic .src-card-logo {
+  background: #16181c;
+}
+.src-more.quiet .link-btn {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.src-more.quiet .link-btn:hover {
+  color: var(--text2);
 }
 .src-more {
   display: flex;

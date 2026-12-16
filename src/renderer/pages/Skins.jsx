@@ -693,7 +693,7 @@ export default function Skins() {
           {webglError ? (
             <div className="skin-fallback">
               {fallbackFront ? <img src={fallbackFront} alt="" /> : null}
-              <p className="muted small">{t('Tu tarjeta gráfica no permitió abrir la vista 3D (WebGL). Se muestra una vista 2D; actualizar los drivers de video suele arreglarlo.')}</p>
+              <p className="muted small">{t('Tu tarjeta gráfica no permitió mostrar la vista animada (WebGL), así que se ve una imagen fija. Actualizar los drivers de video suele arreglarlo.')}</p>
             </div>
           ) : null}
         </div>

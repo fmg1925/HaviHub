@@ -14,7 +14,7 @@ Son 23 commits independientes sobre `b7ddee8`, más este documento. Cada mensaje
 
 | Commit | Qué arregla | Gravedad |
 |---|---|---|
-| `a14420a` | Un `.mrpack` con direcciones `file:` copiaba archivos del PC al importarse; en Windows, `file://servidor/…` filtra el hash NTLM. Ahora: solo HTTPS, todos los espejos en orden, sha512 | Media |
+| `a14420a` | Un `.mrpack` con direcciones `file:` copiaba archivos del equipo al importarse; en Windows, `file://servidor/…` filtra el hash NTLM. Ahora: solo HTTPS, todos los espejos en orden, sha512 | Media |
 | `b1e9107` | Un `.zip` de Prism importado traía comandos de inicio, `-javaagent`, `LD_PRELOAD`, Java propio, etc. sin mostrarlos: ahora se avisa y se elige | Baja-media |
 | `0384234` | `app.openPath` abría (o sea, ejecutaba) cualquier archivo; se quita `app.readFile`, que nada usaba; los iframes se comprueban por su dirección | Baja |
 | `3c0814f` | El motor instalaba cualquier versión nueva de Prism; ahora solo hasta `TESTED_VERSION` (11.1.1) | Robustez |

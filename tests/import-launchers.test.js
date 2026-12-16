@@ -227,3 +227,58 @@ test('detectAll finds them too, only in the folders given (tests)', async () => 
     process.env = env;
   }
 });
+
+test('FTB App: profiles moved elsewhere (instanceLocation) and the loader in .ftbapp/version.json', async () => {
+  const ftba = path.join(tmp, 'home-ftb', '.ftba');
+  const elsewhere = path.join(tmp, 'D', 'FTB Instances');
+  put(path.join(ftba, 'storage', 'settings.json'), { instanceLocation: elsewhere, theme: 'dark' });
+  put(path.join(elsewhere, 'c3d4', 'instance.json'), { uuid: 'c3d4', id: 100, versionId: 200, name: 'FTB Evolution', version: '1.0', mcVersion: '1.20.1', modLoader: '', totalPlayTime: 0 });
+  put(path.join(elsewhere, 'c3d4', '.ftbapp', 'version.json'), {
+    targets: [
+      { name: 'minecraft', version: '1.20.1', type: 'game' },
+      { name: 'neoforge', version: '47.1.106', type: 'modloader' },
+    ],
+  });
+  put(path.join(elsewhere, 'c3d4', 'mods', 'a.jar'), 'jar');
+  assert.equal(await ftb.resolveRoot(ftba), elsewhere, 'the folder the app was told to use');
+  const listed = await ftb.listProfiles(await ftb.resolveRoot(ftba));
+  assert.equal(listed.length, 1);
+  assert.deepEqual(listed[0].loader, { id: 'neoforge', version: '47.1.106' });
+  // older versions keep the settings in bin/
+  const old = path.join(tmp, 'home-ftb-old', '.ftba');
+  put(path.join(old, 'bin', 'settings.json'), { instanceLocation: elsewhere });
+  assert.equal(await ftb.resolveRoot(old), elsewhere);
+  // a location that is gone: the usual instances folder
+  const gone = path.join(tmp, 'home-ftb-gone', '.ftba');
+  put(path.join(gone, 'storage', 'settings.json'), { instanceLocation: path.join(tmp, 'nowhere') });
+  fs.mkdirSync(path.join(gone, 'instances'), { recursive: true });
+  assert.equal(await ftb.resolveRoot(gone), path.join(gone, 'instances'));
+});
+
+test('Technic: a moved launcher, packs in folders of their own, version.json only inside modpack.jar', async () => {
+  const { writeZip } = require('../src/main/util/zip');
+  const tech = path.join(tmp, 'tech2', '.technic');
+  const moved = path.join(tmp, 'tech2', 'Juegos', 'Technic');
+  put(path.join(tech, 'settings.json'), { directory: moved, buildStream: 'stable' });
+  const own = path.join(tmp, 'tech2', 'MisPacks', 'hexxit');
+  put(path.join(moved, 'installedPacks'), {
+    selected: 'hexxit',
+    installedPacks: {
+      hexxit: { name: 'hexxit', build: 'recommended', directory: own },
+      attack: { name: 'attack', build: 'recommended', directory: '%MODPACKS%\\attack-of-the-bteam' },
+      addpack: { name: 'addpack', build: 'recommended', directory: '%MODPACKS%\\addpack' },
+    },
+  });
+  put(path.join(own, 'bin', 'version.json'), { id: '1.5.2', libraries: [{ name: 'net.minecraftforge:minecraftforge:7.8.1.738' }] });
+  put(path.join(own, 'mods', 'x.jar'), 'jar');
+  const attackBin = path.join(moved, 'modpacks', 'attack-of-the-bteam', 'bin');
+  fs.mkdirSync(attackBin, { recursive: true });
+  await writeZip(path.join(attackBin, 'modpack.jar'), [
+    { name: 'version.json', buffer: Buffer.from(JSON.stringify({ id: '1.6.4-Forge9.11.1.1345', inheritsFrom: '1.6.4', libraries: [{ name: 'net.minecraftforge:minecraftforge:9.11.1.1345' }] })) },
+  ]);
+  assert.equal(await technic.resolveRoot(tech), moved, 'settings.json says where it went');
+  const listed = await technic.listProfiles(moved);
+  assert.deepEqual(listed.map((p) => p.id).sort(), ['attack', 'hexxit']);
+  assert.equal(listed.find((p) => p.id === 'hexxit').dir, own);
+  assert.equal(listed.find((p) => p.id === 'attack').mcVersion, '1.6.4', 'read from inside modpack.jar');
+});

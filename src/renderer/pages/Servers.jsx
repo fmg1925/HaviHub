@@ -140,7 +140,7 @@ function PingChip({ ping }) {
   if (ping.error) return <span className="ping-chip off">{t('Sin respuesta')}</span>;
   const level = ping.latency < 80 ? 'good' : ping.latency < 160 ? 'ok' : 'bad';
   return (
-    <span className={`ping-chip ${level}`} title={t('Latencia desde tu computador')}>
+    <span className={`ping-chip ${level}`} title={t('Latencia desde tu computadora')}>
       {ping.latency} ms
     </span>
   );

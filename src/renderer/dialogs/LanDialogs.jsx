@@ -80,12 +80,12 @@ export function LanShareDialog({ instance, onResolve }) {
       ) : (
         <div className="stack lan-share">
           <ol className="lan-steps">
-            <li>{t('En el otro PC, ve a Importar → «Desde la red local».')}</li>
+            <li>{t('En el otro equipo, ve a Importar → «Desde la red local».')}</li>
             <li>{t('Elige {name}.', { name: instance.name })}</li>
             <li>{t('Escribe este código:')}</li>
           </ol>
           <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
-          {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro PC, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
+          {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro equipo, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
           <p className="muted">
             {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
           </p>
@@ -167,7 +167,7 @@ export function LanReceiveDialog({ onResolve }) {
         {found === null ? (
           <Spinner />
         ) : !found.length ? (
-          <Empty icon="share" title={t('Buscando…')} text={t('En el otro PC: ⋮ en el perfil → «Compartir en la red local». Si no aparece, revisa que estéis en la misma red y el cortafuegos.')} />
+          <Empty icon="share" title={t('Buscando…')} text={t('En el otro equipo: ⋮ en el perfil → «Compartir en la red local». Si no aparece, revisa que ambos estén en la misma red y el cortafuegos.')} />
         ) : (
           <ul className="lan-list">
             {found.map((f) => (
@@ -178,7 +178,7 @@ export function LanReceiveDialog({ onResolve }) {
                   <small className="muted">
                     {[f.mc, f.loader].filter(Boolean).join(' · ')} · {formatSize(f.size)} · {t('desde {pc}', { pc: f.from && f.from !== f.address ? `${f.from} (${f.address})` : f.address })}
                   </small>
-                  {f.twin ? <small className="lan-twin">{t('Hay otro igual en tu red: elige el de la dirección que muestra el PC que lo comparte.')}</small> : null}
+                  {f.twin ? <small className="lan-twin">{t('Hay otro igual en tu red: elige el de la dirección que muestra el equipo que lo comparte.')}</small> : null}
                 </div>
               </li>
             ))}
@@ -186,7 +186,7 @@ export function LanReceiveDialog({ onResolve }) {
         )}
         {chosen ? (
           <label className="stack">
-            <span className="label">{t('Código del otro PC')}</span>
+            <span className="label">{t('Código del otro equipo')}</span>
             <Input value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
           </label>
         ) : null}

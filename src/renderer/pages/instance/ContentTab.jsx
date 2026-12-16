@@ -449,7 +449,10 @@ export default function ContentTab({ instance, kind, world, onCount }) {
       </div>
 
       {view === 'table' ? (
-        <div className={`ctable ${compact ? 'compact' : ''}`} style={{ '--cols': `56px minmax(260px, 2.4fr) ${cols.action ? '170px ' : ''}${cols.author ? 'minmax(120px, 1fr) ' : ''}${cols.env ? '150px ' : ''}140px 64px` }}>
+        <div
+          className={`ctable ${compact ? 'compact' : ''}`}
+          style={{ '--cols': `56px minmax(200px, 2.4fr) ${cols.action ? 'minmax(140px, 170px) ' : ''}${cols.author ? 'minmax(100px, 1fr) ' : ''}${cols.env ? 'minmax(130px, 150px) ' : ''}140px 64px` }}
+        >
           <div className="ctable-head">
             <span className="cell-check">
               <Checkbox checked={allSelected} indeterminate={!allSelected && selected.size > 0} onChange={(v) => setSelected(v ? new Set(visible.map((i) => i.fileName)) : new Set())} />

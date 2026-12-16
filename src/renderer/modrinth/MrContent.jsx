@@ -294,15 +294,13 @@ export default function MrContent({ instance }) {
         <button className={`mr-pill ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>
           {t('Todo')}
         </button>
-        {kinds.map((k) => (
+        {/* the same order as the CurseForge layout's tabs: Mods, Data Packs, Resource Packs, Shaders */}
+        {[...kinds.filter((k) => k === 'mods'), 'datapacks', ...kinds.filter((k) => k !== 'mods')].map((k) => (
           <button key={k} className={`mr-pill ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>
             {KIND_LABEL()[k]}
-            {counts[k] ? <span className="mr-pill-count">{counts[k]}</span> : null}
+            {k !== 'datapacks' && counts[k] ? <span className="mr-pill-count">{counts[k]}</span> : null}
           </button>
         ))}
-        <button className={`mr-pill ${filter === 'datapacks' ? 'on' : ''}`} onClick={() => setFilter('datapacks')}>
-          {KIND_LABEL().datapacks}
-        </button>
         <span className="mr-ct-sep" />
         <button ref={filterMenu.anchor} className={`mr-pill ghost ${state !== 'any' ? 'on' : ''}`} onClick={filterMenu.toggle}>
           <Icon name="plus" size={15} />
