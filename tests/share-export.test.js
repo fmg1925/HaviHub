@@ -1,0 +1,186 @@
+// "Compartir perfil" → "Otro launcher": the same choice of what goes
+// (mods, resource packs, shaders, settings, servers, worlds) for every
+// launcher's file, and Technic's pack with what starts its loader.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const http = require('../src/main/util/http');
+const mock = require('../scripts/mock-net.cjs');
+http.setFetch(mock.fetch);
+
+const share = require('../src/main/platforms/sharepack');
+const { PrismContext } = require('../src/main/prism/paths');
+const { AppConfig } = require('../src/main/appconfig');
+const { Instances } = require('../src/main/prism/instances');
+const { Modpacks } = require('../src/main/platforms/modpacks');
+const { TaskManager } = require('../src/main/tasks');
+const { setKeyProvider } = require('../src/main/platforms/curseforge');
+const zip = require('../src/main/util/zip');
+
+setKeyProvider(() => 'test-key');
+
+let tmp, data, ctx, modpacks, game;
+const ID = '26.2 Vanilla';
+
+test.before(async () => {
+  tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-share-'));
+  data = path.join(tmp, 'PrismLauncher');
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-fixtures.mjs'), data]);
+  ctx = new PrismContext(data, null);
+  const cfg = new AppConfig(path.join(tmp, 'ud'));
+  await cfg.load();
+  const instances = new Instances(ctx, cfg);
+  modpacks = new Modpacks({ ctxProvider: () => ctx, instances, tasks: new TaskManager(() => {}), appConfig: cfg, emit: () => {} });
+  game = path.join(data, 'instances', ID, 'minecraft');
+  // what a played profile also has: the game's settings and the mods' settings
+  fs.writeFileSync(path.join(game, 'options.txt'), 'lang:es_cl\n');
+  fs.mkdirSync(path.join(game, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'config', 'sodium-extra.json'), '{}');
+});
+
+test.after(() => fsp.rm(tmp, { recursive: true, force: true }));
+
+test('share: each path belongs to one part, and logs or backups never go', () => {
+  assert.equal(share.partOf('mods/a.jar'), 'mods');
+  assert.equal(share.partOf('resourcepacks/Dark UI/pack.mcmeta'), 'resourcepacks');
+  assert.equal(share.partOf('shaderpacks/x.zip'), 'shaderpacks');
+  assert.equal(share.partOf('saves/World/level.dat'), 'worlds');
+  assert.equal(share.partOf('options.txt'), 'options');
+  assert.equal(share.partOf('servers.dat'), 'servers');
+  assert.equal(share.partOf('config/x.json'), 'other');
+  for (const p of ['logs/latest.log', 'crash-reports/c.txt', 'screenshots/a.png', 'backups/w.zip', '.havihub/x', 'mods/a.jar.part']) assert.equal(share.partOf(p), null, p);
+});
+
+test('share: the choice leaves out files by name (on or off), parts, and worlds not picked', () => {
+  const out = share.excluder(share.normalizeChoice({ options: false, without: { mods: ['B.jar'] }, worlds: ['Mine'] }));
+  assert.equal(out('mods/a.jar'), false);
+  assert.equal(out('mods/b.jar'), true, 'by name, whatever the case');
+  assert.equal(out('mods/B.jar.disabled'), true, 'turned off too');
+  assert.equal(out('options.txt'), true);
+  assert.equal(out('servers.dat'), false);
+  assert.equal(out('saves', true), false, 'the folder stays when a world goes');
+  assert.equal(out('saves/Mine', true), false);
+  assert.equal(out('saves/Mine/level.dat'), false);
+  assert.equal(out('saves/Other', true), true);
+  assert.equal(out('logs', true), true);
+  const none = share.excluder(share.normalizeChoice({}));
+  assert.equal(none('saves', true), true, 'no worlds unless picked');
+  const all = share.excluder(share.normalizeChoice({ worlds: true }));
+  assert.equal(all('saves/Any/level.dat'), false);
+  assert.equal(share.normalizeChoice(null), null);
+});
+
+test('share: what the dialog lists of a profile', async () => {
+  const c = await share.contentsOf(game, { worldNames: new Map([['Creativo', 'Mundo creativo']]) });
+  assert.ok(c.mods.length >= 9, String(c.mods.length));
+  const off = c.mods.find((m) => /EnchantmentDescriptions/.test(m.fileName));
+  assert.equal(off.enabled, false, 'a mod turned off is listed as such');
+  assert.ok(!off.fileName.endsWith('.disabled'), 'by its own name');
+  assert.ok(c.mods.some((m) => m.name === 'Clumps'), 'named from its metadata');
+  assert.deepEqual(c.resourcepacks.map((r) => r.fileName).sort(), ['Dark UI', 'Soft Shadows Pack.zip']);
+  assert.deepEqual(c.worlds.map((w) => w.name).sort(), ['Hardcore', 'Hardcore - copia', 'Mundo creativo']);
+  assert.equal(c.options, true);
+  assert.equal(c.servers, true);
+  assert.ok(c.other >= 1, 'the config folder');
+});
+
+const choice = { options: false, servers: false, without: { mods: ['Clumps-fabric-26.2-26.2.1.jar', 'BadOptimizations-2.4.1-26.2-fabric.jar'], resourcepacks: ['Dark UI'] }, worlds: ['Creativo'] };
+
+test('share: a CurseForge (and FTB App) zip keeps to the choice', async () => {
+  const dest = path.join(tmp, 'cf.zip');
+  await modpacks.exportCurseZip(ID, dest, { name: 'Para FTB', choice, label: 'FTB App' });
+  const names = await zip.listEntries(dest);
+  const manifest = JSON.parse((await zip.readEntry(dest, 'manifest.json')).toString('utf8'));
+  assert.equal(manifest.name, 'Para FTB');
+  assert.ok(!manifest.files.some((f) => f.projectID === 256717), 'a CurseForge mod left out is not listed');
+  assert.ok(!names.some((n) => /BadOptimizations/.test(n)), 'a copied mod left out is not copied');
+  assert.ok(names.some((n) => /^overrides\/mods\/sodium-extra/.test(n)) || manifest.files.length > 0, 'the rest go');
+  assert.ok(!names.some((n) => n.startsWith('overrides/resourcepacks/Dark UI')), 'a pack left out');
+  assert.ok(names.includes('overrides/resourcepacks/Soft Shadows Pack.zip'));
+  assert.ok(names.some((n) => n.startsWith('overrides/saves/Creativo/')), 'the world picked');
+  assert.ok(!names.some((n) => n.startsWith('overrides/saves/Hardcore')), 'not the others');
+  assert.ok(!names.includes('overrides/options.txt'));
+  assert.ok(!names.includes('overrides/servers.dat'));
+  assert.ok(names.includes('overrides/config/sodium-extra.json'));
+  assert.ok(!names.some((n) => n.startsWith('overrides/logs/') || n.startsWith('overrides/screenshots/')));
+});
+
+test('share: a .mrpack (Modrinth, ATLauncher) can carry worlds now', async () => {
+  const dest = path.join(tmp, 'pack.mrpack');
+  await modpacks.exportMrpack(ID, dest, { name: 'Para ATLauncher', choice: { worlds: ['Hardcore'] } });
+  const names = await zip.listEntries(dest);
+  const index = JSON.parse((await zip.readEntry(dest, 'modrinth.index.json')).toString('utf8'));
+  assert.equal(index.name, 'Para ATLauncher');
+  assert.ok(names.some((n) => n.startsWith('overrides/saves/Hardcore/')));
+  assert.ok(!names.some((n) => n.startsWith('overrides/saves/Creativo')));
+  assert.ok(names.includes('overrides/options.txt'), 'the game settings go unless left out');
+  // without a choice, as before: no worlds
+  const plain = path.join(tmp, 'plain.mrpack');
+  await modpacks.exportMrpack(ID, plain, {});
+  assert.ok(!(await zip.listEntries(plain)).some((n) => n.startsWith('overrides/saves/')));
+});
+
+test('share: a Prism zip with a new name, without the mods left out nor their metadata', async () => {
+  const dest = path.join(tmp, 'prism.zip');
+  await modpacks.exportZip(ID, dest, { name: 'Copia para Juan', choice: { without: { mods: ['capes-1.5.11+26.2-fabric.jar'] } } });
+  const names = await zip.listEntries(dest);
+  assert.ok(!names.some((n) => /mods\/capes-/.test(n)), 'the mod');
+  assert.ok(!names.some((n) => /\.index\/capes\.pw\.toml$/.test(n)), 'and its metadata');
+  assert.ok(names.some((n) => /\.index\/clumps\.pw\.toml$/.test(n)), 'the others keep theirs');
+  assert.ok(!names.some((n) => /\/saves\//.test(n)), 'no worlds unless picked');
+  const cfg = (await zip.readEntry(dest, 'instance.cfg')).toString('utf8');
+  assert.match(cfg, /^name=Copia para Juan$/m);
+  // the profile itself keeps its name
+  assert.match(fs.readFileSync(path.join(data, 'instances', ID, 'instance.cfg'), 'utf8'), /^name=\[26\.2\] Vanilla$/m);
+});
+
+test('share: a Technic pack has the game folder at its top and Fabric in bin/version.json', async () => {
+  const dest = path.join(tmp, 'technic.zip');
+  await modpacks.exportTechnicZip(ID, dest, { choice: { worlds: ['Creativo'] } });
+  const names = await zip.listEntries(dest);
+  const v = JSON.parse((await zip.readEntry(dest, 'bin/version.json')).toString('utf8'));
+  assert.match(v.mainClass, /fabricmc/);
+  assert.equal(v.inheritsFrom, '26.2');
+  assert.ok(names.some((n) => n.startsWith('mods/fabric-api')), 'mods at the top, no overrides/');
+  assert.ok(!names.some((n) => n.startsWith('overrides/')));
+  assert.ok(!names.some((n) => n.endsWith('.pw.toml') || n.endsWith('.disabled')), 'no metadata, no mods turned off');
+  assert.ok(names.some((n) => n.startsWith('saves/Creativo/')));
+  assert.ok(names.includes('config/sodium-extra.json'));
+});
+
+test('share: Technic gets the Forge or NeoForge installer, the engine\'s own copy first', async () => {
+  const fake = { getJson: async () => assert.fail('no profile for Forge'), getBuffer: async (url) => Buffer.from(url) };
+  const forge = await share.technicBin({ mcVersion: '1.20.1', loader: { id: 'forge', version: '47.4.0' } }, { http: fake });
+  assert.equal(forge[0].name, 'bin/modpack.jar');
+  assert.equal(forge[0].buffer.toString(), 'https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.0/forge-1.20.1-47.4.0-installer.jar');
+  const old = await share.technicBin({ mcVersion: '1.12.2', loader: { id: 'forge', version: '14.23.5.2860' } }, { http: fake });
+  assert.match(old[0].buffer.toString(), /forge-1\.12\.2-14\.23\.5\.2860-universal\.jar$/);
+  const neo = await share.technicBin({ mcVersion: '1.21.1', loader: { id: 'neoforge', version: '21.1.200' } }, { http: fake });
+  assert.match(neo[0].buffer.toString(), /neoforged\/neoforge\/21\.1\.200\/neoforge-21\.1\.200-installer\.jar$/);
+  const local = path.join(tmp, 'installer.jar');
+  fs.writeFileSync(local, 'LOCAL');
+  const mine = await share.technicBin({ mcVersion: '1.20.1', loader: { id: 'forge', version: '47.4.0' } }, { http: fake, local });
+  assert.equal(mine[0].buffer.toString(), 'LOCAL');
+  assert.deepEqual(await share.technicBin({ mcVersion: '1.21.8', loader: null }, { http: fake }), [], 'vanilla needs no bin');
+  await assert.rejects(share.technicBin({ mcVersion: '1.12.2', loader: { id: 'liteloader', version: '1' } }, { http: fake }), (e) => e.code === 'TECHNIC_LOADER');
+  assert.deepEqual(share.forgeUrls({ id: 'forge', version: '../x' }, '1.20.1'), [], 'no odd versions in a web address');
+});
+
+test('share: without the loader online, Technic says so plainly', async () => {
+  const id = 'Survival 1.20.1';
+  const orig = http.getBuffer;
+  http.getBuffer = async () => {
+    throw Object.assign(new Error('offline'), { code: 'NETWORK' });
+  };
+  try {
+    await assert.rejects(modpacks.exportTechnicZip(id, path.join(tmp, 'off.zip'), {}), (e) => /No se pudo descargar lo que Technic necesita/.test(e.message));
+  } finally {
+    http.getBuffer = orig;
+  }
+});

@@ -35,7 +35,7 @@ const KEEP_POINTS = 40;
 const ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 const SHA1 = /^[0-9a-f]{40}$/;
 
-const REASONS = ['launch', 'manual', 'pack-update', 'update', 'restore', 'lab'];
+const REASONS = ['launch', 'manual', 'pack-update', 'update', 'restore', 'lab', 'version'];
 
 function newId(now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
@@ -212,14 +212,16 @@ class History {
     return this.serial(async () => {
       const inst = await this.locate(id);
       const files = await this.current(inst.gameDir);
+      const game = await readGame(inst.root);
       const list = await this.points(id);
       const last = list[list.length - 1];
-      if (last && !force && same(last.files, files)) return { point: last, created: false };
+      if (last && !force && same(last.files, files) && sameGame(last.game, game)) return { point: last, created: false };
       const kept = {};
       for (const [rel, [sha1, size]] of Object.entries(files)) {
         if (await this.keep(inst.gameDir, path.join(inst.gameDir, ...rel.split('/')), sha1).catch(() => false)) kept[rel] = [sha1, size];
       }
       const p = { version: 1, id: newId(), at: Date.now(), reason: REASONS.includes(reason) ? reason : 'manual', label: String(label || '').slice(0, 80), files: kept };
+      if (game) p.game = game;
       const dir = this.profileDir(id);
       await fsp.mkdir(dir, { recursive: true });
       const file = path.join(dir, `${p.id}.json`);
@@ -311,6 +313,10 @@ class History {
         if (ok) restored++;
         else missing.push(rel);
       }
+      // the Minecraft and loader it had (a point made after moving it to another version)
+      if (target.game && !sameGame(target.game, await readGame(inst.root))) {
+        if (await writeGame(inst.root, target.game).catch(() => false)) restored++;
+      }
       return { restored, missing };
     });
   }
@@ -400,6 +406,43 @@ class History {
     }
     return { bytes, files };
   }
+}
+
+// The profile's game: Minecraft and its loader, from the engine's
+// mmc-pack.json (its components: what a version change touches)
+const GAME_UID = /^(net\.minecraft|net\.fabricmc\.fabric-loader|org\.quiltmc\.quilt-loader|net\.minecraftforge|net\.neoforged|com\.mumfrey\.liteloader|net\.legacyfabric\.fabric-loader|net\.ornithemc\.ornithe-loader)$/;
+async function readGame(root) {
+  if (!root) return null;
+  try {
+    const st = await fsp.lstat(path.join(root, 'mmc-pack.json'));
+    if (!st.isFile() || st.size > 256 * 1024) return null;
+    const pack = JSON.parse(await fsp.readFile(path.join(root, 'mmc-pack.json'), 'utf8'));
+    const comps = (Array.isArray(pack.components) ? pack.components : []).filter((c) => c && GAME_UID.test(String(c.uid || '')) && typeof c.version === 'string');
+    return comps.length ? { components: comps.map((c) => ({ uid: c.uid, version: c.version })) } : null;
+  } catch {
+    return null;
+  }
+}
+function sameGame(a, b) {
+  const key = (g) => (g && Array.isArray(g.components) ? g.components.map((c) => `${c.uid}@${c.version}`).sort().join('|') : '');
+  // a point from before points knew the game: the same as any
+  return !a || !b || key(a) === key(b);
+}
+// back to the point's Minecraft and loader: the other components (the ones
+// the engine works out from these) go, and the engine finds them again
+async function writeGame(root, game) {
+  const comps = (game && Array.isArray(game.components) ? game.components : []).filter((c) => c && GAME_UID.test(String(c.uid || '')) && typeof c.version === 'string' && c.version.length < 64);
+  if (!comps.some((c) => c.uid === 'net.minecraft')) return false;
+  const file = path.join(root, 'mmc-pack.json');
+  const st = await fsp.lstat(file).catch(() => null);
+  if (st && !st.isFile()) return false;
+  const pack = st ? JSON.parse(await fsp.readFile(file, 'utf8')) : { formatVersion: 1, components: [] };
+  const others = (Array.isArray(pack.components) ? pack.components : []).filter((c) => c && !GAME_UID.test(String(c.uid || '')) && !c.dependencyOnly);
+  pack.components = [...comps.map((c) => ({ uid: c.uid, version: c.version, ...(c.uid === 'net.minecraft' ? { important: true } : {}) })), ...others];
+  pack.formatVersion = 1;
+  await fsp.writeFile(`${file}.tmp`, JSON.stringify(pack, null, 4));
+  await fsp.rename(`${file}.tmp`, file);
+  return true;
 }
 
 function same(a, b) {

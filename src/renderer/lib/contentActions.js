@@ -7,6 +7,7 @@
 import { call } from './api.js';
 import { t } from './i18n.js';
 import { checkModPerms } from './sandboxPerms.js';
+import { namesList } from '../components/DepTag.jsx';
 
 // what Modrinth / CurseForge add about an item (content.enrich): author, icon, categories, env
 export const extraOf = (extra, i) => (i && i.meta ? extra[`${i.meta.provider}:${i.meta.projectId}`] || null : null);
@@ -30,6 +31,54 @@ function groups(list, { kind, world } = {}) {
   return [...out.values()];
 }
 
+// Resource packs and shaders can be in every profile at once (one copy on
+// disk: prism/sharedpacks.js)
+export const SHAREABLE = ['resourcepacks', 'shaderpacks'];
+
+// "Poner en todos los perfiles". Returns true when done.
+export async function shareEverywhere(app, instance, item, scope = {}) {
+  const kind = kindOf(item, scope.kind);
+  const total = await call('content.sharedCount').catch(() => 0);
+  const others = Math.max(0, total - 1);
+  const ok = await app.confirm({
+    title: t('Poner {name} en todos los perfiles', { name: item.name }),
+    message: others
+      ? others === 1
+        ? t('Se agrega a tu otro perfil y a los que crees después, sin ocupar espacio extra. Si un perfil ya lo tiene, no cambia.')
+        : t('Se agrega a tus otros {n} perfiles y a los que crees después, sin ocupar espacio extra. Si un perfil ya lo tiene, no cambia.', { n: others })
+      : t('Los perfiles que crees después lo tendrán también, sin ocupar espacio extra.'),
+    confirmLabel: t('Poner en todos'),
+  });
+  if (!ok) return false;
+  try {
+    const r = await call('content.shareAll', instance.id, kind, item.fileName);
+    app.toast(r.placed ? (r.placed === 1 ? t('Listo: {name} está en 1 perfil más.', { name: item.name }) : t('Listo: {name} está en {n} perfiles más.', { name: item.name, n: r.placed })) : t('Listo: tus perfiles nuevos también lo tendrán.'), { type: 'success' });
+    return true;
+  } catch (e) {
+    app.showError(e);
+    return false;
+  }
+}
+
+// "Dejar solo en este perfil": out of the others, to the trash
+export async function shareOnlyHere(app, instance, item) {
+  if (!item.shared) return false;
+  const ok = await app.confirm({
+    title: t('Dejar {name} solo en este perfil', { name: item.name }),
+    message: t('Se quita de los otros perfiles y va a la papelera, por si lo quieres de vuelta. Aquí se queda.'),
+    confirmLabel: t('Dejar solo aquí'),
+  });
+  if (!ok) return false;
+  try {
+    const r = await call('content.unshareAll', instance.id, item.shared.id);
+    app.toast(r.removed ? (r.removed === 1 ? t('Se quitó de 1 perfil.') : t('Se quitó de {n} perfiles.', { n: r.removed })) : t('Listo: ahora está solo en este perfil.'), { type: 'success' });
+    return true;
+  } catch (e) {
+    app.showError(e);
+    return false;
+  }
+}
+
 // Turns them on or off; an error is shown, the others still change
 export async function setEnabled(app, instance, list, enabled, scope = {}) {
   for (const g of groups(list, scope)) {
@@ -37,27 +86,59 @@ export async function setEnabled(app, instance, list, enabled, scope = {}) {
   }
 }
 
-// To the trash, once the person confirms; false when they didn't
+// To the trash, once the person confirms; false when they didn't. When a mod
+// other mods need is in the list, the question says which; afterwards, the
+// mods that came with the ones removed and that nothing needs anymore are
+// offered to go too.
 export async function removeItems(app, instance, list, scope = {}) {
   if (!list.length) return false;
+  const going = new Set(list.map((i) => i.name));
+  const needed = list.filter((i) => i.requiredBy && i.requiredBy.some((n) => !going.has(n)));
+  const users = [...new Set(needed.flatMap((i) => i.requiredBy.filter((n) => !going.has(n))))];
   const ok = await app.confirm({
     title: list.length === 1 ? t('Eliminar {name}', { name: list[0].name }) : t('Eliminar {n} elementos', { n: list.length }),
-    message: t('Se moverán a la papelera.'),
-    confirmLabel: t('Eliminar'),
+    message: needed.length
+      ? needed.length === 1
+        ? t('Sin {name}, estos mods pueden no abrir: {list}. Se moverá a la papelera.', { name: needed[0].name, list: namesList(users) })
+        : t('Sin estos, otros mods pueden no abrir: {list}. Se moverán a la papelera.', { list: namesList(users) })
+      : t('Se moverán a la papelera.'),
+    confirmLabel: needed.length ? t('Eliminar igual') : t('Eliminar'),
     danger: true,
   });
   if (!ok) return false;
+  const orphans = [];
   for (const g of groups(list, scope)) {
     try {
-      await call(
+      const r = await call(
         'content.remove',
         instance.id,
         g.kind,
         g.items.map((i) => i.fileName),
         g.opts,
       );
+      if (r && Array.isArray(r.orphans)) orphans.push(...r.orphans);
     } catch (e) {
       app.showError(e);
+    }
+  }
+  if (orphans.length) {
+    const more = await app.confirm({
+      title: orphans.length === 1 ? t('¿Quitar también {name}?', { name: orphans[0].name }) : t('¿Quitar también {n} dependencias?', { n: orphans.length }),
+      message:
+        orphans.length === 1
+          ? t('Se instaló sola para lo que quitaste y ya ningún mod la necesita.')
+          : t('{list}: se instalaron solas para lo que quitaste y ya ningún mod las necesita.', { list: namesList(orphans.map((o) => o.name)) }),
+      confirmLabel: t('Quitar'),
+      cancelLabel: t('Dejarlas'),
+    });
+    if (more) {
+      await call(
+        'content.remove',
+        instance.id,
+        'mods',
+        orphans.map((o) => o.fileName),
+        {},
+      ).catch((e) => app.showError(e));
     }
   }
   return true;

@@ -152,7 +152,7 @@ const DAY = 86400000;
 
 // mods for the 26.2 instance
 const MODS = [
-  { id: 'sodium-extra', name: 'Sodium Extra', ver: '0.9.4+mc26.2', authors: ['FlashyReese'], env: 'client', file: 'sodium-extra-fabric-0.9.4+mc26.2.jar', colors: [[250, 200, 40], [240, 120, 20]], shape: 'circle', meta: 'modrinth' },
+  { id: 'sodium-extra', name: 'Sodium Extra', ver: '0.9.4+mc26.2', authors: ['FlashyReese'], env: 'client', file: 'sodium-extra-fabric-0.9.4+mc26.2.jar', colors: [[250, 200, 40], [240, 120, 20]], shape: 'circle', meta: 'modrinth', depends: { fabricloader: '*', 'fabric-api': '*' } },
   { id: 'badoptimizations', name: 'BadOptimizations', ver: '2.4.1', authors: ['thosea'], env: 'client', file: 'BadOptimizations-2.4.1-26.2-fabric.jar', noIcon: true },
   { id: 'cloth-config', name: 'Cloth Config API', ver: '26.2.155', authors: ['shedaniel'], env: '*', file: 'cloth-config-26.2.155.jar', colors: [[170, 220, 60], [60, 150, 60]], shape: 'diamond', meta: 'modrinth' },
   { id: 'clumps', name: 'Clumps', ver: '26.2.1', authors: ['Jaredlll08'], env: '*', file: 'Clumps-fabric-26.2-26.2.1.jar', colors: [[230, 220, 60], [190, 170, 20]], shape: 'circle', meta: 'curseforge' },
@@ -167,7 +167,7 @@ const MODS = [
 async function makeMods(gameDir) {
   const modsDir = path.join(gameDir, 'mods');
   for (const m of MODS) {
-    const fmj = { schemaVersion: 1, id: m.id, version: m.ver, name: m.name, description: `${m.name} (fixture)`, authors: m.authors, environment: m.env, ...(m.noIcon ? {} : { icon: `assets/${m.id}/icon.png` }) };
+    const fmj = { schemaVersion: 1, id: m.id, version: m.ver, name: m.name, description: `${m.name} (fixture)`, authors: m.authors, environment: m.env, ...(m.depends ? { depends: m.depends } : {}), ...(m.noIcon ? {} : { icon: `assets/${m.id}/icon.png` }) };
     const entries = { 'fabric.mod.json': JSON.stringify(fmj, null, 2), 'META-INF/MANIFEST.MF': 'Manifest-Version: 1.0\n' };
     if (!m.noIcon) entries[`assets/${m.id}/icon.png`] = icon64(m.colors[0], m.colors[1], m.shape);
     await makeZip(path.join(modsDir, m.file + (m.disabled ? '.disabled' : '')), entries);

@@ -12,6 +12,7 @@ import { compatIssue, cmpVersion } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import CreateInstanceDialog from './CreateInstanceDialog.jsx';
 import { useLanShare } from './LanDialogs.jsx';
+import { SHARE_LAUNCHERS, LauncherPicker, ShareChoice, startChoice, choiceForExport } from './ShareParts.jsx';
 
 export function CloneDialog({ instance, onResolve }) {
   const app = useApp();
@@ -154,27 +155,49 @@ function ServerExport({ preview, chosen, onToggle, onReset }) {
 // local", straight to another computer on the same network with a code.
 export function ShareDialog({ instance, onResolve }) {
   const app = useApp();
-  const [format, setFormat] = useState('curseforge');
+  // "launcher" (a file for another launcher), "server" or "lan"
+  const [tab, setTab] = useState('launcher');
+  const [launcher, setLauncher] = useState('curseforge');
+  const spec = SHARE_LAUNCHERS.find((l) => l.id === launcher);
   const lan = useLanShare(instance, () => onResolve(null));
   // already being shared nearby: open on it, with its code in sight
   useEffect(() => {
-    if (lan.sharing) setFormat('lan');
+    if (lan.sharing) setTab('lan');
   }, [lan.sharing]);
   const [name, setName] = useState(instance.name);
   const [version, setVersion] = useState('1.0.0');
   const [author, setAuthor] = useState(app.activeAccount ? app.activeAccount.name : '');
   const [summary, setSummary] = useState('');
-  const [includeWorlds, setIncludeWorlds] = useState(false);
   const [busy, setBusy] = useState(false);
+  // what of the profile goes
+  const [contents, setContents] = useState(null);
+  const [choice, setChoice] = useState(startChoice);
+  useEffect(() => {
+    let alive = true;
+    call('instances.shareContents', instance.id).then(
+      (c) => alive && setContents(c),
+      () => alive && setContents({ mods: [], resourcepacks: [], shaderpacks: [], worlds: [], options: true, servers: true, other: 1 }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [instance.id]);
   // this PC's commands, Java and variables: left out of a Prism .zip unless checked
   const [personal, setPersonal] = useState([]);
   const [sharePersonal, setSharePersonal] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    call('instances.exportSettings', instance.id).then((list) => alive && setPersonal(list || []), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [instance.id]);
   // server: what goes to the server (asked once, when its tab opens)
   const [serverPv, setServerPv] = useState(null);
   const [serverMods, setServerMods] = useState(() => new Set());
   const recommended = (pv) => new Set(pv.mods.filter((m) => m.server).map((m) => m.fileName));
   useEffect(() => {
-    if (format !== 'server' || serverPv) return undefined;
+    if (tab !== 'server' || serverPv) return undefined;
     let alive = true;
     call('instances.serverPreview', instance.id).then(
       (pv) => {
@@ -187,7 +210,7 @@ export function ShareDialog({ instance, onResolve }) {
     return () => {
       alive = false;
     };
-  }, [format, instance.id, serverPv]);
+  }, [tab, instance.id, serverPv]);
   const toggleServerMod = (fileName, on) =>
     setServerMods((prev) => {
       const next = new Set(prev);
@@ -195,24 +218,13 @@ export function ShareDialog({ instance, onResolve }) {
       else next.delete(fileName);
       return next;
     });
-  useEffect(() => {
-    let alive = true;
-    if (format === 'zip') call('instances.exportSettings', instance.id).then((list) => alive && setPersonal(list || []), () => {});
-    return () => {
-      alive = false;
-    };
-  }, [format, instance.id]);
   const exportFile = async () => {
     setBusy(true);
     try {
       const opts =
-        format === 'mrpack'
-          ? { format, name, version, summary }
-          : format === 'curseforge'
-            ? { format, name, version, author, includeWorlds }
-            : format === 'server'
-              ? { format, mods: [...serverMods] }
-              : { format, includeWorlds, personalSettings: sharePersonal ? 'keep' : 'drop' };
+        tab === 'server'
+          ? { format: 'server', mods: [...serverMods] }
+          : { launcher, name, version, author, summary, choice: choiceForExport(choice, contents, launcher), personalSettings: sharePersonal ? 'keep' : 'drop' };
       const dest = await call('instances.export', instance.id, opts);
       if (dest) {
         app.toast(t('Exportado en {p}', { p: dest }), { type: 'success' });
@@ -223,22 +235,23 @@ export function ShareDialog({ instance, onResolve }) {
       setBusy(false);
     }
   };
+  const has = (f) => spec.fields.includes(f);
   return (
     <Modal
       title={t('Compartir perfil')}
       icon="share"
       className="share-dialog"
       onClose={() => onResolve(null)}
-      width={780}
+      width={820}
       footer={
-        format === 'lan' ? (
+        tab === 'lan' ? (
           lan.footer
         ) : (
           <>
             <Button variant="ghost" onClick={() => onResolve(null)}>
               {t('Cancelar')}
             </Button>
-            <Button variant="primary" icon="shareBox" loading={busy} disabled={format === 'server' && (!serverPv || Boolean(serverPv.error))} onClick={exportFile}>
+            <Button variant="primary" icon="shareBox" loading={busy} disabled={tab === 'server' ? !serverPv || Boolean(serverPv.error) : !contents} onClick={exportFile}>
               {t('Exportar')}
             </Button>
           </>
@@ -247,69 +260,63 @@ export function ShareDialog({ instance, onResolve }) {
     >
       <div className="stack">
         <Pills
-          value={format}
-          onChange={setFormat}
+          value={tab}
+          onChange={setTab}
           options={[
-            { value: 'curseforge', label: t('CurseForge (.zip)'), logo: 'curseforge' },
-            { value: 'mrpack', label: t('Modrinth (.mrpack)'), logo: 'modrinth' },
-            { value: 'zip', label: t('Prism (.zip)'), logo: 'prism' },
-            { value: 'server', label: t('Servidor (.zip)'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
+            { value: 'launcher', label: t('Otro launcher'), icon: 'shareBox', title: t('Un archivo que se abre en CurseForge, Modrinth, Prism, ATLauncher, FTB o Technic') },
+            { value: 'server', label: t('Servidor'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
             { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro equipo de tu red, con un código') },
           ]}
         />
-        {format === 'lan' ? (
+        {tab === 'lan' ? (
           lan.body
-        ) : format === 'curseforge' ? (
-          <>
-            <p className="muted">{t('El formato de la app de CurseForge: tus amigos lo abren con Importar → Archivo .zip en CurseForge, o en Havi Hub y Prism Launcher.')}</p>
-            <label className="label">{t('Nombre')}</label>
-            <Input value={name} maxLength={LIMITS.instanceName} counter onChange={(e) => setName(e.target.value)} />
-            <div className="row">
-              <span className="grow stack">
-                <label className="label">{t('Versión')}</label>
-                <Input value={version} maxLength={LIMITS.version} onChange={(e) => setVersion(e.target.value)} />
-              </span>
-              <span className="grow stack">
-                <label className="label">{t('Autor')}</label>
-                <Input value={author} maxLength={64} onChange={(e) => setAuthor(e.target.value)} />
-              </span>
-            </div>
-            <Checkbox checked={includeWorlds} onChange={setIncludeWorlds} label={t('Incluir mundos')} />
-            <p className="muted small">{t('Los mods, resource packs y shaders de CurseForge van como enlaces; el resto (configuración y archivos de otras fuentes) se copia dentro del .zip.')}</p>
-            <div className="info-box">
-              <Icon name="info" size={18} />
-              <span>{t('Los códigos de perfil de CurseForge solo los crea la app de CurseForge con tu cuenta y duran 7 días. Para compartir con código: importa este .zip en CurseForge y usa "Compartir perfil" ahí.')}</span>
-            </div>
-          </>
-        ) : format === 'server' ? (
+        ) : tab === 'server' ? (
           <>
             <p className="muted">{t('Lo que necesita un servidor para este perfil: los mods que también funcionan en el servidor y su configuración. Los mods solo de cliente (shaders, minimapas, menús…) se quedan fuera.')}</p>
             <ServerExport preview={serverPv} chosen={serverMods} onToggle={toggleServerMod} onReset={() => serverPv && serverPv.mods && setServerMods(recommended(serverPv))} />
           </>
-        ) : format === 'mrpack' ? (
-          <>
-            <p className="muted">{t('El formato de Modrinth: se abre en la app de Modrinth, Prism Launcher, Havi Hub y otros launchers.')}</p>
-            <label className="label">{t('Nombre')}</label>
-            <Input value={name} maxLength={LIMITS.instanceName} counter onChange={(e) => setName(e.target.value)} />
-            <label className="label">{t('Versión')}</label>
-            <Input value={version} maxLength={LIMITS.version} onChange={(e) => setVersion(e.target.value)} />
-            <label className="label">{t('Descripción (opcional)')}</label>
-            <Input value={summary} maxLength={LIMITS.summary} counter onChange={(e) => setSummary(e.target.value)} />
-            <p className="muted small">{t('Los mods descargados de Modrinth se incluyen como enlaces; el resto (configuración, mods de otras fuentes) se copia dentro del archivo.')}</p>
-          </>
         ) : (
           <>
-            <p className="muted">{t('Una copia completa del perfil para Prism Launcher o Havi Hub.')}</p>
-            <Checkbox checked={includeWorlds} onChange={setIncludeWorlds} label={t('Incluir mundos')} />
-            {personal.length ? (
-              <>
-                <Checkbox checked={sharePersonal} onChange={setSharePersonal} label={t('Incluir mis comandos y variables de entorno')} />
-                <p className="muted small">
-                  {t('Son de tu PC y pueden tener datos tuyos, como contraseñas o carpetas. Sin marcar, el perfil se comparte sin ellos: {list}.', { list: personal.map((p) => settingLabel(p.key)).join(', ') })}
-                </p>
-              </>
+            <LauncherPicker value={launcher} onChange={setLauncher} />
+            <div className="share-how">
+              <Icon name="info" size={18} />
+              <span>{spec.how()}</span>
+            </div>
+            {spec.fields.length ? (
+              <div className="share-fields">
+                <span className="share-field grow2">
+                  <label className="label">{t('Nombre')}</label>
+                  <Input value={name} maxLength={LIMITS.instanceName} onChange={(e) => setName(e.target.value)} />
+                </span>
+                {has('version') ? (
+                  <span className="share-field">
+                    <label className="label">{t('Versión')}</label>
+                    <Input value={version} maxLength={LIMITS.version} onChange={(e) => setVersion(e.target.value)} />
+                  </span>
+                ) : null}
+                {has('author') ? (
+                  <span className="share-field">
+                    <label className="label">{t('Autor')}</label>
+                    <Input value={author} maxLength={64} onChange={(e) => setAuthor(e.target.value)} />
+                  </span>
+                ) : null}
+                {has('summary') ? (
+                  <span className="share-field grow2">
+                    <label className="label">{t('Descripción (opcional)')}</label>
+                    <Input value={summary} maxLength={LIMITS.summary} onChange={(e) => setSummary(e.target.value)} />
+                  </span>
+                ) : null}
+              </div>
             ) : null}
-            <p className="muted small">{t('Incluye todo el perfil: mods, configuración y paquetes de recursos.')}</p>
+            <label className="label share-parts-label">{t('Qué incluir')}</label>
+            {contents ? (
+              <ShareChoice contents={contents} choice={choice} onChange={setChoice} launcher={launcher} personal={personal.map((x) => settingLabel(x.key))} sharePersonal={sharePersonal} onSharePersonal={setSharePersonal} />
+            ) : (
+              <div className="row server-loading">
+                <Spinner size={18} />
+                <span className="muted">{t('Revisando el perfil…')}</span>
+              </div>
+            )}
           </>
         )}
       </div>

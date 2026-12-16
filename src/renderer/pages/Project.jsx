@@ -105,6 +105,23 @@ export default function Project() {
   const body = useMemo(() => (p ? renderBody(p.body, p.bodyFormat) : ''), [p]);
   // a modpack's mods, with their notes (a quick look from the server)
   const contents = usePackContents(p && p.type === 'modpack' ? p : null);
+  // the same project on the other site: from the list it was opened from, or looked up
+  const [found, setFound] = useState(null);
+  const pSource = p ? p.source : '';
+  const pId = p ? p.id : '';
+  const alsoOn = Boolean(route.alsoOn);
+  useEffect(() => {
+    setFound(null);
+    if (!pId || alsoOn) return undefined;
+    let alive = true;
+    call('platforms.counterpart', pSource, pId)
+      .then((o) => alive && setFound(o))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pSource, pId, alsoOn]);
+  const other = route.alsoOn || found;
 
   if (error)
     return (
@@ -167,12 +184,8 @@ export default function Project() {
           </div>
           <div className="row wrap">
             <SourceBadge source={p.source} />
+            {other ? <SourceBadge source={other.source} onClick={() => app.navigate({ ...route, source: other.source, id: other.id, alsoOn: { source: p.source, id: p.id } })} /> : null}
             {p.type === 'mod' ? <EnvBadge env={p.env} /> : null}
-            {route.alsoOn ? (
-              <button className="also-on link" onClick={() => app.navigate({ ...route, source: route.alsoOn.source, id: route.alsoOn.id, alsoOn: { source: p.source, id: p.id } })}>
-                {t('Ver también en {s}', { s: route.alsoOn.source === 'curseforge' ? 'CurseForge' : 'Modrinth' })}
-              </button>
-            ) : null}
             {(p.categories || []).slice(0, 5).map((c) => (
               <span key={c} className="chip">
                 {c}

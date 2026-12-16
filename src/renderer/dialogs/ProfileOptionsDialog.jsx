@@ -14,6 +14,7 @@ import { LIMITS } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
 import GameOptions from './GameOptions.jsx';
+import VersionChangeDialog from './VersionChangeDialog.jsx';
 import { OverrideBlock, JavaFields, EnvFields, settingsHelpers } from '../components/LaunchSettings.jsx';
 
 const truthy = (v) => v === true || v === 'true';
@@ -191,13 +192,27 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const gameDirty = Object.keys(gamePatch).length > 0;
   const dirty = Object.keys(patch).length > 0 || versionChanged || gameDirty;
 
+  // another Minecraft or loader with mods: first what happens to each mod
+  const gameMoved = mc !== instance.mcVersion || loader !== (instance.loader ? instance.loader.id : 'vanilla');
   const save = async () => {
     setBusy(true);
     try {
+      let moved = null;
+      if (versionChanged && gameMoved && loader !== 'vanilla' && instance.loader) {
+        moved = await app.openDialog(VersionChangeDialog, { instance, mcVersion: mc, loader, loaderVersion });
+        if (!moved) {
+          setBusy(false);
+          return;
+        }
+      }
       if (gameDirty) await call('instances.setGameOptions', instance.id, gamePatch);
       if (Object.keys(patch).length) await call('instances.setSettings', instance.id, patch);
-      if (versionChanged) await call('instances.setVersion', instance.id, { mcVersion: mc, loader, loaderVersion });
-      app.toast(t('Opciones guardadas'), { type: 'success' });
+      if (versionChanged && !moved) await call('instances.setVersion', instance.id, { mcVersion: mc, loader, loaderVersion });
+      if (moved) {
+        const n = (moved.installed || []).length;
+        const off = (moved.disabled || []).length;
+        app.toast(off ? t('Listo: {n} mods actualizados, {off} desactivados', { n, off }) : t('Listo: {n} mods actualizados', { n }), { type: off ? 'warning' : 'success' });
+      } else app.toast(t('Opciones guardadas'), { type: 'success' });
       onResolve(true);
     } catch (e) {
       app.showError(e);
@@ -262,7 +277,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
             {section === 'version' ? (
               <>
-                <p className="muted">{t('Cambiar la versión puede romper mods o mundos. Haz un respaldo antes si no estás seguro.')}</p>
+                <p className="muted">{t('Antes de cambiar, ves qué pasa con cada mod.')}</p>
                 <Field label={t('Versión de Minecraft')}>
                   <Select value={mc} options={(versions.length ? versions : [{ version: mc }]).map((v) => ({ value: v.version, label: v.version }))} onChange={setMc} maxHeight={360} />
                 </Field>

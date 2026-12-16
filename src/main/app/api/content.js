@@ -3,11 +3,25 @@
 // and versions.
 const { shell } = require('electron');
 const fsp = require('node:fs/promises');
+const path = require('node:path');
+const autodeps = require('../../prism/deps');
+const folders = require('../../prism/folders');
+const shared = require('../../prism/sharedpacks');
+const state = require('../state');
+const { gameDirOf } = require('../../prism/instances');
 const { need } = require('../services');
 const { trash, pickFiles } = require('../helpers');
 
 const store = require('../../contentStore');
 const { tr } = require('../../../shared/usertext');
+
+const gameOf = async (id) => gameDirOf((await need('instances').get(id)).root);
+// where Prism keeps its data (the shared packs live next to the profiles)
+const dataRoot = () => state.ctx && state.ctx.dataDir;
+const allGames = async () => {
+  const l = await need('instances').list();
+  return (l.instances || l || []).filter((i) => i && i.root && !i.broken).map((i) => ({ id: i.id, gameDir: i.gameDir || gameDirOf(i.root) }));
+};
 
 const handlers = {
   // ---- shared content store (Ajustes → Launcher) ----
@@ -28,7 +42,32 @@ const handlers = {
   'modnotes.list': async () => need('modnotes').get(),
   // and about servers (pay to win, scams…), for the server lists
   'servernotes.list': async () => need('servernotes').get(),
-  'content.list': async (id, kind, opts) => need('content').list(id, kind, opts),
+  'content.list': async (id, kind, opts) => {
+    const root = dataRoot();
+    const isShared = root && shared.KINDS.includes(kind);
+    // a profile made after a pack was put in all of them gets it now
+    if (isShared) await shared.sync(root, { id, gameDir: await gameOf(id) }).catch((e) => console.error('shared packs', e.message));
+    const r = await need('content').list(id, kind, opts);
+    if (isShared) await shared.mark(root, id, kind, r.items).catch(() => {});
+    return r;
+  },
+  // "Poner en todos los perfiles": one copy, linked into every profile
+  'content.shareAll': async (id, kind, fileName) => {
+    const root = dataRoot();
+    if (!root) throw new Error('no data dir');
+    const item = ((await need('content').list(id, kind)).items || []).find((i) => i.fileName === fileName);
+    return shared.share(root, { kind, from: id, gameDir: await gameOf(id), fileName, name: item ? item.name : fileName }, await allGames());
+  },
+  // "Dejar solo en este perfil": out of the others (to the trash)
+  'content.unshareAll': async (id, packId) => {
+    const root = dataRoot();
+    if (!root) throw new Error('no data dir');
+    return shared.unshare(root, String(packId), await allGames(), trash, id);
+  },
+  'content.sharedCount': async () => {
+    const root = dataRoot();
+    return root ? (await allGames()).length : 0;
+  },
   // "provider:projectId" of what a profile has, including the files that came
   // without metadata (a modpack's), recognized by their hash (platforms/adopt.js)
   'content.installedKeys': async (id, kind, opts) => need('platforms').installedKeys(id, kind, { world: opts && typeof opts.world === 'string' ? opts.world : undefined }),
@@ -42,9 +81,30 @@ const handlers = {
     if (cache && locked) for (const f of [].concat(files)) delete cache.updates[f];
     return locked;
   },
+  // Returns the mods that came with another and that, after this, nothing
+  // needs (orphans), so the page can offer to remove them too
   'content.remove': async (id, kind, files, opts) => {
-    for (const f of [].concat(files)) await need('content').remove(id, kind, f, opts, trash);
+    const content = need('content');
+    const list = [].concat(files);
+    const unusedNow = async () => (kind === 'mods' ? (await content.list(id, kind, opts).catch(() => ({ items: [] }))).items : []);
+    const before = await unusedNow();
+    const gone = new Set(list.map((f) => String(f).toLowerCase()));
+    const wasUnused = new Set(before.filter((i) => i.unused).map((i) => i.fileName));
+    for (const f of list) await content.remove(id, kind, f, opts, trash);
+    // a pack that was in every profile: here it stays removed
+    if (dataRoot() && shared.KINDS.includes(kind)) await shared.forget(dataRoot(), id, kind, list).catch(() => {});
+    if (kind !== 'mods') return { orphans: [] };
+    const removed = before.filter((i) => gone.has(i.fileName.toLowerCase()));
+    if (removed.length) await autodeps.forgetAuto(path.dirname(path.dirname(removed[0].path)), removed.map(autodeps.keyOf)).catch(() => {});
+    const orphans = (await unusedNow()).filter((i) => i.unused && !wasUnused.has(i.fileName)).map((i) => ({ fileName: i.fileName, name: i.name, autoFor: i.autoFor }));
+    return { orphans };
   },
+  // Folders to sort what a profile has (prism/folders.js)
+  'content.folders': async (id, kind) => folders.forKind(await folders.read(await gameOf(id)), kind).folders,
+  'content.folderCreate': async (id, kind, name) => folders.create(await gameOf(id), kind, name),
+  'content.folderRename': async (id, folderId, name) => folders.rename(await gameOf(id), folderId, name),
+  'content.folderRemove': async (id, folderId) => folders.remove(await gameOf(id), folderId),
+  'content.moveToFolder': async (id, kind, keys, folderId) => folders.move(await gameOf(id), kind, [].concat(keys).map(String), folderId || null),
   'content.addFiles': async (id, kind, opts = {}) => {
     const exts = kind === 'mods' ? ['jar', 'zip', 'litemod'] : ['zip', 'jar'];
     const files = opts.paths || (await pickFiles({ multi: true, filters: [{ name: 'Archivos', extensions: exts }] }));

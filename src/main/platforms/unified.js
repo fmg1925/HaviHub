@@ -14,6 +14,7 @@ const { hashFile, hashFileMulti, curseFingerprint } = require('../util/hash');
 const { writeMetadata, readMetadata } = require('../prism/content');
 const { isPlainFileName, resolveInside } = require('../util/safepath');
 const { Worlds } = require('../prism/worlds');
+const autodeps = require('../prism/deps');
 
 const KIND_BY_TYPE = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks' };
 const { modLoadersFor, versionCompatible, typeAllowed, TYPE_OF_KIND } = require('../../shared/compat.js');
@@ -226,6 +227,30 @@ class Platforms {
     };
   }
 
+  // The same project on the other site (Modrinth ↔ CurseForge), for a page
+  // opened without it (from a profile, a link…): searched by its name and
+  // matched as the lists match them (shared/sameProject.js); null if none
+  async counterpart(source, id) {
+    const key = `${source}:${id}`;
+    this.counterparts = this.counterparts || new Map();
+    if (this.counterparts.has(key)) return this.counterparts.get(key);
+    const other = source === 'curseforge' ? 'modrinth' : 'curseforge';
+    let found = null;
+    try {
+      const p = await this.project(source, id);
+      if (p && p.title && (other === 'modrinth' || curseforge.hasKey())) {
+        const api = other === 'modrinth' ? modrinth : curseforge;
+        const r = await withDeadline(api.search({ query: p.title, type: p.type, limit: 10, offset: 0 }), SEARCH_DEADLINE);
+        const h = (r.hits || []).find((x) => isSameProject(x, p));
+        if (h) found = { source: other, id: String(h.id), slug: h.slug, url: h.url };
+      }
+    } catch {
+      return null; // not remembered: maybe the service is back later
+    }
+    this.counterparts.set(key, found);
+    return found;
+  }
+
   // Sections for the Discover page
   async discover({ source = 'both', type = 'modpack' } = {}) {
     const [featured, popular, updated, newest] = await Promise.all([
@@ -419,7 +444,7 @@ class Platforms {
     return { byProject, names, byName, files, folder, indexDir };
   }
 
-  async installOne({ source, projectId, versionId, instance, kind, world, title, result, seen, task, isDep, replaceFile }) {
+  async installOne({ source, projectId, versionId, instance, kind, world, title, result, seen, task, isDep, replaceFile, forName }) {
     const key = `${source}:${projectId}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -435,6 +460,8 @@ class Platforms {
     }
     if (existing && existing.fileId === String(version.id) && !replaceFile) {
       result.skipped.push({ title: title || existing.name, reason: tr('Ya está instalado') });
+      // asked for by the person: from now on theirs, not one that came with another
+      if (!isDep && kind === 'mods' && idx.folder) await autodeps.forgetAuto(path.dirname(idx.folder), [key]).catch(() => {});
       return;
     }
 
@@ -534,6 +561,14 @@ class Platforms {
       });
     }
     result.installed.push({ title: projTitle, fileName: file.filename, version: version.versionNumber, isDep });
+    // a mod that came with another is written down as such, so the profile
+    // can say so and offer to remove it when nothing needs it; one the person
+    // installs (or updates) themselves is theirs
+    if (kind === 'mods' && idx.folder) {
+      const game = path.dirname(idx.folder);
+      if (isDep) await autodeps.markAuto(game, key, { name: projTitle, forName }).catch(() => {});
+      else if (!replaceFile) await autodeps.forgetAuto(game, [key]).catch(() => {});
+    }
 
     // required dependencies
     if (!this.appConfig.get().autoInstallDependencies) return;
@@ -551,7 +586,7 @@ class Platforms {
       if (fresh.byProject.has(`${source}:${d.projectId}`)) continue;
       if (p && fresh.names.some((n) => (n.modId && (n.modId === norm(p.slug) || n.modId === norm(p.title))) || n.name === norm(p.title))) continue;
       try {
-        await this.installOne({ source, projectId: d.projectId, versionId: source === 'modrinth' ? d.versionId : undefined, instance, kind, world, title: p ? p.title : d.projectId, result, seen, task, isDep: true });
+        await this.installOne({ source, projectId: d.projectId, versionId: source === 'modrinth' ? d.versionId : undefined, instance, kind, world, title: p ? p.title : d.projectId, result, seen, task, isDep: true, forName: projTitle });
       } catch (e) {
         result.failed.push({ title: p ? p.title : d.projectId, reason: e.message });
       }
@@ -846,6 +881,126 @@ class Platforms {
         out.failed.push({ title: fileName, reason: e.message });
       }
     }
+    return out;
+  }
+
+  // ---------- moving a profile to another Minecraft or loader ----------
+  // What would happen to its mods: the ones that have a version for the new
+  // game (they move to it), the ones that don't (left off), and the ones no
+  // service knows (left as they are). Nothing changes here.
+  async planVersionChange(instanceId, { mcVersion, loader } = {}) {
+    const instance = await this.instances.get(instanceId);
+    const loaderId = loader === undefined ? (instance.loader && instance.loader.id) || null : loader && loader !== 'vanilla' ? loader : null;
+    const target = { ...instance, mcVersion: mcVersion || instance.mcVersion, loader: loaderId ? { id: loaderId } : null };
+    const plan = { mcVersion: target.mcVersion, loader: loaderId, updates: [], missing: [], unknown: [], same: 0, errors: {} };
+    // without a loader the game loads no mods: nothing to move
+    if (!loaderId) return plan;
+    const { items } = await this.content.list(instanceId, 'mods');
+    const files = items.filter((i) => !i.isDir);
+    if (!files.length) return plan;
+    const brief = (it) => ({ fileName: it.fileName, name: it.name, version: it.version || '', enabled: it.enabled });
+
+    // which project each file is: its metadata, or its hash on Modrinth / CurseForge
+    const ids = new Map(); // fileName → { source, projectId, versionId }
+    const unknown = [];
+    for (const it of files) {
+      if (it.meta && it.meta.provider && it.meta.projectId) ids.set(it.fileName, { source: it.meta.provider, projectId: String(it.meta.projectId), versionId: String(it.meta.fileId || '') });
+      else unknown.push(it);
+    }
+    if (unknown.length) {
+      const bySha = new Map();
+      for (const it of unknown) {
+        const h = await hashFile(it.path, 'sha1').catch(() => null);
+        if (h) bySha.set(h, it);
+      }
+      try {
+        const found = bySha.size ? await withDeadline(modrinth.versionsByHash([...bySha.keys()], 'sha1'), UPDATE_DEADLINE) : {};
+        for (const [h, v] of Object.entries(found)) {
+          ids.set(bySha.get(h).fileName, { source: 'modrinth', projectId: String(v.projectId), versionId: String(v.id) });
+          bySha.delete(h);
+        }
+      } catch (e) {
+        plan.errors.modrinth = serviceError(e);
+      }
+      if (bySha.size && curseforge.hasKey()) {
+        try {
+          const fps = new Map();
+          for (const it of bySha.values()) fps.set(await curseFingerprint(it.path), it);
+          for (const m of await withDeadline(curseforge.fingerprints([...fps.keys()]), UPDATE_DEADLINE)) {
+            const it = fps.get(m.file.files[0].fingerprint);
+            if (it) ids.set(it.fileName, { source: 'curseforge', projectId: String(m.projectId), versionId: String(m.file.id) });
+          }
+        } catch (e) {
+          plan.errors.curseforge = serviceError(e);
+        }
+      }
+    }
+
+    // the version each one would move to, a few at a time
+    const queue = files.slice();
+    const work = async () => {
+      for (let it = queue.shift(); it; it = queue.shift()) {
+        const id = ids.get(it.fileName);
+        if (!id) {
+          plan.unknown.push(brief(it));
+          continue;
+        }
+        if (id.source === 'curseforge' && !curseforge.hasKey()) {
+          plan.unknown.push(brief(it));
+          continue;
+        }
+        let best = null;
+        try {
+          best = await withDeadline(this.bestVersion(id.source, id.projectId, target, 'mods'), UPDATE_DEADLINE);
+        } catch (e) {
+          // a project the site no longer has is not a connection problem
+          if (!(e && (e.status === 404 || e.status === 410))) plan.errors[id.source] = serviceError(e);
+          plan.unknown.push(brief(it));
+          continue;
+        }
+        if (!best) plan.missing.push(brief(it));
+        else if (String(best.id) === id.versionId) plan.same++;
+        else plan.updates.push({ ...brief(it), to: best.versionNumber || '', upd: { source: id.source, projectId: id.projectId, versionId: String(best.id), versionNumber: best.versionNumber, type: best.type } });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, files.length) }, work));
+    const byName = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    plan.updates.sort(byName);
+    plan.missing.sort(byName);
+    plan.unknown.sort(byName);
+    return plan;
+  }
+
+  // Moves the profile (its history keeps a point first) and its mods: each
+  // one to its version for the new game; the ones without one are turned off
+  // (back on with a click once their version comes out).
+  async applyVersionChange(instanceId, { mcVersion, loader, loaderVersion, plan }, { setVersion, snapshot } = {}) {
+    const out = { installed: [], skipped: [], blocked: [], failed: [], disabled: [] };
+    if (snapshot) await snapshot().catch(() => {});
+    await setVersion({ mcVersion, loader, loaderVersion });
+    this.updateCache.clear();
+    if (!plan) return out;
+    const off = new Set((plan.missing || []).filter((m) => m.enabled).map((m) => m.fileName));
+    for (const u of plan.updates || []) {
+      try {
+        const r = await this.applyUpdate(instanceId, 'mods', u.fileName, u.upd, { reason: 'version' });
+        for (const k of ['installed', 'skipped', 'blocked', 'failed']) out[k].push(...(r[k] || []));
+        // its new file didn't come: the old one, for the other game, stays off
+        if (!(r.installed || []).length && u.enabled) off.add(u.fileName);
+      } catch (e) {
+        out.failed.push({ title: u.name, reason: e.message });
+        if (u.enabled) off.add(u.fileName);
+      }
+    }
+    for (const fileName of off) {
+      try {
+        await this.content.setEnabled(instanceId, 'mods', fileName, false);
+        out.disabled.push(((plan.missing || []).concat(plan.updates || []).find((m) => m.fileName === fileName) || { name: fileName }).name);
+      } catch {
+        /* already gone */
+      }
+    }
+    this.emit('content:changed', { instanceId, kind: 'mods' });
     return out;
   }
 

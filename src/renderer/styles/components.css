@@ -628,6 +628,37 @@
   font-size: 11px;
   padding: 2px 7px;
 }
+/* the same project on the other site: the same badge, pressable */
+button.source-badge.source-link {
+  cursor: pointer;
+  /* the border makes up for its padding: as tall as the badge beside it */
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  transition:
+    background 0.15s cubic-bezier(0.2, 0.7, 0.2, 1),
+    border-color 0.15s cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 0.15s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+button.source-badge.source-link.small {
+  padding: 1px 6px;
+}
+button.source-badge.source-link:hover,
+button.source-badge.source-link:focus-visible {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, var(--surface2));
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.source-link-arrow {
+  opacity: 0.55;
+  margin-left: -2px;
+  transition:
+    transform 0.15s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.15s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+button.source-badge.source-link:hover .source-link-arrow {
+  opacity: 1;
+  transform: translateX(2px);
+}
 .source-badge.dual {
   gap: 0;
   padding: 0;
@@ -3132,4 +3163,132 @@ html[data-quiet] .sleigh-run {
   .top-tabs .season-corner {
     display: none;
   }
+}
+
+/* a mod other mods need, or one nothing needs anymore (DepTag.jsx): quiet,
+   the tip says the rest */
+.dep-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: default;
+}
+.dep-tag.shared {
+  border-color: color-mix(in srgb, var(--info, #4a9be0) 40%, transparent);
+  color: color-mix(in srgb, var(--info, #4a9be0) 80%, var(--text));
+}
+.dep-tag.unused {
+  border-color: color-mix(in srgb, var(--warning, #e0a030) 45%, transparent);
+  color: color-mix(in srgb, var(--warning, #e0a030) 85%, var(--text));
+}
+
+/* folders to sort a profile's content (ContentFolders.jsx) */
+.folder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+.folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.folder-chip:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.folder-chip.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.folder-chip.active .icon {
+  color: var(--accent);
+}
+/* a row dragged over it */
+.folder-chip.drop {
+  border-style: dashed;
+  border-color: var(--accent);
+  color: var(--text);
+  transform: scale(1.04);
+}
+.folder-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-chip-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.folder-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+  margin-bottom: 10px;
+}
+.folder-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.folder-option:hover {
+  background: var(--hover);
+}
+.folder-option.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.folder-option span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-option .icon {
+  flex: none;
+  color: var(--muted);
+}
+.folder-option.active .icon {
+  color: var(--accent);
+}
+[draggable='true'] {
+  -webkit-user-drag: element;
 }

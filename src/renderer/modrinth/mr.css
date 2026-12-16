@@ -1302,8 +1302,20 @@ html[data-layout='modrinth'] .mr-select {
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
+  container-type: inline-size;
   cursor: pointer;
   border-radius: var(--mr-r-sm);
+}
+/* a narrow column keeps the name: the marks beside it show only their icon
+   (their tip still says what they are) */
+@container (max-width: 22rem) {
+  .mr-td-project .badge-text {
+    display: none;
+  }
+  .mr-td-project .env-badge,
+  .mr-td-project .dep-tag {
+    padding: 0 6px;
+  }
 }
 .mr-td-project:hover strong {
   text-decoration: underline;
@@ -1322,7 +1334,7 @@ html[data-layout='modrinth'] .mr-select {
   color: var(--text-muted);
 }
 .mr-td-text {
-  min-width: 0;
+  min-width: 3.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.125rem;

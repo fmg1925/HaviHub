@@ -2,6 +2,8 @@
 // does with them is the Modrinth layout's too (lib/contentActions.js).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
+import DepTag from '../../components/DepTag.jsx';
+import { useFolders, FolderBar, dragItems } from '../../components/ContentFolders.jsx';
 import ModNotes from '../../components/ModNotes.jsx';
 import { Button, IconButton, Toggle, Checkbox, Spinner, Empty, Select, EnvBadge, ExpandingSearch } from '../../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../../components/Menu.jsx';
@@ -111,6 +113,14 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     }
   }, [instance.id, kind, opts, onCount]);
 
+  // folders to sort them (ContentFolders.jsx)
+  const fs = useFolders(instance, kind, load);
+  const [folderView, setFolderView] = useState('all');
+  useEffect(() => setFolderView('all'), [kind, instance.id]);
+  useEffect(() => {
+    if (folderView !== 'all' && folderView !== 'none' && !fs.folders.some((f) => f.id === folderView)) setFolderView('all');
+  }, [fs.folders, folderView]);
+
   const check = useCallback(
     async (force = false) => {
       if (kind === 'datapacks' && !world) return;
@@ -167,6 +177,8 @@ export default function ContentTab({ instance, kind, world, onCount }) {
     if (filter === 'enabled') l = l.filter((i) => i.enabled);
     if (filter === 'disabled') l = l.filter((i) => !i.enabled);
     if (filter === 'updates') l = l.filter((i) => updates[i.fileName]);
+    if (filter === 'unused') l = l.filter((i) => i.unused);
+    if (fs.on && fs.folders.length && folderView !== 'all') l = l.filter((i) => (folderView === 'none' ? !i.folder : i.folder === folderView));
     const exOf = (i) => (i.meta ? extra[`${i.meta.provider}:${i.meta.projectId}`] : null);
     if (filter === 'client') l = l.filter((i) => envOf(i, exOf(i)) === 'client');
     if (filter === 'server') l = l.filter((i) => envOf(i, exOf(i)) === 'server');
@@ -191,7 +203,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
       const c = va > vb ? 1 : va < vb ? -1 : 0;
       return c ? c * sort.dir : key === 'name' ? 0 : byName(a, b);
     });
-  }, [items, search, filter, sort, updates, extra]);
+  }, [items, search, filter, sort, updates, extra, fs.on, fs.folders, folderView]);
 
   const updateCount = Object.keys(updates).filter((f) => items && items.some((i) => i.fileName === f)).length;
 
@@ -366,6 +378,11 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                 </Button>
               )
             ) : null}
+            {fs.on ? (
+              <Button size="sm" variant="secondary" icon="folder" onClick={() => fs.moveAsk(selItems)}>
+                {t('Mover a carpeta')}
+              </Button>
+            ) : null}
             <Button size="sm" variant="danger" icon="trash" onClick={() => remove(selItems)}>
               {t('Eliminar')}
             </Button>
@@ -418,6 +435,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
             ['disabled', t('Desactivados')],
             ['updates', t('Con actualización')],
             ...(kind === 'mods' ? [['client', t('Solo cliente')], ['server', t('Solo servidor')]] : []),
+            ...(items && items.some((i) => i.unused) ? [['unused', t('Dependencias sin usar')]] : []),
           ].map(([v, l]) => (
             <MenuItem key={v} label={l} checked={filter === v} onClick={() => (filterMenu.close(), setFilter(v))} />
           ))}
@@ -447,6 +465,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
           ))}
         </Popover>
       </div>
+      <FolderBar fs={fs} items={items || []} value={folderView} onChange={setFolderView} />
 
       {view === 'table' ? (
         <div
@@ -471,7 +490,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                   const ex = exOf(item);
                   const icon = item.icon || (ex && ex.icon) || null;
                   return (
-                    <div key={item.fileName} className={`ctable-row ${item.enabled ? '' : 'disabled'} ${selected.has(item.fileName) ? 'selected' : ''} ${updates[item.fileName] ? 'has-update' : ''}`} onContextMenu={(e) => rowMenu.show(e, item)}>
+                    <div key={item.fileName} className={`ctable-row ${item.enabled ? '' : 'disabled'} ${selected.has(item.fileName) ? 'selected' : ''} ${updates[item.fileName] ? 'has-update' : ''}`} onContextMenu={(e) => rowMenu.show(e, item)} draggable={fs.on && fs.folders.length > 0} onDragStart={(e) => dragItems(e, item, selItems)}>
                       <span className="cell-check">{selectBox(item)}</span>
                       <span
                         className={`cell-name clickable ${opening === item.fileName ? 'opening' : ''}`}
@@ -483,7 +502,10 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                       >
                         <ItemIcon item={{ ...item, icon }} />
                         <span className="name-text">
-                          <strong title={item.description || item.name}>{item.name}</strong>
+                          <span className="name-line">
+                            <strong title={item.description || item.name}>{item.name}</strong>
+                            <DepTag item={item} />
+                          </span>
                           <small title={item.fileName}>{item.baseName}</small>
                         </span>
                         <ModNotes item={item} title={item.name} compact />
@@ -524,6 +546,8 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                 onClick={() => (selected.size ? setOne(item.fileName, !on) : openProject(item))}
                 onKeyDown={(e) => e.key === 'Enter' && openProject(item)}
                 onContextMenu={(e) => rowMenu.show(e, item)}
+                draggable={fs.on && fs.folders.length > 0}
+                onDragStart={(e) => dragItems(e, item, selItems)}
                 title={item.enabled ? item.description || item.name : t('Desactivado')}
               >
                 <div className="ctile-img">
@@ -567,7 +591,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
             const cats = categoryNames(ex && ex.categories);
             const rel = item.meta && RELEASE[item.meta.releaseType];
             return (
-              <div key={item.fileName} className={`clist-row ${item.enabled ? '' : 'disabled'} ${selected.has(item.fileName) ? 'selected' : ''} ${updates[item.fileName] ? 'has-update' : ''}`} onContextMenu={(e) => rowMenu.show(e, item)}>
+              <div key={item.fileName} className={`clist-row ${item.enabled ? '' : 'disabled'} ${selected.has(item.fileName) ? 'selected' : ''} ${updates[item.fileName] ? 'has-update' : ''}`} onContextMenu={(e) => rowMenu.show(e, item)} draggable={fs.on && fs.folders.length > 0} onDragStart={(e) => dragItems(e, item, selItems)}>
                 <span className="cell-check">{selectBox(item)}</span>
                 <button className="clist-img" onClick={() => openProject(item)} aria-label={item.name} tabIndex={-1}>
                   <ItemIcon item={{ ...item, icon: iconOf(item) }} big />
@@ -578,6 +602,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
                       {item.name}
                     </button>
                     {author ? <span className="clist-by">{t('por {author}', { author })}</span> : null}
+                    <DepTag item={item} />
                     <ModNotes item={item} title={item.name} />
                     {opening === item.fileName ? <Spinner size={16} /> : null}
                   </div>
@@ -644,7 +669,15 @@ export default function ContentTab({ instance, kind, world, onCount }) {
               onClick={() => (rowMenu.close(), app.navigate({ page: 'project', source: rowMenu.data.meta.provider, id: rowMenu.data.meta.projectId, instanceId: instance.id }))}
             />
           ) : null}
-          <MenuItem icon="folder" label={t('Mostrar en la carpeta')} onClick={() => (rowMenu.close(), call('app.showItem', rowMenu.data.path))} />
+          {act.SHAREABLE.includes(kind) ? (
+            rowMenu.data.shared ? (
+              <MenuItem icon="layers" label={t('Dejar solo en este perfil')} onClick={() => (rowMenu.close(), act.shareOnlyHere(app, instance, rowMenu.data).then((ok) => ok && load()))} />
+            ) : (
+              <MenuItem icon="layers" label={t('Poner en todos los perfiles')} onClick={() => (rowMenu.close(), act.shareEverywhere(app, instance, rowMenu.data, { kind }).then((ok) => ok && load()))} />
+            )
+          ) : null}
+          {fs.on && rowMenu.data.key ? <MenuItem icon="folder" label={t('Mover a carpeta…')} onClick={() => (rowMenu.close(), fs.moveAsk(selItems.some((i) => i.fileName === rowMenu.data.fileName) ? selItems : [rowMenu.data]))} /> : null}
+          <MenuItem icon="folderOpen" label={t('Mostrar en la carpeta')} onClick={() => (rowMenu.close(), call('app.showItem', rowMenu.data.path))} />
           <MenuItem icon="copy" label={t('Copiar nombre del archivo')} onClick={() => (rowMenu.close(), call('app.copyText', rowMenu.data.fileName))} />
           <MenuSeparator />
           <MenuItem icon="trash" label={t('Eliminar')} danger onClick={() => (rowMenu.close(), remove([rowMenu.data]))} />

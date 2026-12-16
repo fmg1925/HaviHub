@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Checkbox, Spinner, Toggle, Select, EnvBadge } from '../components/ui.jsx';
+import DepTag from '../components/DepTag.jsx';
+import { useFolders, FolderBar, dragItems, FOLDER_KINDS } from '../components/ContentFolders.jsx';
 import { envOf } from '../pages/instance/ContentTab.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../components/Menu.jsx';
 import SwitchVersionDialog from '../dialogs/SwitchVersionDialog.jsx';
@@ -141,6 +143,14 @@ export default function MrContent({ instance }) {
     if (filter === 'datapacks') loadDatapacks();
   }, [filter, world]);
 
+  // folders to sort them (ContentFolders.jsx): their chips show when one kind is shown
+  const fs = useFolders(instance, FOLDER_KINDS.includes(filter) ? filter : null, () => load());
+  const [folderView, setFolderView] = useState('all');
+  useEffect(() => setFolderView('all'), [filter, instance.id]);
+  useEffect(() => {
+    if (folderView !== 'all' && folderView !== 'none' && !fs.folders.some((f) => f.id === folderView)) setFolderView('all');
+  }, [fs.folders, folderView]);
+
   const all = useMemo(() => (filter === 'datapacks' ? dpItems || [] : lists ? kinds.flatMap((k) => (filter === 'all' || filter === k ? lists[k] || [] : [])) : []), [lists, kinds, filter, dpItems]);
   const exOf = (i) => act.extraOf(extra, i);
   const iconOf = (i) => act.iconOf(extra, i);
@@ -153,6 +163,8 @@ export default function MrContent({ instance }) {
     if (state === 'enabled') l = l.filter((i) => i.enabled);
     if (state === 'disabled') l = l.filter((i) => !i.enabled);
     if (state === 'updates') l = l.filter((i) => updates[keyOf(i)]);
+    if (state === 'unused') l = l.filter((i) => i.unused);
+    if (fs.on && fs.folders.length && folderView !== 'all') l = l.filter((i) => (folderView === 'none' ? !i.folder : i.folder === folderView));
     const byName = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     // the ones with an update waiting always go first; each part keeps the order chosen
     const pending = (i) => (updates[keyOf(i)] ? 0 : 1);
@@ -165,7 +177,7 @@ export default function MrContent({ instance }) {
     }
     const order = sort === 'nameDesc' ? (a, b) => -byName(a, b) : sort === 'date' ? (a, b) => b.mtime - a.mtime : sort === 'size' ? (a, b) => b.size - a.size : byName;
     return [...l].sort((a, b) => pending(a) - pending(b) || order(a, b));
-  }, [all, query, state, sort, updates, extra]);
+  }, [all, query, state, sort, updates, extra, fs.on, fs.folders, folderView]);
 
   const updatable = all.filter((i) => updates[keyOf(i)]);
   const total = lists ? kinds.reduce((n, k) => n + (lists[k] || []).length, 0) : 0;
@@ -304,7 +316,7 @@ export default function MrContent({ instance }) {
         <span className="mr-ct-sep" />
         <button ref={filterMenu.anchor} className={`mr-pill ghost ${state !== 'any' ? 'on' : ''}`} onClick={filterMenu.toggle}>
           <Icon name="plus" size={15} />
-          {state === 'any' ? t('Filtro') : { enabled: t('Activados'), disabled: t('Desactivados'), updates: t('Con actualización') }[state]}
+          {state === 'any' ? t('Filtro') : { enabled: t('Activados'), disabled: t('Desactivados'), updates: t('Con actualización'), unused: t('Dependencias sin usar') }[state]}
         </button>
         <Popover anchor={filterMenu.anchor} open={filterMenu.open} onClose={filterMenu.close} className="menu mr-pop">
           <MenuHeader>{t('Mostrar')}</MenuHeader>
@@ -313,6 +325,7 @@ export default function MrContent({ instance }) {
             ['enabled', t('Activados')],
             ['disabled', t('Desactivados')],
             ['updates', t('Con actualización')],
+            ...(all.some((i) => i.unused) ? [['unused', t('Dependencias sin usar')]] : []),
           ].map(([v, l]) => (
             <MenuItem key={v} label={l} checked={state === v} onClick={() => (filterMenu.close(), setState(v))} />
           ))}
@@ -324,6 +337,7 @@ export default function MrContent({ instance }) {
         </button>
         <RefreshButton variant="text" className="mr-textbtn" size={17} label={t('Recargar')} onRefresh={() => Promise.all([reload(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
       </div>
+      <FolderBar fs={fs} items={all} value={folderView} onChange={setFolderView} className="mr-folder-bar" />
       {filter === 'datapacks' ? (
         <div className="mr-ct-world">
           <Icon name="globe" size={18} />
@@ -352,6 +366,12 @@ export default function MrContent({ instance }) {
             <button className="mr-btn" onClick={() => setLocked(sel, !sel.every((i) => i.locked || i.isDir))}>
               <Icon name="lock" size={16} />
               {sel.every((i) => i.locked || i.isDir) ? t('Dejar de fijar') : t('Fijar versión')}
+            </button>
+          ) : null}
+          {sel.some((i) => FOLDER_KINDS.includes(i.kind)) && new Set(sel.map((i) => i.kind)).size === 1 ? (
+            <button className="mr-btn" onClick={() => fs.moveAsk(sel)}>
+              <Icon name="folder" size={16} />
+              {t('Mover a carpeta')}
             </button>
           ) : null}
           <button className="mr-btn danger" onClick={() => remove(sel)}>
@@ -395,7 +415,7 @@ export default function MrContent({ instance }) {
             const k = keyOf(i);
             const u = updates[k];
             return (
-              <div key={k} className={`mr-tr ${i.enabled ? '' : 'disabled'} ${selected.has(k) ? 'selected' : ''}`} onContextMenu={(e) => rowMenu.show(e, i)}>
+              <div key={k} className={`mr-tr ${i.enabled ? '' : 'disabled'} ${selected.has(k) ? 'selected' : ''}`} onContextMenu={(e) => rowMenu.show(e, i)} draggable={fs.on && fs.folders.length > 0} onDragStart={(e) => dragItems(e, i, sel)}>
                 <span className="mr-td-check">
                   <Checkbox checked={selected.has(k)} onChange={(v) => setOne(i, v)} label="" />
                 </span>
@@ -409,6 +429,7 @@ export default function MrContent({ instance }) {
                     <small>{authorOf(i) || i.baseName}</small>
                   </span>
                   {i.kind === 'mods' ? <EnvBadge env={envOf(i, exOf(i))} compact /> : null}
+                  <DepTag item={i} />
                   <ModNotes item={i} title={i.name} compact />
                   {opening === k ? <Spinner size={16} /> : null}
                 </span>
@@ -455,7 +476,15 @@ export default function MrContent({ instance }) {
           {!rowMenu.data.isDir ? <MenuItem icon="swap" label={t('Cambiar versión…')} onClick={() => (rowMenu.close(), switchVersion(rowMenu.data))} /> : null}
           {!rowMenu.data.isDir ? <MenuItem icon="lock" label={rowMenu.data.locked ? t('Dejar de fijar') : t('Fijar versión (no actualizar)')} onClick={() => (rowMenu.close(), setLocked([rowMenu.data], !rowMenu.data.locked))} /> : null}
           <MenuItem icon={rowMenu.data.enabled ? 'eyeOff' : 'check'} label={rowMenu.data.enabled ? t('Desactivar') : t('Activar')} onClick={() => (rowMenu.close(), toggle(rowMenu.data, !rowMenu.data.enabled))} />
-          <MenuItem icon="folder" label={t('Mostrar en la carpeta')} onClick={() => (rowMenu.close(), call('app.showItem', rowMenu.data.path))} />
+          {act.SHAREABLE.includes(rowMenu.data.kind) ? (
+            rowMenu.data.shared ? (
+              <MenuItem icon="layers" label={t('Dejar solo en este perfil')} onClick={() => (rowMenu.close(), act.shareOnlyHere(app, instance, rowMenu.data).then((ok) => ok && load()))} />
+            ) : (
+              <MenuItem icon="layers" label={t('Poner en todos los perfiles')} onClick={() => (rowMenu.close(), act.shareEverywhere(app, instance, rowMenu.data).then((ok) => ok && load()))} />
+            )
+          ) : null}
+          {FOLDER_KINDS.includes(rowMenu.data.kind) && rowMenu.data.key ? <MenuItem icon="folder" label={t('Mover a carpeta…')} onClick={() => (rowMenu.close(), fs.moveAsk(sel.some((i) => keyOf(i) === keyOf(rowMenu.data)) ? sel : [rowMenu.data]))} /> : null}
+          <MenuItem icon="folderOpen" label={t('Mostrar en la carpeta')} onClick={() => (rowMenu.close(), call('app.showItem', rowMenu.data.path))} />
           <MenuItem icon="copy" label={t('Copiar nombre del archivo')} onClick={() => (rowMenu.close(), call('app.copyText', rowMenu.data.fileName))} />
           <MenuSeparator />
           <MenuItem icon="trash" label={t('Eliminar')} danger onClick={() => (rowMenu.close(), remove([rowMenu.data]))} />

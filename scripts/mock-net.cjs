@@ -233,7 +233,8 @@ function mrHit(p) {
 function mrVersions(p, filters = {}) {
   const [id, slug, title, , type, , , ago, , loaders] = p;
   const out = [];
-  const gvs = ['26.3', '26.2', '26.1', '1.21.8', '1.21.1'];
+  // (Entity Culling has no version for 26.3 yet: a mod left behind when a profile moves to it)
+  const gvs = ['26.3', '26.2', '26.1', '1.21.8', '1.21.1'].filter((g) => !(slug === 'entityculling' && g === '26.3'));
   for (let i = 0; i < 3; i++) {
     const vn = `${i === 0 ? '1.4.0' : i === 1 ? '1.3.2' : '1.3.0'}+${slug}`;
     const ext = type === 'modpack' ? 'mrpack' : type === 'mod' ? 'jar' : 'zip';
@@ -494,7 +495,8 @@ async function handleModrinth(u, method, body) {
     return json(proj ? [{ role: 'Owner', user: { username: proj[3] } }] : []);
   }
   if ((m = /^\/project\/([^/]+)\/version$/.exec(p))) {
-    const proj = MR.find((x) => x[0] === m[1] || x[1] === m[1]);
+    // (the fixture mods' metadata names them "mr" + the start of their slug: make-fixtures.mjs)
+    const proj = MR.find((x) => x[0] === m[1] || x[1] === m[1] || `mr${x[1].slice(0, 6)}` === m[1]);
     if (!proj) return json({ error: 'not found' }, 404);
     const loaders = u.searchParams.get('loaders') ? JSON.parse(u.searchParams.get('loaders')) : undefined;
     const gvs = u.searchParams.get('game_versions') ? JSON.parse(u.searchParams.get('game_versions')) : undefined;
@@ -674,6 +676,15 @@ async function mockFetch(input, init = {}) {
     return bin(jarBytes(filename, proj ? proj[1] : filename, proj ? proj[2] : filename));
   }
   // Havikun's channels (main/social.js). HAVIHUB_MOCK_TWITCH=live|offline|nodata
+  // a Technic pack's loader: Fabric's and Quilt's launcher profile, Forge's and NeoForge's installer
+  if ((u.host === 'meta.fabricmc.net' || u.host === 'meta.quiltmc.org') && u.pathname.endsWith('/profile/json')) {
+    const [, , , , mc, loader] = u.pathname.split('/');
+    const fab = u.host === 'meta.fabricmc.net';
+    return json({ id: `${fab ? 'fabric' : 'quilt'}-loader-${loader}-${mc}`, inheritsFrom: decodeURIComponent(mc), type: 'release', mainClass: fab ? 'net.fabricmc.loader.impl.launch.knot.KnotClient' : 'org.quiltmc.loader.impl.launch.knot.KnotClient', libraries: [] });
+  }
+  if ((u.host === 'maven.minecraftforge.net' || u.host === 'maven.neoforged.net') && /-(installer|universal)\.jar$/.test(u.pathname)) {
+    return bin(Buffer.from(`PK-mock-${u.pathname.split('/').pop()}`), 'application/java-archive');
+  }
   if (u.host === 'www.youtube.com' && u.pathname === '/feeds/videos.xml') {
     const entry = (id, title, days, views, short) =>
       `<entry><id>yt:video:${id}</id><yt:videoId>${id}</yt:videoId><yt:channelId>${u.searchParams.get('channel_id')}</yt:channelId><title>${title}</title><link rel="alternate" href="https://www.youtube.com/${short ? 'shorts/' : 'watch?v='}${id}"/><published>${new Date(NOW - days * DAY).toISOString()}</published><media:group><media:title>${title}</media:title><media:thumbnail url="https://i2.ytimg.com/vi/${id}/hqdefault.jpg" width="480" height="360"/><media:community><media:statistics views="${views}"/></media:community></media:group></entry>`;

@@ -21,6 +21,8 @@ const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalS
 const { hasSandbox, stripSandbox } = require('../sandbox');
 const { UserError, tr } = require('../../shared/usertext');
 const packupdate = require('./packupdate');
+const share = require('./sharepack');
+const { forgeSetupOf } = require('../prism/forgeinstall');
 
 const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' };
 
@@ -593,18 +595,44 @@ class Modpacks {
 
   // personalSettings: 'keep' to share this computer's commands, Java and
   // variables as they are; otherwise the exported instance.cfg goes without them
-  async exportZip(id, dest, { includeWorlds = true, includeScreenshots = false, personalSettings: personal = 'drop' } = {}) {
+  async exportZip(id, dest, { includeWorlds = true, includeScreenshots = false, personalSettings: personal = 'drop', choice, name } = {}) {
     const root = await this.instances.locate(id);
     const gameRel = path.relative(root, gameDirOf(root)).split(path.sep).join('/');
     const skip = [`${gameRel}/logs`, `${gameRel}/crash-reports`, 'natives', `${gameRel}/.cache`, `${gameRel}/backups`];
     if (!includeWorlds) skip.push(`${gameRel}/saves`);
     if (!includeScreenshots) skip.push(`${gameRel}/screenshots`);
+    // what the share dialog chose, inside the game folder
+    const picked = share.normalizeChoice(choice);
+    let inGame = null;
+    if (picked) {
+      picked.metaOut = await share.metadataOut(gameDirOf(root), picked);
+      const out = share.excluder(picked);
+      inGame = (rel, e) => {
+        if (rel === gameRel) return false;
+        if (!rel.startsWith(`${gameRel}/`)) return null;
+        return out(rel.slice(gameRel.length + 1), Boolean(e && e.isDirectory()));
+      };
+    }
     return this.tasks.run(tr('Exportando {name}', { name: id }), { kind: 'export', instanceId: id }, async () => {
-      const items = await zip.collectFiles(root, '', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part'), root);
+      const items = await zip.collectFiles(
+        root,
+        '',
+        (rel, e) => {
+          const own = inGame ? inGame(rel, e) : null;
+          if (own !== null) return own;
+          return skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part');
+        },
+        root,
+      );
       const at = items.findIndex((it) => it.name === 'instance.cfg' && it.abs);
       if (at >= 0) {
         const cfg = await IniFile.load(items[at].abs);
         let changed = personal !== 'keep' && dropPersonalSettings(cfg) > 0;
+        const newName = String(name || '').trim();
+        if (newName && newName !== cfg.get('name', '')) {
+          cfg.set('name', newName);
+          changed = true;
+        }
         // Havi Hub's game sandbox is of this computer: never shared
         const wrapper = String(cfg.get('WrapperCommand', '') || '');
         if (hasSandbox(wrapper)) {
@@ -653,10 +681,12 @@ class Modpacks {
     }
   }
 
-  async exportCurseZip(id, dest, { name, version = '1.0.0', author = '', includeWorlds = false } = {}) {
+  async exportCurseZip(id, dest, { name, version = '1.0.0', author = '', includeWorlds = false, choice, label = 'CurseForge' } = {}) {
     const inst = await this.instances.get(id);
     const game = gameDirOf(inst.root);
-    return this.tasks.run(tr('Exportando {name} (CurseForge)', { name: inst.name }), { kind: 'export', instanceId: id }, async (task) => {
+    const picked = share.normalizeChoice(choice) || share.legacyChoice(includeWorlds);
+    const out = share.excluder(picked);
+    return this.tasks.run(tr('Exportando {name} ({format})', { name: inst.name, format: label }), { kind: 'export', instanceId: id }, async (task) => {
       const files = [];
       const listed = [];
       const handled = new Set();
@@ -672,7 +702,7 @@ class Modpacks {
           continue;
         }
         for (const e of ents) {
-          if (!e.isFile() || e.name.endsWith('.pw.toml')) continue;
+          if (!e.isFile() || e.name.endsWith('.pw.toml') || out(`${folder}/${e.name}`)) continue;
           const disabled = e.name.toLowerCase().endsWith('.disabled');
           const base = disabled ? e.name.slice(0, -9) : e.name;
           const abs = path.join(dir, e.name);
@@ -702,9 +732,7 @@ class Modpacks {
         }
       }
       task.progress(0.45, tr('Empaquetando…'));
-      const skip = ['logs', 'crash-reports', 'screenshots', 'backups', '.cache', 'options.txt.bak', '.havihub'];
-      if (!includeWorlds) skip.push('saves');
-      const all = await zip.collectFiles(game, 'overrides/', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel.includes('/.index/') || rel.endsWith('.pw.toml'), game);
+      const all = await zip.collectFiles(game, 'overrides/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml'), game);
       const overrides = all.filter((it) => it.dir || !handled.has(path.resolve(it.abs)));
       const loaderId = inst.loader ? `${inst.loader.id}-${inst.loader.version}` : null;
       const manifest = {
@@ -728,10 +756,11 @@ class Modpacks {
     });
   }
 
-  async exportMrpack(id, dest, { name, version = '1.0.0', summary = '' } = {}) {
+  async exportMrpack(id, dest, { name, version = '1.0.0', summary = '', choice } = {}) {
     const inst = await this.instances.get(id);
     const root = inst.root;
     const game = gameDirOf(root);
+    const out = share.excluder(share.normalizeChoice(choice) || share.legacyChoice(false));
     return this.tasks.run(tr('Exportando {name} (.mrpack)', { name: inst.name }), { kind: 'export', instanceId: id }, async (task) => {
       const files = [];
       const overrideItems = [];
@@ -741,7 +770,7 @@ class Modpacks {
         const meta = await readMetadata(folder === 'shaderpacks' ? dir : path.join(dir, '.index'));
         for (const m of meta.values()) {
           const abs = await resolveInside(dir, m.filename).catch(() => null);
-          if (!abs || !(await exists(abs))) continue;
+          if (!abs || !(await exists(abs)) || out(`${folder}/${m.filename}`)) continue;
           if (m.provider === 'modrinth' && m.download.url && /^https:\/\/cdn\.modrinth\.com\//.test(m.download.url)) {
             const st = await fsp.stat(abs);
             const hashes = await hashFileMulti(abs, ['sha1', 'sha512']);
@@ -757,8 +786,7 @@ class Modpacks {
         }
       }
       task.progress(0.4, tr('Empaquetando…'));
-      const skip = ['logs', 'crash-reports', 'saves', 'screenshots', 'backups', '.cache', 'options.txt.bak'];
-      const all = await zip.collectFiles(game, 'overrides/', (rel) => skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
+      const all = await zip.collectFiles(game, 'overrides/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
       for (const it of all) if (!handled.has(path.resolve(it.abs))) overrideItems.push(it);
       const deps = { minecraft: inst.mcVersion };
       if (inst.loader) {
@@ -767,6 +795,31 @@ class Modpacks {
       }
       const index = { formatVersion: 1, game: 'minecraft', versionId: version, name: name || inst.name, summary, files, dependencies: deps };
       await zip.writeZip(dest, [{ name: 'modrinth.index.json', buffer: Buffer.from(JSON.stringify(index, null, 2)) }, ...overrideItems]);
+      return dest;
+    });
+  }
+
+  // A Technic pack (sharepack.js): the game folder at the top of the zip,
+  // and bin/ with what starts the loader
+  async exportTechnicZip(id, dest, { choice } = {}) {
+    const inst = await this.instances.get(id);
+    const game = gameDirOf(inst.root);
+    const out = share.excluder(share.normalizeChoice(choice) || share.legacyChoice(false));
+    return this.tasks.run(tr('Exportando {name} ({format})', { name: inst.name, format: 'Technic' }), { kind: 'export', instanceId: id }, async (task) => {
+      task.progress(0.1, tr('Preparando el cargador…'));
+      const ctx = this.ctxProvider();
+      const setup = await forgeSetupOf(inst.root, ctx && ctx.dataDir).catch(() => null);
+      let bin;
+      try {
+        bin = await share.technicBin({ mcVersion: inst.mcVersion, loader: inst.loader }, { http, local: setup && setup.installer });
+      } catch (e) {
+        if (e.code === 'CANCELLED') throw e;
+        if (e.code === 'TECHNIC_LOADER') throw new UserError('Technic no puede abrir perfiles con {loader}.', { loader: inst.loader.name || inst.loader.id });
+        throw new UserError('No se pudo descargar lo que Technic necesita para {loader}. Revisa tu conexión e inténtalo de nuevo.', { loader: inst.loader.name || inst.loader.id });
+      }
+      task.progress(0.4, tr('Empaquetando…'));
+      const files = await zip.collectFiles(game, '', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel === 'bin' || rel.startsWith('bin/') || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
+      await zip.writeZip(dest, [...bin, ...files]);
       return dest;
     });
   }

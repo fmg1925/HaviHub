@@ -46,7 +46,7 @@ try {
   await page.locator('.group-card', { hasText: 'Vanilla' }).click();
   await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click({ button: 'right' });
   await page.locator('.menu-item', { hasText: 'Compartir perfil' }).click();
-  await page.locator('.share-dialog .pill', { hasText: 'Servidor (.zip)' }).click();
+  await page.locator('.share-dialog .pill', { hasText: /^Servidor$/ }).click();
   await page.waitForSelector('.server-list .import-row');
   const rows = await page.$$eval('.server-list .import-row', (els) => els.map((e) => ({ name: e.querySelector('strong').textContent, on: e.classList.contains('on'), side: e.querySelector('.server-side').textContent })));
   const row = (n) => rows.find((r) => r.name === n) || {};

@@ -31,6 +31,7 @@ export const REASON_LABEL = {
   update: () => t('Antes de actualizar'),
   restore: () => t('Antes de volver atrás'),
   lab: () => t('Antes de una prueba automática'),
+  version: () => t('Antes de cambiar de versión'),
 };
 
 export const PLACE_LABEL = {

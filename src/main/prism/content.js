@@ -5,6 +5,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const TOML = require('smol-toml');
+const deps = require('./deps');
+const folders = require('./folders');
 const { listDir, statSafe, exists, parseLenientJson, readJson, writeJson } = require('../util/fsx');
 const zip = require('../util/zip');
 // the game folder is the game's: Havi Hub's own files there are read and
@@ -49,6 +51,8 @@ async function readMetadata(indexDir) {
         provider: upd.curseforge ? 'curseforge' : upd.modrinth ? 'modrinth' : '',
         projectId: upd.curseforge ? String(upd.curseforge['project-id']) : upd.modrinth ? String(upd.modrinth['mod-id']) : '',
         fileId: upd.curseforge ? String(upd.curseforge['file-id']) : upd.modrinth ? String(upd.modrinth.version) : '',
+        // the projects it can't run without (as Modrinth / CurseForge list them)
+        depIds: (Array.isArray(data['x-prismlauncher-dependencies']) ? data['x-prismlauncher-dependencies'] : []).filter((d) => d && d.addonId && String(d.type || '').toUpperCase() === 'REQUIRED').map((d) => String(d.addonId)),
       };
       if (meta.filename) byFile.set(meta.filename.toLowerCase(), meta);
     } catch {
@@ -258,6 +262,7 @@ async function readModInfo(file) {
     /* tolerate broken metadata */
   }
   if (info.iconPath === 'pack.png' && e.get('pack.png')) info.iconBuffer = e.get('pack.png');
+  Object.assign(info, deps.ownDeps(e));
   return info;
 }
 
@@ -345,7 +350,8 @@ class Content {
         if (info.iconFile) info.icon = fileUrl(info.iconFile, st.mtimeMs);
       } else {
         const ck = `${full}|${st.size}|${st.mtimeMs}`;
-        if (cache[ck]) info = cache[ck];
+        // (entries from before mods' dependencies were read are read again)
+        if (cache[ck] && cache[ck].requires) info = cache[ck];
         else {
           try {
             const raw = await readModInfo(full);
@@ -358,6 +364,8 @@ class Content {
               env: raw.env,
               modId: raw.modId,
               loaders: raw.loaders,
+              requires: raw.requires,
+              provides: raw.provides,
               icon,
             };
           } catch {
@@ -385,6 +393,9 @@ class Content {
         icon: info.icon || null,
         env,
         modId: info.modId || '',
+        requires: info.requires || [],
+        provides: info.provides || [],
+        depIds: m ? m.depIds : [],
         // never updated (Prism's own lock for files with metadata, ours for the rest)
         locked: Boolean((m && m.lockUpdate) || pinned.has(baseName.toLowerCase())),
         meta: m
@@ -393,6 +404,19 @@ class Content {
       });
     }
     items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    // which mods need which, and the ones installed for another that nothing needs now
+    if (kind === 'mods') {
+      const rel = deps.relations(items, await deps.readAuto(path.dirname(folder)));
+      items.forEach((it, i) => Object.assign(it, { requiredBy: rel[i].requiredBy, autoFor: rel[i].auto, unused: rel[i].unused }));
+    }
+    // the folder each one is sorted in (folders.js)
+    if (folders.KINDS.includes(kind)) {
+      const { of } = folders.forKind(await folders.read(path.dirname(folder)), kind);
+      for (const it of items) {
+        it.key = deps.keyOf(it);
+        it.folder = of(it.key);
+      }
+    }
     return { folder, items };
   }
 

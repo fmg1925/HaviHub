@@ -13,6 +13,7 @@ const handlers = {
   'platforms.discover': async (opts) => need('platforms').discover(opts),
   'platforms.categories': async (source, type) => need('platforms').categories(source, type),
   'platforms.project': async (source, id) => need('platforms').project(source, id),
+  'platforms.counterpart': async (source, id) => need('platforms').counterpart(source === 'curseforge' ? 'curseforge' : 'modrinth', String(id || '')),
   'platforms.resolveLink': async (link) => need('platforms').resolveLink(String(link)),
   'platforms.versions': async (source, id, opts) => need('platforms').versions(source, id, opts),
   'platforms.install': async (opts) => need('platforms').install(opts),

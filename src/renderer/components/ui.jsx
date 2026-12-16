@@ -311,9 +311,19 @@ export function Field({ label, hint, children, row = true, className = '' }) {
 const SOURCE_NAME = (s) => (s === 'curseforge' ? 'CurseForge' : s === 'modrinth' ? 'Modrinth' : s);
 
 // alsoOn: the same project on the other site too, shown as one paired capsule
-export function SourceBadge({ source, small, alsoOn, title }) {
+// onClick: the badge opens the project there (the same one on the other site)
+export function SourceBadge({ source, small, alsoOn, title, onClick }) {
   if (!source) return null;
   const label = SOURCE_NAME(source);
+  if (onClick) {
+    return (
+      <button type="button" className={`source-badge src-${source} source-link ${small ? 'small' : ''}`} onClick={onClick} data-tip={t('Ver en {s}', { s: label })}>
+        <BrandLogo brand={source} size={small ? 14 : 16} title="" />
+        {label}
+        <Icon name="arrowRight" size={small ? 12 : 13} className="source-link-arrow" />
+      </button>
+    );
+  }
   if (alsoOn && alsoOn !== source) {
     return (
       <span className={`source-badge dual ${small ? 'small' : ''}`} data-tip={title}>
@@ -381,7 +391,7 @@ export function EnvBadge({ env, compact = false, className = '' }) {
   return (
     <span className={`env-badge env-${env} ${compact ? 'compact' : ''} ${className}`} data-tip={info.tip}>
       <Icon name={info.icon} size={compact ? 15 : 16} />
-      {compact ? info.short : info.label}
+      <span className="badge-text">{compact ? info.short : info.label}</span>
     </span>
   );
 }

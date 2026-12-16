@@ -9,6 +9,8 @@ const { safeName } = require('../../util/fsx');
 const { pathFromUrl } = require('../../urls');
 const groups = require('../../prism/groups');
 const { gameDirOf } = require('../../prism/instances');
+const sharepack = require('../../platforms/sharepack');
+const sharedpacks = require('../../prism/sharedpacks');
 const { createDesktopShortcut } = require('../../prism/shortcuts');
 const { cleanEnv } = require('../../../shared/envvars');
 const { envOverrides } = require('../../prism/envrepair');
@@ -29,6 +31,11 @@ const { pickFiles, saveDialog, toBuffer } = require('../helpers');
 // the game, only from Havi Hub's own code (a benchmark, app/bench.js)
 async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   let profile = opts.profile;
+  // the packs put in every profile, for one made after them (prism/sharedpacks.js)
+  if (state.ctx && state.ctx.dataDir) {
+    const inst = await need('instances').get(id).catch(() => null);
+    if (inst) await sharedpacks.sync(state.ctx.dataDir, { id, gameDir: gameDirOf(inst.root) }).catch((e) => console.error('shared packs', e.message));
+  }
   const instSettings = await need('instances').getSettings(id).catch(() => ({}));
   const ownAccount = String(instSettings.UseAccountForInstance) === 'true';
   // a crash is shown by Havi Hub (its log), not by the engine's console
@@ -198,6 +205,25 @@ const handlers = {
     await need('instances').setVersion(id, v);
     emit('instances:changed', {});
   },
+  // another Minecraft or loader for a profile with mods: first what would
+  // happen to each mod, then (once the person agrees) the move itself
+  'instances.planVersion': async (id, v = {}) => need('platforms').planVersionChange(String(id || ''), { mcVersion: v.mcVersion ? String(v.mcVersion) : undefined, loader: v.loader === undefined ? undefined : String(v.loader || '') }),
+  'instances.changeVersion': async (id, v = {}) => {
+    id = String(id || '');
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de cambiar de versión');
+    const target = { mcVersion: v.mcVersion ? String(v.mcVersion) : undefined, loader: v.loader === undefined ? undefined : String(v.loader || ''), loaderVersion: v.loaderVersion ? String(v.loaderVersion) : undefined };
+    const r = await need('platforms').applyVersionChange(
+      id,
+      { ...target, plan: v.plan && typeof v.plan === 'object' ? v.plan : null },
+      {
+        setVersion: (t) => need('instances').setVersion(id, t),
+        snapshot: () => need('history').snapshot(id, { reason: 'version' }),
+      },
+    );
+    emit('instances:changed', {});
+    emit('content:changed', { instanceId: id });
+    return r;
+  },
   'instances.openFolder': async (id, sub) => {
     const root = await need('instances').locate(id);
     // (a folder of the game's, by its name: logs, saves, screenshots…)
@@ -239,6 +265,12 @@ const handlers = {
   },
   // what a Prism .zip of this profile would carry of this computer (the share dialog asks)
   'instances.exportSettings': async (id) => need('modpacks').exportSettings(id),
+  // what the profile holds, by part, for the share dialog to choose from
+  'instances.shareContents': async (id) => {
+    const inst = await need('instances').get(id);
+    const worlds = await need('worlds').list(id).catch(() => []);
+    return sharepack.contentsOf(gameDirOf(inst.root), { worldNames: new Map(worlds.map((w) => [w.folder, w.levelName || w.folder])) });
+  },
   // the mods a server of this profile needs, and why (the share dialog's "Servidor" tab)
   'instances.serverPreview': async (id) => need('serverpack').preview(id),
   'instances.export': async (id, opts = {}) => {
@@ -253,16 +285,29 @@ const handlers = {
       shell.showItemInFolder(dest);
       return dest;
     }
-    const ext = opts.format === 'mrpack' ? 'mrpack' : 'zip';
-    const curse = opts.format === 'curseforge';
+    // the launcher it is for: each opens one of these files
+    const LAUNCHERS = {
+      curseforge: { format: 'curseforge', ext: 'zip', tag: 'CurseForge', filter: 'CurseForge modpack' },
+      modrinth: { format: 'mrpack', ext: 'mrpack', tag: '', filter: 'Modrinth modpack' },
+      prism: { format: 'zip', ext: 'zip', tag: '', filter: 'Prism instance' },
+      atlauncher: { format: 'mrpack', ext: 'mrpack', tag: 'ATLauncher', filter: 'Modrinth modpack' },
+      ftb: { format: 'curseforge', ext: 'zip', tag: 'FTB App', filter: 'CurseForge modpack' },
+      technic: { format: 'technic', ext: 'zip', tag: 'Technic', filter: 'Technic modpack' },
+    };
+    const byFormat = { mrpack: 'modrinth', zip: 'prism', curseforge: 'curseforge' };
+    const to = LAUNCHERS[opts.launcher] || LAUNCHERS[byFormat[opts.format]] || LAUNCHERS.prism;
+    const choice = opts.choice && typeof opts.choice === 'object' ? opts.choice : undefined;
+    const name = cleanText(opts.name, LIMITS.instanceName);
     const dest = await saveDialog({
-      defaultPath: path.join(app.getPath('downloads'), `${safeName(inst.name)}${curse ? ' (CurseForge)' : ''}.${ext}`),
-      filters: [{ name: ext === 'mrpack' ? 'Modrinth modpack' : curse ? 'CurseForge modpack' : 'Prism instance', extensions: [ext] }],
+      defaultPath: path.join(app.getPath('downloads'), `${safeName(name || inst.name)}${to.tag ? ` (${to.tag})` : ''}.${to.ext}`),
+      filters: [{ name: to.filter, extensions: [to.ext] }],
     });
     if (!dest) return '';
-    if (ext === 'mrpack') await need('modpacks').exportMrpack(id, dest, opts);
-    else if (curse) await need('modpacks').exportCurseZip(id, dest, { name: cleanText(opts.name, LIMITS.instanceName), version: cleanText(opts.version, LIMITS.version) || '1.0.0', author: cleanText(opts.author, 64), includeWorlds: Boolean(opts.includeWorlds) });
-    else await need('modpacks').exportZip(id, dest, { includeWorlds: opts.includeWorlds !== false, personalSettings: opts.personalSettings === 'keep' ? 'keep' : 'drop' });
+    const mp = need('modpacks');
+    if (to.format === 'mrpack') await mp.exportMrpack(id, dest, { name, version: cleanText(opts.version, LIMITS.version) || '1.0.0', summary: cleanText(opts.summary, LIMITS.summary), choice });
+    else if (to.format === 'curseforge') await mp.exportCurseZip(id, dest, { name, version: cleanText(opts.version, LIMITS.version) || '1.0.0', author: cleanText(opts.author, 64), includeWorlds: Boolean(opts.includeWorlds), choice, label: to.tag });
+    else if (to.format === 'technic') await mp.exportTechnicZip(id, dest, { choice });
+    else await mp.exportZip(id, dest, { includeWorlds: opts.includeWorlds !== false, personalSettings: opts.personalSettings === 'keep' ? 'keep' : 'drop', choice, name });
     shell.showItemInFolder(dest);
     return dest;
   },

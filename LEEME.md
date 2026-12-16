@@ -359,6 +359,39 @@ Si varios perfiles tienen el mismo mod (o paquete de recursos o shader), Havi Hu
 - Solo funciona si los perfiles están en el mismo disco. Si no (otro disco, una memoria USB), cada perfil guarda su copia, como siempre.
 - Antes de compartir un archivo, Havi Hub comprueba que sea exactamente el mismo (por su huella SHA-1). Con el aislamiento activado, el juego puede leer los archivos compartidos, pero no cambiarlos. Mientras un perfil está abierto, lo que instales en él se guarda como copia propia.
 
+### Un resource pack o shader en todos tus perfiles
+
+1. En **Resource Packs** o **Shaders**, haz clic derecho en uno (o **⋮**) → **Poner en todos los perfiles**.
+2. Se agrega a tus otros perfiles y a los que crees después, **sin ocupar espacio extra** (es el mismo archivo para todos). Un perfil que ya tenía un archivo con ese nombre se queda con el suyo.
+3. En la lista aparece la marca **En todos**.
+
+- Si lo eliminas de un perfil, solo se quita de ese perfil, y ahí no vuelve.
+- Para deshacerlo: clic derecho → **Dejar solo en este perfil**. Se quita de los otros perfiles y va a la papelera, por si lo quieres de vuelta.
+
+### Carpetas para ordenar mods, resource packs y shaders
+
+1. Clic derecho en un mod (o **⋮**) → **Mover a carpeta…**, ponle un nombre (por ejemplo *Rendimiento*) y presiona **Mover**. Con varios seleccionados, usa **Mover a carpeta** en la barra de arriba.
+2. Arriba de la lista aparecen las carpetas: **Todo**, cada carpeta y **Sin carpeta**, con cuántos tiene cada una. Haz clic en una para ver solo lo suyo.
+3. También puedes **arrastrar** una fila (o las seleccionadas) sobre una carpeta.
+4. Clic derecho en una carpeta → **Renombrar** o **Quitar carpeta** (lo que tenía queda en el perfil, sin carpeta).
+
+Las carpetas son solo para ver: los archivos no se mueven y el juego los carga igual.
+
+### Dependencias
+
+Cuando instalas un mod que necesita otros, Havi Hub los instala también. En la lista:
+
+- **Dependencia**: otro mod activado la necesita (pasa el mouse para ver cuál). Si intentas eliminarla, Havi Hub te avisa qué mods pueden dejar de abrir.
+- **Sin usar**: se instaló sola para otro mod y ya ningún mod activado la necesita. El **filtro** → **Dependencias sin usar** las muestra todas.
+
+Al eliminar un mod, si deja dependencias que ya nadie usa, Havi Hub te pregunta si quitarlas también (**Quitar** o **Dejarlas**).
+
+### Pasar un perfil a otra versión de Minecraft
+
+1. **⋮ → Opciones del perfil → Versión y cargador**, elige la versión y presiona **Guardar**.
+2. Antes de cambiar nada, Havi Hub revisa tus mods y te muestra cuáles **funcionan** en la nueva versión (se actualizan), cuáles **no tienen versión todavía** (se desactivan, no se borran) y cuáles no pudo revisar.
+3. Presiona **Cambiar igual** para seguir, o **Cancelar** para dejarlo como estaba. El cambio queda en el **Historial** del perfil, por si quieres volver atrás.
+
 ## 7. Agregar mods, resource packs, shaders, data packs y mapas a un perfil
 
 1. Abre un perfil → **Agregar contenido** (en Modrinth: **Explorar contenido**).
@@ -499,12 +532,15 @@ Los símbolos son **bloques y objetos de Minecraft** (138: bloque de pasto, dina
 ## 10. Compartir un perfil con tus amigos
 
 1. Clic derecho en el perfil (o **⋮**) → **Compartir perfil**.
-2. Elige el formato:
-   - **CurseForge (.zip)**: el formato de la app de CurseForge. Tus amigos lo abren en CurseForge con **Crear perfil personalizado → Importar → Archivo .zip**, o en Havi Hub y Prism Launcher. Los mods, resource packs y shaders de CurseForge van como enlaces (el archivo pesa poco); lo demás (configuración y archivos de otras fuentes) va dentro del .zip.
-   - **Modrinth (.mrpack)**: se abre en la app de Modrinth, Prism Launcher, Havi Hub y otros launchers.
-   - **Prism (.zip)**: una copia completa del perfil para Prism Launcher o Havi Hub.
-   - **Servidor (.zip)**: solo lo que necesita un servidor para jugar ese perfil (un modpack de CurseForge o Modrinth, o uno armado a mano). Havi Hub marca solo los mods que también van en el servidor y deja fuera los que son solo de cliente (shaders, minimapas, menús…), según lo que dice cada mod, Modrinth y CurseForge. Los que nadie dice dónde funcionan aparecen como **Sin confirmar** y se incluyen por si acaso. Puedes cambiar cualquiera antes de exportar. El .zip trae los mods, la configuración (`config/`, `defaultconfigs/`, `kubejs/`…) y un `LEEME-SERVIDOR.txt` con el loader y la versión que hay que instalar en el servidor.
-3. Pon nombre, versión y autor, y marca **Incluir mundos** si quieres que vayan tus mundos.
+2. Elige cómo compartirlo:
+   - **Otro launcher**: un archivo para el launcher que usan tus amigos. Eliges el launcher y Havi Hub dice cómo abrirlo allí:
+     - **CurseForge** y **FTB App** (.zip): en CurseForge, **Importar** junto a **Crear perfil**; en la app de FTB, **Importar**. Los mods, resource packs y shaders de CurseForge van como enlaces (el archivo pesa poco); lo demás va dentro del .zip.
+     - **Modrinth** y **ATLauncher** (.mrpack): en la app de Modrinth, **Crear instancia → Desde archivo**; en ATLauncher, **Instancias → Importar**.
+     - **Prism Launcher** (.zip): una copia del perfil para Prism Launcher o Havi Hub.
+     - **Technic** (.zip): Technic no abre archivos. Sube el .zip a la nube (Drive, Dropbox…) y publícalo en technicpack.net con **Crear modpack**; tus amigos lo buscan en Technic por su nombre. El .zip ya trae lo que Technic necesita para arrancar Fabric, Quilt, Forge o NeoForge.
+   - **Servidor**: solo lo que necesita un servidor para jugar ese perfil (un modpack de CurseForge o Modrinth, o uno armado a mano). Havi Hub marca solo los mods que también van en el servidor y deja fuera los que son solo de cliente (shaders, minimapas, menús…), según lo que dice cada mod, Modrinth y CurseForge. Los que nadie dice dónde funcionan aparecen como **Sin confirmar** y se incluyen por si acaso. Puedes cambiar cualquiera antes de exportar. El .zip trae los mods, la configuración (`config/`, `defaultconfigs/`, `kubejs/`…) y un `LEEME-SERVIDOR.txt` con el loader y la versión que hay que instalar en el servidor.
+   - **Red local**: a otro equipo de tu red, con un código.
+3. En **Qué incluir** marcas lo que va: mods, resource packs, shaders, ajustes del juego, configuración de los mods, servidores guardados y mundos. Con **Elegir** escoges uno por uno (por ejemplo, solo un mundo). Los mundos parten sin marcar porque pueden pesar bastante.
 4. Presiona **Exportar** y elige dónde guardarlo.
 
 > **¿Y el código de CurseForge?** Los códigos de perfil los crea solo la app de CurseForge, con tu cuenta, y duran 7 días; CurseForge no deja que otras apps los creen. Para compartir con código: importa el `.zip` en CurseForge y usa **Compartir perfil** ahí.
