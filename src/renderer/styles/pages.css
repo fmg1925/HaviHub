@@ -996,7 +996,7 @@
   row-gap: 8px;
   margin-top: 16px;
 }
-.add-content {
+.btn.add-content {
   flex: none;
   margin-left: auto;
   margin-bottom: 4px;

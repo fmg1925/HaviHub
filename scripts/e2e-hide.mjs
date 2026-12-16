@@ -268,9 +268,18 @@ try {
   if (MR) {
     await page.locator('.mr-tab', { hasText: 'Contenido' }).first().click();
     await page.locator('.mr-btn', { hasText: 'Explorar contenido' }).first().click();
-  } else await page.locator('.add-content').click();
+  } else await page.locator('.btn.add-content').click();
   await page.waitForSelector(MR ? '.mr-result' : '.ac-row', { timeout: 20000 });
   await page.waitForTimeout(500);
+  if (!MR) {
+    // the page fills the space beside the sidebar, not the right half of it
+    const fill = await page.evaluate(() => {
+      const p = document.querySelector('.page.add-content').getBoundingClientRect();
+      const box = document.querySelector('.page.add-content').parentElement.getBoundingClientRect();
+      return { left: Math.round(p.left - box.left), width: Math.round(p.width), room: Math.round(box.width) };
+    });
+    check('adding content uses the whole width', fill.left <= 1 && fill.width >= fill.room - 2, JSON.stringify(fill));
+  }
   await rowsFit('add', MR ? { row: '.mr-result', name: TITLE, install: '.mr-btn' } : { row: '.ac-row', name: '.ac-title strong', install: '.ac-install, .ac-action .btn', bar: '.ac-toolbar' });
 
   // ---- 6. The cards of Descubrir (in Modrinth, whose home has no modpacks,
