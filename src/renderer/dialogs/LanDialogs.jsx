@@ -11,7 +11,9 @@ import { formatSize } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import * as actions from '../lib/actions.js';
 
-export function LanShareDialog({ instance, onResolve }) {
+// Sharing on the local network, as the "Red local" choice of "Compartir
+// perfil": what it says and the buttons under it, before and while sharing.
+export function useLanShare(instance, onClose) {
   const app = useApp();
   const [status, setStatus] = useState(null);
   const [worlds, setWorlds] = useState(false);
@@ -38,62 +40,54 @@ export function LanShareDialog({ instance, onResolve }) {
   };
   const minutes = status ? Math.max(0, Math.round((status.endsAt - Date.now()) / 60000)) : 0;
 
-  return (
-    <Modal
-      title={t('Compartir {name} en la red local', { name: instance.name })}
-      icon="share"
-      width={520}
-      onClose={() => onResolve(null)}
-      footer={
-        status ? (
-          <>
-            <Button variant="ghost" onClick={() => onResolve(null)}>
-              {t('Seguir en segundo plano')}
-            </Button>
-            <Button variant="danger" onClick={stop}>
-              {t('Dejar de compartir')}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={() => onResolve(null)}>
-              {t('Cancelar')}
-            </Button>
-            <Button variant="primary" loading={busy} disabled={busy} onClick={start}>
-              {t('Compartir')}
-            </Button>
-          </>
-        )
-      }
-    >
-      {!status ? (
-        <div className="stack">
-          <p>{t('Pásalo con sus mods y ajustes a otro PC de tu red, con un código de 6 cifras.')}</p>
-          <p className="muted">{t('Va sin cifrar y sin tus datos (Java, comandos): úsalo solo en redes de confianza.')}</p>
-          <Checkbox checked={worlds} onChange={setWorlds} label={t('Incluir los mundos')} />
-        </div>
-      ) : status.preparing ? (
-        <div className="stack">
-          <p>{t('Preparando el perfil…')}</p>
-          <Progress indeterminate />
-        </div>
-      ) : (
-        <div className="stack lan-share">
-          <ol className="lan-steps">
-            <li>{t('En el otro equipo, ve a Importar → «Desde la red local».')}</li>
-            <li>{t('Elige {name}.', { name: instance.name })}</li>
-            <li>{t('Escribe este código:')}</li>
-          </ol>
-          <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
-          {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro equipo, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
-          <p className="muted">
-            {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
-          </p>
-          {status.wrong ? <p className="bench-note bench-warn">{t('Alguien escribió un código incorrecto {n} veces. Con 10, se deja de compartir.', { n: status.wrong })}</p> : null}
-        </div>
-      )}
-    </Modal>
+  const footer = status ? (
+    <>
+      <Button variant="ghost" onClick={onClose}>
+        {t('Seguir en segundo plano')}
+      </Button>
+      <Button variant="danger" onClick={stop}>
+        {t('Dejar de compartir')}
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button variant="ghost" onClick={onClose}>
+        {t('Cancelar')}
+      </Button>
+      <Button variant="primary" loading={busy} disabled={busy} onClick={start}>
+        {t('Compartir')}
+      </Button>
+    </>
   );
+
+  const body = !status ? (
+    <>
+      <p>{t('Pásalo con sus mods y ajustes a otro PC de tu red, con un código de 6 cifras.')}</p>
+      <p className="muted">{t('Va sin cifrar y sin tus datos (Java, comandos): úsalo solo en redes de confianza.')}</p>
+      <Checkbox checked={worlds} onChange={setWorlds} label={t('Incluir los mundos')} />
+    </>
+  ) : status.preparing ? (
+    <>
+      <p>{t('Preparando el perfil…')}</p>
+      <Progress indeterminate />
+    </>
+  ) : (
+    <div className="stack lan-share">
+      <ol className="lan-steps">
+        <li>{t('En el otro equipo, ve a Importar → «Desde la red local».')}</li>
+        <li>{t('Elige {name}.', { name: instance.name })}</li>
+        <li>{t('Escribe este código:')}</li>
+      </ol>
+      <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
+      {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro equipo, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
+      <p className="muted">
+        {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
+      </p>
+      {status.wrong ? <p className="bench-note bench-warn">{t('Alguien escribió un código incorrecto {n} veces. Con 10, se deja de compartir.', { n: status.wrong })}</p> : null}
+    </div>
+  );
+
+  return { sharing: Boolean(status), footer, body };
 }
 
 export function LanReceiveDialog({ onResolve }) {
@@ -167,7 +161,7 @@ export function LanReceiveDialog({ onResolve }) {
         {found === null ? (
           <Spinner />
         ) : !found.length ? (
-          <Empty icon="share" title={t('Buscando…')} text={t('En el otro equipo: ⋮ en el perfil → «Compartir en la red local». Si no aparece, revisa que ambos estén en la misma red y el cortafuegos.')} />
+          <Empty icon="share" title={t('Buscando…')} text={t('En el otro equipo: ⋮ en el perfil → «Compartir perfil» → «Red local». Si no aparece, revisa que ambos estén en la misma red y el cortafuegos.')} />
         ) : (
           <ul className="lan-list">
             {found.map((f) => (

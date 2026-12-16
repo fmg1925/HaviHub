@@ -82,7 +82,6 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
       <MenuItem icon="clone" label={t('Clonar como…')} onClick={go(() => actions.cloneInstance(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="share" label={t('Compartir perfil')} onClick={go(() => actions.shareInstance(app, instance))} />
-      <MenuItem icon="share" label={t('Compartir en la red local')} onClick={go(() => actions.shareOnLan(app, instance))} />
       <MenuItem icon="wrench" label={t('Reparar perfil')} onClick={go(() => actions.repairInstance(app, instance))} />
       <MenuItem icon="trash" label={t('Eliminar perfil')} onClick={go(() => actions.deleteInstance(app, instance))} />
     </Popover>

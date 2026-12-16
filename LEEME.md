@@ -254,7 +254,7 @@ En **Servidores** → **Mis servidores** → **Perfil para un servidor con mods*
 
 ### Pasar un perfil a otro PC de tu red
 
-En el equipo que lo tiene: **⋮** en el perfil → **Compartir en la red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java, variables) y muestra un código de 6 cifras. En el otro equipo: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y pulsa **Recibir**. Se deja de compartir a los 30 minutos, al pulsar **Dejar de compartir**, o tras 10 códigos incorrectos. El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el cortafuegos deje pasar a Havi Hub.
+En el equipo que lo tiene: **⋮** en el perfil → **Compartir perfil** → **Red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java, variables) y muestra un código de 6 cifras. En el otro equipo: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y pulsa **Recibir**. Se deja de compartir a los 30 minutos, al pulsar **Dejar de compartir**, o tras 10 códigos incorrectos. El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el cortafuegos deje pasar a Havi Hub.
 
 ### Exportar información de diagnóstico
 

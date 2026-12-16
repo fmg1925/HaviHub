@@ -214,11 +214,13 @@ try {
   check('Historial: every point has "Volver aquí" in sight', hist.rows.length >= 2 && hist.rows.every((r) => r.back), JSON.stringify(hist.rows));
   await page.screenshot({ path: path.join(out, `simple-history-${LAYOUT}.png`) });
 
-  // Compartir en la red local: two short lines; once shared, steps 1-2-3
+  // Compartir perfil → Red local: two short lines; once shared, steps 1-2-3
   // and the code big
   await page.locator(`${HEAD} [aria-label="Más opciones"]`).first().click();
-  await page.locator('.menu-item', { hasText: 'Compartir en la red local' }).first().click();
+  check('one "Compartir" in the menu', (await page.locator('.menu-item', { hasText: 'Compartir' }).count()) === 1);
+  await page.locator('.menu-item', { hasText: 'Compartir perfil' }).first().click();
   await page.waitForSelector('.modal');
+  await page.locator('.modal .pill', { hasText: 'Red local' }).click();
   const lanBefore = await page.evaluate(() => [...document.querySelectorAll('.modal .modal-body p, .modal p')].map((p) => p.innerText.trim()).filter(Boolean));
   check('LAN: before sharing, two short lines', lanBefore.length <= 2 && lanBefore.every((l) => l.length <= 110), JSON.stringify(lanBefore));
   await page.locator('.modal button', { hasText: /^Compartir$/ }).click();

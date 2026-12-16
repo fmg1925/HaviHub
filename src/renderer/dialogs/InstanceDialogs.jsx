@@ -11,6 +11,7 @@ import { LIMITS } from '../../shared/limits.js';
 import { compatIssue, cmpVersion } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import CreateInstanceDialog from './CreateInstanceDialog.jsx';
+import { useLanShare } from './LanDialogs.jsx';
 
 export function CloneDialog({ instance, onResolve }) {
   const app = useApp();
@@ -149,10 +150,16 @@ function ServerExport({ preview, chosen, onToggle, onReset }) {
 
 // "Compartir perfil": a CurseForge modpack (.zip, what the CurseForge app
 // imports), a Modrinth modpack (.mrpack), a Prism instance (.zip) or the mods
-// and configuration a server of this profile needs (.zip).
+// and configuration a server of this profile needs (.zip); or, with "Red
+// local", straight to another computer on the same network with a code.
 export function ShareDialog({ instance, onResolve }) {
   const app = useApp();
   const [format, setFormat] = useState('curseforge');
+  const lan = useLanShare(instance, () => onResolve(null));
+  // already being shared nearby: open on it, with its code in sight
+  useEffect(() => {
+    if (lan.sharing) setFormat('lan');
+  }, [lan.sharing]);
   const [name, setName] = useState(instance.name);
   const [version, setVersion] = useState('1.0.0');
   const [author, setAuthor] = useState(app.activeAccount ? app.activeAccount.name : '');
@@ -222,16 +229,20 @@ export function ShareDialog({ instance, onResolve }) {
       icon="share"
       className="share-dialog"
       onClose={() => onResolve(null)}
-      width={680}
+      width={780}
       footer={
-        <>
-          <Button variant="ghost" onClick={() => onResolve(null)}>
-            {t('Cancelar')}
-          </Button>
-          <Button variant="primary" icon="shareBox" loading={busy} disabled={format === 'server' && (!serverPv || Boolean(serverPv.error))} onClick={exportFile}>
-            {t('Exportar')}
-          </Button>
-        </>
+        format === 'lan' ? (
+          lan.footer
+        ) : (
+          <>
+            <Button variant="ghost" onClick={() => onResolve(null)}>
+              {t('Cancelar')}
+            </Button>
+            <Button variant="primary" icon="shareBox" loading={busy} disabled={format === 'server' && (!serverPv || Boolean(serverPv.error))} onClick={exportFile}>
+              {t('Exportar')}
+            </Button>
+          </>
+        )
       }
     >
       <div className="stack">
@@ -243,9 +254,12 @@ export function ShareDialog({ instance, onResolve }) {
             { value: 'mrpack', label: t('Modrinth (.mrpack)'), logo: 'modrinth' },
             { value: 'zip', label: t('Prism (.zip)'), logo: 'prism' },
             { value: 'server', label: t('Servidor (.zip)'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
+            { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro equipo de tu red, con un código') },
           ]}
         />
-        {format === 'curseforge' ? (
+        {format === 'lan' ? (
+          lan.body
+        ) : format === 'curseforge' ? (
           <>
             <p className="muted">{t('El formato de la app de CurseForge: tus amigos lo abren con Importar → Archivo .zip en CurseForge, o en Havi Hub y Prism Launcher.')}</p>
             <label className="label">{t('Nombre')}</label>

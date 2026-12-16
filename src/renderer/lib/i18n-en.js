@@ -2660,5 +2660,8 @@ export default {
  "En vivo": "Live",
  "Logs guardados": "Saved logs",
  "Ver los logs guardados": "See the saved logs",
- "no logra iniciar el juego": "can't start the game"
+ "no logra iniciar el juego": "can't start the game",
+ "Red local": "Local network",
+ "A otro equipo de tu red, con un código": "To another computer on your network, with a code",
+ "En el otro equipo: ⋮ en el perfil → «Compartir perfil» → «Red local». Si no aparece, revisa que ambos estén en la misma red y el cortafuegos.": "On the other computer: ⋮ on the profile → “Share Profile” → “Local network”. If it doesn't show up, check that both are on the same network and the firewall."
 };
