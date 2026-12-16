@@ -11,6 +11,18 @@
 //   mic <profile id> (a profile given the microphone: by the person, or a
 //                     verified voice chat mod)
 //   cam <profile id> (a profile the person gave the camera)
+//   net 2 (servers and LAN, no web pages), netgames <profile id> (a profile
+//   with that network of its own), proxy <port> <profile id> (Havi Hub's
+//   proxy to Mojang and Microsoft for that profile, src/main/gamesproxy.js):
+//   such a game gets the network, Windows' firewall keeps it off the web's
+//   ports (rules Havi Hub made for its AppContainer, app/winfirewall.js), and
+//   Minecraft is told to use the proxy (relayStdin)
+//
+// "havihub-sandbox.exe --sids <name> <profile folder>...": each profile's
+// AppContainer SID without web pages, one "<folder><TAB><SID>" line each
+// (for those rules: a profile without web pages runs in an AppContainer of
+// its own, "<name>.<16 hex digits>.NoWeb", so they don't hold the same
+// profile with the whole network).
 // Besides those folders the game gets its profile folder (INST_DIR) read-only,
 // its game folder (INST_MC_DIR) read-write and its Java read-only.
 //
@@ -80,6 +92,15 @@ static wchar_t *g_netOff[MAX_OFF];
 static int g_netOffCount;
 static wchar_t g_name[128] = L"HaviHub.GameSandbox";  // at most 40 characters
 static BOOL g_net = TRUE;
+// servers and LAN, no web pages: the general network ("net\t2"), and the
+// profiles that have it of their own
+static BOOL g_netGames = FALSE;
+static wchar_t *g_netGamesIds[MAX_OFF];
+static int g_netGamesCount;
+// Havi Hub's proxy for each such profile: port, profile id
+static int g_proxyPort[MAX_OFF];
+static wchar_t *g_proxyId[MAX_OFF];
+static int g_proxyCount;
 // limits for the game's memory, processes and processor (policy "limits\t1")
 static BOOL g_limits = FALSE;
 
@@ -196,7 +217,18 @@ static BOOL readPolicy(const wchar_t *file) {
       *tab = 0;
       const wchar_t *v = tab + 1;
       if (!wcscmp(line, L"name") && *v && wcslen(v) <= 40) wcscpy(g_name, v);
-      else if (!wcscmp(line, L"net")) g_net = (*v == L'1');
+      else if (!wcscmp(line, L"net")) {
+        g_net = (*v == L'1' || *v == L'2');
+        g_netGames = (*v == L'2');
+      } else if (!wcscmp(line, L"netgames") && g_netGamesCount < MAX_OFF) g_netGamesIds[g_netGamesCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"proxy") && g_proxyCount < MAX_OFF) {
+        wchar_t *end = NULL;
+        long port = wcstol(v, &end, 10);
+        if (end && *end == L'\t' && port > 0 && port < 65536) {
+          g_proxyPort[g_proxyCount] = (int)port;
+          g_proxyId[g_proxyCount++] = dupw(end + 1, wcslen(end + 1));
+        }
+      }
       else if (!wcscmp(line, L"limits")) g_limits = (*v == L'1');
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
@@ -734,8 +766,11 @@ static PSID sharedCapability(const wchar_t *name) {
 
 // The AppContainer of a profile: from the file ID of its folder (kept when
 // the folder is renamed; a new folder with an old name gets a new one), or
-// from its path if the file system has no IDs
-static void containerName(const wchar_t *instDir, wchar_t *out, size_t cap) {
+// from its path if the file system has no IDs. Without web pages ("net 2"),
+// another one: the firewall's rules that keep it off the web go with that
+// AppContainer's SID, so the same profile with the whole network is not
+// held by them
+static void containerName(const wchar_t *instDir, BOOL noWeb, wchar_t *out, size_t cap) {
   unsigned long long h = 1469598103934665603ULL;
 #define MIX(b) (h = (h ^ (unsigned char)(b)) * 1099511628211ULL)
   HANDLE f = CreateFileW(instDir, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
@@ -753,7 +788,7 @@ static void containerName(const wchar_t *instDir, wchar_t *out, size_t cap) {
   }
 #undef MIX
   if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
-  _snwprintf(out, cap - 1, L"%ls.%016llx", g_name, h);
+  _snwprintf(out, cap - 1, noWeb ? L"%ls.%016llx.NoWeb" : L"%ls.%016llx", g_name, h);
   out[cap - 1] = 0;
 }
 
@@ -1225,6 +1260,102 @@ static void checkChild(DWORD pid) {
   CloseHandle(h);
 }
 
+
+// ---------------------------------------------------------------- the proxy
+// The engine's launch lines (our standard input) to the game, with Havi Hub's
+// proxy for Minecraft's own web requests before "launch" (not for the old
+// games that start without Minecraft's Main: they don't know those options).
+// The same as the Linux guard does (src/main/sandbox.js GUARD_PY).
+typedef struct {
+  HANDLE in, out;
+  int port;
+} Relay;
+
+static BOOL writeAll(HANDLE h, const char *p, DWORD n) {
+  while (n) {
+    DWORD w = 0;
+    if (!WriteFile(h, p, n, &w, NULL) || !w) return FALSE;
+    p += w;
+    n -= w;
+  }
+  return TRUE;
+}
+
+static DWORD WINAPI relayStdin(LPVOID arg) {
+  Relay *r = (Relay *)arg;
+  char chunk[65536];
+  char *pending = NULL;
+  size_t len = 0, cap = 0;
+  BOOL legacy = FALSE, added = FALSE, ok = TRUE;
+  char params[160];
+  _snprintf(params, sizeof(params) - 1, "param --proxyHost\nparam 127.0.0.1\nparam --proxyPort\nparam %d\n", r->port);
+  params[sizeof(params) - 1] = 0;
+  for (;;) {
+    DWORD got = 0;
+    if (!ReadFile(r->in, chunk, sizeof(chunk), &got, NULL) || !got) break;
+    if (len + got > cap) {
+      size_t ncap = (len + got) * 2;
+      char *n = (char *)realloc(pending, ncap);
+      if (!n) break;
+      pending = n;
+      cap = ncap;
+    }
+    memcpy(pending + len, chunk, got);
+    len += got;
+    size_t start = 0;
+    for (size_t i = 0; i < len && ok; i++) {
+      if (pending[i] != '\n') continue;
+      size_t end = i;
+      if (end > start && pending[end - 1] == '\r') end--;
+      size_t n = end - start;
+      if (n == 15 && !memcmp(pending + start, "launcher legacy", 15)) legacy = TRUE;
+      if (n == 6 && !memcmp(pending + start, "launch", 6) && !added && !legacy) {
+        added = TRUE;
+        ok = writeAll(r->out, params, (DWORD)strlen(params));
+      }
+      if (ok) ok = writeAll(r->out, pending + start, (DWORD)(i + 1 - start));
+      start = i + 1;
+    }
+    memmove(pending, pending + start, len - start);
+    len -= start;
+    if (!ok) break;
+  }
+  if (ok && len) writeAll(r->out, pending, (DWORD)len);
+  free(pending);
+  CloseHandle(r->out);
+  return 0;
+}
+
+// "--sids <name> <profile folder>...": each profile's AppContainer SID
+// without web pages (the one the firewall's rules are for)
+static int printSids(int argc, wchar_t **argv, int from) {
+  if (from >= argc || wcslen(argv[from]) > 40) {
+    say(L"Usage: havihub-sandbox.exe --sids <name> <profile folder>...");
+    return 121;
+  }
+  wcscpy(g_name, argv[from]);
+  HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+  for (int i = from + 1; i < argc; i++) {
+    wchar_t name[64];
+    containerName(argv[i], TRUE, name, 64);
+    PSID sid = NULL;
+    wchar_t *text = NULL;
+    if (FAILED(DeriveAppContainerSidFromAppContainerName(name, &sid)) || !sid || !ConvertSidToStringSidW(sid, &text)) {
+      say(L"Havi Hub sandbox: no SID for %ls", argv[i]);
+      return 133;
+    }
+    wchar_t line[MAX_PATH * 4 + 200];
+    _snwprintf(line, sizeof(line) / sizeof(line[0]) - 1, L"%ls\t%ls\n", argv[i], text);
+    line[sizeof(line) / sizeof(line[0]) - 1] = 0;
+    char u[(MAX_PATH * 4 + 200) * 3];
+    int n = WideCharToMultiByte(CP_UTF8, 0, line, -1, u, sizeof(u), NULL, NULL);
+    if (n > 1) writeAll(out, u, (DWORD)(n - 1));
+    LocalFree(text);
+    FreeSid(sid);
+  }
+  return 0;
+}
+
 // The uninstaller's (--forget): the folders given to every game (listed in
 // shared.txt: Downloads, the ones the person added) lose the games' entry in
 // their permissions. (The AppContainers themselves are deleted by the
@@ -1260,6 +1391,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   int first = -1;
   BOOL forgetting = FALSE;
   for (int i = 1; i < argc; i++) {
+    if (!wcscmp(argv[i], L"--sids")) return printSids(argc, argv, i + 1);
     if (!wcscmp(argv[i], L"--forget")) forgetting = TRUE;
     else if (!wcscmp(argv[i], L"--policy") && i + 1 < argc) policy = argv[++i];
     else if (!wcscmp(argv[i], L"--")) {
@@ -1291,9 +1423,22 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       if (!wcscmp(instId, g_cam[i])) useCam = TRUE;
     // the profile's own network, instead of the general one
     for (int i = 0; i < g_netOnCount; i++)
-      if (!wcscmp(instId, g_netOn[i])) g_net = TRUE;
+      if (!wcscmp(instId, g_netOn[i])) g_net = TRUE, g_netGames = FALSE;
+    for (int i = 0; i < g_netGamesCount; i++)
+      if (!wcscmp(instId, g_netGamesIds[i])) g_net = TRUE, g_netGames = TRUE;
     for (int i = 0; i < g_netOffCount; i++)
-      if (!wcscmp(instId, g_netOff[i])) g_net = FALSE;
+      if (!wcscmp(instId, g_netOff[i])) g_net = FALSE, g_netGames = FALSE;
+  }
+  // no web pages: only with Havi Hub's proxy for this profile (Minecraft's
+  // own web requests go through it); never without it
+  int proxyPort = 0;
+  if (isolate && g_netGames) {
+    for (int i = 0; i < g_proxyCount; i++)
+      if (instId && !wcscmp(instId, g_proxyId[i])) proxyPort = g_proxyPort[i];
+    if (!proxyPort) {
+      say(L"Havi Hub: the game's proxy to Mojang and Microsoft isn't running (start the game from Havi Hub); the game was not started.");
+      return 132;
+    }
   }
 
   wchar_t *cmd = (wchar_t *)calloc(65536, sizeof(wchar_t));
@@ -1317,7 +1462,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     g_instDir = instDir;
     g_mcDir = mcDir;
     wchar_t name[64];
-    containerName(instDir, name, 64);
+    containerName(instDir, g_netGames, name, 64);
     wchar_t sharedName[64];
     _snwprintf(sharedName, 63, L"%ls.Shared", g_name);
     sharedName[63] = 0;
@@ -1466,6 +1611,20 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   // the engine's pipes (the game's log, and how the engine hands the game its
   // settings), and no other handle
   HANDLE std[3] = {GetStdHandle(STD_INPUT_HANDLE), GetStdHandle(STD_OUTPUT_HANDLE), GetStdHandle(STD_ERROR_HANDLE)};
+  // without web pages, the settings go through relayStdin, which adds the proxy
+  static Relay relay;
+  HANDLE relayThread = NULL;
+  if (proxyPort) {
+    HANDLE rd = NULL, wr = NULL;
+    if (!std[0] || std[0] == INVALID_HANDLE_VALUE || !CreatePipe(&rd, &wr, NULL, 0)) {
+      say(L"Havi Hub: the game's settings could not be passed on (%lu); the game was not started.", GetLastError());
+      return 134;
+    }
+    relay.in = std[0];
+    relay.out = wr;
+    relay.port = proxyPort;
+    std[0] = rd;
+  }
   HANDLE list[3];
   int listCount = 0;
   for (int i = 0; i < 3; i++) {
@@ -1536,6 +1695,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   }
   if (job) AssignProcessToJobObject(job, pi.hProcess);
   if (isolate) say(L"Havi Hub: the game runs in a sandbox (AppContainer).");
+  if (proxyPort) {
+    // (the game has its end of the pipe now: ours goes)
+    CloseHandle(std[0]);
+    relayThread = CreateThread(NULL, 0, relayStdin, &relay, 0, NULL);
+    say(L"Havi Hub: the game reaches servers and LAN games but no web pages; Minecraft's own (sign-in, skins, Realms) goes only to Mojang and Microsoft.");
+  }
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
   HANDLE keeper = NULL;
@@ -1560,6 +1725,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     WaitForSingleObject(pi.hProcess, INFINITE);
   }
   InterlockedExchange(&g_gameDone, 1);
+  if (relayThread) CloseHandle(relayThread);
   if (keeper) {
     WaitForSingleObject(keeper, 1000);
     CloseHandle(keeper);

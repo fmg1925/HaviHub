@@ -61,3 +61,22 @@ test('closing the game, normally or by force, is not reported', async () => {
   const killed = game('killed', { 'logs/latest.log': PLAYING });
   assert.deepEqual(await launcherFor(killed).howItEnded('x', started(), 1), { kind: 'closed' });
 });
+
+// a game left open after quitting would take the next start (prism/hunggames.js)
+test('starting a profile first closes the games left open after quitting', async () => {
+  const order = [];
+  const l = new Launcher(() => ({ dataDir: os.tmpdir() }), () => {}, {
+    closeHung: async () => order.push('closeHung'),
+    engine: {
+      ensure: async () => {
+        order.push('engine');
+        throw new Error('no engine here');
+      },
+    },
+  });
+  await assert.rejects(l.launch('x'), /no engine here/);
+  assert.deepEqual(order, ['closeHung', 'engine']);
+  // and a failure to look doesn't stop the start
+  const l2 = new Launcher(() => ({ dataDir: os.tmpdir() }), () => {}, { closeHung: async () => { throw new Error('ps'); }, engine: { ensure: async () => { throw new Error('engine'); } } });
+  await assert.rejects(l2.launch('y'), /engine/);
+});

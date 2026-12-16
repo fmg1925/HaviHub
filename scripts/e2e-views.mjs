@@ -68,27 +68,31 @@ try {
   const xs = page.locator('.toolbar .xsearch');
   check('the search box starts closed', (await xs.locator('.xsearch-field').evaluate((el) => el.getBoundingClientRect().width)) < 2);
   const btnRight = (await xs.locator('.xsearch-btn').boundingBox()).x;
-  // the widths it goes through while it opens
-  const widths = page.evaluate(
+  // the widths it goes through while it opens, and whether a transition runs
+  // (a busy computer may draw too few frames to catch a width in between).
+  // The sampling starts before the click, and is waited for
+  await page.evaluate(
     () =>
-      new Promise((resolve) => {
+      new Promise((started) => {
         const el = document.querySelector('.toolbar .xsearch-field');
-        const seen = [];
+        const seen = (window.__xsearchSeen = { widths: [], moving: false, done: false });
         const t0 = performance.now();
         const step = () => {
-          seen.push(Math.round(el.getBoundingClientRect().width));
-          if (performance.now() - t0 < 700) requestAnimationFrame(step);
-          else resolve(seen);
+          seen.widths.push(Math.round(el.getBoundingClientRect().width));
+          if (el.getAnimations().some((a) => a.playState === 'running')) seen.moving = true;
+          if (performance.now() - t0 < 1500) requestAnimationFrame(step);
+          else seen.done = true;
         };
-        requestAnimationFrame(step);
+        requestAnimationFrame(() => (step(), started()));
       }),
   );
   await xs.locator('.xsearch-btn').click();
-  const seen = await widths;
+  await page.waitForFunction(() => window.__xsearchSeen.done, null, { timeout: 10000 });
+  const { widths: seen, moving } = await page.evaluate(() => window.__xsearchSeen);
   const end = seen[seen.length - 1];
   const between = seen.filter((w) => w > 5 && w < end - 5).length;
   const btnAfter = (await xs.locator('.xsearch-btn').boundingBox()).x;
-  check('it slides open to the left of the magnifier, which stays where it was', between >= 1 && end > 200 && Math.abs(btnAfter - btnRight) < 2, `${between} steps to ${end}px`);
+  check('it slides open to the left of the magnifier, which stays where it was', (between >= 1 || moving) && end > 200 && Math.abs(btnAfter - btnRight) < 2, `${between} steps to ${end}px${moving ? ', animated' : ''}`);
   check('and the cursor is in it', await page.evaluate(() => document.activeElement && document.activeElement.closest('.xsearch') !== null));
   await page.keyboard.type('vanilla');
   await page.waitForTimeout(200);

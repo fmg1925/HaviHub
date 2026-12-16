@@ -10,19 +10,27 @@ const { killTree } = require('../engine');
 const { UserError } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, whyFailed, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, whyFailed, closeHung, beforeEngine, engineIdle, console: gameConsole } = {}) {
+    // the accounts the engine reads, out of their encryption before it
+    // starts, and back in once no engine is open (accountvault.js)
+    this.beforeEngine = beforeEngine || (async () => {});
+    this.engineIdle = engineIdle || (() => {});
     // the game's console (gameconsole.js): what the engine and the game say, for the Console tab
     this.console = gameConsole || null;
     this.ensureJava = ensureJava || (async () => null);
     // why a start that ended before the game ran failed, when Havi Hub can
     // tell (the engine says it only in its own console window, kept closed)
     this.whyFailed = whyFailed || (async () => null);
+    // after prepare and ensureJava: Forge's install step, for a sandboxed game
+    // (app/sandbox.js forgeBeforeLaunch)
+    this.beforeStart = beforeStart || (async () => null);
     this.gameDir = gameDir || (async () => null);
     this.onEngineStart = onEngineStart || (() => {});
     this.ctxProvider = ctxProvider;
     this.emit = emit;
     this.engine = engine;
     this.prepare = prepare || (async () => {});
+    this.closeHung = closeHung || (async () => []);
     this.running = new Map(); // instanceId -> { child, startedAt, stopped }
     this.starting = new Set();
   }
@@ -43,6 +51,8 @@ class Launcher {
     let exe;
     let java = null;
     try {
+      // (a game left open after quitting would take this start and not open it)
+      await this.closeHung().catch(() => {});
       exe = await this.engine.ensure();
       // the engine's settings and the Java its Minecraft needs (8, 17, 21…,
       // downloaded if missing) at the same time
@@ -53,8 +63,11 @@ class Launcher {
       this.note(id, { server, world, offline, offlineName }, { kind: 'failed', error: String(e.message || e) });
       throw e;
     }
+    // (a step that went wrong is said in the console; the game may start all the same)
+    const forge = await this.beforeStart(id).catch((e) => ({ ok: false, output: String(e.message || e) }));
     // a Java the person chose that had to give way is said in the console
-    await this.openConsole(id, { server, world, offline, offlineName, javaReplaced: java && java.replaced ? { ...java.replaced, now: java.major } : null });
+    await this.openConsole(id, { server, world, offline, offlineName, javaReplaced: java && java.replaced ? { ...java.replaced, now: java.major } : null, javaKept: java && java.kept ? java.kept : null, forge });
+    await this.beforeEngine().catch((e) => console.error('accounts for the engine', e.message));
     const args = ['--dir', ctx.dataDir, '--launch', id];
     if (server) args.push('--server', server);
     else if (world) args.push('--world', world);
@@ -81,8 +94,12 @@ class Launcher {
     // "Starting…" until the game itself writes its log
     this.emit('instance:running', { id, running: true, preparing: true, startedAt });
     this.watchGameStart(id, entry);
+    const idle = () => {
+      if (!this.anyEngineRunning()) Promise.resolve().then(() => this.engineIdle()).catch(() => {});
+    };
     child.on('error', (err) => {
       this.running.delete(id);
+      idle();
       this.emit('instance:running', { id, running: false, error: String(err.message || err) });
       this.closeConsole(id, { kind: 'failed', error: String(err.message || err) });
     });
@@ -96,6 +113,7 @@ class Launcher {
           entry.child = other[1].child;
           other[1].child.once('exit', () => {
             this.running.delete(id);
+            idle();
             this.emit('instance:running', { id, running: false, code: 0 });
             this.closeConsole(id, { kind: 'closed', code: 0 });
           });
@@ -103,9 +121,10 @@ class Launcher {
         }
       }
       this.running.delete(id);
+      idle();
       const done = (end) => {
         this.closeConsole(id, { ...end, code });
-        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own) } : null;
+        const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own), removed: end.why.removed || [] } : null;
         this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', why, startedAt, endedAt: Date.now() });
       };
       if (entry.stopped) done({ kind: 'stopped' });

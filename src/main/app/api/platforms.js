@@ -22,7 +22,7 @@ const handlers = {
     return true;
   },
   // what a modpack brings, to choose before installing it
-  'platforms.modpackContents': async (opts = {}) => need('modpacks').contents({ source: opts.source === 'curseforge' ? 'curseforge' : 'modrinth', projectId: String(opts.projectId || ''), versionId: opts.versionId ? String(opts.versionId) : undefined }),
+  'platforms.modpackContents': async (opts = {}) => need('modpacks').contents({ source: opts.source === 'curseforge' ? 'curseforge' : 'modrinth', projectId: String(opts.projectId || ''), versionId: opts.versionId ? String(opts.versionId) : undefined, light: opts.light === true }),
   'platforms.installModpack': async (opts) => {
     const exclude = Array.isArray(opts && opts.exclude) ? opts.exclude.filter((x) => typeof x === 'string' && x.length < 1024).slice(0, 5000) : undefined;
     const r = await need('modpacks').install({ ...opts, exclude });

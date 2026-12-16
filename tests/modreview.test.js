@@ -289,3 +289,66 @@ test('a note the person writes: kept with the others, deleted, kept when emptyin
   assert.equal(await r.remove('modrinth:pack1', pack.id), true);
   assert.equal((await r.list({ all: true })).some((m) => m.key === 'modrinth:pack1'), false);
 });
+
+// What real games noted as telemetry and wasn't (Physics Mod, FancyMenu,
+// Catharsis, SkyBlock Profile Viewer, Chunks Fade In, Skyblocker)
+test("a mod's own site and the services it is made for are not telemetry", () => {
+  const net = (target, mod, file) => item({ kind: 'net', target, mod, file, n: 3, bytes: 2048 });
+  const found = notesFromActivity(
+    {
+      items: [
+        net('customize.minecraftphysicsmod.com:80', 'Physics Mod', 'physics-mod-3.0.14-mc-1.20.1-forge.jar'),
+        net('docs.fancymenu.net:443', 'FancyMenu', 'fancymenu_forge_3.7.0_MC_1.20.1.jar'),
+        net('catharsis-repo.pages.dev:443', 'Catharsis', 'Catharsis-1.0.0-beta.23-26.2.jar'),
+        net('skyblock-pv.thatgravyboat.tech:443', 'SkyBlock Profile Viewer', 'SkyBlockPv-1.10.1-26.2.jar'),
+        net('accounts.crowdin.com:443', 'Chunks Fade In', 'chunksfadein-1.0.7-1.20.1.jar'),
+        net('api.hypixel.net:443', 'Skyblocker • Hypixel Skyblock', 'skyblocker-6.12.0-beta.2+26.2.jar'),
+        // a site that isn't the mod's: still telemetry
+        net('stats.example.com:443', 'Physics Mod', 'physics-mod-3.0.14-mc-1.20.1-forge.jar'),
+        // a short name is not enough to call a site its own
+        net('cat.example.com:443', 'Cat', 'cat-1.0.jar'),
+      ],
+    },
+    { home },
+  );
+  const kinds = (file) => found.get(file).map((n) => [n.id, n.kind, n.severity]);
+  assert.deepEqual(kinds('physics-mod-3.0.14-mc-1.20.1-forge.jar'), [
+    ['net:customize.minecraftphysicsmod.com', 'other', 'info'],
+    ['net:stats.example.com', 'telemetry', 'warn'],
+  ]);
+  for (const f of ['fancymenu_forge_3.7.0_MC_1.20.1.jar', 'Catharsis-1.0.0-beta.23-26.2.jar', 'SkyBlockPv-1.10.1-26.2.jar', 'chunksfadein-1.0.7-1.20.1.jar', 'skyblocker-6.12.0-beta.2+26.2.jar']) {
+    assert.deepEqual(found.get(f).map((n) => [n.kind, n.severity]), [['other', 'info']], f);
+  }
+  assert.match(found.get('fancymenu_forge_3.7.0_MC_1.20.1.jar')[0].text.es, /docs\.fancymenu\.net, su propio sitio \(3 veces, 2 KB\)/);
+  assert.match(found.get('chunksfadein-1.0.7-1.20.1.jar')[0].text.es, /Crowdin/);
+  assert.match(found.get('skyblocker-6.12.0-beta.2+26.2.jar')[0].text.en, /Hypixel's API/);
+  assert.equal(found.get('cat-1.0.jar')[0].kind, 'telemetry');
+});
+
+test('telemetry notes kept from before are told again with these rules', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'r.json');
+  const old = (host, n, kb) => ({ id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${n} veces, ${kb}). Revisa qué envía.`, en: 'x' }, status: 'pending', seen: 2, first: 1, last: 2 });
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      version: 2,
+      mods: {
+        'id:physicsmod': { key: 'id:physicsmod', name: 'Physics Mod', match: { modId: ['physicsmod'] }, file: 'physics-mod-3.0.14-mc-1.20.1-forge.jar', notes: { a: old('minecraftphysicsmod.com', 26, '14 KB'), b: old('stats.example.com', 1, '1 KB') } },
+        'id:chunksfadein': { key: 'id:chunksfadein', name: 'Chunks Fade In', match: { modId: ['chunksfadein'] }, file: 'chunksfadein-1.0.7-1.20.1.jar', notes: { 'net:crowdin.com': { ...old('crowdin.com', 61, '11 KB'), status: 'dismissed' } } },
+      },
+    }),
+  );
+  const r = new ModReview({ file, content: { list: async () => ({ items: [] }) }, cache: null, home });
+  const all = Object.fromEntries((await r.list({ all: true })).map((m) => [m.name, Object.fromEntries(m.notes.map((n) => [n.id, n]))]));
+  const p = all['Physics Mod'];
+  assert.equal(p['net:minecraftphysicsmod.com'].kind, 'other');
+  assert.equal(p['net:minecraftphysicsmod.com'].severity, 'info');
+  assert.match(p['net:minecraftphysicsmod.com'].text.es, /su propio sitio \(26 veces, 14 KB\)/);
+  // what was decided about it stays
+  assert.equal(p['net:minecraftphysicsmod.com'].seen, 2);
+  assert.equal(p['net:stats.example.com'].kind, 'telemetry');
+  assert.equal(all['Chunks Fade In']['net:crowdin.com'].kind, 'other');
+  assert.equal(all['Chunks Fade In']['net:crowdin.com'].status, 'dismissed');
+});

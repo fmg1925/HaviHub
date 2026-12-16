@@ -129,7 +129,7 @@ const openProfile = async () => {
     if (await group.count()) await group.first().click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).first().click();
   }
-  await page.locator(MR ? '.mr-tab' : '.tab', { hasText: MR ? 'Registros' : /^Logs$/ }).first().click();
+  await page.locator(MR ? '.mr-tab' : '.tab', { hasText: /^Logs$/ }).first().click();
   await page.waitForSelector('.log-line', { timeout: 15000 });
 };
 
@@ -272,10 +272,13 @@ try {
   await page.waitForTimeout(500);
   await rowsFit('add', MR ? { row: '.mr-result', name: TITLE, install: '.mr-btn' } : { row: '.ac-row', name: '.ac-title strong', install: '.ac-install, .ac-action .btn', bar: '.ac-toolbar' });
 
-  // ---- 6. The cards of Descubrir (Inicio in Modrinth) have the menu too
-  if (MR) await page.locator('.mr-navbtn[aria-label="Inicio"]').click();
-  else await page.locator('.top-tab', { hasText: 'Descubrir' }).click();
-  const CARD = MR ? '.mr-pop-card' : '.disc-card';
+  // ---- 6. The cards of Descubrir (in Modrinth, whose home has no modpacks,
+  // the modpacks of Explorar) have the menu too
+  if (MR) {
+    await page.locator('.mr-navbtn[aria-label="Explorar"]').click();
+    await page.locator('.mr-tab', { hasText: 'Modpacks' }).click();
+  } else await page.locator('.top-tab', { hasText: 'Descubrir' }).click();
+  const CARD = MR ? '.mr-result' : '.disc-card';
   await page.waitForSelector(CARD, { timeout: 20000 });
   const cardName = (await page.locator(CARD).first().locator('strong').first().innerText()).trim();
   menu = await openMenu(page.locator(CARD).first());

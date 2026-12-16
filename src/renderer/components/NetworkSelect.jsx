@@ -13,7 +13,7 @@ export default function NetworkSelect({ id, sb, className = '' }) {
   const general = globalNetMode(sb);
   const own = profileNetMode(sb, id);
   const [busy, setBusy] = useState(false);
-  const modes = ['all', ...(platform === 'linux' || own === 'games' ? ['games'] : []), 'none'];
+  const modes = ['all', ...(platform === 'linux' || platform === 'win32' || own === 'games' ? ['games'] : []), 'none'];
   const change = async (v) => {
     setBusy(true);
     try {

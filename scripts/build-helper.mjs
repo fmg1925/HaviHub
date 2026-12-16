@@ -40,5 +40,6 @@ if (process.argv.includes('--test')) {
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
   cc(['-O1', '-Wall', 'test/fakeprism.c', '-o', 'test/prismlauncher.exe', '-luser32', '-lshell32']);
   cc(['-O1', '-Wall', '-DHH_TEST_MAIN', 'test/rewrite-test.c', '-o', 'test/rewrite-test.exe', '-luser32', '-lshell32', '-lole32']);
+  cc(['-O1', '-Wall', 'test/relay-test.c', '-o', 'test/relay-test.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32']);
   console.log('built test programs');
 }

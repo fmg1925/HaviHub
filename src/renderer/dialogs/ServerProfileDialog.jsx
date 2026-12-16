@@ -7,6 +7,7 @@ import { Button, Checkbox, Input, Spinner, SourceBadge } from '../components/ui.
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
+import { formatCount } from '../lib/format.js';
 
 const WHY = {
   vanilla: () => t('Este servidor no dice que tenga mods. Puedes jugar en él con un perfil normal de su versión.'),
@@ -29,7 +30,9 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
       const p = await call('servers.planProfile', address.trim());
       setPlan(p);
       setName(address.trim());
-      setOff(new Set());
+      // (found by a title only: anyone can name a project so; left out
+      // unless the person chooses it)
+      setOff(new Set((p.mods || []).filter((m) => m.found && m.found.byTitle).map((m) => m.id)));
     } catch (e) {
       app.showError(e);
     } finally {
@@ -97,6 +100,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
                 <b>Minecraft {plan.mcVersion}</b> · {plan.loader === 'neoforge' ? 'NeoForge' : 'Forge'} {plan.loaderVersion}
               </p>
               {plan.truncated ? <p className="bench-note bench-warn">{t('El servidor solo envió parte de su lista: puede que falten mods.')}</p> : null}
+              {plan.capped ? <p className="bench-note bench-warn">{t('El servidor lista más de {n} mods: solo se buscaron los primeros {n}.', { n: plan.capped })}</p> : null}
               <label className="stack">
                 <span className="label">{t('Nombre del perfil')}</span>
                 <Input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
@@ -112,7 +116,10 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
                       <small className="muted">
                         {m.found.versionNumber}
                         {!m.found.exact && m.version ? ` · ${t('el servidor usa {v}', { v: m.version })}` : ''}
+                        {m.found.author ? ` · ${t('por {author}', { author: m.found.author })}` : ''}
+                        {m.found.downloads ? ` · ${t('{n} descargas', { n: formatCount(m.found.downloads) })}` : ''}
                       </small>
+                      {m.found.byTitle ? <small className="bench-warn">{t('Encontrado solo por su nombre ({id}): comprueba que sea el mod del servidor antes de marcarlo.', { id: m.id })}</small> : null}
                     </div>
                     <SourceBadge source={m.found.source} small />
                   </div>

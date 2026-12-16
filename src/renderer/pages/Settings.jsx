@@ -3,7 +3,7 @@
 // plus the Prism Launcher options that the reference app doesn't have.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, Toggle, Slider, Select, Input, TextArea, Field, ColorInput, Pills, Spinner, Progress } from '../components/ui.jsx';
+import { Button, Toggle, Slider, Select, Input, TextArea, Field, ColorInput, Pills, Progress } from '../components/ui.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import SyncProfilesDialog from '../dialogs/SyncProfilesDialog.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
@@ -20,7 +20,7 @@ import { UNBOUND } from '../lib/keys.js';
 import KeyCapture from '../components/KeyCapture.jsx';
 import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette } from '../lib/theme.js';
 import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
-import { Pixels, SEASON_ART, playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
+import { playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
 import { sandboxOn, confirmSandboxOff, NET_HINTS, NET_LABEL, globalNetMode } from '../lib/sandbox.js';
 import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/seasons.js';
@@ -29,6 +29,7 @@ import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
 import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
 import ModReviewSection from '../components/ModReviewSection.jsx';
+import { ACTIVITY_TEXT } from '../lib/activityText.js';
 
 const truthy = (v) => v === true || v === 'true';
 
@@ -507,6 +508,19 @@ export default function Settings() {
                 <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
               </Section>
               <SandboxSection app={app} config={config} cset={cset} />
+              {/* what mods do, in every profile (activity.js): each profile can
+                  still turn it off in its Seguridad tab */}
+              <Section title={t('Qué hacen los mods')} desc={ACTIVITY_TEXT()}>
+                <Field label={t('Anotarlo en todos los perfiles')} hint={t('Cada perfil puede apagarlo en su pestaña Seguridad.')}>
+                  <Toggle checked={Boolean(config.privacy.activityAll)} onChange={(v) => cset({ privacy: { activityAll: v, activityAsked: true } })} />
+                </Field>
+              </Section>
+              {/* the accounts' sessions, encrypted while no game is open (prism/accountvault.js) */}
+              <Section title={t('Cuentas')} desc={t('Las sesiones de tus cuentas (con las que entras sin volver a escribir la contraseña) se guardan cifradas con la protección del sistema mientras no hay un juego abierto: una copia de la carpeta o un respaldo no las lleva.')}>
+                <Field label={t('Guardar las sesiones cifradas')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este PC no tiene una protección que usar (en Linux, un llavero como GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia de Havi Hub: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Mientras juegas, el motor las necesita sin cifrar; se vuelven a cifrar al cerrar el juego.')}>
+                  <Toggle checked={config.privacy.sealAccounts !== false} onChange={(v) => cset({ privacy: { sealAccounts: v } })} />
+                </Field>
+              </Section>
               <ModReviewSection />
               <DiscordSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>
@@ -1490,8 +1504,16 @@ function SandboxSection({ app, config, cset }) {
           <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Al iniciar).')}`}>
             <Select
               value={netMode}
-              onChange={(v) => set({ networkMode: v, network: v !== 'none' })}
-              options={['all', ...(platform === 'linux' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
+              onChange={async (v) => {
+                await set({ networkMode: v, network: v !== 'none' });
+                // Windows: the firewall's rules for every profile at once, instead of one question per profile
+                if (v === 'games' && platform === 'win32' && (await app.confirm({ title: t('Preparar el Firewall de Windows'), message: t('Para dejar a los juegos sin páginas web, Windows agrega unas reglas a su firewall para cada perfil. ¿Las preparo ahora para todos tus perfiles? Windows te va a pedir permiso de administrador una vez. Si no, te lo pide cada perfil la primera vez que lo juegues.'), confirmLabel: t('Preparar ahora'), cancelLabel: t('Después') }))) {
+                  const ok = await call('sandbox.setupFirewall', null).catch((e) => (app.showError(e), null));
+                  if (ok) app.toast(t('Listo: tus perfiles quedan sin páginas web.'), { type: 'success' });
+                  else if (ok === false) app.toast(t('Las reglas del firewall no quedaron hechas (¿se canceló el permiso de administrador?). Cada perfil lo pedirá al jugarlo.'), { type: 'warning', duration: 10000 });
+                }
+              }}
+              options={['all', ...(platform === 'linux' || platform === 'win32' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
             />
           </Field>
           <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del PC: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>

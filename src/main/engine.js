@@ -260,10 +260,17 @@ async function prepareData(dataDir, { palette, language = 'es', showConsole, fol
 // the current one can't be read or the newer engine changed its format: an
 // account added, or a token renewed, since that copy (which can be days old if
 // the update waited for the game to close) would be lost otherwise.
+// (either file, accounts.json or its encrypted copy, prism/accountvault.js)
 async function accountsNeedCopy(current, copy) {
-  const now = await readJson(current, null);
+  const vault = require('./prism/accountvault');
+  const now = await vault.readJson(current.replace(/\.sealed$/, ''), null);
   if (!now || !Array.isArray(now.accounts)) return true;
-  const before = await readJson(copy, null);
+  let before = null;
+  try {
+    before = parseLenientJson(await vault.readCopy(copy));
+  } catch {
+    before = null;
+  }
   return Boolean(before && before.formatVersion !== now.formatVersion);
 }
 
@@ -608,7 +615,7 @@ class EngineManager {
       for (const f of (snap && snap.files) || []) {
         if (f.from === this.stateFile) continue;
         const copy = path.join(this.snapshotDir(), f.name);
-        if (path.basename(f.from) === 'accounts.json' && !(await accountsNeedCopy(f.from, copy))) continue;
+        if (/^accounts\.json(\.sealed)?$/.test(path.basename(f.from)) && !(await accountsNeedCopy(f.from, copy))) continue;
         await fsp.copyFile(copy, f.from).catch(() => {});
       }
       this.state.version = prev;
@@ -766,11 +773,24 @@ function startLogin({ exe, dataFile, prepare, onDone, onSpawn }) {
 }
 
 // Add/replace accounts (by profile id) without touching the others.
+// (through the vault: Havi Hub's accounts.json may be encrypted, prism/accountvault.js)
 async function mergeAccounts(file, incoming) {
+  const vault = require('./prism/accountvault');
   let data = { formatVersion: 3, accounts: [] };
-  if (await exists(file)) {
-    data = parseLenientJson(await fsp.readFile(file, 'utf8'));
-    if (!data || !Array.isArray(data.accounts)) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
+  if (await vault.has(file)) {
+    let text = null;
+    try {
+      text = await vault.readText(file);
+    } catch (e) {
+      if (e.code !== 'SEALED') throw e;
+      // encrypted with a protection this computer no longer has (the
+      // keyring was reset): kept aside, and the sign-in starts a new list
+      await fsp.rename(vault.sealedOf(file), `${vault.sealedOf(file)}.unreadable-${Date.now()}`).catch(() => {});
+    }
+    if (text !== null) {
+      data = parseLenientJson(text);
+      if (!data || !Array.isArray(data.accounts)) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
+    }
   }
   const hasActive = data.accounts.some((a) => a.active);
   for (const acc of incoming) {
@@ -787,7 +807,7 @@ async function mergeAccounts(file, incoming) {
     first.active = true;
   }
   if (!data.formatVersion) data.formatVersion = 3;
-  await writeJson(file, data, 4);
+  await vault.writeJson(file, data, 4);
   return data;
 }
 

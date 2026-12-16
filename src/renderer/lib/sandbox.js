@@ -2,6 +2,7 @@
 // on for everyone, and turned off only past a warning of what a malicious
 // mod could do then.
 import { t } from './i18n.js';
+import { platform } from './api.js';
 
 // on unless the person turned it off past the warning (as src/main/sandbox.js settingsOf)
 export function sandboxOn(sb) {
@@ -149,7 +150,7 @@ export const NET_LABEL = {
 };
 export const NET_HINTS = {
   all: () => t('Se conecta a lo que quiera, como sin aislamiento.'),
-  games: () => t('Servidores y LAN sí, páginas web no: ningún mod puede enviar tus datos a una web. Necesita Linux 6.7+ y Python 3.'),
+  games: () => (platform === 'win32' ? t('Servidores y LAN sí, páginas web no: ningún mod puede enviar tus datos a una web. Usa el Firewall de Windows: la primera vez, Windows pide permiso de administrador.') : t('Servidores y LAN sí, páginas web no: ningún mod puede enviar tus datos a una web. Necesita Linux 6.7+ y Python 3.')),
   none: () => t('Sin internet: no podrás entrar a servidores ni ver skins.'),
 };
 const NET_MODES = ['all', 'games', 'none'];

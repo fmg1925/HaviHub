@@ -13,7 +13,7 @@ import ModNotes, { ModsNotesSummary } from '../components/ModNotes.jsx';
 
 const FOLDERS = () => [
   { id: 'mods', label: t('Mods'), icon: 'puzzle' },
-  { id: 'resourcepacks', label: t('Resource packs'), icon: 'layers' },
+  { id: 'resourcepacks', label: t('Resource Packs'), icon: 'layers' },
   { id: 'shaderpacks', label: t('Shaders'), icon: 'sun' },
   { id: '', label: t('Otros archivos'), icon: 'file' },
 ];

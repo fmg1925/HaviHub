@@ -16,7 +16,6 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
-import { timeAgo } from '../lib/format.js';
 import MrSocials from './MrSocials.jsx';
 import { useDropTarget } from '../lib/instanceDrag.js';
 import { capturingInput } from '../lib/inputCapture.js';
@@ -40,7 +39,7 @@ const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse']);
 function crumbsFor(route, app) {
   const inst = route.instanceId || route.id ? app.instances.find((i) => i.id === (route.instanceId || route.id)) : null;
   const TYPE = { modpack: t('Modpacks'), mod: t('Mods'), resourcepack: t('Resource Packs'), shader: t('Shaders'), datapack: t('Data Packs'), world: t('Mundos') };
-  const TAB = { worlds: t('Mundos'), logs: t('Registros'), screenshots: t('Capturas'), bench: t('Rendimiento') };
+  const TAB = { worlds: t('Mundos'), logs: t('Logs'), screenshots: t('Capturas'), bench: t('Rendimiento') };
   switch (route.page) {
     case 'instance':
       return [{ label: t('Biblioteca'), to: { page: 'library' } }, { label: inst ? inst.name : route.id, to: { page: 'instance', id: route.id } }, ...(route.tab && TAB[route.tab] ? [{ label: TAB[route.tab] }] : [])];

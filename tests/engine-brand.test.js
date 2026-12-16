@@ -28,7 +28,7 @@ test('sentences keep their length: the name plus two zero-width spaces', () => {
   assert.equal(brand.patchSentences(buf), 1);
   const [a, b] = buf.toString('utf8').split('\0');
   assert.equal(Buffer.byteLength(a), Buffer.byteLength(text));
-  assert.equal(a.replace(/​/g, ''), 'Folder where Havi Hub stores automatically downloaded Java versions.');
+  assert.equal(a.replace(/\u200B/g, ''), 'Folder where Havi Hub stores automatically downloaded Java versions.');
   assert.match(b, /Prism Launcher, PolyMC/, 'the export format of the other launcher keeps its name');
 });
 

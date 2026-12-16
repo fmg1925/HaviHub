@@ -146,3 +146,26 @@ test('a game\'s record: each thing done, by the mod whose code did it', async ()
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('recording what mods do in every profile: each one can still say no', async () => {
+  const settings = {};
+  let all = false;
+  const act = new Activity({
+    dir: '/nonexistent',
+    instances: { getSettings: async () => settings, setSettings: async (id, p) => Object.assign(settings, p) },
+    allProfiles: () => all,
+  });
+  assert.equal(await act.enabled('p'), false);
+  all = true;
+  assert.equal(await act.enabled('p'), true, 'on for all, and the profile said nothing');
+  await act.setEnabled('p', false);
+  assert.equal(settings.HaviHubActivity, 'false');
+  assert.equal(await act.enabled('p'), false, 'this profile said no');
+  await act.setEnabled('p', true);
+  assert.equal(await act.enabled('p'), true);
+  all = false;
+  assert.equal(await act.enabled('p'), true, 'its own yes stays');
+  await act.setEnabled('p', false);
+  assert.equal(settings.HaviHubActivity, undefined, 'off, as everyone is');
+  assert.equal(await act.enabled('p'), false);
+});

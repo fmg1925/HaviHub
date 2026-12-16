@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "updated": "2026-12-14",
   "about": "Avisos de Havi Hub sobre mods: telemetría, anuncios, consumo, incompatibilidades. Escrita a mano; cada aviso de un mod lleva un enlace a su prueba (los de modpacks pueden no llevarlo: se ve al abrirlo). Formato y cómo contribuir: LEEME.md, «Avisos de los mods».",
   "mods": [
@@ -350,6 +350,46 @@
             "en": "Its name says “Optimized”, but by its own mod list only part of it is about performance (the “Smooth” section). The rest are OptiFine-style graphics (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), features (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) and libraries for them. If you only want FPS, you can disable the ones you don't use."
           },
           "evidence": "https://wiki.download.fo/included-mods"
+        }
+      ]
+    },
+    {
+      "name": "Better MC [FABRIC] - BMC2",
+      "match": {
+        "modrinth": [
+          "shFhR8Vx",
+          "better-mc-fabric-bmc2"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "missingMods",
+          "severity": "danger",
+          "text": {
+            "es": "La versión de Modrinth viene incompleta: no trae 34 mods que solo están en CurseForge (Balm, FallingTree, FTB Teams, FTB Library, TerraBlender, Framework y otros). Al abrir el juego, un mod del propio modpack (Missing Mods Checker) muestra la lista, pide descargarlos uno por uno desde CurseForge y cierra el juego hasta que estén todos.",
+            "en": "The Modrinth version comes incomplete: it doesn't include 34 mods that are only on CurseForge (Balm, FallingTree, FTB Teams, FTB Library, TerraBlender, Framework and others). When the game opens, a mod of the pack itself (Missing Mods Checker) shows the list, asks you to download them one by one from CurseForge and closes the game until they are all there."
+          },
+          "evidence": "https://modrinth.com/modpack/better-mc-fabric-bmc2/version/M5BnAIQy"
+        }
+      ]
+    },
+    {
+      "name": "Zombie Invade 100 Days",
+      "match": {
+        "modrinth": [
+          "l9m9tuPN",
+          "zombie-invade-100-days"
+        ]
+      },
+      "notes": [
+        {
+          "kind": "bloated",
+          "severity": "info",
+          "text": {
+            "es": "Es un modpack de supervivencia con zombis hecho también para el público chino, y trae mods que solo sirven para jugar en chino: I18n Update Mod (descarga unos 7 MB de traducciones al chino y las activa aunque juegues en otro idioma; con el juego aislado las vuelve a descargar en cada inicio), IMBlocker (apaga el teclado chino mientras no escribes) y JECharacters (buscar en JEI con pinyin), además de un paquete de traducción al chino propio. Si no juegas en chino, puedes desactivarlos.",
+            "en": "It is a zombie survival modpack made for Chinese players too, and it brings mods that are only useful for playing in Chinese: I18n Update Mod (downloads about 7 MB of Chinese translations and turns them on even if you play in another language; with the game isolated it downloads them again on every start), IMBlocker (turns off the Chinese keyboard while you aren't typing) and JECharacters (pinyin search in JEI), plus its own Chinese translation pack. If you don't play in Chinese, you can disable them."
+          },
+          "evidence": "https://modrinth.com/modpack/zombie-invade-100-days/version/M8j2mfGj"
         }
       ]
     }

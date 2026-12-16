@@ -3,16 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Button, Tabs, Pills, Select, Spinner, Empty, SourceBadge, Checkbox, useDebounced, SearchInput, EnvBadge } from '../components/ui.jsx';
-import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
 
-export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, actionLabel }) {
+export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, actionLabel, profile, onProfile }) {
   return (
     <div className="proj-row" onClick={onOpen} onContextMenu={onContext}>
       <SafeImg className="proj-icon" src={p.icon} loading="lazy" fallback={<span className="proj-icon placeholder"><Icon name="box" size={30} /></span>} />
@@ -45,6 +44,18 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, a
         {installed ? (
           <Button variant="secondary" icon="check" disabled onClick={(e) => e.stopPropagation()}>
             {t('Instalado')}
+          </Button>
+        ) : profile ? (
+          // a modpack already installed: its profile
+          <Button
+            icon="play"
+            title={profile.name}
+            onClick={(e) => {
+              e.stopPropagation();
+              onProfile();
+            }}
+          >
+            {t('Ver perfil')}
           </Button>
         ) : (
           <Button
@@ -193,6 +204,8 @@ function Explore() {
                   installed={false}
                   busy={busy.has(`${p.source}:${p.id}`)}
                   actionLabel={p.type === 'modpack' ? t('Instalar') : t('Instalar…')}
+                  profile={packProfile(app.instances, p)}
+                  onProfile={() => app.navigate({ page: 'instance', id: packProfile(app.instances, p).id })}
                   onInstall={() => install(p, {})}
                   onOpen={() => app.navigate({ page: 'project', source: p.source, id: p.id, alsoOn: p.alsoOn })}
                   onContext={(e) =>

@@ -70,6 +70,15 @@ const listMods = (id) => (fs.existsSync(modsDir(id)) ? fs.readdirSync(modsDir(id
 let ok = true;
 try {
   await page.waitForSelector('.inst-card, .group-card', { timeout: 20000 });
+  // every window that opens, and its titles, as it happens: on a fast
+  // computer the CurseForge window loads, downloads and closes in under a second
+  await app.evaluate(({ app: a }) => {
+    globalThis.__windowTitles = [];
+    a.on('browser-window-created', (_e, w) => {
+      globalThis.__windowTitles.push(w.getTitle());
+      w.on('page-title-updated', (_ev, t) => globalThis.__windowTitles.push(t));
+    });
+  });
 
   // 1) through the app: Explorar → CurseForge → the mod → Instalar
   await page.locator('.top-tab', { hasText: 'Explorar' }).click();
@@ -89,11 +98,11 @@ try {
   // the window opens a moment after the dialog (longer on a busy computer): wait for it, up to 15 s
   let titles = [];
   for (let i = 0; i < 60; i++) {
-    titles = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()));
+    titles = await app.evaluate(() => globalThis.__windowTitles);
     if (titles.some((x) => /CurseForge/.test(x))) break;
     await page.waitForTimeout(250);
   }
-  console.log('windows:', titles.join(' | '));
+  console.log('windows opened:', titles.join(' | '), '| pages served:', pagesServed.join(','));
   if (!titles.some((x) => /CurseForge/.test(x))) throw new Error('the CurseForge window did not open');
   await page.waitForSelector('.blocked-files', { state: 'detached', timeout: 30000 });
   await page.waitForTimeout(800);

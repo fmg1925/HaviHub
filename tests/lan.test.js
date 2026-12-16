@@ -113,3 +113,58 @@ test('ten wrong codes end the share', { timeout: 30000 }, async () => {
   // not even the right code works now
   assert.notEqual(await ask(s.code), 200);
 });
+
+// Anyone on the network can announce: what arrives is limited, a share stays
+// where it was first heard from, and two computers announcing the same
+// profile are both marked, so the person compares their addresses
+test('made-up announcements: limited, not moved to another computer, twins marked', { timeout: 30000, skip: process.platform === 'win32' }, async () => {
+  const dgram = require('node:dgram');
+  await receiver.listen();
+  const send = (from, msg) =>
+    new Promise((resolve, reject) => {
+      const s = dgram.createSocket('udp4');
+      s.on('error', reject);
+      s.bind(0, from, () => s.send(Buffer.from(JSON.stringify({ t: 'havihub-share/1', port: 4000, size: 1, mc: '1.20.1', loader: 'fabric', ...msg })), receiver.PORT, '127.0.0.1', () => (s.close(), resolve())));
+    });
+  const until = async (ok) => {
+    for (let i = 0; i < 50 && !ok(); i++) await new Promise((r) => setTimeout(r, 50));
+  };
+  try {
+    await send('127.0.0.1', { key: 'a'.repeat(16), name: 'Pack', from: 'pc' });
+    await send('127.0.0.2', { key: 'b'.repeat(16), name: 'Pack', from: 'pc' });
+    await until(() => receiver.listShares().length === 2);
+    const l = receiver.listShares();
+    assert.equal(l.length, 2);
+    assert.ok(l.every((x) => x.twin));
+    // the same share from another computer: ignored
+    await send('127.0.0.2', { key: 'a'.repeat(16), name: 'Pack', from: 'pc' });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(receiver.listShares().find((x) => x.key === 'a'.repeat(16)).address, '127.0.0.1');
+    // a flood: no more than 32 listed
+    for (let i = 0; i < 60; i++) await send('127.0.0.1', { key: i.toString(16).padStart(16, 'c'), name: `P${i}`, from: 'x' });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(receiver.listShares().length, 32);
+  } finally {
+    receiver.stopListening();
+  }
+});
+
+test('a share stopped while it is being prepared is never announced, and leaves nothing behind', { timeout: 30000 }, async () => {
+  let release;
+  state.services = {
+    instances: { get: async () => ({ name: 'Mi pack', mcVersion: '1.20.1', loader: 'fabric' }) },
+    modpacks: {
+      exportZip: async (id, dest) => {
+        fs.writeFileSync(dest, 'zip');
+        await new Promise((r) => (release = r));
+      },
+    },
+  };
+  const started = sender.startShare('p');
+  while (!release) await new Promise((r) => setTimeout(r, 10));
+  await sender.stopShare();
+  release();
+  await assert.rejects(started, /cancelled/);
+  assert.equal(sender.shareStatus(), null);
+  assert.deepEqual(fs.readdirSync(path.join(userData, 'lan')).filter((f) => f.startsWith('out-')), []);
+});

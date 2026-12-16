@@ -198,7 +198,7 @@ function Network({ instance }) {
         </div>
         <p className="bench-text">{NET_HINTS[mode] ? NET_HINTS[mode]() : null} {t('Se aplica la próxima vez que juegues.')}</p>
       </section>
-      {platform === 'linux' && mode === 'games' ? <Sites instance={instance} /> : null}
+      {(platform === 'linux' || platform === 'win32') && mode === 'games' ? <Sites instance={instance} /> : null}
     </>
   );
 }

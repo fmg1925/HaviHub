@@ -27,6 +27,9 @@ const SHARE_MS = 30 * 60000;
 const MAX_WRONG = 10;
 const MAX_DOWNLOAD = 8 * 1024 ** 3;
 const MAGIC = 'havihub-share/1';
+// the shares listed at once (what arrives beyond them waits: a network can't
+// fill the list, or the memory, with made-up ones)
+const MAX_FOUND = 32;
 
 const lanDir = () => path.join(app.getPath('userData'), 'lan');
 const need = (name) => {
@@ -44,10 +47,19 @@ const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' 
 // ------------------------------------------------------------ sending
 let share = null; // { key, id, name, code, file, size, server, socket, timer, wrong, downloads, info }
 
+// this computer's addresses on its networks: shown next to the code, so the
+// person receiving can tell this share from one another computer announces
+// with the same name (anyone on the network can announce)
+function localAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+  return [...new Set(out)];
+}
+
 function shareStatus() {
   if (!share) return null;
   const { id, name, code, size, startedAt, endsAt, downloads, wrong, preparing } = share;
-  return { id, name, code, size, startedAt, endsAt, downloads, wrong, preparing: Boolean(preparing) };
+  return { id, name, code, size, startedAt, endsAt, downloads, wrong, preparing: Boolean(preparing), addresses: localAddresses() };
 }
 
 async function stopShare() {
@@ -114,7 +126,11 @@ async function startShare(id, { includeWorlds = false } = {}) {
     await fsp.mkdir(lanDir(), { recursive: true, mode: 0o700 });
     s.file = path.join(lanDir(), `out-${key}.zip`);
     await need('modpacks').exportZip(id, s.file, { includeWorlds: includeWorlds === true, includeScreenshots: false, personalSettings: 'drop' });
-    if (share !== s) throw new Error('cancelled');
+    // (stopped meanwhile: what was opened closes, nothing is announced)
+    const stillOn = () => {
+      if (share !== s) throw new Error('cancelled');
+    };
+    stillOn();
     s.size = (await fsp.stat(s.file)).size;
     s.server = http.createServer((req, res) => serve(s, req, res));
     s.server.headersTimeout = 10000;
@@ -123,9 +139,11 @@ async function startShare(id, { includeWorlds = false } = {}) {
       s.server.once('error', reject);
       s.server.listen(0, '0.0.0.0', resolve);
     });
+    stillOn();
     s.port = s.server.address().port;
     s.socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     await new Promise((resolve) => s.socket.bind(0, resolve));
+    stillOn();
     s.socket.setBroadcast(true);
     s.socket.setMulticastTTL(1);
     s.preparing = false;
@@ -136,7 +154,18 @@ async function startShare(id, { includeWorlds = false } = {}) {
     return shareStatus();
   } catch (e) {
     if (share === s) await stopShare();
-    else if (s.file) await fsp.rm(s.file, { force: true }).catch(() => {});
+    else {
+      try {
+        if (s.socket) s.socket.close();
+      } catch {
+        /* closed */
+      }
+      if (s.server) {
+        s.server.close();
+        s.server.closeAllConnections();
+      }
+      if (s.file) await fsp.rm(s.file, { force: true }).catch(() => {});
+    }
     throw e;
   }
 }
@@ -181,7 +210,11 @@ const found = new Map(); // key → { …, address, seen }
 function listShares() {
   const now = Date.now();
   for (const [k, v] of found) if (now - v.seen > 8000) found.delete(k);
-  return [...found.values()].map(({ key, name, from, mc, loader, size, address }) => ({ key, name, from, mc, loader, size, address }));
+  const list = [...found.values()];
+  // twin: another computer announces one with the same name, from the same
+  // computer name (one of them isn't what it says it is)
+  const twin = (x) => list.some((y) => y !== x && y.address !== x.address && y.name === x.name && y.from === x.from);
+  return list.map((x) => ({ key: x.key, name: x.name, from: x.from, mc: x.mc, loader: x.loader, size: x.size, address: x.address, twin: twin(x) }));
 }
 
 async function listen() {
@@ -207,6 +240,12 @@ async function listen() {
     // our own share isn't something to receive
     if (share && share.key === m.key) return;
     const isNew = !found.has(m.key);
+    if (isNew && found.size >= MAX_FOUND) {
+      listShares(); // (the ones no longer announced go)
+      if (found.size >= MAX_FOUND) return;
+    }
+    // a share stays where it was first heard from
+    if (!isNew && found.get(m.key).address !== rinfo.address) return;
     found.set(m.key, { key: m.key, name: clip(m.name, 64), from: clip(m.from, 64), mc: clip(m.mc, 32), loader: clip(m.loader, 16), size: Number(m.size) || 0, port: m.port, address: rinfo.address, seen: Date.now() });
     if (isNew) emit('lan:found', listShares());
   });
@@ -312,4 +351,4 @@ const isReceived = (file) => {
   return path.dirname(f) === lanDir() && /^in-[0-9a-f]+\.zip$/.test(path.basename(f));
 };
 
-module.exports = { startShare, stopShare, shareStatus, listen, stopListening, listShares, receive, discard, cleanup, isReceived, broadcastTargets, PORT, GROUP };
+module.exports = { localAddresses, startShare, stopShare, shareStatus, listen, stopListening, listShares, receive, discard, cleanup, isReceived, broadcastTargets, PORT, GROUP };

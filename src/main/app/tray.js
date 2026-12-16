@@ -23,7 +23,6 @@ function uiSpanish() {
 // the icon, made once and kept until Havi Hub quits
 function ensureTray() {
   if (state.tray && !state.tray.isDestroyed()) return state.tray;
-  const es = uiSpanish();
   const file = path.join(env.RENDERER_DIR, 'static', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
   let image = nativeImage.createFromPath(file);
   // the macOS menu bar wants a small picture

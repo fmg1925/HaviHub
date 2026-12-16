@@ -1,6 +1,6 @@
 // API: the app itself — its state and settings, the data folder, files and
 // windows, the clipboard, the Linux menu entry, background tasks and closing.
-const { shell, dialog, clipboard, nativeImage } = require('electron');
+const { shell, clipboard, nativeImage } = require('electron');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -21,10 +21,15 @@ const { gameSound } = require('../game-assets');
 const { syncLinuxMenu } = require('../linux-menu');
 const { takePendingLaunch } = require('../launch-args');
 const { takePendingPack } = require('../open-pack');
-const { pickFiles, saveDialog } = require('../helpers');
+const { pickFiles, pickFolder, wasPicked, saveDialog } = require('../helpers');
 
 // files the interface may open: folders and pictures (see 'app.openPath')
 const OPENABLE_FILE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+// settings with methods of their own, which take only what the person chose
+// in a dialog (the program to run as the engine, the folder for the data)
+const OWN_METHOD = ['dataDir', 'engineExe'];
+// what the page sets whole, with app.setConfigKey
+const WHOLE_KEYS = new Set(['palette', 'inGameDefaults', 'envRepairNotice']);
 
 const handlers = {
   // ---- app ----
@@ -46,17 +51,23 @@ const handlers = {
     discordBuiltin: Boolean(require('../../buildinfo').DISCORD_APP_ID),
     cfBuiltin: Boolean(CF_BUILD_KEY),
     clockOffset: env.CLOCK_OFFSET,
+    accountsProtection: require('../services').accountsProtection(),
   }),
   // a sound of the game (fireworks, the scare), or null if it is not on this computer
   'season.sound': async (name) => {
     return gameSound(name);
   },
   'app.updateConfig': async (patch) => {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new UserError('Ajuste no válido');
+    patch = { ...patch };
+    for (const k of OWN_METHOD) delete patch[k];
     await state.config.update(patch);
     emit('config:changed');
     if (patch && 'language' in patch) refreshTrayMenu();
     if (patch && ('discord' in patch || 'language' in patch)) require('../discord-presence').refresh();
     // a smaller cache limit: trimmed now
+    // the accounts encrypted, or back to plain, as the setting says (prism/accountvault.js)
+    if (patch && patch.privacy && 'sealAccounts' in patch.privacy) await require('../services').sealAccounts();
     if (patch && 'contentStore' in patch) require('../../contentStore').prune().catch((e) => console.error('store prune', e.message));
     if (patch && 'downloads' in patch) {
       applyDownloadLimits();
@@ -80,12 +91,14 @@ const handlers = {
     return state.config.snapshot();
   },
   'app.setConfigKey': async (key, value) => {
+    if (!WHOLE_KEYS.has(key)) throw new UserError('Ajuste no válido');
     await state.config.replaceKey(key, value);
     emit('config:changed');
     return state.config.snapshot();
   },
   // Advanced: use another folder for Havi Hub's data (files are not moved)
   'app.setDataDir': async (dir) => {
+    if (dir && !wasPicked(dir)) throw new UserError('Elige la carpeta con «Cambiar».');
     if (dir) await fsp.mkdir(dir, { recursive: true });
     await state.config.update({ dataDir: dir || '' });
     await initPrism();
@@ -95,6 +108,7 @@ const handlers = {
     return handlers['app.state']();
   },
   'app.setEngineExe': async (exe) => {
+    if (exe && !wasPicked(exe)) throw new UserError('Elige el ejecutable con «Elegir…».');
     if (exe && !(await exists(exe))) throw new UserError('No se encontró el ejecutable indicado');
     await state.config.update({ engineExe: exe || '' });
     if (!exe) state.engine.check({ force: true });
@@ -113,10 +127,7 @@ const handlers = {
   },
   'app.showItem': async (p) => shell.showItemInFolder(p),
   'app.pickFiles': async (opts) => pickFiles(opts),
-  'app.pickFolder': async (opts = {}) => {
-    const r = await dialog.showOpenDialog(state.win, { properties: ['openDirectory', 'createDirectory'], title: opts.title, defaultPath: opts.defaultPath });
-    return r.canceled ? '' : r.filePaths[0];
-  },
+  'app.pickFolder': async (opts = {}) => pickFolder(opts),
   'app.saveDialog': async (opts = {}) => saveDialog(opts),
   'app.window': async (action) => {
     if (!state.win) return false;

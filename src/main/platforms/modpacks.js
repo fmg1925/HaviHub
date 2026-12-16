@@ -9,6 +9,7 @@ const { alternativeUrl, blockedEntry } = require('./blocked');
 const http = require('../util/http');
 const store = require('../contentStore');
 const zip = require('../util/zip');
+const { readRemoteZip } = require('../util/remotezip');
 const { hashFileMulti, curseFingerprint } = require('../util/hash');
 const { IniFile } = require('../util/ini');
 const { safeName, uniqueDirName, exists, writeJson, readJson } = require('../util/fsx');
@@ -62,6 +63,7 @@ class Modpacks {
     this.appConfig = appConfig;
     this.emit = emit;
     this.fetched = new Map();
+    this.looked = new Map(); // contents read, by pack and version (contents)
     this.updating = new Set(); // profiles whose pack is being updated now
   }
 
@@ -82,30 +84,32 @@ class Modpacks {
   // ---------- install from platforms ----------
   // The pack file of a modpack on Modrinth or CurseForge, downloaded once: the
   // list of its content (contents) and the install that follows use the same.
-  async fetchPack({ source, projectId, versionId }, task) {
-    const key = `${source}:${projectId}:${versionId || ''}`;
-    const kept = this.fetched.get(key);
-    if (kept && (await exists(kept.file))) return kept;
-    let out;
+  // The pack's file to download: the version asked for, or the newest
+  // { url, filename, sha1, format, managed }
+  async pickPack({ source, projectId, versionId }) {
     if (source === 'curseforge') {
       const file = versionId ? await curseforge.file(projectId, versionId) : (await curseforge.files(projectId, { pageSize: 20 })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
       if (!file) throw new UserError('No se encontró una versión del modpack');
       const f = file.files[0];
       if (!f.url) throw new UserError('El autor de este modpack no permite descargarlo desde otras apps. Descárgalo desde CurseForge e impórtalo.');
-      const tmp = await this.tempFile(f.filename);
-      if (task) task.progress(0, tr('Descargando modpack…'));
-      await http.download(f.url, tmp, { onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
-      out = { file: tmp, format: 'curseforge', managed: { id: projectId, versionId: file.id, versionName: file.name } };
-    } else {
-      const versions = versionId ? [await modrinth.version(versionId)] : await modrinth.versions(projectId, {});
-      const v = versions.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
-      if (!v) throw new UserError('No se encontró una versión del modpack');
-      const f = v.files.find((x) => x.primary) || v.files[0];
-      const tmp = await this.tempFile(f.filename);
-      if (task) task.progress(0, tr('Descargando modpack…'));
-      await http.download(f.url, tmp, { hash: f.hashes.sha1, hashAlgo: 'sha1', onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
-      out = { file: tmp, format: 'modrinth', managed: { id: projectId, versionId: v.id, versionName: v.versionNumber } };
+      return { url: f.url, filename: f.filename, sha1: '', format: 'curseforge', managed: { id: projectId, versionId: file.id, versionName: file.name } };
     }
+    const versions = versionId ? [await modrinth.version(versionId)] : await modrinth.versions(projectId, {});
+    const v = versions.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+    if (!v) throw new UserError('No se encontró una versión del modpack');
+    const f = v.files.find((x) => x.primary) || v.files[0];
+    return { url: f.url, filename: f.filename, sha1: f.hashes.sha1, format: 'modrinth', managed: { id: projectId, versionId: v.id, versionName: v.versionNumber } };
+  }
+
+  async fetchPack({ source, projectId, versionId }, task) {
+    const key = `${source}:${projectId}:${versionId || ''}`;
+    const kept = this.fetched.get(key);
+    if (kept && (await exists(kept.file))) return kept;
+    const pick = await this.pickPack({ source, projectId, versionId });
+    const tmp = await this.tempFile(pick.filename);
+    if (task) task.progress(0, tr('Descargando modpack…'));
+    await http.download(pick.url, tmp, { ...(pick.sha1 ? { hash: pick.sha1, hashAlgo: 'sha1' } : {}), onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
+    const out = { file: tmp, format: pick.format, managed: pick.managed };
     this.fetched.set(key, out);
     // packs looked at and not installed (the dialog was cancelled): only the last few are kept
     while (this.fetched.size > 3) {
@@ -187,13 +191,38 @@ class Modpacks {
   // What a modpack brings, to choose before installing it: every mod,
   // resource pack and shader, from its list and its own folders (overrides).
   // Each entry: { key, name, file, folder, size, optional }.
-  async contents({ source, projectId, versionId, file }) {
+  // The pack as contents reads it: { format, read(name) → Buffer|null,
+  // names() → every file in it }. From the server without downloading the
+  // pack, when it sends parts of files (util/remotezip.js): a pack's index is
+  // a few kilobytes, the pack with its own files up to a hundred megabytes.
+  // light: only that way (code NEEDS_DOWNLOAD otherwise)
+  async packView({ source, projectId, versionId, file, light }, task) {
+    if (file) {
+      const format = (await zip.readEntry(file, 'modrinth.index.json')) ? 'modrinth' : 'curseforge';
+      return { format, read: (n) => zip.readEntry(file, n), names: () => zip.listEntries(file) };
+    }
+    const pick = await this.pickPack({ source, projectId, versionId });
+    const want = pick.format === 'modrinth' ? 'modrinth.index.json' : 'manifest.json';
+    try {
+      const r = await readRemoteZip(pick.url, [want]);
+      if (r.files[want]) return { format: pick.format, read: async (n) => r.files[n] || null, names: async () => r.names };
+    } catch (e) {
+      if (e.code !== 'NO_RANGES' && light) throw e;
+    }
+    if (light) throw Object.assign(new UserError('Para ver su contenido hay que descargar el modpack.'), { code: 'NEEDS_DOWNLOAD' });
+    const pack = await this.fetchPack({ source, projectId, versionId }, task);
+    return { format: pack.format, read: (n) => zip.readEntry(pack.file, n), names: () => zip.listEntries(pack.file) };
+  }
+
+  async contents({ source, projectId, versionId, file, light = false }) {
+    const key = file ? null : `${source}:${projectId}:${versionId || ''}`;
+    if (key && this.looked.has(key)) return this.looked.get(key);
     const run = async (task) => {
-      const pack = file ? { file, format: (await zip.readEntry(file, 'modrinth.index.json')) ? 'modrinth' : 'curseforge' } : await this.fetchPack({ source, projectId, versionId }, task);
+      const pack = await this.packView({ source, projectId, versionId, file, light }, task);
       const entries = [];
       let prefixes;
       if (pack.format === 'modrinth') {
-        const index = JSON.parse((await zip.readEntry(pack.file, 'modrinth.index.json')).toString('utf8'));
+        const index = JSON.parse((await pack.read('modrinth.index.json')).toString('utf8'));
         for (const f of index.files || []) {
           const rel = safeRelPath(f.path);
           if (!rel || (f.env && f.env.client === 'unsupported')) continue;
@@ -224,7 +253,7 @@ class Modpacks {
         for (const e of entries) delete e.sha1;
         prefixes = ['overrides/', 'client-overrides/'];
       } else {
-        const manifest = JSON.parse((await zip.readEntry(pack.file, 'manifest.json')).toString('utf8'));
+        const manifest = JSON.parse((await pack.read('manifest.json')).toString('utf8'));
         const wanted = (manifest.files || []).filter((f) => f.required !== false);
         if (wanted.length && curseforge.hasKey()) {
           const files = [];
@@ -243,7 +272,7 @@ class Modpacks {
         prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
       }
       // mods, resource packs and shaders the pack carries in its own folders
-      for (const n of await zip.listEntries(pack.file)) {
+      for (const n of await pack.names()) {
         const prefix = prefixes.find((p) => n.startsWith(p));
         if (!prefix || /[/\\]$/.test(n)) continue;
         const rel = safeRelPath(n.slice(prefix.length));
@@ -253,9 +282,15 @@ class Modpacks {
         entries.push({ key: `o:${rel}`, name: base.replace(/\.(jar|zip)$/i, ''), file: base, folder: rel.split('/')[0], size: 0, optional: false });
       }
       entries.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-      return { format: pack.format, entries };
+      const out = { format: pack.format, entries };
+      if (key) {
+        this.looked.set(key, out);
+        while (this.looked.size > 20) this.looked.delete(this.looked.keys().next().value);
+      }
+      return out;
     };
-    if (file) return run(null);
+    // (a quick look, from the server, without a task of its own)
+    if (file || light) return run(null);
     return this.tasks.run(tr('Leyendo el contenido del modpack'), { kind: 'modpack' }, run);
   }
 

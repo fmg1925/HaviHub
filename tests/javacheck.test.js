@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { acceptedJavaMajors, skipsJavaCheck, javaProblem } = require('../src/main/prism/javacheck');
+const { acceptedJavaMajors, skipsJavaCheck, javaProblem, withoutOption, dropRefusedOptions } = require('../src/main/prism/javacheck');
 const { IniFile } = require('../src/main/util/ini');
 const { whyTextForTests: whyText } = require('../src/main/prism/gameconsole');
 
@@ -117,4 +117,50 @@ test('a real Java 17, when there is one: it refuses a Java 24 option', { skip: !
   const why = await javaProblem(root, data);
   assert.equal(why.kind, 'vmOption');
   assert.equal(why.option, 'UseCompactObjectHeaders');
+});
+
+test('the option Java refused, out of the arguments: an -XX one, a module, any other', () => {
+  const args = ['-XX:+UseZGC', '-XX:+UnlockExperimentalVMOptions', '-XX:+UseCompactObjectHeaders', '--add-modules', 'jdk.incubator.vector,jdk.nope', '--add-modules=jdk.nope', '--enable-native-access=ALL-UNNAMED', '-Dname=a b'];
+  assert.deepEqual(withoutOption(args, 'UseCompactObjectHeaders'), ['-XX:+UseZGC', '-XX:+UnlockExperimentalVMOptions', '--add-modules', 'jdk.incubator.vector,jdk.nope', '--add-modules=jdk.nope', '--enable-native-access=ALL-UNNAMED', '-Dname=a b']);
+  assert.deepEqual(withoutOption(args, 'jdk.nope'), ['-XX:+UseZGC', '-XX:+UnlockExperimentalVMOptions', '-XX:+UseCompactObjectHeaders', '--add-modules', 'jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED', '-Dname=a b']);
+  assert.deepEqual(withoutOption(['--add-modules', 'jdk.incubator.vector', '-Xmx2g'], 'jdk.incubator.vector'), ['-Xmx2g']);
+  assert.deepEqual(withoutOption(args, '--enable-native-access'), args.filter((a) => !a.startsWith('--enable-native-access')));
+  // not one of them: the same
+  assert.deepEqual(withoutOption(args, 'UseShenandoahGC'), args);
+});
+
+test('a profile that did not start for an option: the options out of its own arguments, the global ones kept', async () => {
+  const java21 = jre('java-21b', '21.0.9');
+  const global = '-XX:+UseZGC -XX:+UseCompactObjectHeaders -XX:+UseCompactObjectHeadersX "-Dname=a b" -Xmx4g';
+  write(path.join(data, 'prismlauncher.cfg'), `[General]\nIgnoreJavaCompatibility=false\nJvmArgs="${global.replace(/"/g, '\\"')}"\n`);
+  const root = profile('drop1', { OverrideJavaLocation: 'true', JavaPath: java21 }, [['net.minecraft', '9.9']]);
+  // this Java refuses the first -XX option it doesn't know, each time
+  const known = new Set(['UseZGC']);
+  const run = async (java, argv) => {
+    const bad = argv.map((a) => /^-XX:[+-](\w+)$/.exec(a)).find((m) => m && !known.has(m[1]));
+    return bad ? `Unrecognized VM option '${bad[1]}'\n` : 'openjdk version "21"\n';
+  };
+  assert.deepEqual(await dropRefusedOptions(root, data, { run }), { removed: ['UseCompactObjectHeaders', 'UseCompactObjectHeadersX'], own: false });
+  const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
+  assert.equal(String(icfg.get('OverrideJavaArgs')), 'true');
+  assert.equal(icfg.get('JvmArgs'), '-XX:+UseZGC "-Dname=a b" -Xmx4g');
+  // the launcher-wide ones as they were
+  const gcfg = await IniFile.load(path.join(data, 'prismlauncher.cfg'));
+  assert.equal(gcfg.get('JvmArgs'), global);
+  // nothing left to take out: nothing done
+  assert.deepEqual(await dropRefusedOptions(root, data, { run }), { removed: [], own: true });
+  write(path.join(data, 'prismlauncher.cfg'), '[General]\nIgnoreJavaCompatibility=false\n');
+});
+
+test('the console says the option was taken out', () => {
+  const T = { whyVmOptionRemoved: 'Java {have} ({java}) refused {options}: taken out', whyUnknown: 'unknown' };
+  assert.equal(whyText(T, { kind: 'vmOption', java: '/j', have: 17, option: 'A', own: false, removed: ['A', 'B'] }), 'Java 17 (/j) refused A, B: taken out');
+});
+
+test('a real Java 17, when there is one: the Java 24 option out, and it starts with the rest', { skip: !fs.existsSync('/usr/lib/jvm/java-17-openjdk/bin/java') }, async () => {
+  const j = '/usr/lib/jvm/java-17-openjdk/bin/java';
+  const root = profile('real17drop', { OverrideJavaLocation: 'true', JavaPath: j, OverrideJavaArgs: 'true', JvmArgs: '-XX:+UseZGC -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders' }, [['net.minecraft', '9.9']]);
+  assert.deepEqual(await dropRefusedOptions(root, data), { removed: ['UseCompactObjectHeaders'], own: true });
+  assert.equal((await IniFile.load(path.join(root, 'instance.cfg'))).get('JvmArgs'), '-XX:+UseZGC -XX:+UnlockExperimentalVMOptions');
+  assert.equal(await javaProblem(root, data), null);
 });

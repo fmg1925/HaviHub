@@ -87,6 +87,13 @@ const DEFAULTS = {
     // updating); until then nothing loads on its own.
     socialAutoload: true,
     socialAsked: false,
+    // what mods do (activity.js), recorded in every profile: each can still be
+    // turned off on its own (Seguridad). Asked in the welcome; off until then
+    activityAll: false,
+    activityAsked: false,
+    // the accounts' sessions encrypted on disk while no game is open
+    // (prism/accountvault.js), where the system can protect them
+    sealAccounts: true,
   },
   // festive: the scene chosen during a season ({ key: 'christmas-2026', mode }); snowShield: the Christmas snow does not fall over the 3D view
   skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false, sound: false },
@@ -171,6 +178,8 @@ class AppConfig {
     }
     // the same for the question about Havikun's channels (scripts/e2e-socials.mjs, e2e-welcome.mjs)
     if (process.env.HAVIHUB_MOCK_NET && !process.env.HAVIHUB_SOCIAL_ASK && !(saved && saved.privacy && 'socialAsked' in saved.privacy)) this.data.privacy.socialAsked = true;
+    // and about noting what mods do (HAVIHUB_ACTIVITY_ASK: asked, scripts/e2e-welcome.mjs)
+    if (process.env.HAVIHUB_MOCK_NET && !process.env.HAVIHUB_ACTIVITY_ASK && !(saved && saved.privacy && 'activityAsked' in saved.privacy)) this.data.privacy.activityAsked = true;
     if (this.migrated) await writeJson(this.file, this.data, 2);
     return this.data;
   }

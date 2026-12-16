@@ -1,5 +1,5 @@
 // "My Modpacks": group cards + instance cards, like the reference layout.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Spinner, Empty, Checkbox, ExpandingSearch } from '../components/ui.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
@@ -34,9 +34,13 @@ export function sortInstances(list, sort) {
   else if (sort === 'version') l.sort((a, b) => compareVersions(b.mcVersion, a.mcVersion) || a.name.localeCompare(b.name));
   else if (sort === 'created') l.sort((a, b) => (b.created || 0) - (a.created || 0));
   else if (sort === 'playtime') l.sort((a, b) => (b.totalPlayed || 0) - (a.totalPlayed || 0));
-  else l.sort((a, b) => (b.lastLaunch || 0) - (a.lastLaunch || 0) || a.name.localeCompare(b.name));
+  // the last thing done with it: played, or made (a profile just installed
+  // comes first, not after every one ever played)
+  else l.sort((a, b) => recent(b) - recent(a) || a.name.localeCompare(b.name));
   return l;
 }
+
+const recent = (inst) => Math.max(inst.lastLaunch || 0, inst.created || 0);
 
 export function instanceSubtitle(inst) {
   if (inst.managed && inst.managed.type) return inst.managed.type === 'flame' ? 'CurseForge' : inst.managed.type === 'modrinth' ? 'Modrinth' : inst.managed.type;

@@ -2369,6 +2369,17 @@ html[data-quiet] .sleigh-run {
   font-size: 22px;
   color: #fff;
 }
+/* the welcome's question about what mods do: an icon in place of a picture */
+.cb-pic.act-pic {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 220 / 120;
+  background: var(--bg);
+  color: var(--text2);
+}
+.cb-option.on .act-pic {
+  color: var(--accent);
+}
 .welcome .cb-pic,
 .close-ask .cb-pic {
   --accent: #eb622b; /* the tray icon in the app icon's orange */
@@ -2807,6 +2818,18 @@ html[data-quiet] .sleigh-run {
 }
 .mp-row:hover {
   background: rgba(255, 255, 255, 0.04);
+}
+/* a modpack's contents on its page (ModpackContents.jsx): the page scrolls */
+.pack-contents-list .mp-group-head {
+  top: 0;
+}
+.mp-row.plain {
+  cursor: default;
+}
+.pack-notes-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .mp-row.off .mp-text,
 .mp-row.off .mp-icon {

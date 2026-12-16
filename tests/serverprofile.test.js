@@ -127,3 +127,18 @@ test('a plan: the mods found on each platform, and what wasn\'t found', async ()
   const vanilla = await plan('x', { modrinth, curseforge, pingFn: async () => ({ version: '1.21', modded: forgeMods({}) }) });
   assert.equal(vanilla.why, 'vanilla');
 });
+
+// The list comes from the server: a project whose slug is the mod's id comes
+// before one that only has it as its title, and then the most downloaded
+test("a server's mod id: the project with that slug first, then the most downloaded", () => {
+  const { pickHit } = require('../src/main/serverprofile');
+  const real = { id: 'r', slug: 'jei', title: 'Just Enough Items', downloads: 10 };
+  const lookalike = { id: 'l', slug: 'jei-lookalike', title: 'JEI', downloads: 1e9 };
+  assert.deepEqual(pickHit([lookalike, real], 'jei'), { hit: real, byTitle: false });
+  // only by its title: found, and said so
+  assert.deepEqual(pickHit([lookalike], 'jei'), { hit: lookalike, byTitle: true });
+  const small = { id: 's', slug: 'x', title: 'Create', downloads: 5 };
+  const big = { id: 'b', slug: 'y', title: 'Create', downloads: 500 };
+  assert.equal(pickHit([small, big], 'create').hit, big);
+  assert.equal(pickHit([], 'create'), null);
+});
