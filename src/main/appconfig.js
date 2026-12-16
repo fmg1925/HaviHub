@@ -33,6 +33,7 @@ const DEFAULTS = {
   libraryView: 'grid',
   libraryTileSize: 236, // width of the profile and group cards in My modpacks
   librarySort: 'lastPlayed',
+  libraryOrder: [], // profile ids in the order left by dragging (librarySort 'custom')
   extraGroups: [], // groups created here that have no instances yet
   groupImages: {}, // group name -> { file, recipe }: the picture of its card (files in <dataDir>/group-pictures)
   // downloads at once, files written at once, seconds without data before a download starts again (Ajustes > Descargas; also the engine's)

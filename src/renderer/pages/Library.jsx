@@ -14,7 +14,7 @@ import { t } from '../lib/i18n.js';
 import { formatPlaytime, timeAgo, compareVersions } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
-import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag } from '../lib/instanceDrag.js';
+import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag, useReorderTarget } from '../lib/instanceDrag.js';
 import DropBar from '../components/DropBar.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
@@ -26,10 +26,18 @@ export const SORTS = [
   { id: 'version', label: () => t('Versión de Minecraft') },
   { id: 'created', label: () => t('Fecha de creación') },
   { id: 'playtime', label: () => t('Tiempo jugado') },
+  { id: 'custom', label: () => t('Personalizado') },
 ];
 
-export function sortInstances(list, sort) {
+// order: the ids in the order you left them by dragging (sort 'custom'); a
+// profile not in it yet (just made or imported) comes first
+export function sortInstances(list, sort, order) {
   const l = [...list];
+  if (sort === 'custom') {
+    const pos = new Map((order || []).map((id, i) => [id, i]));
+    const at = (i) => (pos.has(i.id) ? pos.get(i.id) : -1);
+    return l.sort((a, b) => at(a) - at(b) || recent(b) - recent(a) || a.name.localeCompare(b.name));
+  }
   if (sort === 'name') l.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
   else if (sort === 'version') l.sort((a, b) => compareVersions(b.mcVersion, a.mcVersion) || a.name.localeCompare(b.name));
   else if (sort === 'created') l.sort((a, b) => (b.created || 0) - (a.created || 0));
@@ -42,24 +50,61 @@ export function sortInstances(list, sort) {
 
 const recent = (inst) => Math.max(inst.lastLaunch || 0, inst.created || 0);
 
+// a profile dropped on another one goes just before or after it; the order
+// becomes 'Personalizado', starting from the one on screen. In 'Agrupar por
+// grupo' a drop on a profile of another group also moves it there.
+export async function reorderInstance(app, id, target, side, { moveGroup = false } = {}) {
+  const config = app.config || {};
+  const before = { librarySort: config.librarySort || 'lastPlayed', libraryOrder: config.libraryOrder || [] };
+  const ids = sortInstances(app.instances, before.librarySort, before.libraryOrder)
+    .map((i) => i.id)
+    .filter((x) => x !== id);
+  const at = ids.indexOf(target.id);
+  const dragged = app.instances.find((i) => i.id === id);
+  if (at < 0 || !dragged) return;
+  ids.splice(side === 'after' ? at + 1 : at, 0, id);
+  const fromGroup = dragged.group || '';
+  try {
+    if (moveGroup && fromGroup !== (target.group || '')) await call('instances.setGroup', id, target.group || '');
+    await app.updateConfig({ librarySort: 'custom', libraryOrder: ids });
+  } catch (e) {
+    app.showError(e);
+    return;
+  }
+  app.toast(t('{name} quedó en su nuevo lugar.', { name: dragged.name }), {
+    type: 'success',
+    action: {
+      label: t('Deshacer'),
+      onClick: async () => {
+        if ((dragged.group || '') !== (target.group || '') && moveGroup) await call('instances.setGroup', id, fromGroup).catch(app.showError);
+        app.updateConfig(before);
+      },
+    },
+  });
+}
+
 export function instanceSubtitle(inst) {
   if (inst.managed && inst.managed.type) return inst.managed.type === 'flame' ? 'CurseForge' : inst.managed.type === 'modrinth' ? 'Modrinth' : inst.managed.type;
   return t('Mi creación');
 }
 
-export function InstanceCard({ inst, onContext, view, selected, selecting, onSelect }) {
+export function InstanceCard({ inst, onContext, view, selected, selecting, onSelect, onReorder }) {
   const app = useApp();
+  const [dropProps, side] = useReorderTarget(inst, onReorder || (() => {}), view === 'list' ? 'y' : 'x');
+  const reorder = onReorder ? dropProps : {};
+  const dropClass = onReorder && side ? ` drop-${side}` : '';
   const running = app.running.has(inst.id);
   const open = () => app.navigate({ page: 'instance', id: inst.id, tab: 'content', sub: 'mods' });
   if (view === 'list') {
     return (
       <div
-        className="inst-row"
+        className={`inst-row${dropClass}`}
         onClick={open}
         onContextMenu={(e) => onContext(e, inst)}
         draggable
         onDragStart={(e) => startInstanceDrag(e, inst)}
         onDragEnd={endInstanceDrag}
+        {...reorder}
       >
         <InstanceImage instance={inst} size={56} />
         <div className="inst-row-main">
@@ -90,12 +135,12 @@ export function InstanceCard({ inst, onContext, view, selected, selecting, onSel
       </div>
     );
   }
-  return <GridCard inst={inst} onContext={onContext} open={open} running={running} selected={selected} selecting={selecting} onSelect={onSelect} />;
+  return <GridCard inst={inst} onContext={onContext} open={open} running={running} selected={selected} selecting={selecting} onSelect={onSelect} reorder={reorder} dropClass={dropClass} />;
 }
 
 // CurseForge-style card: on hover the image shrinks, the name slides up and
 // "Play" + the worlds arrow appear (smoothly animated).
-function GridCard({ inst, onContext, open, running, selected, selecting, onSelect }) {
+function GridCard({ inst, onContext, open, running, selected, selecting, onSelect, reorder, dropClass }) {
   const app = useApp();
   const launching = app.launching && app.launching.has(inst.id);
   const play = useMenu();
@@ -114,12 +159,13 @@ function GridCard({ inst, onContext, open, running, selected, selecting, onSelec
   };
   return (
     <div
-      className={`inst-card ${running ? 'running' : ''} ${inst.broken ? 'broken' : ''} ${play.open ? 'menu-open' : ''} ${selected ? 'selected' : ''} ${selecting ? 'selecting' : ''}`}
+      className={`inst-card ${running ? 'running' : ''} ${inst.broken ? 'broken' : ''} ${play.open ? 'menu-open' : ''} ${selected ? 'selected' : ''} ${selecting ? 'selecting' : ''}${dropClass}`}
       onClick={selecting ? toggleSelect : open}
       onContextMenu={(e) => onContext(e, inst)}
       draggable
       onDragStart={(e) => startInstanceDrag(e, inst)}
       onDragEnd={endInstanceDrag}
+      {...reorder}
       title={inst.broken ? inst.broken : undefined}
     >
       <div className="inst-card-img">
@@ -324,6 +370,7 @@ export default function Library() {
   const importMenu = useMenu();
   const ctx = useInstanceContextMenu();
   const sort = (config && config.librarySort) || 'lastPlayed';
+  const order = config && config.libraryOrder;
   const view = (config && config.libraryView) || 'grid';
   const size = useTileSize(app);
 
@@ -349,8 +396,8 @@ export default function Library() {
     else if (!across) l = l.filter((i) => !i.group);
     if (search) l = l.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()) || (i.mcVersion || '').includes(search));
     l = applyFilters(l, lf.filters, lf.shared);
-    return sortInstances(l, sort);
-  }, [instances, group, search, sort, lf.filters, lf.shared]);
+    return sortInstances(l, sort, order);
+  }, [instances, group, search, sort, order, lf.filters, lf.shared]);
 
   const groupCounts = useMemo(() => {
     const m = {};
@@ -361,9 +408,9 @@ export default function Library() {
   // the profiles shown on a group's card when it has no picture of its own
   const groupMembers = useMemo(() => {
     const m = {};
-    for (const i of sortInstances(instances, sort)) if (i.group) (m[i.group] = m[i.group] || []).push(i);
+    for (const i of sortInstances(instances, sort, order)) if (i.group) (m[i.group] = m[i.group] || []).push(i);
     return m;
-  }, [instances, sort]);
+  }, [instances, sort, order]);
 
   // selection only covers what is visible
   useEffect(() => {
@@ -474,7 +521,7 @@ export default function Library() {
           {visible.length ? (
             <div className={view === 'list' ? 'inst-list' : 'inst-grid'}>
               {visible.map((inst) => (
-                <InstanceCard key={inst.id} inst={inst} view={view} onContext={ctx.show} selected={selected.has(inst.id)} selecting={selected.size > 0} onSelect={(v) => setOne(inst.id, v)} />
+                <InstanceCard key={inst.id} inst={inst} view={view} onContext={ctx.show} selected={selected.has(inst.id)} selecting={selected.size > 0} onSelect={(v) => setOne(inst.id, v)} onReorder={(id, target, side) => reorderInstance(app, id, target, side)} />
               ))}
             </div>
           ) : instances.length === 0 ? (

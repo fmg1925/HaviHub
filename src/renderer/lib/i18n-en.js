@@ -2906,5 +2906,14 @@ export default {
  "¿Con quién vas a jugar?": "Who will you play with?",
  "¿Cómo es tu PC?": "What is your PC like?",
  "¿Qué quiero jugar?": "What should I play?",
- "¿Qué te gusta hacer?": "What do you like to do?"
+ "¿Qué te gusta hacer?": "What do you like to do?",
+ "Alpha": "Alpha",
+ "Antiguas": "Old",
+ "Experimental": "Experimental",
+ "Pre-release": "Pre-release",
+ "Release candidate": "Release candidate",
+ "Snapshot": "Snapshot",
+ "De los inicios del juego: no admite mods, y algunas cosas (como el sonido o las skins) pueden no funcionar.": "From the game's early days: no mods, and some things (like sound or skins) may not work.",
+ "Una versión de prueba de Mojang: puede tener errores o dañar mundos. Mejor en un mundo nuevo.": "A Mojang test version: it may have bugs or damage worlds. Best in a new world.",
+ "{name} quedó en su nuevo lugar.": "{name} moved to its new spot."
 };

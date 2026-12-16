@@ -15,8 +15,8 @@ import { t } from '../lib/i18n.js';
 import { timeAgo } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
-import { SORTS, sortInstances, useInstanceContextMenu } from '../pages/Library.jsx';
-import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag } from '../lib/instanceDrag.js';
+import { SORTS, sortInstances, reorderInstance, useInstanceContextMenu } from '../pages/Library.jsx';
+import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag, useReorderTarget } from '../lib/instanceDrag.js';
 import DropBar from '../components/DropBar.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
@@ -27,14 +27,15 @@ export const loaderText = (inst) => (inst.loader ? LOADER_NAME[inst.loader.id] |
 
 // a profile card: the square picture, its name, loader and version; Play
 // appears over the picture on hover (Stop while it runs)
-export function MrInstanceCard({ inst, onContext, compact = false }) {
+export function MrInstanceCard({ inst, onContext, compact = false, onReorder }) {
   const app = useApp();
+  const [dropProps, side] = useReorderTarget(inst, onReorder || (() => {}));
   const running = app.running.has(inst.id);
   const launching = app.launching && app.launching.has(inst.id);
   const open = () => app.navigate({ page: 'instance', id: inst.id });
   return (
     <div
-      className={`mr-card mr-inst ${compact ? 'compact' : ''} ${running ? 'running' : ''}`}
+      className={`mr-card mr-inst ${compact ? 'compact' : ''} ${running ? 'running' : ''}${onReorder && side ? ` drop-${side}` : ''}`}
       role="button"
       tabIndex={0}
       onClick={open}
@@ -43,6 +44,7 @@ export function MrInstanceCard({ inst, onContext, compact = false }) {
       draggable
       onDragStart={(e) => startInstanceDrag(e, inst)}
       onDragEnd={endInstanceDrag}
+      {...(onReorder ? dropProps : {})}
       title={inst.broken || undefined}
     >
       <div className="mr-inst-art">
@@ -117,7 +119,7 @@ function JumpBackIn() {
 }
 
 // a group of the library; profiles dropped on it join the group
-function Group({ name, label, list, collapsed, onToggle, onContext, canEdit }) {
+function Group({ name, label, list, collapsed, onToggle, onContext, canEdit, onReorder }) {
   const app = useApp();
   const picture = canEdit ? (app.groupImages || {})[name] : null;
   const drag = useInstanceDrag();
@@ -180,7 +182,7 @@ function Group({ name, label, list, collapsed, onToggle, onContext, canEdit }) {
         list.length ? (
           <div className="mr-inst-grid">
             {list.map((inst) => (
-              <MrInstanceCard key={inst.id} inst={inst} onContext={onContext} />
+              <MrInstanceCard key={inst.id} inst={inst} onContext={onContext} onReorder={onReorder} />
             ))}
           </div>
         ) : (
@@ -234,7 +236,7 @@ export default function MrHome() {
   const sections = useMemo(() => {
     const q = search.trim().toLowerCase();
     const narrowed = Boolean(q) || lf.count > 0;
-    const list = sortInstances(applyFilters(q ? instances.filter((i) => i.name.toLowerCase().includes(q) || (i.mcVersion || '').includes(q)) : instances, lf.filters, lf.shared), sort);
+    const list = sortInstances(applyFilters(q ? instances.filter((i) => i.name.toLowerCase().includes(q) || (i.mcVersion || '').includes(q)) : instances, lf.filters, lf.shared), sort, config && config.libraryOrder);
     if (groupBy === 'none') return list.length || !narrowed ? [{ key: 'all', name: '', label: t('Todos los perfiles'), list }] : [];
     if (groupBy === 'loader') {
       const m = new Map();
@@ -258,7 +260,7 @@ export default function MrHome() {
     const out = groups.map((g) => ({ key: `g:${g}`, name: g, label: g, list: list.filter((i) => i.group === g), editable: true }));
     out.push({ key: 'g:', name: '', label: t('Sin grupo'), list: list.filter((i) => !i.group) });
     return narrowed ? out.filter((s) => s.list.length) : out;
-  }, [instances, groups, search, sort, groupBy, lf.filters, lf.shared, app.langVersion]);
+  }, [instances, groups, search, sort, config, groupBy, lf.filters, lf.shared, app.langVersion]);
 
   const toggle = (k) =>
     setCollapsed((s) => {
@@ -380,6 +382,7 @@ export default function MrHome() {
                 onToggle={() => toggle(s.key)}
                 onContext={ctx.show}
                 canEdit={Boolean(s.editable)}
+                onReorder={(id, target, side) => reorderInstance(app, id, target, side, { moveGroup: groupBy === 'group' })}
               />
             ))}
             {!sections.length ? (

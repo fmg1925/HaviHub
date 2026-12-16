@@ -57,3 +57,40 @@ export function useDropTarget(onDrop) {
   };
   return [props, over];
 }
+
+// Props for a profile's own card: another profile dropped on it goes just
+// before or just after it (axis 'x' for a grid, 'y' for a list), and `side`
+// says where to draw the line while it hovers
+export function useReorderTarget(inst, onReorder, axis = 'x') {
+  const [side, setSide] = useState(null);
+  useEffect(() => {
+    const on = (e) => !e.detail && setSide(null);
+    window.addEventListener('havihub:instance-drag', on);
+    return () => window.removeEventListener('havihub:instance-drag', on);
+  }, []);
+  const props = {
+    onDragOver: (e) => {
+      if (!e.dataTransfer.types.includes(TYPE) || !current || current.id === inst.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move';
+      const r = e.currentTarget.getBoundingClientRect();
+      const s = (axis === 'y' ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2) ? 'before' : 'after';
+      if (s !== side) setSide(s);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setSide(null);
+    },
+    onDrop: (e) => {
+      const s = side || 'before';
+      setSide(null);
+      const id = e.dataTransfer.getData(TYPE);
+      if (!id || id === inst.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      endInstanceDrag();
+      onReorder(id, inst, s);
+    },
+  };
+  return [props, side];
+}

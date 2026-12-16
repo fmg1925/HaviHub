@@ -135,6 +135,10 @@ Lo único que no se puede cortar a medias es mover carpetas (al compartir o sinc
 3. La **flecha** muestra tus mundos y servidores para entrar directo a uno.
 4. Las ventanas del motor (inicio de sesión, progreso, consola) se llaman **Havi Hub** y llevan el logo de Havi Hub.
 
+### Versiones antiguas y de prueba
+
+Al crear un perfil, arriba de la lista de versiones eliges **Estables**, **Snapshots** (las pruebas de Mojang: snapshots, pre-releases, release candidates y experimentales), **Antiguas** (alpha y beta, de 2009 a 2011) o **Todas**. Cada versión dice qué es, y al elegir una de prueba o antigua aparece un aviso corto: las de prueba pueden dañar mundos, y las antiguas no admiten mods.
+
 ### Variables de entorno (para un perfil o para todos)
 
 Sirven para cosas como usar la tarjeta gráfica NVIDIA en un portátil con Linux o forzar una opción de los drivers.
@@ -536,6 +540,10 @@ En el diseño CurseForge, cada grupo es un mosaico grande con las imágenes de s
 
 La imagen se guarda en Havi Hub y se mantiene si cambias el nombre del grupo.
 
+### Ordenar perfiles a tu gusto
+
+Arrastra un perfil y suéltalo sobre otro: queda justo antes o después, según la mitad donde lo sueltes (una línea te muestra dónde). El orden pasa a **Ordenar → Personalizado** y se mantiene; el aviso de abajo tiene **Deshacer**. En Modrinth, si lo sueltas sobre un perfil de otro grupo, también pasa a ese grupo.
+
 ### Mover perfiles entre grupos
 
 1. **Mantén apretado el clic** sobre un perfil y arrástralo.
@@ -775,6 +783,8 @@ La primera versión. Esto es todo lo que trae:
 |---|---|
 | **Importar** desde CurseForge, Modrinth, Prism Launcher, ATLauncher, la FTB App y Technic, con grupos, imagen, tiempo jugado y ajustes de inicio (memoria, Java, argumentos, variables de entorno, resolución y comandos). De Prism Launcher también se traen las cuentas, las skins y sus ajustes generales | Importar → Desde otro launcher (punto 4) |
 | **Sincronizar perfiles** con Prism Launcher, CurseForge y la app de Modrinth (los cuatro a la vez), desde una sola ventana | Ajustes → Launcher → Sincronizar perfiles (punto 11) |
+| **Ordenar perfiles arrastrando** uno sobre otro, con **Deshacer** | Mis modpacks / Biblioteca (punto 8) |
+| **Versiones antiguas y de prueba** al crear un perfil (alpha, beta, snapshots, pre-releases), cada una dice qué es | Crear instancia (punto 5) |
 | **Grupos** en mosaicos grandes, con una imagen propia o las de sus perfiles, que se ordenan arrastrando | Mis modpacks / Biblioteca (punto 8) |
 | **Editor de ícono** con 138 bloques y objetos de Minecraft sobre un fondo de color, y tus propias imágenes sin perder calidad | Clic derecho → Cambiar ícono… (punto 9) |
 | **Compartir un perfil** como .zip de CurseForge, .mrpack de Modrinth o .zip de Prism, o **exportar solo los mods de servidor** | Clic derecho → Compartir perfil (punto 10) |

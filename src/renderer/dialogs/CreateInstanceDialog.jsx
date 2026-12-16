@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Input, Select, Pills, Spinner, SearchInput } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 import { GeneratedIcon, LoaderIcon } from '../components/InstanceImage.jsx';
 import ImageDialog from './ImageDialog.jsx';
 import IconEditorDialog from './IconEditorDialog.jsx';
@@ -10,6 +11,24 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { LIMITS } from '../../shared/limits.js';
+
+// what kind of version it is, in words: the stable ones, Mojang's tests
+// (snapshots, pre-releases, release candidates, experiments) and the first
+// versions of the game (alpha and beta, 2009-2011)
+function kindOf(v) {
+  if (v.type === 'old_alpha' || v.type === 'old_beta') return 'old';
+  if (v.type === 'release') return 'release';
+  return 'snapshot';
+}
+function typeLabel(v) {
+  if (v.type === 'release') return t('Estable');
+  if (v.type === 'old_alpha') return t('Alpha');
+  if (v.type === 'old_beta') return t('Beta');
+  if (v.type === 'experiment') return t('Experimental');
+  if (/-pre-?\d/i.test(v.version) || / Pre-Release /i.test(v.version)) return t('Pre-release');
+  if (/-rc-?\d/i.test(v.version)) return t('Release candidate');
+  return t('Snapshot');
+}
 
 const LOADERS = [
   { id: 'vanilla', label: 'Vanilla' },
@@ -94,9 +113,16 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
     if (!available.includes(loader)) setLoader('vanilla');
   }, [available, loader]);
 
+  // a test version or one of the first ones: what to know, in a line
+  const mcNote = useMemo(() => {
+    const v = versions && versions.find((x) => x.version === mc);
+    if (!v || v.type === 'release') return null;
+    if (kindOf(v) === 'old') return { kind: 'old', text: t('De los inicios del juego: no admite mods, y algunas cosas (como el sonido o las skins) pueden no funcionar.') };
+    return { kind: 'test', text: t('Una versión de prueba de Mojang: puede tener errores o dañar mundos. Mejor en un mundo nuevo.') };
+  }, [versions, mc]);
   const shownVersions = useMemo(() => {
     if (!versions) return [];
-    return versions.filter((v) => (vfilter === 'all' ? true : vfilter === 'release' ? v.type === 'release' : v.type !== 'release')).filter((v) => !vsearch || v.version.includes(vsearch));
+    return versions.filter((v) => vfilter === 'all' || kindOf(v) === vfilter).filter((v) => !vsearch || v.version.toLowerCase().includes(vsearch.toLowerCase()));
   }, [versions, vfilter, vsearch]);
 
   const finalName = name.trim() || (mc ? `${loader === 'vanilla' ? '' : LOADERS.find((l) => l.id === loader).label + ' '}${mc}` : '');
@@ -180,6 +206,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
               options={[
                 { value: 'release', label: t('Estables') },
                 { value: 'snapshot', label: t('Snapshots') },
+                { value: 'old', label: t('Antiguas') },
                 { value: 'all', label: t('Todas') },
               ]}
             />
@@ -195,11 +222,17 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
             {shownVersions.map((v) => (
               <button key={v.version} className={`version-row ${v.version === mc ? 'active' : ''}`} onClick={() => setMc(v.version)}>
                 <span className="version-name">{v.version}</span>
-                <span className="version-type">{v.type === 'release' ? t('Estable') : v.type}</span>
+                <span className={`version-type ${kindOf(v)}`}>{typeLabel(v)}</span>
                 <span className="version-date">{v.releaseTime ? new Date(v.releaseTime).toLocaleDateString() : ''}</span>
               </button>
             ))}
           </div>
+          {mcNote ? (
+            <p className={`version-note ${mcNote.kind}`}>
+              <Icon name={mcNote.kind === 'old' ? 'history' : 'alert'} size={16} />
+              {mcNote.text}
+            </p>
+          ) : null}
           <span className="label">{t('Cargador de mods')}</span>
           <div className="loader-picker">
             {LOADERS.map((l) => (

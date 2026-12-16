@@ -2931,3 +2931,11 @@ html[data-layout='modrinth'] .import-tile-icon {
   color: var(--accent);
   vertical-align: -0.2rem;
 }
+
+/* a profile dragged over another: the line shows where it lands */
+.mr-inst.drop-before {
+  box-shadow: -6px 0 0 -2px var(--accent);
+}
+.mr-inst.drop-after {
+  box-shadow: 6px 0 0 -2px var(--accent);
+}
