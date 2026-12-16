@@ -6,6 +6,23 @@ const tray = require('./tray');
 const gameAssets = require('./game-assets');
 
 let rendererReady = true;
+const gameStarted = new Map(); // instance id -> when its game started
+
+function worldPointsOnRunning(payload) {
+  if (payload.running) {
+    if (!gameStarted.has(payload.id)) gameStarted.set(payload.id, Date.now());
+    return;
+  }
+  const since = gameStarted.get(payload.id);
+  gameStarted.delete(payload.id);
+  const svc = state.services && state.services.worldpoints;
+  const on = !state.config || state.config.get().worldPoints !== false;
+  if (!svc || !on || !since || payload.failed) return;
+  svc
+    .afterGame(payload.id, since - 2000)
+    .then((kept) => kept.length && emit('worldpoints:changed', { id: payload.id, folders: kept }))
+    .catch((e) => console.error('world points', e.message));
+}
 let heldEvents = [];
 
 function emit(channel, payloadIn) {
@@ -23,6 +40,8 @@ function emit(channel, payloadIn) {
     if (payload.running && payload.preparing === false) state.engine.gameStarted().catch(() => {});
     else if (payload.running === false && payload.failed) state.engine.gameFailed().catch((e) => console.error('engine game check', e));
   }
+  // a restore point of each world played in that game (prism/worldpoints.js)
+  if (channel === 'instance:running' && payload && payload.id) worldPointsOnRunning(payload);
   // a recorded game's activity (activity.js) into the profile's record
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.activity) {
     state.services.activity

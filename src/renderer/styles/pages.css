@@ -2271,6 +2271,157 @@
   width: 110px;
   text-align: right;
 }
+.world-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.world-points.has {
+  color: var(--text2);
+  background: var(--surface2);
+}
+.world-row:hover .world-points.has {
+  background: var(--surface3);
+}
+.world-points:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+/* a narrow list: the folder, then the date, give way to the world's name */
+.world-list {
+  container-type: inline-size;
+}
+.world-main strong,
+.world-main .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world-date {
+  flex-shrink: 0;
+}
+@container (max-width: 640px) {
+  .world-row {
+    gap: 12px;
+  }
+  .world-folder {
+    display: none;
+  }
+  .world-date {
+    width: auto;
+  }
+}
+@container (max-width: 470px) {
+  .world-date {
+    display: none;
+  }
+  .world-row .world-icon {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* restore points of a world */
+.wp-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.wp-head p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text2);
+}
+.wp-head .btn {
+  flex: none;
+}
+.wp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+}
+.wp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: var(--radius);
+  background: var(--surface2);
+}
+.wp-row:hover {
+  background: var(--surface3);
+}
+.wp-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--text2);
+  background: var(--hover);
+}
+.wp-row.mine .wp-ico {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+}
+.wp-row.undo .wp-ico {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+}
+.wp-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wp-main strong {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wp-main .muted {
+  font-size: 13px;
+}
+.wp-row .btn {
+  flex: none;
+}
+.wp-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--text2);
+  cursor: pointer;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .wp-head {
+    flex-wrap: wrap;
+  }
+}
 .server-ip {
   text-align: left;
   color: var(--text-muted);

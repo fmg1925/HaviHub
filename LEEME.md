@@ -247,9 +247,20 @@ En el mismo lugar están **Cuántos FPS cuesta cada mod** (mide el perfil en el 
 
 ### Volver atrás: el historial del perfil
 
-La pestaña **Historial** de un perfil guarda cómo estaba antes de cada partida, de cada actualización y de cada prueba automática: sus mods, resource packs, shaders y ajustes (la carpeta `config`, las opciones del juego). **No guarda los mundos.** Cada punto dice qué cambió respecto del anterior; al abrirlo ves qué cambiaría si vuelves a él, y **Volver a este punto** lo deja así (cierra antes el juego). Lo que tenías se guarda primero como otro punto, así que puedes deshacerlo. **Guardar un punto** guarda uno con nombre, que no se borra solo; de los automáticos quedan los 40 más recientes.
+La pestaña **Historial** de un perfil guarda cómo estaba antes de cada partida, de cada actualización y de cada prueba automática: sus mods, resource packs, shaders y ajustes (la carpeta `config`, las opciones del juego). **No guarda los mundos**: esos tienen sus propios puntos (abajo). Cada punto dice qué cambió respecto del anterior; al abrirlo ves qué cambiaría si vuelves a él, y **Volver a este punto** lo deja así (cierra antes el juego). Lo que tenías se guarda primero como otro punto, así que puedes deshacerlo. **Guardar un punto** guarda uno con nombre, que no se borra solo; de los automáticos quedan los 40 más recientes.
 
 Los archivos que ya están en los archivos compartidos entre perfiles no ocupan espacio otra vez; el resto se guarda en la carpeta `havihub-history` de los datos del motor.
+
+### Puntos de restauración de un mundo
+
+Si un creeper te voló la casa, alguien la destruyó o un mod dañó el mapa, puedes dejar el mundo como estaba. Cada vez que cierras el juego, Havi Hub guarda un punto de cada mundo que jugaste en esa partida (solo de esos, y solo si cambió). En la pestaña **Mundos**, el botón con el reloj de cada mundo muestra cuántos puntos tiene y abre la lista:
+
+- **Volver a este punto**: el mundo queda como estaba ese día (cierra antes el juego). Lo que tiene ahora se guarda primero como otro punto, y el mundo que se reemplaza va a la papelera: el aviso trae **Deshacer**.
+- **⋮ → Abrir como mundo aparte**: el punto aparece como otro mundo en tu lista, sin tocar el actual. Sirve para sacar algo de ahí o comparar.
+- **Guardar un punto**: guarda uno ahora, con el nombre que quieras (por ejemplo, antes de pelear contra el dragón). También está en el menú de cada mundo.
+- **⋮ → Ponerle nombre** y **Eliminar punto** (va a la papelera).
+
+De los que se guardan al cerrar el juego quedan los 5 más recientes de cada mundo; los que guardas tú, y los que tienen nombre, no se borran solos. Los mundos de más de 2 GB solo guardan puntos cuando lo pides. Los puntos se guardan fuera de la carpeta del juego (en `havihub-worlds`, en los datos del motor), así que ni el juego ni un mod pueden tocarlos. El interruptor **Guardar un punto al cerrar el juego**, abajo en la lista, los apaga.
 
 ### Antes de jugar: los mods se revisan
 
@@ -780,6 +791,7 @@ La primera versión. Esto es todo lo que trae:
 |---|---|
 | **Java y memoria en una sola sección**: memoria (con el control o escribiendo los MB), Java, argumentos, comandos, variables de entorno, librerías nativas (GLFW y OpenAL, con su ruta), arreglos para versiones antiguas y, en Linux, GameMode, MangoHud, tarjeta gráfica dedicada y Zink. Cada perfil puede cambiar cualquiera de estos | Ajustes → Java y memoria; Opciones del perfil (punto 5) |
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
+| **Puntos de restauración de cada mundo**: uno al cerrar el juego por cada mundo jugado, y los que guardes tú; vuelve a uno (con Deshacer) o ábrelo como mundo aparte | Mundos → el reloj de cada mundo (punto 5) |
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
 | **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Al iniciar (punto 5) |

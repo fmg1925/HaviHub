@@ -11,6 +11,7 @@ const { PrismContext } = require('../prism/paths');
 const { Instances, gameDirOf } = require('../prism/instances');
 const { Content } = require('../prism/content');
 const { Worlds } = require('../prism/worlds');
+const { WorldPoints } = require('../prism/worldpoints');
 const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
@@ -153,6 +154,7 @@ async function initPrism() {
     content,
     platforms,
     worlds: new Worlds(instances),
+    worldpoints: new WorldPoints(instances, async () => (state.ctx ? state.ctx.dataDir : null)),
     logs: new Logs(instances, events.emit, async (id) => consoleFile(consolesDir(), id)),
     screenshots: new Screenshots(instances),
     accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow }),

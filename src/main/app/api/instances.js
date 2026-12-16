@@ -205,8 +205,8 @@ const handlers = {
     const root = await need('instances').locate(id);
     await need('sync').forgetInstance(id, gameDirOf(root)).catch(() => {});
     await need('instances').remove(id);
-    // its history and the record of its games go with it
-    for (const name of ['history', 'activity']) if (state.services[name]) state.services[name].clear(String(id)).catch(() => {});
+    // its history, the record of its games and its worlds' restore points go with it
+    for (const name of ['history', 'activity', 'worldpoints']) if (state.services[name]) state.services[name].clear(String(id)).catch(() => {});
     emit('instances:changed', {});
   },
   // the profile's wrapper command as the person wrote it (without the sandbox)

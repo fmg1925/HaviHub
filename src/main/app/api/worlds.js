@@ -7,6 +7,7 @@ const { need } = require('../services');
 const { emit } = require('../events');
 const { pingServer } = require('../ping');
 const { trash, pickFiles } = require('../helpers');
+const { UserError } = require('../../../shared/usertext');
 
 const handlers = {
   // ---- worlds & servers ----
@@ -24,6 +25,17 @@ const handlers = {
     if (!files.length) return null;
     return need('worlds').importZip(id, files[0]);
   },
+  // restore points of a world (prism/worldpoints.js)
+  'worlds.points': async (id, folder) => need('worldpoints').list(id, folder),
+  'worlds.pointCounts': async (id) => need('worldpoints').counts(id),
+  'worlds.savePoint': async (id, folder, name) => need('worldpoints').save(id, folder, { kind: 'mine', name: cleanText(name, 60) }),
+  'worlds.restorePoint': async (id, folder, pointId) => {
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes');
+    return need('worldpoints').restore(id, folder, pointId, trash);
+  },
+  'worlds.openPoint': async (id, folder, pointId, label) => need('worldpoints').openAsCopy(id, folder, pointId, cleanText(label, 40)),
+  'worlds.renamePoint': async (id, folder, pointId, name) => need('worldpoints').rename(id, folder, pointId, cleanText(name, 60)),
+  'worlds.removePoint': async (id, folder, pointId) => need('worldpoints').remove(id, folder, pointId, trash),
   'servers.list': async (id) => need('worlds').listServers(id),
   // the server directory (Modrinth) and pings from this computer
   'servers.discover': async (opts) => serverDirectory.search(opts || {}),

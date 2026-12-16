@@ -56,6 +56,7 @@ const DEFAULTS = {
   // seasonal themes (each one turns itself on during its week) and the
   // hidden Halloween scare
   seasons: { halloween: true, christmas: true, newyear: true, scares: true },
+  worldPoints: true, // a restore point of each world played, when the game closes (prism/worldpoints.js)
   seasonColorsOff: {}, // season -> the year whose season colors the person turned off by choosing a theme of their own then (seasons.js seasonColorsOn)
   snowOpacity: 20, // the Christmas snow, in percent (its slider shows only during Christmas)
   // the scene along the bottom (pumpkins, pines, the village), in percent: one

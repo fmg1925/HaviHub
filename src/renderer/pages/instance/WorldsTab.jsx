@@ -1,13 +1,15 @@
-// Worlds of an instance (saves/) with quick play, backup, duplicate, delete.
-import { useState } from 'react';
+// Worlds of an instance (saves/) with quick play, restore points, backup,
+// duplicate, delete.
+import { useCallback, useEffect, useState } from 'react';
 import Icon from '../../components/Icon.jsx';
 import { Button, IconButton, Empty, Spinner } from '../../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useContextMenu } from '../../components/Menu.jsx';
 import { useApp } from '../../lib/store.jsx';
-import { call } from '../../lib/api.js';
+import { call, on } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatDate, timeAgo } from '../../lib/format.js';
 import RefreshButton from '../../components/RefreshButton.jsx';
+import WorldPointsDialog from '../../dialogs/WorldPointsDialog.jsx';
 
 export const MODE_LABEL = () => ({ survival: t('Supervivencia'), creative: t('Creativo'), adventure: t('Aventura'), spectator: t('Espectador') });
 
@@ -15,6 +17,24 @@ export default function WorldsTab({ instance, worlds, reload }) {
   const app = useApp();
   const menu = useContextMenu();
   const [busy, setBusy] = useState('');
+  // restore points per world: { folder: { n, last } }
+  const [points, setPoints] = useState({});
+  const loadPoints = useCallback(() => call('worlds.pointCounts', instance.id).then(setPoints, () => setPoints({})), [instance.id]);
+  useEffect(() => {
+    loadPoints();
+    return on('worldpoints:changed', (e) => e.id === instance.id && loadPoints());
+  }, [loadPoints, instance.id, worlds]);
+  const openPoints = async (w) => {
+    const changed = await app.openDialog(WorldPointsDialog, { instance, world: w });
+    loadPoints();
+    if (changed) reload();
+  };
+  const savePoint = (w) =>
+    act('point', async () => {
+      await call('worlds.savePoint', instance.id, w.folder, '');
+      app.toast(t('Punto guardado.'), { type: 'success', action: { label: t('Ver puntos'), onClick: () => openPoints(w) } });
+      loadPoints();
+    });
 
   const act = async (label, fn) => {
     setBusy(label);
@@ -71,6 +91,16 @@ export default function WorldsTab({ instance, worlds, reload }) {
                 {timeAgo(w.lastPlayed)}
               </span>
               {busy ? <Spinner size={20} /> : null}
+              <button
+                type="button"
+                className={`world-points${points[w.folder] ? ' has' : ''}`}
+                title={!points[w.folder] ? t('Puntos de restauración') : points[w.folder].n === 1 ? t('1 punto de restauración · {when}', { when: timeAgo(points[w.folder].last) }) : t('{n} puntos de restauración · el último {when}', { n: points[w.folder].n, when: timeAgo(points[w.folder].last) })}
+                aria-label={t('Puntos de restauración')}
+                onClick={() => openPoints(w)}
+              >
+                <Icon name="history" size={18} />
+                {points[w.folder] ? <span>{points[w.folder].n}</span> : null}
+              </button>
               <Button variant="primary" size="sm" icon="play" onClick={() => app.launch(instance.id, { world: w.folder })}>
                 {t('Jugar')}
               </Button>
@@ -82,6 +112,9 @@ export default function WorldsTab({ instance, worlds, reload }) {
       {menu.data ? (
         <Popover point={menu.point} open={menu.open} onClose={menu.close} className="menu">
           <MenuItem icon="play" label={t('Jugar este mundo')} onClick={() => (menu.close(), app.launch(instance.id, { world: menu.data.folder }))} />
+          <MenuItem icon="history" label={t('Puntos de restauración')} onClick={() => (menu.close(), openPoints(menu.data))} />
+          <MenuItem icon="star" label={t('Guardar un punto')} onClick={() => (menu.close(), savePoint(menu.data))} />
+          <MenuSeparator />
           <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={() => (menu.close(), call('app.openPath', menu.data.path))} />
           <MenuItem icon="download" label={t('Crear respaldo (.zip)')} onClick={() => (menu.close(), act('backup', () => call('worlds.backup', instance.id, menu.data.folder)))} />
           <MenuItem icon="clone" label={t('Duplicar')} onClick={() => (menu.close(), act('dup', () => call('worlds.duplicate', instance.id, menu.data.folder)))} />
