@@ -521,6 +521,10 @@ try {
     await page.locator('.group-card', { hasText: 'Vanilla' }).click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     await page.locator('.play-btn').click();
+    // the fixture mods don't match the files they say they are, so the check
+    // before playing may ask first
+    const ask = page.locator('.modal-backdrop .btn', { hasText: 'Jugar igual' });
+    if (await ask.waitFor({ timeout: 2500 }).then(() => true, () => false)) await ask.click();
     const playedAt = Date.now();
     await page.waitForTimeout(400);
     await shot('28-launching');
@@ -535,6 +539,7 @@ try {
     await page.waitForTimeout(Math.max(0, playedAt + 4500 - Date.now()));
     await page.locator('.play-drop').click();
     await page.locator('.play-row', { hasText: 'Hardcore - copia' }).click();
+    if (await ask.waitFor({ timeout: 2500 }).then(() => true, () => false)) await ask.click();
     await page.waitForTimeout(2500);
     const log = fs.readFileSync(path.join(data, 'launch.log'), 'utf8');
     console.log('launch.log:\n' + log);
@@ -686,8 +691,20 @@ try {
       await page.locator('.ac-reset').click();
       await page.waitForTimeout(1200);
       if ((await page.locator('.ac-chip', { hasText: '26.2' }).count()) !== 1) throw new Error('"Restablecer filtros" did not bring back the profile version');
-      await page.locator('.ac-row', { hasText: 'Sodium Extra' }).locator('.ac-install').click();
-      await page.waitForTimeout(2500);
+      // (Sodium Extra is already in this profile: its row says Instalado)
+      const fresh = page.locator('.ac-row').filter({ has: page.locator('.ac-install:not([disabled])') }).first();
+      const freshName = (await fresh.locator('.ac-title strong').textContent()).trim();
+      await fresh.locator('.ac-install').click();
+      // installed: its row says so, or leaves the list when "Ocultar ya descargados" is on
+      await page.waitForFunction(
+        (n) => {
+          const row = [...document.querySelectorAll('.ac-row')].find((r) => r.querySelector('.ac-title strong').textContent.trim() === n);
+          return !row || row.querySelector('.ac-installed');
+        },
+        freshName,
+        { timeout: 20000 },
+      );
+      await page.waitForTimeout(800);
       await shot('40i-add-content-installed');
       await page.locator('.ac-close').click();
       await page.waitForSelector('.ctable-row');
