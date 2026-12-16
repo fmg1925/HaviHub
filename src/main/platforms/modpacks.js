@@ -55,6 +55,56 @@ async function modIdOf(file) {
   return (info && info.modId) || '';
 }
 
+
+// ---------- what an update of a pack changes (previewUpdate) ----------
+// a file's name without its version: "sodium-fabric-0.6.1+mc1.21.jar" → "sodium-fabric"
+const stemOf = (file) =>
+  String(file || '')
+    .toLowerCase()
+    .replace(/\.disabled$/, '')
+    .replace(/\.(jar|zip|litemod)$/, '')
+    .replace(/[-_+ ]v?\d.*$/, '');
+const identityOf = (e) => (e.id ? `${e.source || ''}:${e.id}` : `${e.folder}|${stemOf(e.file || e.name)}`);
+const SHOWN = new Set(['mods', 'resourcepacks', 'shaderpacks', 'datapacks']);
+
+// what a profile has: [{ folder, file (without .disabled), locked }]
+async function profileFiles(content, id) {
+  const out = [];
+  for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) {
+    const r = await content.list(id, kind).catch(() => ({ items: [] }));
+    for (const i of r.items || []) out.push({ folder: kind, file: i.baseName || i.fileName, name: i.name, locked: Boolean(i.locked) });
+  }
+  return out;
+}
+
+// before: the installed version's entries (null when not known), after: the
+// chosen one's, have: profileFiles
+function comparePacks(before, after, have) {
+  const pick = (e) => ({ name: e.name, folder: e.folder, file: e.file, icon: e.icon || null });
+  const shown = (list) => (list || []).filter((e) => SHOWN.has(e.folder));
+  const old = new Map(shown(before).map((e) => [identityOf(e), e]));
+  const next = new Map(shown(after).map((e) => [identityOf(e), e]));
+  const lockedFiles = new Set(have.filter((h) => h.locked).map((h) => `${h.folder}|${h.file.toLowerCase()}`));
+  const isLocked = (e) => lockedFiles.has(`${e.folder}|${String(e.file || '').toLowerCase()}`);
+  const added = [];
+  const updated = [];
+  const removed = [];
+  const kept = [];
+  let same = 0;
+  for (const [k, e] of next) {
+    const was = old.get(k);
+    if (!was) added.push(pick(e));
+    else if (String(was.file).toLowerCase() !== String(e.file).toLowerCase()) (isLocked(was) ? kept : updated).push({ ...pick(e), from: was.file });
+    else same++;
+  }
+  for (const [k, e] of old) if (!next.has(k)) (isLocked(e) ? kept : removed).push(pick(e));
+  // the person's own: what the profile has that the installed version did not bring
+  const packFiles = new Set(shown(before).map((e) => `${e.folder}|${String(e.file || '').toLowerCase()}`));
+  const yours = before ? have.filter((h) => !packFiles.has(`${h.folder}|${h.file.toLowerCase()}`)).map((h) => h.name) : [];
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  return { known: Boolean(before), added: added.sort(byName), updated: updated.sort(byName), removed: removed.sort(byName), kept: kept.sort(byName), same, yours: yours.length, yoursNames: yours.slice(0, 8) };
+}
+
 class Modpacks {
   constructor({ ctxProvider, instances, tasks, appConfig, emit, content }) {
     // (to recognize the pack's files afterwards: adopt.js)
@@ -150,6 +200,27 @@ class Modpacks {
     const r = await packupdate.restoreBackup(inst.root, modIdOf);
     this.emit('content:changed', { instanceId: id });
     return r;
+  }
+
+  // What moving a modpack profile to another version of its pack changes,
+  // before anything does: which mods, resource packs and shaders come new,
+  // which get another version, which go (pinned ones stay), and how many
+  // the person added themselves (those always stay).
+  async previewUpdate(id, versionId) {
+    const inst = await this.instances.get(id);
+    const managed = inst && inst.managed;
+    if (!managed || !managed.id) throw new UserError('Este perfil no es un modpack de CurseForge o Modrinth');
+    const source = managed.type === 'flame' ? 'curseforge' : 'modrinth';
+    const look = async (v) => {
+      try {
+        return await this.contents({ source, projectId: managed.id, versionId: v, light: true });
+      } catch (e) {
+        if (e && e.code === 'NEEDS_DOWNLOAD') return this.contents({ source, projectId: managed.id, versionId: v });
+        throw e;
+      }
+    };
+    const [before, after] = await Promise.all([managed.versionId ? look(String(managed.versionId)) : null, look(String(versionId))]);
+    return comparePacks(before ? before.entries : null, after.entries, this.content ? await profileFiles(this.content, id) : []);
   }
 
   async update(id, versionId) {
@@ -825,4 +896,4 @@ class Modpacks {
   }
 }
 
-module.exports = { Modpacks, safeRelPath, LOADER_UIDS, readJson, writeJson };
+module.exports = { comparePacks, stemOf, Modpacks, safeRelPath, LOADER_UIDS, readJson, writeJson };

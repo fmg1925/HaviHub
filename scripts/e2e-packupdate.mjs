@@ -47,6 +47,8 @@ for (const layout of ['curseforge', 'modrinth']) {
     const instRoot = path.join(data, 'instances', id);
     check(`${layout}: the install keeps a record of what the pack placed`, fs.existsSync(path.join(instRoot, '.havihub-pack.json')));
     fs.writeFileSync(path.join(instRoot, 'minecraft', 'options.txt'), 'renderDistance:4\nkey_key.jump:key.keyboard.space\n');
+    // a mod the person added: the preview counts it, the update keeps it
+    fs.copyFileSync(fs.readdirSync(path.join(instRoot, 'minecraft', 'mods')).filter((f) => f.endsWith('.jar')).map((f) => path.join(instRoot, 'minecraft', 'mods', f))[0], path.join(instRoot, 'minecraft', 'mods', 'my-own-mod.jar'));
     await page.waitForTimeout(800);
     if (layout === 'curseforge') {
       await page.locator('.group-card', { hasText: 'Vanilla' }).click();
@@ -76,6 +78,30 @@ for (const layout of ['curseforge', 'modrinth']) {
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(out, `${layout}-2-dialog.png`) });
     check(`${layout}: the dialog marks the installed version`, (await page.locator('.update-modpack .sv-chip.current').count()) === 1);
+    // what the new version changes, before updating
+    await page.waitForSelector('.pack-changes', { timeout: 20000 });
+    const pills = (await page.locator('.pc-summary .pc-pill').allTextContents()).map((x) => x.trim());
+    check(`${layout}: the preview counts what comes, what changes and what goes`, pills.includes('1 nuevo') && pills.includes('1 se actualiza') && pills.includes('1 se quita') && pills.includes('1 sin cambios'), pills.join(' | '));
+    check(`${layout}: and what the person added`, pills.includes('1 agregado por ti'), pills.join(' | '));
+    const group = async (tone) => (await page.locator(`.pc-group.${tone} li`).allTextContents()).map((x) => x.trim());
+    check(`${layout}: Iris comes in`, (await group('add')).join() === 'Iris Shaders', (await group('add')).join());
+    check(`${layout}: Fabric API gets a new version`, (await group('upd')).join() === 'Fabric API', (await group('upd')).join());
+    check(`${layout}: Lithium goes`, (await group('del')).join() === 'Lithium', (await group('del')).join());
+    await page.screenshot({ path: path.join(out, `${layout}-2b-preview.png`) });
+    for (const w of [1050, 820]) {
+      await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setContentSize(w, 700), w);
+      await page.waitForTimeout(400);
+      const fit = await page.evaluate(() => {
+        const m = document.querySelector('.update-modpack').getBoundingClientRect();
+        const pills = [...document.querySelectorAll('.pc-pill, .pc-view')].every((e) => e.getBoundingClientRect().right <= m.right + 1);
+        return { inside: m.left >= 0 && m.right <= window.innerWidth + 1, pills };
+      });
+      check(`${layout}: the preview fits at ${w}px`, fit.inside && fit.pills, JSON.stringify(fit));
+      await page.screenshot({ path: path.join(out, `${layout}-2c-preview-${w}.png`) });
+    }
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+    await page.locator('.pc-view', { hasText: 'Notas de cambios' }).click();
+    check(`${layout}: the changelog is one click away`, /Cambios de la versión/.test(await page.locator('.sv-log').textContent()));
     await page.locator('.update-modpack .modal-footer .btn-primary, .update-modpack button.btn-primary').last().click();
     await page.waitForFunction(() => document.body.innerText.includes('Modpack actualizado'), null, { timeout: 30000 });
     await page.waitForTimeout(800);
@@ -83,7 +109,9 @@ for (const layout of ['curseforge', 'modrinth']) {
     const cfg = fs.readFileSync(path.join(instRoot, 'instance.cfg'), 'utf8');
     check(`${layout}: the profile is on the new version`, /ManagedPackVersionID=1KVo5zza-0-26_2/.test(cfg), (cfg.match(/ManagedPackVersionID=.*/) || [''])[0]);
     check(`${layout}: its options.txt is untouched`, fs.readFileSync(path.join(instRoot, 'minecraft', 'options.txt'), 'utf8').startsWith('renderDistance:4'));
-    check(`${layout}: the mods are there`, fs.readdirSync(path.join(instRoot, 'minecraft', 'mods')).filter((f) => f.endsWith('.jar')).length === 3);
+    check(`${layout}: the mods are there`, fs.readdirSync(path.join(instRoot, 'minecraft', 'mods')).filter((f) => f.endsWith('.jar') && f !== 'my-own-mod.jar').length === 3);
+    check(`${layout}: the mod the person added stays`, fs.existsSync(path.join(instRoot, 'minecraft', 'mods', 'my-own-mod.jar')));
+    check(`${layout}: what the preview said went, went`, !fs.readdirSync(path.join(instRoot, 'minecraft', 'mods')).some((f) => /^lithium/.test(f)));
     await page.waitForTimeout(1000);
     check(`${layout}: no button once up to date`, (await page.locator('.pack-update-btn').count()) === 0);
 

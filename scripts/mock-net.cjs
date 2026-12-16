@@ -262,14 +262,18 @@ function mrVersions(p, filters = {}) {
 }
 
 function fileBytes(filename, p) {
-  if (filename.endsWith('.mrpack')) return mrpackBytes(p);
+  if (filename.endsWith('.mrpack')) return mrpackBytes(p, filename);
   return jarBytes(filename, p ? p[1] : filename, p ? p[2] : filename);
 }
 
-function mrpackBytes(p) {
-  const deps = [MR.find((x) => x[1] === 'sodium'), MR.find((x) => x[1] === 'fabric-api'), MR.find((x) => x[1] === 'lithium')];
-  const files = deps.map((d) => {
-    const v = mrVersions(d, { game_versions: ['26.2'] })[0];
+// the newest version of a pack brings Iris instead of Lithium and a newer
+// Fabric API (what the update preview shows); older ones, the same three
+function mrpackBytes(p, filename = '') {
+  const newest = /-1\.4\.0\+/.test(filename);
+  const deps = newest ? [['sodium', 0], ['fabric-api', 0], ['iris', 1]] : [['sodium', 0], ['fabric-api', 1], ['lithium', 0]];
+  const files = deps.map(([slug, at]) => {
+    const d = MR.find((x) => x[1] === slug);
+    const v = mrVersions(d, { game_versions: ['26.2'] })[at];
     const f = v.files[0];
     return { path: `mods/${f.filename}`, hashes: f.hashes, env: { client: 'required', server: 'required' }, downloads: [f.url], fileSize: f.size };
   });

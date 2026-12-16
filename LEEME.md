@@ -339,7 +339,8 @@ Haz clic en el **nombre** de cualquier mod, resource pack, shader o data pack de
 Los modpacks instalados desde CurseForge o Modrinth se pueden pasar a otra versión, **solo si tú quieres**: nada se actualiza solo.
 
 1. Abre el perfil. Si salió una versión nueva para tu misma versión de Minecraft, arriba aparece **Actualizar modpack**. Para elegir cualquier otra versión, también puedes usar **⋮ → Actualizar modpack…**.
-2. Elige la versión en la lista (a la derecha ves sus notas de cambios) y presiona **Actualizar a …**. También puedes volver a una anterior o reinstalar la que tienes.
+2. Elige la versión en la lista. A la derecha, **Qué cambia** te muestra antes de tocar nada qué mods **llegan**, cuáles tienen **versión nueva**, cuáles **se quitan** y cuántos **agregaste tú** (esos se quedan). Al lado están sus **Notas de cambios**.
+3. Presiona **Actualizar a …**. También puedes volver a una anterior o reinstalar la que tienes.
 
 Al actualizar:
 

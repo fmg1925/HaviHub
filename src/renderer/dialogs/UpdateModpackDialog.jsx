@@ -1,8 +1,9 @@
 // "Actualizar modpack": the versions of a modpack profile's pack (CurseForge
 // or Modrinth) on the left, newest first, with the installed one marked; the
-// selected one's changelog on the right. Nothing changes until the person
-// presses Update (main/platforms/packupdate.js does the work). Same dialog in
-// both layouts.
+// selected one's changes on the right: "Qué cambia" (which mods come new, get
+// another version or go, and that the person's own stay) and its changelog.
+// Nothing changes until the person presses Update
+// (main/platforms/packupdate.js does the work). Same dialog in both layouts.
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Spinner } from '../components/ui.jsx';
@@ -13,6 +14,86 @@ import { t } from '../lib/i18n.js';
 import { formatDate } from '../lib/format.js';
 import { VersionTypeBadge, useChangelog, Changelog } from './SwitchVersionDialog.jsx';
 
+const FOLDER_ICON = { mods: 'puzzle', resourcepacks: 'palette', shaderpacks: 'sun', datapacks: 'box' };
+
+// what a version changes, looked up once per version
+function usePreview(instanceId, version) {
+  const [cache, setCache] = useState({});
+  const id = version && !version.current ? version.id : null;
+  useEffect(() => {
+    if (!id || cache[id]) return;
+    setCache((c) => ({ ...c, [id]: { loading: true } }));
+    call('modpacks.preview', instanceId, id).then(
+      (r) => setCache((c) => ({ ...c, [id]: { data: r } })),
+      (e) => setCache((c) => ({ ...c, [id]: { error: e.message } })),
+    );
+  }, [id, instanceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  return id ? cache[id] || { loading: true } : null;
+}
+
+function ChangeGroup({ tone, icon, title, items, from }) {
+  if (!items.length) return null;
+  return (
+    <section className={`pc-group ${tone}`}>
+      <h4>
+        <Icon name={icon} size={16} />
+        {title}
+        <span className="pc-count">{items.length}</span>
+      </h4>
+      <ul>
+        {items.map((e) => (
+          <li key={`${e.folder}|${e.file}`} title={from && e.from ? `${e.from} → ${e.file}` : e.file}>
+            {e.icon ? <img src={e.icon} alt="" loading="lazy" /> : <Icon name={FOLDER_ICON[e.folder] || 'file'} size={16} className="pc-ph" />}
+            <span className="pc-name">{e.name}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PackChanges({ preview }) {
+  if (!preview || preview.loading) {
+    return (
+      <div className="pc-loading">
+        <Spinner size={18} />
+        {t('Comparando con tu versión…')}
+      </div>
+    );
+  }
+  if (preview.error) {
+    return (
+      <div className="pc-loading">
+        <Icon name="info" size={18} />
+        {t('No se pudo ver qué cambia. Puedes actualizar igual: lo que se quite queda en una copia.')}
+      </div>
+    );
+  }
+  const d = preview.data;
+  const nothing = !d.added.length && !d.updated.length && !d.removed.length && !d.kept.length;
+  return (
+    <div className="pack-changes">
+      <div className="pc-summary">
+        {d.added.length ? <span className="pc-pill add">{(d.added.length === 1 ? t('1 nuevo') : t('{n} nuevos', { n: d.added.length }))}</span> : null}
+        {d.updated.length ? <span className="pc-pill upd">{(d.updated.length === 1 ? t('1 se actualiza') : t('{n} se actualizan', { n: d.updated.length }))}</span> : null}
+        {d.removed.length ? <span className="pc-pill del">{(d.removed.length === 1 ? t('1 se quita') : t('{n} se quitan', { n: d.removed.length }))}</span> : null}
+        {d.same ? <span className="pc-pill">{t('{n} sin cambios', { n: d.same })}</span> : null}
+        {d.yours ? (
+          <span className="pc-pill yours" data-tip={d.yoursNames.join(', ')}>
+            <Icon name="checkCircle" size={14} />
+            {d.yours === 1 ? t('1 agregado por ti') : t('{n} agregados por ti', { n: d.yours })}
+          </span>
+        ) : null}
+      </div>
+      {nothing ? <p className="muted pc-none">{d.known ? t('No cambia ningún mod: solo su configuración.') : t('No se sabe qué versión tienes, así que no se puede comparar.')}</p> : null}
+      <ChangeGroup tone="add" icon="plus" title={t('Llegan')} items={d.added} />
+      <ChangeGroup tone="upd" icon="refresh" title={t('Versión nueva')} items={d.updated} from />
+      <ChangeGroup tone="del" icon="minus" title={t('Se quitan')} items={d.removed} />
+      <ChangeGroup tone="keep" icon="lock" title={t('Fijados: se quedan como están')} items={d.kept} />
+    </div>
+  );
+}
+
 export default function UpdateModpackDialog({ instance, onResolve }) {
   const managed = instance.managed || {};
   const source = managed.type === 'flame' ? 'curseforge' : 'modrinth';
@@ -20,6 +101,7 @@ export default function UpdateModpackDialog({ instance, onResolve }) {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
+  const [view, setView] = useState('changes');
 
   useEffect(() => {
     let alive = true;
@@ -52,6 +134,8 @@ export default function UpdateModpackDialog({ instance, onResolve }) {
     return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
   }, [data]);
   const log = useChangelog(source, managed.id, version);
+  const preview = usePreview(instance.id, version);
+  const showChanges = view === 'changes' && version && !version.current;
   const currentIndex = data ? data.versions.findIndex((v) => v.current) : -1;
   const older = version && currentIndex >= 0 && data.versions.indexOf(version) > currentIndex;
 
@@ -76,7 +160,7 @@ export default function UpdateModpackDialog({ instance, onResolve }) {
           <>
             <span className="sv-warning">
               <Icon name="info" size={18} />
-              {t('Lo que agregaste tú, los mods fijados, tus mundos y tus opciones se mantienen. Lo que se reemplace queda en una copia dentro del perfil.')}
+              {t('Lo que agregaste tú, los mods fijados, tus mundos y tus opciones se mantienen. Lo que se reemplace o se quite queda en una copia dentro del perfil.')}
             </span>
             <Button variant="ghost" icon="x" onClick={() => onResolve(null)}>
               {t('Cancelar')}
@@ -131,18 +215,29 @@ export default function UpdateModpackDialog({ instance, onResolve }) {
                   <span className="muted">{version.date ? formatDate(Date.parse(version.date)) : ''}</span>
                 </div>
                 <div className="sv-meta">
-                  <span className="sv-meta-item">
-                    <Icon name="file" size={16} />
-                    {t('Notas de cambios')}
-                  </span>
+                  {version.current ? (
+                    <span className="sv-meta-item">
+                      <Icon name="file" size={16} />
+                      {t('Notas de cambios')}
+                    </span>
+                  ) : (
+                    <span className="pc-views" role="tablist">
+                      <button type="button" role="tab" aria-selected={view === 'changes'} className={`pc-view ${view === 'changes' ? 'on' : ''}`} onClick={() => setView('changes')}>
+                        <Icon name="swap" size={15} />
+                        {t('Qué cambia')}
+                      </button>
+                      <button type="button" role="tab" aria-selected={view === 'log'} className={`pc-view ${view === 'log' ? 'on' : ''}`} onClick={() => setView('log')}>
+                        <Icon name="file" size={15} />
+                        {t('Notas de cambios')}
+                      </button>
+                    </span>
+                  )}
                   {(version.mcVersions || []).length ? <span className="sv-meta-item">Minecraft {version.mcVersions.join(', ')}</span> : null}
                   {data && data.current && version.mcVersions && data.current.mcVersions && version.mcVersions.join() !== data.current.mcVersions.join() ? (
                     <span className="sv-chip warn">{t('Cambia la versión de Minecraft del perfil')}</span>
                   ) : null}
                 </div>
-                <div className="sv-log">
-                  <Changelog log={log} />
-                </div>
+                <div className="sv-log">{showChanges ? <PackChanges preview={preview} /> : <Changelog log={log} />}</div>
               </>
             ) : null}
           </div>

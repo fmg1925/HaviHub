@@ -32,6 +32,11 @@ const handlers = {
   },
   // a modpack profile: whether a newer version of its pack is out, and updating it when the person asks
   'modpacks.checkUpdate': async (id) => need('modpacks').checkUpdate(String(id || '')),
+  // what that version changes in the profile, before updating (modpacks.previewUpdate)
+  'modpacks.preview': async (id, versionId) => {
+    if (typeof versionId !== 'string' || !versionId || versionId.length > 64) throw new UserError('Elige una versión del modpack');
+    return need('modpacks').previewUpdate(String(id || ''), versionId);
+  },
   'modpacks.update': async (id, versionId) => {
     id = String(id || '');
     if (typeof versionId !== 'string' || !versionId || versionId.length > 64) throw new UserError('Elige una versión del modpack');

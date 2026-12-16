@@ -1812,6 +1812,156 @@
 .sv-meta-item.previous {
   color: var(--accent);
 }
+/* "Qué cambia" in Actualizar modpack (UpdateModpackDialog.jsx) */
+.pc-views {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface2);
+}
+.pc-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pc-view:hover {
+  color: var(--text);
+}
+.pc-view.on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.pc-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 2px;
+  color: var(--text2);
+  font-size: 14.5px;
+}
+.pack-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pc-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pc-pill.add {
+  color: color-mix(in srgb, var(--success) 80%, var(--text));
+  background: color-mix(in srgb, var(--success) 14%, var(--surface2));
+}
+.pc-pill.upd {
+  color: color-mix(in srgb, var(--info) 80%, var(--text));
+  background: color-mix(in srgb, var(--info) 14%, var(--surface2));
+}
+.pc-pill.del {
+  color: color-mix(in srgb, var(--danger, #e5484d) 75%, var(--text));
+  background: color-mix(in srgb, var(--danger, #e5484d) 13%, var(--surface2));
+}
+.pc-pill.yours {
+  cursor: default;
+}
+.pc-none {
+  margin: 0;
+  font-size: 14.5px;
+}
+.pc-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.pc-group.add h4 .icon {
+  color: var(--success);
+}
+.pc-group.upd h4 .icon {
+  color: var(--info);
+}
+.pc-group.del h4 .icon {
+  color: var(--danger, #e5484d);
+}
+.pc-group.keep h4 .icon {
+  color: var(--text2);
+}
+.pc-count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pc-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-group li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface2);
+  font-size: 15px;
+}
+.pc-group.del li {
+  opacity: 0.75;
+}
+.pc-group.del .pc-name {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text) 35%, transparent);
+}
+.pc-group li img,
+.pc-group li .pc-ph {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.pc-group li .pc-ph {
+  padding: 3px;
+  color: var(--text2);
+  background: var(--surface);
+}
+.pc-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sv-log {
   flex: 1;
   min-height: 0;
