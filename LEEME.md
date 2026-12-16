@@ -501,6 +501,10 @@ Tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`; no
 
 Al lado de cada resultado, al explorar, hay un escudo chico con uno, dos o tres puntos encendidos: cuánta gente lo usa, si se actualiza seguido y hace cuánto existe. Al pasar el mouse dice el nivel (**Confianza alta**, **Confianza media** o **Poco conocido**) y por qué; en la página del proyecto también dice si su código es abierto. No es un aviso: Modrinth y CurseForge revisan todo lo que publican. Solo ayuda a elegir entre dos mods parecidos.
 
+### ¿No sabes qué jugar?
+
+En **Descubrir**, en Modpacks, la tarjeta **¿Qué quiero jugar?** hace tres preguntas: qué te gusta hacer (aventura, máquinas, magia, supervivencia difícil, misiones, de todo un poco o como el original; hasta tres), cómo es tu PC (ya viene elegido según su memoria) y si juegas solo o con amigos. Después muestra modpacks de Modrinth y CurseForge que encajan, cada uno con por qué encaja, su escudo de confianza y **Instalar**. Si tu PC es de gama baja, los modpacks livianos van primero y los de cientos de mods quedan al final. **Cambiar respuestas** vuelve atrás; el nombre de cada modpack abre su página.
+
 ### Instalar desde Descubrir (sin abrir un perfil)
 
 1. Presiona **Instalar** en un mod, shader, etc. En el diseño CurseForge, el botón aparece al pasar el mouse por la tarjeta.
@@ -795,6 +799,7 @@ La primera versión. Esto es todo lo que trae:
 |---|---|
 | **Java y memoria en una sola sección**: memoria (con el control o escribiendo los MB), Java, argumentos, comandos, variables de entorno, librerías nativas (GLFW y OpenAL, con su ruta), arreglos para versiones antiguas y, en Linux, GameMode, MangoHud, tarjeta gráfica dedicada y Zink. Cada perfil puede cambiar cualquiera de estos | Ajustes → Java y memoria; Opciones del perfil (punto 5) |
 | **Teclas de Minecraft**, todas, con un aviso si una se repite, y **opciones del juego por defecto** para los perfiles nuevos | Ajustes → Minecraft (punto 15) |
+| **¿Qué quiero jugar?**: tres preguntas y modpacks que encajan con tus gustos y tu PC | Descubrir → Modpacks (punto 7) |
 | **Qué tan conocido es un proyecto**: un escudo chico con 1 a 3 puntos al explorar; al pasar el mouse, por qué | Explorar y la página de cada proyecto (punto 7) |
 | **Puntos de restauración de cada mundo**: uno al cerrar el juego por cada mundo jugado, y los que guardes tú; vuelve a uno (con Deshacer) o ábrelo como mundo aparte | Mundos → el reloj de cada mundo (punto 5) |
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |

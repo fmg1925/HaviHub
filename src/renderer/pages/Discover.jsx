@@ -1,5 +1,6 @@
 // Discover: featured carousel + rows, from CurseForge, Modrinth or both.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import WhatToPlayDialog from '../dialogs/WhatToPlayDialog.jsx';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Button, Pills, Spinner, Empty, SourceBadge, Tabs } from '../components/ui.jsx';
@@ -279,6 +280,19 @@ export default function Discover() {
         <span className="muted">{t('Buscar en:')}</span>
         <Pills value={source} onChange={(v) => app.updateConfig({ discoverSource: v })} options={SOURCE_OPTIONS()} tour="sources" />
       </div>
+      {type === 'modpack' ? (
+        // not sure what to play: three questions and modpacks that fit (dialogs/WhatToPlayDialog.jsx)
+        <button type="button" className="wtp-cta" onClick={() => app.openDialog(WhatToPlayDialog, {})}>
+          <span className="wtp-cta-ico">
+            <Icon name="sparkle" size={22} />
+          </span>
+          <span className="wtp-cta-text">
+            <strong>{t('¿Qué quiero jugar?')}</strong>
+            <small>{t('Responde tres preguntas y mira qué modpacks te pueden gustar.')}</small>
+          </span>
+          <Icon name="arrowRight" size={20} />
+        </button>
+      ) : null}
       <ServiceDownNote errors={data && data.errors} />
       {cfBanner && source !== 'modrinth' ? (
         <div className="banner warn">
