@@ -90,20 +90,23 @@ test('plain: a Fabric profile gets its version file, the game folder and the scr
   assert.equal(p.name, NAME, 'quotes and backslashes survive');
   assert.equal(p.type, 'custom');
   assert.equal(p.lastVersionId, v.id);
-  assert.equal(p.gameDir, path.join(mc, 'modpacks', 'juan-s-pack-co'));
+  // the folder as the script's shell writes it (on Windows, Git Bash's /c/… or /tmp/… form)
+  const gameDir = path.join(mc, 'modpacks', 'juan-s-pack-co');
+  const shHome = spawnSync('sh', ['-c', 'printf %s "$HOME"'], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' }).stdout;
+  assert.equal(p.gameDir, process.platform === 'win32' ? `${shHome}/.minecraft/modpacks/juan-s-pack-co` : gameDir);
   assert.match(p.javaArgs, /^-Xmx4096M /);
   assert.ok(after.profiles.abc123, 'the others stay');
   assert.equal(after.version, 3);
   assert.equal(await fsp.readFile(path.join(mc, 'launcher_profiles.json.bak'), 'utf8'), before, 'a copy of how it was');
   assert.ok(fs.existsSync(path.join(mc, 'versions', v.id, `${v.id}.json`)));
-  assert.ok(fs.readdirSync(path.join(p.gameDir, 'mods')).some((f) => f.startsWith('fabric-api')));
+  assert.ok(fs.readdirSync(path.join(gameDir, 'mods')).some((f) => f.startsWith('fabric-api')));
   // once more (a new version of the pack): no second entry, the old mods kept aside
   r = runSh(dir, home);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Already there/);
   const again = await fsp.readFile(path.join(mc, 'launcher_profiles.json'), 'utf8');
   assert.equal(again.split('havihub-juan-s-pack-co').length, 2);
-  assert.ok(fs.existsSync(path.join(p.gameDir, 'mods-anterior')));
+  assert.ok(fs.existsSync(path.join(gameDir, 'mods-anterior')));
 
   // a launcher with no profiles yet, and one never opened
   const home2 = path.join(tmp, 'home2');
