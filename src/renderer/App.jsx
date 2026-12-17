@@ -3,7 +3,6 @@ import SavedMark from './components/SavedMark.jsx';
 import { useApp, AppProvider } from './lib/store.jsx';
 import { call } from './lib/api.js';
 import { t } from './lib/i18n.js';
-import CloseBehaviorDialog from './dialogs/CloseBehaviorDialog.jsx';
 import SocialsDialog from './dialogs/SocialsDialog.jsx';
 import CloseTasksDialog from './dialogs/CloseTasksDialog.jsx';
 import OpenPackDialog from './dialogs/OpenPackDialog.jsx';
@@ -135,20 +134,18 @@ function Main() {
 }
 
 // Whoever updated from a version that didn't ask it yet whether Havikun's
-// channels load on their own. A new installation answers it in the welcome
-// (components/Welcome.jsx). Asked once per start, even if the shell changes
-// layout under it. (What the window's X does is asked the first time it's used:
-// see CloseGuard.)
+// channels load on their own. A new installation gets it set in the welcome
+// (components/Welcome.jsx: only when opened). Asked once per start, even if
+// the shell changes layout under it.
 let firstRunStarted = false;
 function FirstRun() {
   const app = useApp();
   useEffect(() => {
     if (firstRunStarted || !app.config || !app.instancesLoaded) return;
     firstRunStarted = true;
-    // decided once per start, like the welcome: a welcome shown now asks the
-    // same itself, even once its first answers make it look no longer due
-    // (a layout chosen with instances already there)
-    if (needsWelcome(app.config, app.instances)) return;
+    // decided once per start, like the welcome: a welcome shown now sets it
+    // itself, even once its layout makes it look no longer due
+    if (needsWelcome(app.config)) return;
     if (app.config.privacy && app.config.privacy.socialAsked) return;
     (async () => {
       const auto = await app.openDialog(SocialsDialog, {});
@@ -232,31 +229,22 @@ function PackRequests() {
   return null;
 }
 
-// The window's X: main asks, this answers. While tasks are running, whether to
-// stop them (CloseTasksDialog); the first time it's used, what it should do
-// from now on (CloseBehaviorDialog).
+// The window's X: main asks, this answers, only while tasks are running:
+// whether to stop them (CloseTasksDialog). Otherwise the X just closes (or
+// keeps Havi Hub in the tray, if Ajustes → Launcher → Comportamiento says so).
 function CloseGuard() {
   const app = useApp();
   const open = useRef(false);
-  const asking = useRef(false);
-  useEffect(() => {
-    const offTasks = on('app:close-request', async ({ tasks, tray }) => {
-      if (open.current) return;
-      open.current = true;
-      await app.openDialog(CloseTasksDialog, { tasks, tray });
-      open.current = false;
-    });
-    const offBehavior = on('app:close-behavior', async () => {
-      if (asking.current) return;
-      asking.current = true;
-      await app.openDialog(CloseBehaviorDialog, {});
-      asking.current = false;
-    });
-    return () => {
-      offTasks();
-      offBehavior();
-    };
-  }, [app.openDialog]);
+  useEffect(
+    () =>
+      on('app:close-request', async ({ tasks, tray }) => {
+        if (open.current) return;
+        open.current = true;
+        await app.openDialog(CloseTasksDialog, { tasks, tray });
+        open.current = false;
+      }),
+    [app.openDialog],
+  );
   return null;
 }
 

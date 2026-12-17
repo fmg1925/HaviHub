@@ -1,6 +1,6 @@
 // Whether Havikun's channels on the Home page load on their own, asked once to
-// whoever updated from a version that didn't ask yet (a new installation is
-// asked in the first-start welcome). Until it is answered, nothing loads.
+// whoever updated from a version that didn't ask yet (a new installation gets
+// "only when opened" from the first-start welcome). Until then, nothing loads.
 import { useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button } from '../components/ui.jsx';

@@ -1,6 +1,6 @@
 // Whether Havikun's channels on the Home page load on their own.
-//   E: a new installation: nothing connects to them while the welcome is open,
-//      until its question is answered; answered "on their own", they load.
+//   E: a new installation: the welcome doesn't ask; nothing connects to them
+//      while it is open, nor after it: they load only when opened.
 //   F: turned off, nothing connects to YouTube, Twitch or Linktree (nor do the
 //      embedded pages start loading on hover) until a channel is opened; the
 //      channels stay on the Home page. Turned back on in Ajustes → Privacidad,
@@ -74,18 +74,19 @@ async function launch(userData, log) {
     // the Modrinth layout: its column of channels is already there behind the welcome
     await page.locator('.lp-choice', { hasText: 'Estilo Modrinth' }).click();
     await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    await page.waitForSelector('.welcome-socials .cb-option');
-    check('E: the channels are there behind the welcome', (await page.locator('.mr-socials .mr-social').count()) === 6);
+    // the fixtures already have instances: the welcome ends here, without asking about the channels
+    await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
+    check('E: set to load only when opened', configOf(userData).privacy.socialAutoload === false && configOf(userData).privacy.socialAsked === true);
+    // the tour comes next (it starts on Descubrir): skipped, back to Inicio
+    await page.waitForSelector('.tour-card', { timeout: 10000 });
+    await page.locator('.tour-skip').click();
+    await page.waitForSelector('.tour-card', { state: 'detached', timeout: 10000 });
+    await page.waitForSelector('.mr-socials .mr-social', { timeout: 15000 });
     // long enough for anything automatic to have started (the live check runs 4 s after the panel shows)
     await page.waitForTimeout(7000);
-    const before = asked(log);
-    check('E: while the question waits, nothing connected to the channels', before.length === 0, before.join(', '));
-    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
-    // the fixtures already have instances: the welcome ends here
-    await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
-    check('E: answered "on their own"', configOf(userData).privacy.socialAutoload === true && configOf(userData).privacy.socialAsked === true);
-    for (let i = 0; i < 50 && !asked(log).length; i++) await page.waitForTimeout(200);
-    check('E: then they load on their own, without the hint', asked(log).length > 0 && (await page.locator('.mr-socials .mr-social-hint').count()) === 0);
+    const after = asked(log);
+    check('E: nothing connected to the channels on its own', after.length === 0, after.join(', '));
+    check('E: the channels stay, saying they load when opened', (await page.locator('.mr-socials .mr-social').count()) === 6 && (await page.locator('.mr-socials .mr-social-hint').count()) === 1);
     await page.waitForTimeout(500);
     await shot('E1-modrinth-home');
   } catch (e) {
