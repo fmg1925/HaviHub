@@ -21,10 +21,11 @@ Havi Hub es un launcher completo para Windows y Linux:
 ### Windows
 
 1. Descarga `HaviHub-<versión>-Setup.exe` y haz doble clic en él (si aparece "Windows protegió su PC": **Más información** → **Ejecutar de todas formas**).
-2. No tienes que elegir nada ni dar permisos de administrador: en unos segundos Havi Hub se abre solo, con la bienvenida (punto 3).
-3. Desde ahora está en el **menú Inicio** (escribe "Havi Hub"), en el **escritorio** y en **Aplicaciones instaladas**.
+2. Elige la carpeta donde se instala o deja la que propone (`%LOCALAPPDATA%\Programs\havihub`; si eliges otra, adentro se crea una carpeta `havihub`) y presiona **Siguiente**. No hacen falta permisos de administrador.
+3. Al terminar, presiona **Terminar**: Havi Hub se abre solo, con la bienvenida (punto 3).
+4. Desde ahora está en el **menú Inicio** (escribe "Havi Hub"), en el **escritorio** y en **Aplicaciones instaladas**.
 
-Para actualizar, descarga el instalador nuevo y ábrelo de la misma forma. Si Havi Hub está abierto, el instalador te avisa y lo cierra (presiona **Aceptar**). Se conservan tus perfiles, cuentas, ajustes y el diseño que elegiste.
+Para actualizar, descarga el instalador nuevo y ábrelo de la misma forma: ya trae elegida la carpeta donde lo instalaste. Si Havi Hub está abierto, el instalador te avisa y lo cierra (presiona **Aceptar**). Se conservan tus perfiles, cuentas, ajustes y el diseño que elegiste.
 
 Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, por ejemplo, **"v. 1.7.3 · instalada"**. El último número sube con cada cambio que entra a Havi Hub, así que una versión más nueva siempre tiene un número más alto. En los nombres de los archivos de abajo, `<versión>` es ese número.
 
@@ -58,7 +59,7 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, 
 3. Listo: aparece en el menú de aplicaciones (`/usr/share/applications/havihub.desktop`) para todos los usuarios.
 4. Para actualizar, instala el `.deb` nuevo de la misma forma. Para desinstalar: `sudo apt remove havihub`.
 
-> En Linux tus perfiles, cuentas y ajustes están en `~/.config/havihub`. Desinstalar no los borra. El paquete se instala en `/opt/havihub`.
+> En Linux tus perfiles, cuentas, Java y el motor están en `~/.local/share/havihub`, los ajustes en `~/.config/havihub` y lo que se puede volver a descargar en `~/.cache/havihub` (si venías de una versión que lo guardaba todo en `~/.config/havihub`, se mueve solo la primera vez que abres la nueva). Desinstalar no los borra. El paquete se instala en `/opt/havihub`.
 
 ### Desinstalar (Windows)
 
@@ -73,18 +74,21 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, 
 
 ## 3. La bienvenida (la primera vez que lo abres)
 
-La primera vez, Havi Hub muestra una bienvenida que ocupa toda la ventana y te acompaña en unos pocos pasos antes de entrar:
+La primera vez, Havi Hub muestra una bienvenida que ocupa toda la ventana. Lo único que te pide es el diseño:
 
 1. **Te damos la bienvenida a Havi Hub**: presiona **Empezar**.
 2. **¿Cómo quieres organizar Havi Hub?**: elige el diseño (se explica abajo) y presiona **Continuar**.
-3. **¿Qué hace la X de la ventana?**: elige **Dejarlo en la bandeja** o **Cerrarlo del todo** (punto 5) y presiona **Continuar**.
-4. **Las redes de Havikun en Inicio**: **Cargarlas solas** (recomendado; apenas abres Havi Hub ves sus últimos videos y si está en vivo) o **Solo cuando abra una** (siguen en Inicio, pero no se conectan a YouTube, Twitch ni Linktree hasta que abras una). Presiona **Continuar**. Mientras no respondas, las redes no se cargan; después puedes cambiarlo en **Ajustes → Privacidad**.
-5. **Crea tu primera instancia**:
-   - **Crear una instancia**: eliges la versión de Minecraft y, si quieres, un cargador de mods (Fabric, Forge, NeoForge o Quilt), y presionas **Crear**.
-   - **Traer mis instancias**: las copia desde CurseForge, Modrinth, Prism Launcher, ATLauncher, la FTB App o Technic (punto 4). Si Havi Hub encontró alguna en tu PC, te dice cuántas.
-6. **Preparando Minecraft** (solo si hace falta): si en tu PC no hay ningún Minecraft descargado, Havi Hub baja una vez los archivos del juego desde Mojang (unos 30 MB) para mostrar el logo de Minecraft y el bloque de pasto originales. Si no hay internet, presiona **Reintentar** cuando vuelva (también lo intenta solo cada 20 segundos).
+3. **Preparando Minecraft** (solo si hace falta): si en tu PC no hay ningún Minecraft descargado, Havi Hub baja una vez los archivos del juego desde Mojang (unos 30 MB) para mostrar el logo de Minecraft y el bloque de pasto originales. Si no hay internet, presiona **Reintentar** cuando vuelva (también lo intenta solo cada 20 segundos).
 
-Si cierras Havi Hub a mitad de camino, la próxima vez sigue en el paso donde quedaste.
+Después empieza el tutorial, que te muestra dónde está cada cosa (puedes saltarlo y verlo de nuevo en **Ayuda**). No hace falta crear una instancia para entrar: la creas o traes las tuyas cuando quieras (punto 4).
+
+Lo demás viene elegido y se cambia en **Ajustes → Privacidad**:
+
+- **Qué hacen los mods** se anota en todos los perfiles (pestaña **Seguridad** de cada perfil, punto 5).
+- **Las redes de Havikun** en Inicio se cargan solo cuando abres una: hasta entonces no se conectan a YouTube, Twitch ni Linktree.
+- **La X de la ventana** cierra Havi Hub (punto 5).
+
+Si cierras Havi Hub antes de elegir el diseño, la próxima vez la bienvenida empieza de nuevo.
 
 | Diseño | Cómo se ve |
 |---|---|
@@ -105,7 +109,7 @@ Los dos tienen **todas** las funciones; solo cambia dónde está cada cosa. Para
 
 Es **una sola opción** y eliges de dónde: de uno, de dos o de todos a la vez.
 
-1. Ve a **Importar → Desde otro launcher…** (en CurseForge: **Mis modpacks → Importar**; en Modrinth: **Inicio → Biblioteca → Importar**). También está en Ajustes → Launcher y en la bienvenida del primer inicio.
+1. Ve a **Importar → Desde otro launcher…** (en CurseForge: **Mis modpacks → Importar**; en Modrinth: **Inicio → Biblioteca → Importar**). También está en Ajustes → Launcher.
 2. Havi Hub busca solo **CurseForge**, **Modrinth** y **Prism Launcher** en tu PC y muestra cuántos perfiles tiene cada uno. **ATLauncher**, la **FTB App** y **Technic** salen si están en tu PC (o con **"¿Tu … está en otra carpeta?"**). De ATLauncher, los mods desactivados siguen desactivados; de Technic se traen los modpacks ya descargados.
 3. Marca los launchers que quieras (vienen marcados los que encontró).
    - ¿Alguno está en otra carpeta? Usa **"¿Tu … está en otra carpeta?"** y elige su carpeta.
@@ -276,7 +280,7 @@ Al pulsar **Jugar**, Havi Hub revisa los mods del perfil:
 
 Si encuentra alguno, te lo muestra antes de abrir el juego: **No jugar**, **Ver el historial** (para volver a un punto anterior) o **Jugar igual** (no vuelve a preguntar por esos mismos archivos). La revisión mira el código sin ejecutarlo; no es un antivirus, y un mod hecho para esconderse puede pasarla.
 
-La pestaña **Seguridad** del perfil lista los mods que no vienen de Modrinth ni de CurseForge y lo que se ve en su código. Ahí también puedes activar **Qué hacen los mods mientras juegas** (o, para todos los perfiles a la vez, en **Ajustes → Privacidad → Qué hacen los mods**, que también se pregunta en la bienvenida; cada perfil puede apagarlo igual en su pestaña): Havi Hub anota qué archivos lee y escribe cada mod, a qué se conecta y qué programas inicia (con Java Flight Recorder; necesita Java 14 o más nuevo y cuesta muy poco). Lo anotado se ve después de cada partida, separado por mod, y se queda en el equipo.
+La pestaña **Seguridad** del perfil lista los mods que no vienen de Modrinth ni de CurseForge y lo que se ve en su código. Ahí también puedes activar **Qué hacen los mods mientras juegas** (o, para todos los perfiles a la vez, en **Ajustes → Privacidad → Qué hacen los mods**, que viene activado desde la bienvenida; cada perfil puede apagarlo igual en su pestaña): Havi Hub anota qué archivos lee y escribe cada mod, a qué se conecta y qué programas inicia (con Java Flight Recorder; necesita Java 14 o más nuevo y cuesta muy poco). Lo anotado se ve después de cada partida, separado por mod, y se queda en el equipo.
 
 ### Un perfil para un servidor con mods
 
@@ -312,14 +316,11 @@ Antes de guardarlo se tapan las contraseñas, tokens, claves, nombres de cuenta,
 
 ### Qué hace la X de la ventana
 
-Se elige en la bienvenida del primer inicio:
+La X (y **Alt+F4**) cierra Havi Hub como cualquier programa, sin preguntar nada.
 
-- **Dejarlo en la bandeja**: la X esconde Havi Hub junto al reloj. Sigue abierto y vuelve con un clic en su ícono. Para salir del todo: clic derecho en el ícono → **Salir de Havi Hub**.
-- **Cerrarlo del todo**: la X cierra Havi Hub como cualquier programa.
+Si prefieres que se quede abierto junto al reloj: **Ajustes → Launcher → Comportamiento → Al cerrar la ventana → "Al cerrar con la X, dejar Havi Hub en la bandeja"**. Así la X lo esconde en la bandeja y vuelve con un clic en su ícono. Para salir del todo: clic derecho en el ícono → **Salir de Havi Hub**.
 
-Para cambiarlo después: **Ajustes → Launcher → Comportamiento → Al cerrar la ventana → "Al cerrar con la X, dejar Havi Hub en la bandeja"**.
-
-Si todavía no elegiste y cierras con **Alt+F4**, o vuelves a cerrar mientras la pregunta está en pantalla, Havi Hub se cierra sin guardar nada; la pregunta vuelve la próxima vez que uses la X.
+Si algo se está descargando, importando o instalando, igual te pregunta antes de cerrar (punto 4).
 
 ### Qué hace Havi Hub al iniciar el juego (por ejemplo, esconderse de Alt+Tab)
 
@@ -616,7 +617,7 @@ Para dejar de compartir: **Dejar de compartir**, en la misma ventana. Los perfil
    - **Sincronizados**: lo que ya está unido. **Dejar de sincronizar** le devuelve a ese launcher su propia copia completa.
 3. Para que un perfil de Havi Hub aparezca en CurseForge o Modrinth: crea ahí un perfil con la **misma versión y cargador**, y vuelve a **Sincronizar perfiles…** para unirlos.
 
-> Los perfiles sincronizados con CurseForge y Modrinth viven en la carpeta de datos de Havi Hub (`%APPDATA%\havihub\launcher\synced` en Windows, `~/.config/havihub/launcher/synced` en Linux). Desinstalar Havi Hub **no** la borra. Si borras un perfil en un launcher, solo se quita su enlace: los demás siguen teniendo todo.
+> Los perfiles sincronizados con CurseForge y Modrinth viven en la carpeta de datos de Havi Hub (`%APPDATA%\havihub\launcher\synced` en Windows, `~/.local/share/havihub/launcher/synced` en Linux). Desinstalar Havi Hub **no** la borra. Si borras un perfil en un launcher, solo se quita su enlace: los demás siguen teniendo todo.
 
 En **Ajustes → Launcher → Sincronizar perfiles** ves un resumen de lo que está sincronizado.
 
@@ -851,8 +852,8 @@ La primera versión. Esto es todo lo que trae:
 
 **¿Dónde quedan mis perfiles?**
 Todas las carpetas de Havi Hub se llaman `havihub`:
-- Windows: perfiles en `%APPDATA%\havihub\launcher` (o en la carpeta de Prism Launcher si compartes los perfiles), motor en `%LOCALAPPDATA%\havihub\engine` y la app en `%LOCALAPPDATA%\Programs\havihub`.
-- Linux: perfiles en `~/.config/havihub/launcher` y motor en `~/.config/havihub/engine`. El paquete `.deb` se instala en `/opt/havihub`.
+- Windows: perfiles en `%APPDATA%\havihub\launcher` (o en la carpeta de Prism Launcher si compartes los perfiles), motor en `%LOCALAPPDATA%\havihub\engine` y la app en `%LOCALAPPDATA%\Programs\havihub` (o en la carpeta que elegiste al instalar).
+- Linux: perfiles en `~/.local/share/havihub/launcher`, motor en `~/.local/share/havihub/engine`, ajustes en `~/.config/havihub` y caché en `~/.cache/havihub`. El paquete `.deb` se instala en `/opt/havihub`.
 
 **¿Cambiar de diseño borra algo?**
 No. El diseño solo cambia cómo se ordenan las cosas. Tus perfiles, grupos, cuentas y ajustes son los mismos en los dos.

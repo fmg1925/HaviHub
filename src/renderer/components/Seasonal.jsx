@@ -961,7 +961,7 @@ export function ScareNotice() {
   const key = scareNoticeKey();
   useEffect(() => {
     // after the first-start welcome (which needs the instances to know whether it is due)
-    if (season !== "halloween" || seasonPreview || !config || config.scareNotice === key || !config.layout || !app.instancesLoaded || needsWelcome(config, app.instances) || config.tourPending || asked.current) return;
+    if (season !== "halloween" || seasonPreview || !config || config.scareNotice === key || !config.layout || !app.instancesLoaded || needsWelcome(config) || config.tourPending || asked.current) return;
     if ((config.seasons || {}).scares === false) return;
     asked.current = true;
     const timer = setTimeout(async () => {
@@ -1255,7 +1255,7 @@ export default function SeasonLayer() {
         </div>
       ) : null}
       {/* not over the welcome or the tour: it waits until they end */}
-      {notice && notice.season === season && config && !config.tourPending && !needsWelcome(config, app.instances) ? (
+      {notice && notice.season === season && config && !config.tourPending && !needsWelcome(config) ? (
         <SeasonNotice season={season} onClose={closeNotice} />
       ) : null}
     </>

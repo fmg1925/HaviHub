@@ -13,7 +13,7 @@ const forge = require('../prism/forgeinstall');
 const { effectiveJavaPath } = require('../prism/javacheck');
 const { findJavas } = require('../java');
 const state = require('./state');
-const { engineDir } = require('./system');
+const { ownDir, engineDir } = require('./system');
 
 // the Windows helper: next to Havi Hub's other resources, or built in the repository
 function helperExe() {
@@ -92,7 +92,7 @@ async function wrapperFor(exe, { id } = {}) {
     settings: s,
     paths,
     assetsDir,
-    protect: [app.getPath('userData'), dataDir, engineDir()].filter(Boolean),
+    protect: [app.getPath('userData'), dataDir, engineDir(), ownDir('java'), ownDir('consoles'), ownDir('cache')].filter(Boolean),
     // (Havi Hub's performance meter: the only Java agent a sandboxed game may have, app/bench.js)
     benchDir: path.join(dataDir, 'libraries', 'havihub'),
     proxies,
@@ -245,7 +245,7 @@ async function javaForForge(root) {
 function checkFolder(dir) {
   if (!dir || !path.isAbsolute(dir)) throw new UserError('Elige una carpeta.');
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-  const own = [app.getPath('userData'), state.ctx && state.ctx.dataDir, engineDir()].filter(Boolean);
+  const own = [app.getPath('userData'), state.ctx && state.ctx.dataDir, engineDir(), ownDir('java'), ownDir('consoles'), ownDir('cache')].filter(Boolean);
   // Compared both as written and through links, so a link to them is no way in.
   const pairs = own.flatMap((o) => [[path.resolve(o), path.resolve(dir)], [real(o), real(dir)]]);
   for (const [o, d] of pairs) {

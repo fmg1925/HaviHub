@@ -1,7 +1,52 @@
 !include "FileFunc.nsh"
-; Havi Hub - additions to electron-builder's one-click installer (build/installer.nsh).
+; Havi Hub - additions to electron-builder's installer (build/installer.nsh).
 ; The installer's ID (nsis.guid in package.json) is the one earlier versions
 ; were installed with, so an update finds and replaces them.
+
+; The installer lets the person choose the folder (an update goes where the
+; last one went, without asking). electron-builder would then name the folder
+; after the product, "Havi Hub"; every folder of Havi Hub is "havihub", as with
+; the one-click installer before: Programs\havihub, or <chosen folder>\havihub.
+!ifdef APP_FILENAME
+  !undef APP_FILENAME
+!endif
+!define APP_FILENAME "havihub"
+
+; For this user only, as always: no administrator rights needed (there is no
+; helper to ask for them, nsis.packElevateHelper), so no page asking who
+; Havi Hub is installed for.
+!macro customInstallMode
+  StrCpy $isForceCurrentInstall "1"
+!macroend
+
+!ifndef BUILD_UNINSTALLER
+  Var havihubOldDir
+!endif
+
+; A copy installed under the old name is still being updated into
+; Programs\havi-hub (the folder the last install was recorded in). The folder is
+; Programs\havihub. The old copy is removed from the old folder as in any
+; update; what is left of that folder is deleted once the new files are in
+; place (customInstall). Only a folder with Havi Hub in it is taken for that.
+!macro havihubOldFolder
+  ${GetFileName} "$INSTDIR" $R1
+  ${if} $R1 == "havi-hub"
+  ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $havihubOldDir "$INSTDIR"
+    ${GetParent} "$INSTDIR" $R2
+    StrCpy $INSTDIR "$R2\havihub"
+  ${endIf}
+!macroend
+
+; The page that says who it is for sets the folder again from the last install:
+; the old name is looked at again after it (a page with nothing to show).
+!macro customPageAfterChangeDir
+  Page custom havihubAfterDir
+  Function havihubAfterDir
+    !insertmacro havihubOldFolder
+    Abort
+  FunctionEnd
+!macroend
 
 ; Installed and portable copies share one data folder and only one can run at a
 ; time. Close any open copy before installing (the default check only looks
@@ -38,19 +83,8 @@
     Pop $0
     Sleep 500
   ${endIf}
-  ; An update goes where the last one went, so a copy installed under the old
-  ; name is still being installed into Programs\havi-hub. The folder is
-  ; Programs\havihub. The old copy is removed from the old folder as in any
-  ; update; what is left of that folder is deleted once the new files are in
-  ; place (customInstall).
-  Var /GLOBAL havihubOldDir
   StrCpy $havihubOldDir ""
-  ${GetFileName} "$INSTDIR" $R1
-  ${if} $R1 == "havi-hub"
-    StrCpy $havihubOldDir "$INSTDIR"
-    ${GetParent} "$INSTDIR" $R2
-    StrCpy $INSTDIR "$R2\havihub"
-  ${endIf}
+  !insertmacro havihubOldFolder
 !macroend
 
 ; Havi Hub pinned to the taskbar is a copy of its shortcut that keeps the
