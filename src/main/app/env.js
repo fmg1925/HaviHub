@@ -4,7 +4,7 @@
 const { app, protocol } = require('electron');
 const path = require('node:path');
 const http = require('../util/http');
-const { migrateLegacyFolders, relinkSynced, inUseOnLinux, DIR_NAME, LEGACY_NAMES } = require('../migrate');
+const { migrateLegacyFolders, relinkSynced, inUseOnLinux, moveToXdg, xdgRoots, DIR_NAME, LEGACY_NAMES } = require('../migrate');
 
 const isDev = process.argv.includes('--dev');
 const APP_REFERER = 'https://havihub.github.io/'; // the app's identifier (build.appId, io.github.havihub), as an address
@@ -33,7 +33,12 @@ const env = {
   CLOCK_OFFSET,
   legacyRoots: [],
   legacy: { userData: null, localDir: null, moved: [], from: [] },
+  // where each of Havi Hub's big folders is (launcher, engine, java, consoles,
+  // cache), filled by settleFolders(); left empty: inside the settings' folder
+  dirs: {},
+  xdg: { moved: [], kept: [] },
   start,
+  settleFolders,
 };
 
 function start() {
@@ -78,6 +83,19 @@ function start() {
   if (process.env.HAVIHUB_MOCK_NET) {
     http.setFetch(require(process.env.HAVIHUB_MOCK_NET).fetch);
   }
+}
+
+// Linux: the big folders out of ~/.config/havihub, into ~/.local/share/havihub
+// and ~/.cache/havihub (migrate.js moveToXdg). Called once this copy holds the
+// single-instance lock, so no other copy of Havi Hub is using them, and before
+// anything reads them. Not with HAVIHUB_USER_DATA (tests and development keep
+// everything in that folder), nor while an old folder is still in use.
+function settleFolders() {
+  if (process.platform !== 'linux' || process.env.HAVIHUB_USER_DATA || env.legacy.userData) return;
+  const { data, cache } = xdgRoots();
+  const r = moveToXdg({ userData: app.getPath('userData'), data, cache, busy: (dir) => inUseOnLinux(dir) });
+  env.dirs = r.dirs;
+  env.xdg = { moved: r.moved, kept: r.kept };
 }
 
 module.exports = env;

@@ -10,15 +10,22 @@ const { startWindowHelper } = require('../winhelper');
 const env = require('./env');
 const { canMinimize } = require('../util/desktop');
 
+// One of Havi Hub's own folders: 'launcher' (the profiles), 'engine', 'java',
+// 'consoles' or 'cache'. On Linux in ~/.local/share/havihub (~/.cache/havihub
+// the cache: env.settleFolders); elsewhere in the settings' folder.
+function ownDir(name) {
+  return env.dirs[name] || path.join(app.getPath('userData'), name);
+}
+
 function defaultDataDir() {
-  return path.join(app.getPath('userData'), 'launcher');
+  return ownDir('launcher');
 }
 
 function engineDir() {
   if (process.env.HAVIHUB_ENGINE_DIR) return process.env.HAVIHUB_ENGINE_DIR;
   if (env.legacy.localDir) return path.join(env.legacy.localDir, 'engine');
   if (process.platform === 'win32' && process.env.LOCALAPPDATA) return path.join(process.env.LOCALAPPDATA, DIR_NAME, 'engine');
-  return path.join(app.getPath('userData'), 'engine');
+  return ownDir('engine');
 }
 
 // Engine windows titled "Havi Hub" with Havi Hub's icon (Windows only)
@@ -112,4 +119,4 @@ function appIconBitmap(size) {
   }
 }
 
-module.exports = { defaultDataDir, engineDir, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap, canMinimize };
+module.exports = { ownDir, defaultDataDir, engineDir, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap, canMinimize };

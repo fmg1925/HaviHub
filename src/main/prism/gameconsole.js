@@ -1,6 +1,7 @@
 // The game's console, as complete as the engine's own console window (which
 // keeps it only in memory): written for each start from Havi Hub to
-// <userData>/consoles/<profile>.log, and followed live by the Console tab.
+// <consoles>/<profile>.log (system.js ownDir: ~/.local/share/havihub/consoles
+// on Linux, <userData>/consoles elsewhere), and followed live by the Console tab.
 // Not in the game folder: the game can change anything there (links
 // included), and this file is written from outside its sandbox. What it
 // reads from there (latest.log) goes through util/gamefs.js.
