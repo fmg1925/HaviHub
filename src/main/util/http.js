@@ -7,7 +7,7 @@ const { fileURLToPath } = require('node:url');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { currentSignal, throwIfCancelled, cancelledError } = require('./cancel');
+const { currentSignal, currentTask, throwIfCancelled, cancelledError, pausedError } = require('./cancel');
 const { UserError } = require('../../shared/usertext');
 
 const USER_AGENT = `HaviHub/${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'} (Minecraft launcher)`;
@@ -231,20 +231,35 @@ function getLimits() {
 
 // Download to a file with progress and optional hash verification. Waits for
 // a free download slot; a download that receives nothing for a while
-// (limits.stallMs) is started again, twice at most.
+// (limits.stallMs) is started again, twice at most. Inside a task it can be
+// paused: it stops where it is, keeps what it received and asks the server for
+// the rest when the task goes on (from the start if the server can't do that).
 async function download(url, dest, opts = {}) {
   const signal = opts.signal || currentSignal();
-  for (let attempt = 0; ; attempt++) {
+  const task = opts.signal ? null : currentTask();
+  if (task && task.markPausable) task.markPausable();
+  let resume = false;
+  for (let attempt = 0; ; ) {
     try {
-      return await downloadSlot(() => downloadOnce(url, dest, { ...opts, signal }));
+      if (task && task.waitIfPaused) await task.waitIfPaused();
+      return await downloadSlot(() => downloadOnce(url, dest, { ...opts, signal, task, resume }));
     } catch (e) {
+      if (e && e.code === 'PAUSED') {
+        resume = true;
+        continue;
+      }
+      if (e && e.code === 'CANCELLED') await fsp.rm(`${dest}.part`, { force: true }).catch(() => {});
       if (!(e && e.code === 'STALLED') || attempt >= 2 || (signal && signal.aborted)) throw e;
+      attempt++;
+      resume = false;
     }
   }
 }
 
-async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal: own } = {}) {
+async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal: own, task = null, resume = false } = {}) {
   const signal = own || currentSignal();
+  // paused while it waited for a free slot: give the slot back
+  if (task && task.paused && task.paused()) throw pausedError();
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   // a file that is already on this computer (platforms/blocked.js): copied, with the same hash check
   if (/^file:/i.test(url)) {
@@ -262,14 +277,37 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
     if (onProgress) onProgress(size, size);
     return { size };
   }
-  const res = await request(url, { headers, timeout: 120000, signal });
-  if (!res.ok) throw hostRules.explain(res.status, url) || new HttpError(res.status, url);
-  const total = Number(res.headers.get('content-length')) || 0;
   const tmp = `${dest}.part`;
-  await fsp.rm(tmp, { force: true });
+  // after a pause: what was already received stays, the server is asked for the rest
+  let have = 0;
+  if (resume) have = await fsp.lstat(tmp).then((st) => (st.isFile() ? st.size : 0), () => 0);
+  if (!have) await fsp.rm(tmp, { force: true });
+  const res = await request(url, { headers: have ? { ...(headers || {}), Range: `bytes=${have}-` } : headers, timeout: 120000, signal });
+  if (!res.ok) throw hostRules.explain(res.status, url) || new HttpError(res.status, url);
+  const going = have > 0 && res.status === 206;
+  if (!going && have) {
+    have = 0; // the server sends it all again
+    await fsp.rm(tmp, { force: true });
+  }
+  const total = (Number(res.headers.get('content-length')) || 0) + (going ? have : 0);
   const hasher = hash ? crypto.createHash(hashAlgo) : null;
-  let received = 0;
+  if (hasher && going) for await (const c of fs.createReadStream(tmp, { end: have - 1 })) hasher.update(c);
+  let received = going ? have : 0;
   const body = Readable.fromWeb(res.body);
+  // paused: stop here, keeping the part on disk
+  let paused = false;
+  const offPause =
+    task && task.onPause
+      ? task.onPause(() => {
+          paused = true;
+          body.destroy(pausedError());
+        })
+      : null;
+  if (task && task.paused && task.paused()) {
+    // paused while the server was answering
+    paused = true;
+    body.destroy(pausedError());
+  }
   // nothing received for a while: the connection is stuck
   let stall = null;
   const stalled = () => {
@@ -292,13 +330,21 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
   try {
     // a new file: never written through something left at its name (a
     // link a game put in its mods folder; removed before the body flows)
-    await pipeline(body, fs.createWriteStream(tmp, { flags: fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0) }));
+    const NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
+    // going on with our own part file, never through a link left at its name
+    const flags = going ? fs.constants.O_WRONLY | fs.constants.O_APPEND | NOFOLLOW : fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW;
+    await pipeline(body, fs.createWriteStream(tmp, { flags }));
   } catch (e) {
+    if (signal && signal.aborted) {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      throw cancelledError();
+    }
+    if (paused) throw pausedError();
     await fsp.rm(tmp, { force: true }).catch(() => {});
-    if (signal && signal.aborted) throw cancelledError();
     throw e;
   } finally {
     clearTimeout(stall);
+    if (offPause) offPause();
   }
   if (hasher) {
     const got = hasher.digest('hex');

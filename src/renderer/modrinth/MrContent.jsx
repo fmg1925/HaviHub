@@ -19,8 +19,9 @@ import { t } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import { showInstallResult } from '../lib/actions.js';
 import * as act from '../lib/contentActions.js';
-import { downServices } from '../pages/browseShared.jsx';
+import { downServices, useFavorites } from '../pages/browseShared.jsx';
 import RefreshButton from '../components/RefreshButton.jsx';
+import { memoKey, recall, remember } from '../lib/contentMemo.js';
 import { updatesFound } from '../lib/format.js';
 
 const KINDS = ['mods', 'resourcepacks', 'shaderpacks'];
@@ -51,9 +52,14 @@ function ItemIcon({ src, kind }) {
 export default function MrContent({ instance }) {
   const app = useApp();
   const modded = Boolean(instance.loader);
-  const [lists, setLists] = useState(null); // kind -> items
-  const [extra, setExtra] = useState({});
-  const [updates, setUpdates] = useState({}); // key -> update
+  // what this profile's content showed last time: shown at once, then refreshed quietly
+  const key = memoKey(instance, 'mr');
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const seen = recall(key);
+  const [lists, setLists] = useState(seen ? seen.lists : null); // kind -> items
+  const [extra, setExtra] = useState(seen && seen.extra ? seen.extra : {});
+  const [updates, setUpdates] = useState(seen && seen.updates ? seen.updates : {}); // key -> update
   const [checking, setChecking] = useState(false);
   const [filter, setFilter] = useState('all'); // all | kind
   const [state, setState] = useState('any'); // any | enabled | disabled | updates
@@ -62,12 +68,13 @@ export default function MrContent({ instance }) {
   const [selected, setSelected] = useState(new Set());
   const [busy, setBusy] = useState(new Set());
   const [opening, setOpening] = useState('');
-  const [worlds, setWorlds] = useState([]);
-  const [world, setWorld] = useState('');
-  const [dpItems, setDpItems] = useState(null);
+  const [worlds, setWorlds] = useState(seen && seen.worlds ? seen.worlds : []);
+  const [world, setWorld] = useState(seen && seen.world ? seen.world : '');
+  const [dpItems, setDpItems] = useState(() => (seen && seen.world ? (recall(memoKey(instance, 'mr-dp', seen.world)) || {}).items || null : null));
   const [dropping, setDropping] = useState(false);
   const filterMenu = useMenu();
   const rowMenu = useContextMenu();
+  const favs = useFavorites();
   const loadId = useRef(0);
   const kinds = useMemo(() => KINDS.filter((k) => modded || k === 'resourcepacks' || (lists && lists[k] && lists[k].length)), [modded, lists]);
 
@@ -85,6 +92,7 @@ export default function MrContent({ instance }) {
     );
     if (my !== loadId.current) return;
     setLists(out);
+    remember(keyRef.current, { lists: out });
     const all = Object.values(out).flat();
     const missing = all.filter((i) => i.meta && (!i.authors.length || !i.icon));
     if (missing.length) call('content.enrich', missing).then((m) => my === loadId.current && setExtra(m)).catch(() => {});
@@ -93,28 +101,38 @@ export default function MrContent({ instance }) {
   const loadDatapacks = useCallback(async () => {
     try {
       const r = await call('content.list', instance.id, 'datapacks', world ? { world } : {});
-      setDpItems(r.items.map((i) => ({ ...i, kind: 'datapacks', world })));
+      const items = r.items.map((i) => ({ ...i, kind: 'datapacks', world }));
+      setDpItems(items);
+      remember(memoKey(instance, 'mr-dp', world), { items });
     } catch {
       setDpItems([]);
     }
-  }, [instance.id, world]);
+  }, [instance, world]);
 
   const check = useCallback(
     async (force) => {
-      setChecking(true);
+      const at = keyRef.current;
+      // the wheel only turns while the internet is asked: saved answers come back at once
+      if (force) setChecking(true);
       const out = {};
       const down = new Set();
       for (const k of KINDS) {
         try {
           let r = force ? null : await call('content.cachedUpdates', instance.id, k, {});
-          if (!r && (force || (app.config && app.config.checkUpdatesOnOpen))) r = await call('content.checkUpdates', instance.id, k, {});
+          if (!r && (force || (app.config && app.config.checkUpdatesOnOpen))) {
+            setChecking(true);
+            r = await call('content.checkUpdates', instance.id, k, {});
+          }
           for (const [f, u] of Object.entries((r && r.updates) || {})) out[`${k}|${f}`] = u;
           for (const s of downServices(r && r.errors)) down.add(s);
         } catch (e) {
           if (force) app.showError(e);
         }
       }
-      setUpdates(out);
+      if (at === keyRef.current) {
+        setUpdates(out);
+        remember(at, { updates: out });
+      }
       if (down.size) app.toast(t('No se pudo consultar {s}: se muestran las actualizaciones disponibles.', { s: [...down].join(' / ') }), { type: 'warning' });
       setChecking(false);
       return { updates: Object.keys(out).length, partial: down.size > 0 };
@@ -123,14 +141,18 @@ export default function MrContent({ instance }) {
   );
 
   useEffect(() => {
-    setLists(null);
+    const m = recall(key);
+    setLists(m ? m.lists : null);
+    if (m && m.updates) setUpdates(m.updates);
+    if (m && m.extra) setExtra(m.extra);
     setSelected(new Set());
     load();
     check(false);
     call('worlds.list', instance.id)
       .then((l) => {
         setWorlds(l);
-        setWorld((w) => w || (l[0] ? l[0].folder : ''));
+        setWorld((w) => (w && l.some((x) => x.folder === w) ? w : l[0] ? l[0].folder : ''));
+        remember(keyRef.current, { worlds: l });
       })
       .catch(() => setWorlds([]));
     // also when the profile moves to another game version or loader: its updates are others
@@ -140,8 +162,16 @@ export default function MrContent({ instance }) {
     if (filter === 'datapacks') loadDatapacks();
   }, [app.contentVersion]);
   useEffect(() => {
+    if (world) remember(keyRef.current, { world });
+    // another world: what it showed last time, or the wheel until it is read
+    const m = recall(memoKey(instance, 'mr-dp', world));
+    setDpItems((cur) => (m ? m.items : cur && cur.length && cur[0].world === world ? cur : null));
     if (filter === 'datapacks') loadDatapacks();
   }, [filter, world]);
+
+  useEffect(() => {
+    if (Object.keys(extra).length) remember(keyRef.current, { extra });
+  }, [extra]);
 
   // folders to sort them (ContentFolders.jsx): their chips show when one kind is shown
   const fs = useFolders(instance, FOLDER_KINDS.includes(filter) ? filter : null, () => load());
@@ -285,6 +315,14 @@ export default function MrContent({ instance }) {
           <Icon name="search" size={18} />
           <input value={query} maxLength={120} placeholder={t('Buscar {n} proyectos…', { n: total })} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        {/* data packs live in a world: its picker sits in this row, so the list doesn't move down */}
+        {filter === 'datapacks' ? (
+          <div className="mr-ct-world">
+            <Icon name="globe" size={18} />
+            <span>{t('Data packs del mundo:')}</span>
+            {worlds.length ? <Select value={world} onChange={setWorld} options={worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder }))} className="mr-select" /> : <span className="muted">{t('Este perfil todavía no tiene mundos.')}</span>}
+          </div>
+        ) : null}
         <button className="mr-btn" onClick={() => addFiles()}>
           <Icon name="folderOpen" size={18} />
           {t('Subir archivos')}
@@ -335,16 +373,9 @@ export default function MrContent({ instance }) {
           {checking ? <Spinner size={16} /> : <Icon name="download" size={17} />}
           {updatable.length ? t('Actualizar todo ({n})', { n: updatable.length }) : t('Actualizar todo')}
         </button>
-        <RefreshButton variant="text" className="mr-textbtn" size={17} label={t('Recargar')} onRefresh={() => Promise.all([reload(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
+        <RefreshButton className="mr-icon-btn" size={18} title={t('Recargar')} onRefresh={() => Promise.all([reload(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
       </div>
       <FolderBar fs={fs} items={all} value={folderView} onChange={setFolderView} className="mr-folder-bar" />
-      {filter === 'datapacks' ? (
-        <div className="mr-ct-world">
-          <Icon name="globe" size={18} />
-          <span>{t('Data packs del mundo:')}</span>
-          {worlds.length ? <Select value={world} onChange={setWorld} options={worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder }))} className="mr-select" /> : <span className="muted">{t('Este perfil todavía no tiene mundos.')}</span>}
-        </div>
-      ) : null}
       {sel.length ? (
         <div className="mr-bulk">
           <strong>{t('{n} seleccionados', { n: sel.length })}</strong>
@@ -473,6 +504,9 @@ export default function MrContent({ instance }) {
       {rowMenu.data ? (
         <Popover point={rowMenu.point} open={rowMenu.open} onClose={rowMenu.close} className="menu mr-pop">
           <MenuItem icon="external" label={t('Abrir su página')} onClick={() => (rowMenu.close(), openProject(rowMenu.data))} />
+          {act.asProject(rowMenu.data, rowMenu.data.kind, extra) ? (
+            <MenuItem icon="star" label={favs.isFavorite(act.asProject(rowMenu.data, rowMenu.data.kind, extra)) ? t('Quitar de favoritos') : t('Agregar a favoritos')} onClick={() => (rowMenu.close(), favs.toggle(act.asProject(rowMenu.data, rowMenu.data.kind, extra)))} />
+          ) : null}
           {!rowMenu.data.isDir ? <MenuItem icon="swap" label={t('Cambiar versión…')} onClick={() => (rowMenu.close(), switchVersion(rowMenu.data))} /> : null}
           {!rowMenu.data.isDir ? <MenuItem icon="lock" label={rowMenu.data.locked ? t('Dejar de fijar') : t('Fijar versión (no actualizar)')} onClick={() => (rowMenu.close(), setLocked([rowMenu.data], !rowMenu.data.locked))} /> : null}
           <MenuItem icon={rowMenu.data.enabled ? 'eyeOff' : 'check'} label={rowMenu.data.enabled ? t('Desactivar') : t('Activar')} onClick={() => (rowMenu.close(), toggle(rowMenu.data, !rowMenu.data.enabled))} />

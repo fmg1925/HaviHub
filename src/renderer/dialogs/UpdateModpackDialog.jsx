@@ -96,7 +96,7 @@ function PackChanges({ preview }) {
 
 export default function UpdateModpackDialog({ instance, onResolve }) {
   const managed = instance.managed || {};
-  const source = managed.type === 'flame' ? 'curseforge' : 'modrinth';
+  const source = managed.type === 'flame' ? 'curseforge' : managed.type === 'packwiz' ? 'packwiz' : 'modrinth';
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');

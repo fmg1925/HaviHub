@@ -23,6 +23,7 @@ const DEFAULTS = {
   autoInstallDependencies: true,
   tourPending: false, // the guided tour after the welcome is due
   tourDone: false,
+  favoriteProjects: [], // starred projects, at hand in every profile (shared/favorites.js): { key, alsoOn, source, id, title, type, icon, … }
   hiddenProjects: [], // projects the person chose never to see again (shared/hiddenProjects.js): { key, alsoOn, title, type, icon, at }
   hideInstalledContent: true, // "Hide already downloaded" in a profile's Add content, for every profile
   autoJava: true, // download Eclipse Temurin when a profile needs a Java that isn't installed
@@ -99,6 +100,8 @@ const DEFAULTS = {
   },
   // festive: the scene chosen during a season ({ key: 'christmas-2026', mode }); snowShield: the Christmas snow does not fall over the 3D view
   skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false, sound: false },
+  // what's changed inside the game in one profile, in all of them (sharedsettings.js)
+  sharedGameSettings: { enabled: false, options: true, servers: true },
   inGameDefaults: {
     enabled: true,
     fullscreen: true,

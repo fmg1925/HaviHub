@@ -13,6 +13,8 @@ const handlers = {
   'platforms.discover': async (opts) => need('platforms').discover(opts),
   'platforms.categories': async (source, type) => need('platforms').categories(source, type),
   'platforms.project': async (source, id) => need('platforms').project(source, id),
+  'platforms.projectsByIds': async (list) => need('platforms').projectsByIds(list),
+  'platforms.modpacksWith': async (source, id, opts = {}) => need('platforms').modpacksWith(source === 'curseforge' ? 'curseforge' : 'modrinth', String(id || ''), { title: String((opts && opts.title) || '').slice(0, 120), loaders: Array.isArray(opts && opts.loaders) ? opts.loaders.map(String).slice(0, 6) : [] }),
   'platforms.counterpart': async (source, id) => need('platforms').counterpart(source === 'curseforge' ? 'curseforge' : 'modrinth', String(id || '')),
   'platforms.resolveLink': async (link) => need('platforms').resolveLink(String(link)),
   'platforms.versions': async (source, id, opts) => need('platforms').versions(source, id, opts),
@@ -24,6 +26,12 @@ const handlers = {
   },
   // what a modpack brings, to choose before installing it
   'platforms.modpackContents': async (opts = {}) => need('modpacks').contents({ source: opts.source === 'curseforge' ? 'curseforge' : 'modrinth', projectId: String(opts.projectId || ''), versionId: opts.versionId ? String(opts.versionId) : undefined, light: opts.light === true }),
+  // a packwiz modpack's pack.toml: what it is, before installing it (platforms/packwiz.js)
+  'platforms.packwizInfo': async (url) => {
+    const pw = require('../../platforms/packwiz');
+    const h = await pw.readHead(pw.packUrl(String(url || '').slice(0, 2048)));
+    return { url: h.url, name: h.name, author: h.author, version: h.version, mcVersion: h.mcVersion, loader: h.loader };
+  },
   'platforms.installModpack': async (opts) => {
     const exclude = Array.isArray(opts && opts.exclude) ? opts.exclude.filter((x) => typeof x === 'string' && x.length < 1024).slice(0, 5000) : undefined;
     const r = await need('modpacks').install({ ...opts, exclude });

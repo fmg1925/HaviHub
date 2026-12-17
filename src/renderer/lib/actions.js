@@ -9,6 +9,7 @@ import { iconPng, recipeKey, parseRecipe, defaultRecipe } from './instance-icons
 import ProfileOptionsDialog from '../dialogs/ProfileOptionsDialog.jsx';
 import { CloneDialog, ShareDialog, MoveGroupDialog, InstallResultDialog } from '../dialogs/InstanceDialogs.jsx';
 import LaunchSettingsDialog from '../dialogs/LaunchSettingsDialog.jsx';
+import PackwizDialog from '../dialogs/PackwizDialog.jsx';
 import DeleteProfilesDialog from '../dialogs/DeleteProfilesDialog.jsx';
 import UpdateModpackDialog from '../dialogs/UpdateModpackDialog.jsx';
 
@@ -249,6 +250,16 @@ export async function exportDiagnostics(app) {
     app.showError(e);
     return '';
   }
+}
+
+// A packwiz modpack from its pack.toml's address (dialogs/PackwizDialog.jsx).
+// Returns the install's result ({ id, failed, blocked }), or null.
+export async function importPackwiz(app, opts = {}) {
+  const pick = await app.openDialog(PackwizDialog, { group: opts.group || '' });
+  if (!pick) return null;
+  const r = await call('platforms.installModpack', { source: 'packwiz', projectId: pick.url, name: pick.name, group: pick.group });
+  if (r) await app.refreshInstances();
+  return r;
 }
 
 // Import a modpack or an exported instance (.mrpack / .zip) chosen by the

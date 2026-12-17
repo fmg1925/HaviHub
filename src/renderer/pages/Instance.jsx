@@ -24,7 +24,7 @@ import * as actions from '../lib/actions.js';
 import ModNotes, { ModsNotesSummary, ProposeModNoteDialog } from '../components/ModNotes.jsx';
 
 // the modpack a profile was installed from, as a project of its platform
-const packOf = (instance) => (instance.managed && instance.managed.id ? { name: instance.managed.name || instance.name, source: instance.managed.type === 'flame' ? 'curseforge' : 'modrinth', id: instance.managed.id } : null);
+const packOf = (instance) => (instance.managed && instance.managed.id && instance.managed.type !== 'packwiz' ? { name: instance.managed.name || instance.name, source: instance.managed.type === 'flame' ? 'curseforge' : 'modrinth', id: instance.managed.id } : null);
 
 // Havi Hub's notes about the profile: its modpack's own, and its mods' (by
 // kind); in both layouts' profile header (MrInstance.jsx too)

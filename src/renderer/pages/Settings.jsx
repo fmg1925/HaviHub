@@ -10,7 +10,7 @@ import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 import { Modal } from '../components/Modal.jsx';
 import { timeAgo, formatSize } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
-import { call, platform } from '../lib/api.js';
+import { call, platform, on } from '../lib/api.js';
 import { t, LANGUAGES, getLanguage } from '../lib/i18n.js';
 import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
 import MemoryFields from '../components/MemoryFields.jsx';
@@ -641,6 +641,7 @@ export default function Settings() {
                   </div>
                 </div>
               </Section>
+              <SharedGameSettings app={app} config={config} cset={cset} />
               <Section title={t('Resolución del juego')}>
                 <div className={`radio-row ${pbool('LaunchMaximized') ? 'active' : ''}`} onClick={() => pset('LaunchMaximized', true)}>
                   <span className="radio" />
@@ -787,6 +788,40 @@ export default function Settings() {
         </div>
       </div>
     </div>
+  );
+}
+
+// "Mismos ajustes en todos los perfiles" (main/sharedsettings.js)
+function SharedGameSettings({ app, config, cset }) {
+  const sgs = (config && config.sharedGameSettings) || {};
+  const [sum, setSum] = useState(null);
+  useEffect(() => {
+    if (!sgs.enabled) return undefined;
+    const load = () => call('sharedSettings.summary').then(setSum).catch(() => {});
+    load();
+    return on('sharedsettings:changed', load);
+  }, [sgs.enabled]);
+  const set = (patch) => cset({ sharedGameSettings: patch });
+  return (
+    <Section title={t('Mismos ajustes en todos los perfiles')} desc={t('Lo que cambies dentro del juego en un perfil (video, controles, sonido, chat…) pasa a los demás la próxima vez que los abras. Cada perfil guarda una copia de los ajustes que tenía, para volver a ellos.')}>
+      <Field label={t('Llevar los ajustes del juego a todos los perfiles')}>
+        <Toggle checked={Boolean(sgs.enabled)} onChange={(v) => set({ enabled: v })} />
+      </Field>
+      <div className={sgs.enabled ? '' : 'disabled-block'}>
+        <Field label={t('Opciones y teclas')} hint={t('Los packs de recursos de cada perfil no se tocan.')}>
+          <Toggle checked={sgs.options !== false} disabled={!sgs.enabled} onChange={(v) => set({ options: v })} />
+        </Field>
+        <Field label={t('Lista de servidores')} hint={t('Al unirse, cada perfil suma los suyos a la lista.')}>
+          <Toggle checked={sgs.servers !== false} disabled={!sgs.enabled} onChange={(v) => set({ servers: v })} />
+        </Field>
+        {sgs.enabled && sum ? (
+          <p className="muted shared-sum">
+            {sum.profiles > 1 ? t('Compartiendo entre {n} perfiles: {o} ajustes y {s} servidores.', { n: sum.profiles, o: sum.options, s: sum.servers }) : sum.profiles ? t('Listo en un perfil: {o} ajustes y {s} servidores. Pasan a los demás cuando los abras.', { o: sum.options, s: sum.servers }) : t('Empieza la próxima vez que juegues.')}
+          </p>
+        ) : null}
+        <p className="muted">{t('Si un perfil necesita los suyos, cámbialo en Opciones del perfil → Opciones del juego.')}</p>
+      </div>
+    </Section>
   );
 }
 

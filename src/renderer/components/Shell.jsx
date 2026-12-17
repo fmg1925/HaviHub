@@ -148,17 +148,22 @@ export function DownloadsPanel() {
       {tasks.length === 0 ? <div className="downloads-empty">{t('No hay descargas en curso')}</div> : null}
       <div className="downloads-list">
         {tasks.map((task) => (
-          <div key={task.id} className={`dl-item ${task.status}`}>
+          <div key={task.id} className={`dl-item ${task.status} ${task.paused ? 'paused' : ''}`}>
             <div className="dl-top">
-              <Icon name={task.status === 'done' ? 'checkCircle' : task.status === 'error' ? 'xCircle' : task.status === 'cancelled' ? 'x' : 'download'} size={18} />
+              <Icon name={task.status === 'done' ? 'checkCircle' : task.status === 'error' ? 'xCircle' : task.status === 'cancelled' ? 'x' : task.paused ? 'pause' : 'download'} size={18} />
               <span className="dl-title">{tm(task.title, task.titleText)}</span>
+              {task.status === 'running' && task.pausable ? (
+                <button className="icon-btn dl-pause" aria-label={task.paused ? t('Seguir') : t('Pausar')} data-tip={task.paused ? t('Seguir') : t('Pausar')} onClick={() => call(task.paused ? 'tasks.resume' : 'tasks.pause', task.id)}>
+                  <Icon name={task.paused ? 'play' : 'pause'} size={16} />
+                </button>
+              ) : null}
               {task.status === 'running' && task.cancelable !== false ? (
-                <button className="icon-btn dl-cancel" aria-label={t('Detener')} data-tip={t('Detener')} onClick={() => call('tasks.cancel', task.id)}>
+                <button className="icon-btn dl-cancel" aria-label={t('Cancelar')} data-tip={t('Cancelar')} onClick={() => call('tasks.cancel', task.id)}>
                   <Icon name="x" size={16} />
                 </button>
               ) : null}
             </div>
-            {task.status === 'running' ? <Progress value={task.progress} indeterminate={!task.progress} /> : null}
+            {task.status === 'running' ? <Progress value={task.progress} indeterminate={!task.progress && !task.paused} /> : null}
             <div className="dl-detail">{task.status === 'error' ? tm(task.error, task.errorText) : tm(task.detail, task.detailText)}</div>
           </div>
         ))}

@@ -9,6 +9,7 @@ const { exists } = require('../../util/fsx');
 const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = require('../../prism/shortcuts');
 const { UserError } = require('../../../shared/usertext');
 const { withHidden, withoutHidden } = require('../../../shared/hiddenProjects.js');
+const { withFavorite, withoutFavorite } = require('../../../shared/favorites.js');
 const state = require('../state');
 const env = require('../env');
 const { defaultDataDir, installKind, installChannel, osLabel, systemLocale, canMinimize } = require('../system');
@@ -82,6 +83,17 @@ const handlers = {
   // "No mostrar más": a project left out of every list from now on, and back
   'projects.hide': async (project) => {
     await state.config.replaceKey('hiddenProjects', withHidden(state.config.get().hiddenProjects, project));
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  // favorites: a star on a project, to find it again from any profile
+  'projects.favorite': async (project) => {
+    await state.config.replaceKey('favoriteProjects', withFavorite(state.config.get().favoriteProjects, project));
+    emit('config:changed');
+    return state.config.snapshot();
+  },
+  'projects.unfavorite': async (key) => {
+    await state.config.replaceKey('favoriteProjects', withoutFavorite(state.config.get().favoriteProjects, String(key || '')));
     emit('config:changed');
     return state.config.snapshot();
   },
@@ -182,6 +194,8 @@ const handlers = {
   'tasks.list': async () => (state.services ? state.services.tasks.list() : []),
   'tasks.clear': async () => state.services && state.services.tasks.clearFinished(),
   'tasks.cancel': async (id) => (state.services ? state.services.tasks.cancel(Number(id)) : false),
+  'tasks.pause': async (id) => (state.services ? state.services.tasks.pause(Number(id)) : false),
+  'tasks.resume': async (id) => (state.services ? state.services.tasks.resume(Number(id)) : false),
   // the instance a shortcut asked to start (taken once)
   'app.takePendingLaunch': async () => takePendingLaunch(),
   // a .mrpack opened with Havi Hub, with what it holds, for the question before importing it

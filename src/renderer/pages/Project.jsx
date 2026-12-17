@@ -11,11 +11,12 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
-import { useInstalled, isInstalled, useInstaller, useHiddenProjects, packProfile } from './browseShared.jsx';
+import { useInstalled, isInstalled, useInstaller, useHiddenProjects, useFavorites, packProfile } from './browseShared.jsx';
 import { projectKey } from '../../shared/hiddenProjects.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import { typeAllowed, modLoadersFor, versionCompatible } from '../../shared/compat.js';
 import { SafeImg } from '../lib/images.jsx';
+import { ProjectRow } from './Browse.jsx';
 
 export default function Project() {
   const app = useApp();
@@ -23,6 +24,7 @@ export default function Project() {
   const instance = route.instanceId ? app.instances.find((i) => i.id === route.instanceId) : null;
   const [p, setP] = useState(null);
   const hidden = useHiddenProjects();
+  const favs = useFavorites();
   const [error, setError] = useState('');
   const [tab, setTab] = useState('description');
   const [versions, setVersions] = useState(null);
@@ -223,6 +225,16 @@ export default function Project() {
               {t('Elegir contenido…')}
             </Button>
           ) : null}
+          {/* ★: at hand from any profile (Explorar / Agregar contenido → Favoritos) */}
+          {favs.isFavorite({ ...p, alsoOn: p.alsoOn || route.alsoOn }) ? (
+            <Button variant="ghost" icon="star" className="fav-btn on" data-tip={t('Quitar de favoritos')} onClick={() => favs.toggle({ ...p, alsoOn: p.alsoOn || route.alsoOn })}>
+              {t('En favoritos')}
+            </Button>
+          ) : (
+            <Button variant="ghost" icon="star" className="fav-btn" onClick={() => favs.toggle({ ...p, alsoOn: p.alsoOn || route.alsoOn })}>
+              {t('Agregar a favoritos')}
+            </Button>
+          )}
           <Button variant="ghost" className="with-logo" onClick={() => call('app.openExternal', p.url)}>
             <BrandLogo brand={p.source} size={18} title="" />
             {t('Abrir en {site}', { site: p.source === 'curseforge' ? 'CurseForge' : 'Modrinth' })}
@@ -270,6 +282,8 @@ export default function Project() {
         tabs={[
           { value: 'description', label: t('Descripción') },
           ...(p.type === 'modpack' ? [{ value: 'contents', label: t('Contenido'), count: contents.entries ? contents.entries.length : 0 }] : []),
+          // which modpacks bring it (Modrinth says what each modpack carries)
+          ...(['mod', 'resourcepack', 'shader'].includes(p.type) ? [{ value: 'packs', label: t('En modpacks') }] : []),
           { value: 'versions', label: t('Versiones') },
           { value: 'gallery', label: t('Galería'), count: p.gallery ? p.gallery.length : 0 },
         ]}
@@ -363,6 +377,7 @@ export default function Project() {
           </div>
         ) : null}
         {tab === 'contents' && p.type === 'modpack' ? <ModpackContents project={p} contents={contents} /> : null}
+        {tab === 'packs' ? <InModpacks p={p} /> : null}
         {tab === 'gallery' ? (
           p.gallery && p.gallery.length ? (
             <div className="gallery">
@@ -394,6 +409,68 @@ export default function Project() {
           <button className="lb-nav next" disabled={lightbox === p.gallery.length - 1} onClick={() => setLightbox((v) => v + 1)}>
             <Icon name="chevronRight" size={34} />
           </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// The modpacks that bring this project, among the most downloaded and most
+// followed of Modrinth (and those whose name matches): it is said how many were
+// looked at, so nobody takes it for every modpack there is
+function InModpacks({ p }) {
+  const app = useApp();
+  const { install, busy } = useInstaller();
+  const [r, setR] = useState(null);
+  const [err, setErr] = useState('');
+  const [shown, setShown] = useState(12);
+  useEffect(() => {
+    let alive = true;
+    setR(null);
+    setErr('');
+    setShown(12);
+    call('platforms.modpacksWith', p.source, p.id, { title: p.title, loaders: p.loaders || [] })
+      .then((x) => alive && setR(x))
+      .catch((e) => alive && setErr(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [p.source, p.id, p.title, p.loaders]);
+  if (err) return <Empty icon="alert" title={t('No se pudo buscar')} text={err} />;
+  if (!r)
+    return (
+      <div className="center-spinner">
+        <Spinner />
+      </div>
+    );
+  if (!r.searched) return <Empty icon="layers" title={t('Solo está en CurseForge')} text={t('Para saber qué modpacks lo traen se usa Modrinth, que dice qué lleva cada modpack.')} />;
+  if (!r.packs.length) return <Empty icon="layers" title={t('Ningún modpack popular lo trae')} text={t('Se revisaron los {n} modpacks más descargados y seguidos de Modrinth.', { n: r.checked })} />;
+  return (
+    <div className="in-packs">
+      <p className="in-packs-note">
+        <Icon name="layers" size={18} />
+        {t('Lo traen {n} de los {m} modpacks más populares de Modrinth.', { n: r.packs.length, m: r.checked })}
+      </p>
+      <div className="proj-list">
+        {r.packs.slice(0, shown).map((m) => (
+          <ProjectRow
+            key={`${m.source}:${m.id}`}
+            p={m}
+            installed={false}
+            busy={busy.has(`${m.source}:${m.id}`)}
+            actionLabel={t('Instalar')}
+            profile={packProfile(app.instances, m)}
+            onProfile={() => app.navigate({ page: 'instance', id: packProfile(app.instances, m).id })}
+            onInstall={() => install(m, {})}
+            onOpen={() => app.navigate({ page: 'project', source: m.source, id: m.id })}
+          />
+        ))}
+      </div>
+      {r.packs.length > shown ? (
+        <div className="load-more">
+          <Button variant="secondary" onClick={() => setShown((n) => n + 24)}>
+            {t('Ver más')}
+          </Button>
         </div>
       ) : null}
     </div>

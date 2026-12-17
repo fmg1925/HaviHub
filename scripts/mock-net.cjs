@@ -281,6 +281,29 @@ function mrpackBytes(p, filename = '') {
   return makeStoredZip({ 'modrinth.index.json': JSON.stringify(index), 'overrides/config/sample.json5': '{ enabled: true }', 'overrides/options.txt': 'renderDistance:12\n' });
 }
 
+// A packwiz modpack (platforms/packwiz.js) at raw.githubusercontent.com/havi-test/pw-pack/main/.
+// HAVIHUB_MOCK_PACKWIZ_V2=file: once that file exists, the pack is at its
+// second version (Iris instead of Lithium, a newer Fabric API, its config changed).
+function packwizFiles() {
+  const v2 = Boolean(process.env.HAVIHUB_MOCK_PACKWIZ_V2 && fs.existsSync(process.env.HAVIHUB_MOCK_PACKWIZ_V2));
+  const sha = (algo, t) => require('node:crypto').createHash(algo).update(t).digest('hex');
+  const deps = v2 ? [['sodium', 0], ['fabric-api', 0], ['iris', 1]] : [['sodium', 0], ['fabric-api', 1], ['lithium', 0]];
+  const out = {};
+  for (const [slug, at] of deps) {
+    const d = MR.find((x) => x[1] === slug);
+    const f = mrVersions(d, { game_versions: ['26.2'] })[at].files[0];
+    out[`mods/${slug}.pw.toml`] = `name = "${d[2]}"\nfilename = "${f.filename}"\nside = "both"\n\n[download]\nurl = "${f.url}"\nhash-format = "sha512"\nhash = "${f.hashes.sha512}"\n\n[update.modrinth]\nmod-id = "${d[0]}"\nversion = "v"\n`;
+  }
+  out['mods/server-tools.pw.toml'] = 'name = "Server Tools"\nfilename = "server-tools.jar"\nside = "server"\n\n[download]\nurl = "https://cdn.modrinth.com/data/x/server-tools.jar"\nhash-format = "sha1"\nhash = "00"\n';
+  out['config/sample.json5'] = v2 ? '{ enabled: false }' : '{ enabled: true }';
+  const lines = Object.entries(out)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([file, text]) => `[[files]]\nfile = "${file}"\nhash = "${sha('sha256', text)}"${file.endsWith('.pw.toml') ? '\nmetafile = true' : ''}\n`);
+  out['index.toml'] = `hash-format = "sha256"\n\n${lines.join('\n')}`;
+  out['pack.toml'] = `name = "Havi Test Pack"\nauthor = "havi"\nversion = "${v2 ? '1.1.0' : '1.0.0'}"\npack-format = "packwiz:1.1.0"\n\n[index]\nfile = "index.toml"\nhash-format = "sha256"\nhash = "${sha('sha256', out['index.toml'])}"\n\n[versions]\nminecraft = "26.2"\nfabric = "0.20.1"\n`;
+  return out;
+}
+
 function cfMod(p) {
   const [id, slug, name, author, classId, downloads, likes, ago, cats, desc] = p;
   const latest = cfFiles(p).slice(0, 2);
@@ -532,6 +555,21 @@ async function handleModrinth(u, method, body) {
     const ids = JSON.parse(u.searchParams.get('ids') || '[]');
     return json(MR.filter((x) => ids.includes(x[0]) || ids.includes(x[1])).map((x) => ({ ...mrHit(x), id: x[0], game_versions: mrHit(x).versions, followers: x[6], updated: mrHit(x).date_modified, published: mrHit(x).date_created, loaders: x[9] })));
   }
+  // several versions at once (modpacks that bring a mod): the newest of each
+  // pack carries what its .mrpack lists, as Modrinth reports it ("embedded");
+  // Fabulously Optimized and Additive bring Sodium, Iris and Fabric API, the others only Fabric API
+  if (p === '/versions') {
+    const ids = JSON.parse(u.searchParams.get('ids') || '[]');
+    const out = [];
+    for (const vid of ids) {
+      const proj = MR.find((x) => `v${x[0]}` === vid);
+      if (!proj) continue;
+      const slugs = proj[4] !== 'modpack' ? [] : ['fabulously-optimized', 'additive'].includes(proj[1]) ? ['sodium', 'iris', 'fabric-api'] : ['fabric-api'];
+      const deps = slugs.map((sl) => MR.find((x) => x[1] === sl)).filter(Boolean).map((d) => ({ project_id: d[0], version_id: null, file_name: null, dependency_type: 'embedded' }));
+      out.push({ id: vid, project_id: proj[0], dependencies: deps, game_versions: ['26.2'], loaders: proj[9] });
+    }
+    return json(out);
+  }
   if ((m = /^\/version\/([^/]+)$/.exec(p))) {
     for (const proj of MR) {
       const v = mrVersions(proj).find((x) => x.id === m[1]);
@@ -646,6 +684,10 @@ async function mockFetch(input, init = {}) {
     const f = path.join(META_DIR, `${uid}.json`);
     if (fs.existsSync(f)) return bin(fs.readFileSync(f), 'application/json');
     return json({}, 404);
+  }
+  if (u.host === 'raw.githubusercontent.com' && u.pathname.startsWith('/havi-test/pw-pack/main/')) {
+    const text = packwizFiles()[u.pathname.slice('/havi-test/pw-pack/main/'.length)];
+    return text === undefined ? new Response('404: Not Found', { status: 404 }) : bin(Buffer.from(text), 'text/plain');
   }
   if (u.host === 'cdn.modrinth.com') {
     const filename = decodeURIComponent(u.pathname.split('/').pop());
@@ -786,4 +828,4 @@ async function mockFetch(input, init = {}) {
   return json({ error: `mock: unknown host ${u.host}` }, 502);
 }
 
-module.exports = { fetch: mockFetch, ping: mockPing, MR, CF, MR_SERVERS, mrVersions, cfFiles, jarBytes, zlib };
+module.exports = { fetch: mockFetch, ping: mockPing, packwizFiles, MR, CF, MR_SERVERS, mrVersions, cfFiles, jarBytes, zlib };

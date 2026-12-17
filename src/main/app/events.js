@@ -40,6 +40,13 @@ function emit(channel, payloadIn) {
     if (payload.running && payload.preparing === false) state.engine.gameStarted().catch(() => {});
     else if (payload.running === false && payload.failed) state.engine.gameFailed().catch((e) => console.error('engine game check', e));
   }
+  // what the player changed in that game, for the other profiles (sharedsettings.js)
+  if (channel === 'instance:running' && payload && payload.running === false && payload.id && state.services && state.services.sharedsettings) {
+    state.services.sharedsettings
+      .afterGame(payload.id)
+      .then((r) => r && (r.options.length || r.servers) && emit('sharedsettings:changed', { id: payload.id }))
+      .catch((e) => console.error('shared settings', e.message));
+  }
   // a restore point of each world played in that game (prism/worldpoints.js)
   if (channel === 'instance:running' && payload && payload.id) worldPointsOnRunning(payload);
   // a recorded game's activity (activity.js) into the profile's record

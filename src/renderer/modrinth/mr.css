@@ -1235,7 +1235,16 @@ html[data-layout='modrinth'] .mr-select {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  height: 2.25rem;
+  padding-left: 0.625rem;
+  border-radius: var(--mr-r-md);
+  background: var(--surface2);
   color: var(--text2);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.mr-ct-world .muted {
+  padding-right: 0.75rem;
 }
 .mr-ct-world .select {
   background: var(--surface2);
@@ -2938,4 +2947,9 @@ html[data-layout='modrinth'] .import-tile-icon {
 }
 .mr-inst.drop-after {
   box-shadow: 6px 0 0 -2px var(--accent);
+}
+
+/* favorites: the pill shows only them; its star turns warm when on */
+.mr-fav-pill.on .icon {
+  color: var(--warning);
 }

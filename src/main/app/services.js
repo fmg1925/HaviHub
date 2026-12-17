@@ -170,11 +170,17 @@ async function initPrism() {
             if (id) await sandbox.applyToInstance(await need('instances').locate(id), wrapper || '');
             // no Java agents in a sandboxed game (app/sandbox.js)
             if (id && wrapper) await sandbox.checkJavaAgents(id, await need('instances').locate(id));
+            const measuring = require('./bench').status();
+            // what was changed in the game in the other profiles (sharedsettings.js);
+            // not into a measurement's game, nor out of it: it changes the options
+            if (id && state.services.sharedsettings) {
+              if (measuring && measuring.id === id) state.services.sharedsettings.skipNext(id);
+              else await state.services.sharedsettings.beforeLaunch(id).catch((e) => console.error('shared settings', e.message));
+            }
             // the game settings changed in Havi Hub (mouse sensitivity, FOV, volume…) into its options.txt
             if (id) await need('instances').syncGameSettings(id).catch(() => {});
             // the profile as it was before this game (history.js), to come back
             // to (not a measurement's or a test's game: the profile is changed for it)
-            const measuring = require('./bench').status();
             if (id && state.services.history && !(measuring && measuring.id === id)) await state.services.history.snapshot(id, { reason: 'launch' }).catch((e) => console.error('history', e.message));
           },
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
@@ -228,6 +234,8 @@ async function initPrism() {
     importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),
   };
   const { services } = state;
+  // the same game settings in every profile (Ajustes → Minecraft)
+  services.sharedsettings = new (require('../sharedsettings').SharedSettings)({ dir: path.join(app.getPath('userData'), 'shared-game'), instances, enabled: () => config.get().sharedGameSettings });
   // what Havi Hub knows of each mod's code (jarinfo.js), each profile's
   // history, the check before playing and what the games did (security.js,
   // history.js, activity.js), and the tests Havi Hub runs by itself (lab.js)

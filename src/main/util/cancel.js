@@ -21,9 +21,20 @@ function currentSignal() {
   return t && t.signal ? t.signal : null;
 }
 
+// the task this code runs for (null outside of one)
+function currentTask() {
+  return als.getStore() || null;
+}
+
+function pausedError() {
+  const e = new Error('paused');
+  e.code = 'PAUSED';
+  return e;
+}
+
 function throwIfCancelled() {
   const s = currentSignal();
   if (s && s.aborted) throw cancelledError();
 }
 
-module.exports = { runInTask, currentSignal, throwIfCancelled, cancelledError };
+module.exports = { runInTask, currentSignal, currentTask, throwIfCancelled, cancelledError, pausedError };

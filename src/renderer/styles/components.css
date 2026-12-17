@@ -919,14 +919,25 @@ img.brand-logo {
 .dl-item.cancelled .dl-top .icon {
   color: var(--text-muted);
 }
-.dl-cancel {
+.dl-cancel,
+.dl-pause {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   color: var(--text-muted);
 }
 .dl-cancel:hover {
   color: var(--danger);
+}
+.dl-pause:hover {
+  color: var(--text);
+}
+/* paused: the bar stays where it stopped, without color */
+.dl-item.paused .dl-top .icon {
+  color: var(--text-muted);
+}
+.dl-item.paused .progress-bar {
+  background: var(--text-muted);
 }
 .close-task-list {
   display: flex;

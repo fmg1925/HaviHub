@@ -707,4 +707,4 @@ class Instances {
   }
 }
 
-module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt, sensitivityOption, defaultOptionLines };
+module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt, sensitivityOption, defaultOptionLines, readOptions, writeOptions };

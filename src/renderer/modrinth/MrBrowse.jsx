@@ -14,7 +14,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -52,6 +52,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
       <div className="mr-result-info">
         <div className="mr-result-title">
           <strong>{p.title}</strong>
+          <FavStar p={p} />
           {p.author ? <span>{t('por {a}', { a: p.author })}</span> : null}
         </div>
         <p>{p.description}</p>
@@ -221,17 +222,23 @@ export default function MrBrowse() {
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
   const projectMenu = useProjectMenu();
+  // only the favorites of this kind (★ Favoritos)
+  const [favOnly, setFavOnly] = useState(false);
+  const favs = useFavorites();
+  const favCount = favs.list.filter((f) => f && f.type === type).length;
+  const favResults = useFavoriteResults(favOnly, type, query);
   const results = useMemo(() => {
+    if (favResults) return favResults;
     let l = search.results;
     if (!l) return l;
     if (instance && type === 'world' && olderMaps) l = l.filter((p) => versionCompatible(p, instance, 'world'));
     if (instance && hideInstalled) l = l.filter((p) => !isInstalled(installed, p));
     return l;
-  }, [search.results, type, instance, hideInstalled, installed, olderMaps]);
+  }, [search.results, type, instance, hideInstalled, installed, olderMaps, favResults]);
 
   // all of a page left out (already in the profile): the next pages come by
   // themselves instead of "Sin resultados"
-  const filling = useFillPage(results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
+  const filling = useFillPage(favOnly ? null : results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
     if (route.type !== type) app.patchRoute({ type });
   }, [route.type, type]);
@@ -251,11 +258,11 @@ export default function MrBrowse() {
   }, [type, source]);
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !search.hasMore || search.loading) return undefined;
+    if (!el || !search.hasMore || search.loading || favOnly) return undefined;
     const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && search.loadMore());
     io.observe(el);
     return () => io.disconnect();
-  }, [search.hasMore, search.loading, results]);
+  }, [search.hasMore, search.loading, results, favOnly]);
 
   const setType = (v) => app.patchRoute({ type: v });
   const setSource = (v) => {
@@ -316,8 +323,13 @@ export default function MrBrowse() {
           ))}
         </Popover>
         {type !== 'world' ? <Pills value={source} onChange={setSource} options={SOURCE_OPTIONS()} tour="sources" /> : <span className="mr-chip">{t('Los mundos solo están en CurseForge')}</span>}
+        <button className={`mr-pill ghost mr-fav-pill ${favOnly ? 'on' : ''}`} aria-pressed={favOnly} onClick={() => setFavOnly((v) => !v)}>
+          <Icon name="star" size={16} />
+          {t('Favoritos')}
+          {favCount ? <span className="mr-pill-count">{favCount}</span> : null}
+        </button>
         <span className="spacer" />
-        <span className="muted">{results === null ? '' : search.total === 1 ? t('1 proyecto') : t('{n} proyectos', { n: formatCount(search.total) })}</span>
+        <span className="muted">{results === null ? '' : favOnly ? t('{n} en favoritos', { n: results.length }) : search.total === 1 ? t('1 proyecto') : t('{n} proyectos', { n: formatCount(search.total) })}</span>
       </div>
       {instance ? <ProfileFilterNote instance={instance} type={type} version={version} loader={loader} defVersion={defVersion} defLoader={defLoader} olderMaps={olderMaps} changed={changed} onClear={clearProfileFilters} onReset={resetFilters} /> : null}
       {cfBanner && source !== 'modrinth' ? (
@@ -342,6 +354,15 @@ export default function MrBrowse() {
           <button className="mr-btn" onClick={() => setHideInstalled(false)}>
             <Icon name="eye" size={17} />
             {t('Mostrar también los descargados')}
+          </button>
+        </div>
+      ) : !results.length && favOnly ? (
+        <div className="mr-empty">
+          <Icon name="star" size={36} />
+          <strong>{query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')}</strong>
+          <span>{t('Haz clic derecho en un proyecto y elige "Agregar a favoritos": lo vas a encontrar aquí desde cualquier perfil.')}</span>
+          <button className="mr-btn" onClick={() => setFavOnly(false)}>
+            {t('Ver todo')}
           </button>
         </div>
       ) : !results.length ? (
@@ -380,7 +401,7 @@ export default function MrBrowse() {
           })}
           {projectMenu.element}
           <div ref={sentinel} className="ac-sentinel">
-            {search.hasMore && (search.loading || filling) ? <Spinner size={22} /> : null}
+            {!favOnly && search.hasMore && (search.loading || filling) ? <Spinner size={22} /> : null}
           </div>
         </div>
       )}

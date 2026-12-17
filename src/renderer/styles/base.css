@@ -154,6 +154,9 @@ img {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* room for the scrollbar is kept even when nothing scrolls, so switching to a
+     shorter list doesn't shift the whole page sideways */
+  scrollbar-gutter: stable;
   padding: 18px 36px 32px;
 }
 .page.no-pad {

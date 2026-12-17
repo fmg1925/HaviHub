@@ -290,6 +290,33 @@ class Platforms {
     return source === 'curseforge' ? curseforge.project(id) : modrinth.project(id);
   }
 
+  // Modpacks that bring a project (Modrinth knows what each modpack carries;
+  // a CurseForge project is looked for through its Modrinth twin)
+  async modpacksWith(source, id, { title = '', loaders = [] } = {}) {
+    let mr = source === 'modrinth' ? String(id) : null;
+    if (!mr) {
+      const twin = await this.counterpart('curseforge', String(id)).catch(() => null);
+      mr = twin && twin.source === 'modrinth' ? String(twin.id) : null;
+    }
+    if (!mr) return { searched: false, checked: 0, packs: [] };
+    this.withCache = this.withCache || new Map();
+    const key = `${mr}|${(loaders || []).join(',')}`;
+    const hit = this.withCache.get(key);
+    if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.value;
+    const value = { searched: true, ...(await modrinth.modpacksWith(mr, { title, loaders: (loaders || []).filter((l) => ['fabric', 'quilt', 'forge', 'neoforge'].includes(l)) })) };
+    this.withCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  // Several projects at once, as a search lists them (the favorites): [{ source, id }] → the ones found
+  async projectsByIds(list) {
+    const ids = (source) => [...new Set((Array.isArray(list) ? list : []).filter((x) => x && x.source === source && x.id !== undefined && x.id !== null).map((x) => String(x.id)))].slice(0, 200);
+    const mr = ids('modrinth');
+    const cf = ids('curseforge');
+    const [a, b] = await Promise.all([mr.length ? modrinth.projects(mr).catch(() => []) : [], cf.length && curseforge.hasKey() ? curseforge.mods(cf).catch(() => []) : []]);
+    return [...a, ...b];
+  }
+
   // A link to a project page → { source, id } to open it here, or null (not a
   // project link, the project is not found, or CurseForge has no key set)
   async resolveLink(link) {

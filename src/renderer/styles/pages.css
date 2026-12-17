@@ -2208,10 +2208,20 @@
   color: var(--text);
 }
 .datapack-loc {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 8px;
+  color: var(--text-muted);
+}
+.datapack-loc {
+  font-size: 18px;
 }
 .datapack-loc .select {
-  min-width: 280px;
+  min-width: 240px;
+  max-width: 340px;
+  height: 44px;
+  font-size: 18px;
 }
 
 /* worlds */
@@ -8352,4 +8362,77 @@ span.season-preset-state:not(.btn) {
 }
 .inst-row.drop-after {
   box-shadow: 0 5px 0 -2px var(--accent);
+}
+
+/* ---------------------------------------------------------------- favorites */
+/* the star by a favorite's name: small and warm, not a badge */
+.fav-star {
+  flex: none;
+  color: var(--warning);
+  vertical-align: -2px;
+  margin-left: 4px;
+}
+.ac-fav-btn {
+  white-space: nowrap;
+}
+.ac-fav-btn.open .icon,
+.fav-btn.on .icon,
+.fav-toggle.on .icon {
+  color: var(--warning);
+}
+.fav-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text2);
+  font-size: 16px;
+  text-align: left;
+}
+.fav-toggle:hover,
+.fav-toggle.on {
+  background: var(--surface2);
+  color: var(--text);
+}
+.fav-count {
+  margin-left: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--surface3);
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+/* project page → En modpacks */
+.in-packs-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+/* Opciones del juego: the same settings as the other profiles (sharedsettings.js) */
+.shared-here {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.shared-here > .field {
+  width: 100%;
+}
+.shared-sum {
+  margin: 4px 0 8px;
 }

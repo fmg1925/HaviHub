@@ -12,7 +12,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, useFillPage } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, useFillPage, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -84,6 +84,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, is
       <div className="ac-main">
         <div className="ac-title">
           <strong>{p.title}</strong>
+          <FavStar p={p} />
           {p.author ? <span className="ac-by">| {t('por {a}', { a: p.author })}</span> : null}
         </div>
         <p className="ac-desc">{p.description}</p>
@@ -198,17 +199,23 @@ export default function AddContent({ instance }) {
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader: effLoader, categories });
   const { total, hasMore, loading, errors, loadMore } = search;
   const projectMenu = useProjectMenu();
+  // only the favorites of this kind (★ Favoritos)
+  const [favOnly, setFavOnly] = useState(false);
+  const favs = useFavorites();
+  const favCount = favs.list.filter((f) => f && f.type === type).length;
+  const favResults = useFavoriteResults(favOnly, type, query);
   // maps: hide the ones made for a newer version than this profile's (unless that filter was removed)
   const results = useMemo(() => {
+    if (favResults) return favResults;
     let l = search.results;
     if (l && type === 'world' && olderMaps) l = l.filter((p) => versionCompatible(p, instance, 'world'));
     // "Hide already downloaded": only what this profile doesn't have yet
     if (l && hideInstalled) l = l.filter((p) => !isInstalled(installed, p));
     return l;
-  }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed]);
+  }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed, favResults]);
   // all of a page left out (already in the profile): the next pages come by
   // themselves instead of "Sin resultados"
-  const filling = useFillPage(results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
+  const filling = useFillPage(favOnly ? null : results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
     if (route.type && route.type !== type) app.patchRoute({ type });
   }, [route.type, type]);
@@ -244,13 +251,13 @@ export default function AddContent({ instance }) {
   // more results when the end of the list comes into view
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !hasMore || loading) return undefined;
+    if (!el || !hasMore || loading || favOnly) return undefined;
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) loadMore();
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, loading, results]);
+  }, [hasMore, loading, results, favOnly]);
 
   const types = TYPE_TABS().filter((x) => x.value !== 'modpack' && allowed.includes(x.value));
   const typeLabel = (types.find((x) => x.value === type) || types[0]).label;
@@ -317,7 +324,7 @@ export default function AddContent({ instance }) {
 
       <div className="ac-toolbar">
         <Select className="ac-type" value={type} onChange={setType} options={types} />
-        <span className="ac-count">{results === null ? '' : total === 1 ? t('1 proyecto encontrado') : t('{n} proyectos encontrados', { n: formatCount(total) })}</span>
+        <span className="ac-count">{results === null ? '' : favOnly ? t('{n} en favoritos', { n: results.length }) : total === 1 ? t('1 proyecto encontrado') : t('{n} proyectos encontrados', { n: formatCount(total) })}</span>
         {type === 'datapack' ? (
           <span className="ac-dest">
             <span className="muted">{t('Instalar en:')}</span>
@@ -329,6 +336,11 @@ export default function AddContent({ instance }) {
           <span className="muted">{t('Ordenar por:')}</span>
           <Select className="ac-sort" icon="sort" value={sort} onChange={setSort} options={BROWSE_SORTS()} />
         </span>
+        <button className={`ac-filters-btn ac-fav-btn ${favOnly ? 'open' : ''}`} aria-pressed={favOnly} data-tip={favCount ? undefined : t('Marca proyectos con clic derecho → Agregar a favoritos')} onClick={() => setFavOnly((v) => !v)}>
+          <Icon name="star" size={22} />
+          {t('Favoritos')}
+          {favCount ? <span className="ac-filter-count">{favCount}</span> : null}
+        </button>
         <button className={`ac-filters-btn ac-hide-btn ${hideInstalled ? 'open' : ''}`} aria-pressed={hideInstalled} onClick={() => setHideInstalled((v) => !v)}>
           <Icon name={hideInstalled ? 'eyeOff' : 'eye'} size={22} />
           {t('Ocultar ya descargados')}
@@ -403,6 +415,12 @@ export default function AddContent({ instance }) {
         <div className="center-spinner">
           <Spinner />
         </div>
+      ) : results.length === 0 && favOnly ? (
+        <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Haz clic derecho en un proyecto y elige "Agregar a favoritos": lo vas a encontrar aquí desde cualquier perfil.')}>
+          <Button variant="secondary" onClick={() => setFavOnly(false)}>
+            {t('Ver todo')}
+          </Button>
+        </Empty>
       ) : results.length === 0 && hideInstalled && search.results && search.results.some((p) => isInstalled(installed, p)) ? (
         <Empty icon="check" title={t('Ya tienes todo lo que encontró esta búsqueda')} text={t('Están ocultos porque ya están en el perfil.')}>
           <Button variant="secondary" icon="eye" onClick={() => setHideInstalled(false)}>
@@ -435,7 +453,7 @@ export default function AddContent({ instance }) {
           ))}
           {projectMenu.element}
           <div ref={sentinel} className="ac-sentinel">
-            {hasMore && (loading || filling) ? <Spinner size={24} /> : null}
+            {!favOnly && hasMore && (loading || filling) ? <Spinner size={24} /> : null}
           </div>
         </div>
       )}

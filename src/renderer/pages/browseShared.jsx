@@ -11,6 +11,7 @@ import { showInstallResult } from '../lib/actions.js';
 import { checkModPerms } from '../lib/sandboxPerms.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
+import { favoriteKeys, isFavorite } from '../../shared/favorites.js';
 import { appendPage, installedNameKeys, projectNameKeys } from '../../shared/sameProject.js';
 
 export const TYPE_TABS = () => [
@@ -75,6 +76,74 @@ export function useHiddenProjects() {
   return { keys, visible, hide, isHidden: (p) => isHidden(keys, p) };
 }
 
+// Favorites (shared/favorites.js): a star on a project, to find it again from
+// any profile; starring and un-starring say so, with Deshacer
+export function useFavorites() {
+  const app = useApp();
+  const { refreshState, toast, showError } = app;
+  const list = useMemo(() => (Array.isArray(app.config && app.config.favoriteProjects) ? app.config.favoriteProjects : []), [app.config]);
+  const keys = useMemo(() => favoriteKeys(list), [list]);
+  const add = useCallback((p) => call('projects.favorite', p).then(() => refreshState()), [refreshState]);
+  const remove = useCallback((p) => call('projects.unfavorite', projectKey(p)).then(() => refreshState()), [refreshState]);
+  const toggle = useCallback(
+    async (p) => {
+      const on = isFavorite(keys, p);
+      try {
+        await (on ? remove(p) : add(p));
+        toast(on ? t('{name} ya no está en favoritos.', { name: p.title }) : t('{name} quedó en favoritos.', { name: p.title }), {
+          type: 'success',
+          duration: 6000,
+          action: { label: t('Deshacer'), onClick: () => (on ? add(p) : remove(p)).catch(showError) },
+        });
+      } catch (e) {
+        showError(e);
+      }
+    },
+    [keys, add, remove, toast, showError],
+  );
+  return { list, keys, isFavorite: (p) => isFavorite(keys, p), toggle };
+}
+
+// The favorites of one kind, as a search lists them: what was saved at once,
+// then refreshed from their sites (versions, loaders) in one request each.
+// null while off; query narrows them by name or author.
+export function useFavoriteResults(on, type, query = '') {
+  const { list } = useFavorites();
+  const mine = useMemo(() => list.filter((f) => f && f.type === type), [list, type]);
+  const [fresh, setFresh] = useState({});
+  const ids = mine.map((f) => `${f.source}\n${f.id}`).join('\n\n');
+  useEffect(() => {
+    if (!on || !ids) return undefined;
+    let alive = true;
+    const wanted = ids.split('\n\n').map((x) => {
+      const [source, id] = x.split('\n');
+      return { source, id };
+    });
+    call('platforms.projectsByIds', wanted)
+      .then((l) => {
+        if (!alive) return;
+        const m = {};
+        for (const p of l || []) if (p && p.source && p.id !== undefined) m[`${p.source}:${p.id}`] = { ...p, type };
+        setFresh((cur) => ({ ...cur, ...m }));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [on, ids, type]);
+  return useMemo(() => {
+    if (!on) return null;
+    const q = query.trim().toLowerCase();
+    return mine.map((f) => fresh[f.key] || f).filter((p) => !q || `${p.title} ${p.author || ''}`.toLowerCase().includes(q));
+  }, [on, mine, fresh, query]);
+}
+
+// A small star by the name of a favorite project, in every list
+export function FavStar({ p, className = '' }) {
+  const { isFavorite: fav } = useFavorites();
+  return fav(p) ? <Icon name="star" size={15} className={`fav-star ${className}`} title={t('En favoritos')} /> : null;
+}
+
 // The menu of a project in a list (right click on its row or card), in
 // both layouts: see it, install it, its page on the site, copy its link, or
 // never see it again. show(e, project, { open, install, installLabel,
@@ -82,6 +151,7 @@ export function useHiddenProjects() {
 export function useProjectMenu() {
   const app = useApp();
   const { hide } = useHiddenProjects();
+  const favs = useFavorites();
   const menu = useContextMenu();
   const d = menu.data;
   const p = d && d.p;
@@ -120,6 +190,7 @@ export function useProjectMenu() {
         </>
       ) : null}
       <MenuSeparator />
+      <MenuItem icon="star" label={favs.isFavorite(p) ? t('Quitar de favoritos') : t('Agregar a favoritos')} onClick={run(() => favs.toggle(p))} />
       <MenuItem icon="eyeOff" label={t('No mostrar más')} onClick={run(() => hide(p))} />
     </Popover>
   ) : null;

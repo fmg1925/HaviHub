@@ -120,6 +120,37 @@ const client = {
     };
   },
 
+  // Modpacks that bring a mod: Modrinth lists what each modpack version
+  // carries, so the most downloaded and most followed modpacks (and those
+  // whose name matches) are checked, a hundred per request. Not every modpack
+  // in existence: say so where it is shown.
+  async modpacksWith(projectId, { title = '', loaders = [] } = {}) {
+    const loaderFacet = loaders.length ? [loaders.map((l) => `categories:${l}`)] : [];
+    const hitsOf = (params) =>
+      http
+        .getJson(`${BASE}/search${q(params)}`)
+        .then((r) => r.hits || [])
+        .catch(() => []);
+    const lists = await Promise.all([
+      hitsOf({ facets: [['project_type:modpack'], ...loaderFacet], index: 'downloads', limit: 100, offset: 0 }),
+      hitsOf({ facets: [['project_type:modpack'], ...loaderFacet], index: 'downloads', limit: 100, offset: 100 }),
+      hitsOf({ facets: [['project_type:modpack'], ...loaderFacet], index: 'follows', limit: 100 }),
+      title ? hitsOf({ query: title, facets: [['project_type:modpack']], limit: 50 }) : [],
+    ]);
+    const byId = new Map();
+    for (const h of lists.flat()) if (h && h.latest_version && h.project_id !== projectId && !byId.has(h.project_id)) byId.set(h.project_id, h);
+    const hits = [...byId.values()];
+    const packs = [];
+    for (let i = 0; i < hits.length; i += 100) {
+      const chunk = hits.slice(i, i + 100);
+      const versions = await http.getJson(`${BASE}/versions${q({ ids: chunk.map((h) => h.latest_version) })}`).catch(() => []);
+      const carries = new Set((versions || []).filter((v) => (v.dependencies || []).some((d) => d && d.project_id === projectId)).map((v) => v.project_id));
+      for (const h of chunk) if (carries.has(h.project_id)) packs.push(normalizeHit(h, 'modpack'));
+    }
+    packs.sort((a, b) => b.downloads - a.downloads);
+    return { checked: hits.length, packs };
+  },
+
   async projects(ids) {
     if (!ids.length) return [];
     const list = await http.getJson(`${BASE}/projects${q({ ids })}`);

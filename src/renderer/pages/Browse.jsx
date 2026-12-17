@@ -7,7 +7,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
 import TrustMark from '../components/TrustMark.jsx';
@@ -19,6 +19,7 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, a
       <div className="proj-main">
         <div className="proj-title-row">
           <strong className="proj-title">{p.title}</strong>
+          <FavStar p={p} />
           {p.author ? <span className="muted">{t('por {a}', { a: p.author })}</span> : null}
         </div>
         <p className="proj-desc">{p.description}</p>
@@ -104,10 +105,16 @@ function Explore() {
   const [gameVersions, setGameVersions] = useState([]);
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
-  const { results, hasMore, loading, errors, loadMore } = search;
+  const { hasMore, loading, errors, loadMore } = search;
   const projectMenu = useProjectMenu();
+  // only the favorites of this kind (★ Favoritos)
+  const [favOnly, setFavOnly] = useState(false);
+  const favs = useFavorites();
+  const favCount = favs.list.filter((f) => f && f.type === type).length;
+  const favResults = useFavoriteResults(favOnly, type, query);
+  const results = favResults || search.results;
   // a page left with too few after the hidden ones: the next comes by itself
-  const filling = useFillPage(results, search, search.key);
+  const filling = useFillPage(favOnly ? null : results, search, search.key);
 
   useEffect(() => setQuery(route.query || ''), [route.query]);
 
@@ -149,6 +156,11 @@ function Explore() {
       <div className="browse-layout">
         <aside className="browse-filters" data-tour="filters">
           <SearchInput value={query} onChange={setQuery} placeholder={t('Buscar {type}…', { type: types.find((x) => x.value === type) ? types.find((x) => x.value === type).label.toLowerCase() : '' })} />
+          <button className={`fav-toggle ${favOnly ? 'on' : ''}`} aria-pressed={favOnly} onClick={() => setFavOnly((v) => !v)}>
+            <Icon name="star" size={20} />
+            {t('Solo favoritos')}
+            {favCount ? <span className="fav-count">{favCount}</span> : null}
+          </button>
           <label className="label">{t('Ordenar por')}</label>
           <Select value={sort} onChange={setSort} options={BROWSE_SORTS()} />
           <label className="label">{t('Versión del juego')}</label>
@@ -195,6 +207,12 @@ function Explore() {
             <div className="center-spinner">
               <Spinner />
             </div>
+          ) : results.length === 0 && favOnly ? (
+            <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Haz clic derecho en un proyecto y elige "Agregar a favoritos": lo vas a encontrar aquí desde cualquier perfil.')}>
+              <Button variant="secondary" onClick={() => setFavOnly(false)}>
+                {t('Ver todo')}
+              </Button>
+            </Empty>
           ) : results.length === 0 ? (
             <Empty icon="search" title={t('Sin resultados')} text={t('Prueba con otras palabras o quita algunos filtros.')} />
           ) : (
@@ -222,7 +240,7 @@ function Explore() {
             </div>
           )}
           {projectMenu.element}
-          {results && results.length && hasMore ? (
+          {!favOnly && results && results.length && hasMore ? (
             <div className="load-more">
               <Button loading={loading} onClick={loadMore}>
                 {t('Cargar más')}

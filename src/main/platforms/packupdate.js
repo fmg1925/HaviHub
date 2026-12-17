@@ -35,7 +35,7 @@ const TYPE_FOLDER = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shade
 const INDEXED = { mods: '.index', resourcepacks: '.index', datapacks: '.index', shaderpacks: '' };
 // the person's own, even if the pack brings them
 const KEEP_IF_THERE = /^(options\.txt|optionsof\.txt|optionsshaders\.txt|servers\.dat|servers\.dat_old)$/i;
-const sourceOf = (managed) => (managed.type === 'flame' ? 'curseforge' : 'modrinth');
+const sourceOf = (managed) => (managed.type === 'flame' ? 'curseforge' : managed.type === 'packwiz' ? 'packwiz' : 'modrinth');
 const low = (s) => String(s).toLowerCase();
 const fileKey = (rel) => (process.platform === 'win32' ? low(rel) : rel);
 
@@ -182,6 +182,13 @@ async function sameHash(file, sha1, game) {
 // ---------- the versions to choose from ----------
 // newest first: { id, name, date, type, mcVersions, current }
 async function versionsOf(managed) {
+  // packwiz: only the version published now (its index's hash), and the installed one
+  if (sourceOf(managed) === 'packwiz') {
+    const head = await require('./packwiz').readHead(managed.id);
+    const now = { id: head.indexHash, name: head.version || head.indexHash.slice(0, 8), date: null, type: 'release', changelog: tr('Los modpacks de packwiz no traen notas de la versión: mira qué cambia en el perfil.'), mcVersions: head.mcVersion ? [head.mcVersion] : [], current: head.indexHash === String(managed.versionId) };
+    // (the installed one's Minecraft is not known from here: none, rather than a wrong one)
+    return now.current ? [now] : [now, { id: String(managed.versionId), name: managed.versionName || '', date: null, type: 'release', mcVersions: null, current: true }];
+  }
   if (sourceOf(managed) === 'curseforge') {
     if (!curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge para actualizar este modpack');
     const list = [];
@@ -574,4 +581,4 @@ async function writeRecord(root, versionId, plan) {
   }).catch(() => {});
 }
 
-module.exports = { planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, RECORD, BACKUP, WORK };
+module.exports = { sourceOf, planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, RECORD, BACKUP, WORK };

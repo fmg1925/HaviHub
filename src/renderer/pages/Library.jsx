@@ -430,9 +430,9 @@ export default function Library() {
       return n;
     });
 
-  const importArchive = async () => {
+  const importArchive = async (how = 'file') => {
     try {
-      const r = await actions.importArchive(app, { group: group || '' });
+      const r = how === 'packwiz' ? await actions.importPackwiz(app, { group: group || '' }) : await actions.importArchive(app, { group: group || '' });
       if (r) {
         if (r.blocked && r.blocked.length) await actions.showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked, failed: r.failed || [] }, t('Importación'));
         app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
@@ -470,6 +470,7 @@ export default function Library() {
         <Popover anchor={importMenu.anchor} open={importMenu.open} onClose={importMenu.close} className="menu">
           <MenuItem icon="cube" label={t('Desde otro launcher…')} hint={t('CurseForge, Modrinth o Prism Launcher')} onClick={() => (importMenu.close(), app.openDialog(ImportLaunchersDialog, {}))} />
           <MenuItem icon="box" label={t('Desde un archivo (.zip / .mrpack)…')} onClick={() => (importMenu.close(), importArchive())} />
+          <MenuItem icon="link" label={t('Desde una dirección (packwiz)…')} hint={t('El pack.toml de un modpack')} onClick={() => (importMenu.close(), importArchive('packwiz'))} />
           <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro equipo con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
         </Popover>
         <Button

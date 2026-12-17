@@ -328,7 +328,7 @@ function RunningTasks() {
         {running.map((x) => (
           <div key={x.id} className="mr-side-task">
             <span className="mr-side-task-title">{tm(x.title, x.titleText)}</span>
-            <Progress value={x.progress} indeterminate={!x.progress} />
+            <Progress value={x.progress} indeterminate={!x.progress && !x.paused} />
             <small className="muted">{tm(x.detail, x.detailText)}</small>
           </div>
         ))}

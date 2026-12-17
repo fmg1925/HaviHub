@@ -34,6 +34,39 @@ const SECTIONS = [
 // profile, or this one left out of it (kept in Havi Hub's settings, which
 // the game can't reach, not in the profile's own files). While on, what
 // the game may use besides (micrófono, cámara, USB…), one by one
+// "Mismos ajustes en todos los perfiles" (Ajustes → Minecraft), for this profile
+function SharedHere({ app, id, running }) {
+  const on = Boolean(((app.config || {}).sharedGameSettings || {}).enabled);
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    if (on) call('sharedSettings.status', id).then(setSt).catch(() => {});
+  }, [on, id]);
+  if (!on || !st) return null;
+  const restore = async () => {
+    const ok = await app.confirm({ title: t('Volver a los ajustes que tenía'), message: t('Este perfil recupera las opciones, teclas y servidores que tenía antes de compartirlos, y desde ahora usa los suyos.'), confirmLabel: t('Recuperar') });
+    if (!ok) return;
+    try {
+      await call('sharedSettings.restoreOwn', id);
+      setSt(await call('sharedSettings.status', id));
+      app.toast(t('Listo: el perfil volvió a sus ajustes'), { type: 'success' });
+    } catch (e) {
+      app.showError(e);
+    }
+  };
+  return (
+    <div className="shared-here">
+      <Field label={t('Usar los mismos ajustes que los demás perfiles')} hint={st.own ? t('Este perfil usa los suyos: no recibe ni comparte cambios.') : t('Lo que cambies aquí o en el juego pasa a los demás perfiles.')}>
+        <Toggle checked={!st.own} onChange={async (v) => setSt(await call('sharedSettings.setOwn', id, !v).catch((e) => (app.showError(e), st)))} />
+      </Field>
+      {st.canRestore ? (
+        <Button variant="outline" size="sm" icon="undo" disabled={running} onClick={restore}>
+          {t('Volver a los ajustes que tenía')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function ProfileSandbox({ app, id, name }) {
   const sb = (app.config && app.config.sandbox) || {};
   const shown = sandboxOn(sb) && (platform === 'linux' || platform === 'win32');
@@ -268,7 +301,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   <div className="info-box">
                     <BrandLogo brand={instance.managed.type === 'flame' ? 'curseforge' : 'modrinth'} size={20} />
                     <span>
-                      {t('Modpack gestionado')}: <strong>{instance.managed.name}</strong> ({instance.managed.type === 'flame' ? 'CurseForge' : 'Modrinth'}) — {t('versión')} {instance.managed.versionName || '?'}
+                      {t('Modpack gestionado')}: <strong>{instance.managed.name}</strong> ({instance.managed.type === 'flame' ? 'CurseForge' : instance.managed.type === 'packwiz' ? 'packwiz' : 'Modrinth'}) — {t('versión')} {instance.managed.versionName || '?'}
                     </span>
                   </div>
                 ) : null}
@@ -317,7 +350,10 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
             {section === 'game' ? (
               gameData ? (
-                <GameOptions instance={instance} data={gameData} patch={gamePatch} setPatch={setGamePatch} running={app.running.has(instance.id)} />
+                <>
+                  <SharedHere app={app} id={instance.id} running={app.running.has(instance.id)} />
+                  <GameOptions instance={instance} data={gameData} patch={gamePatch} setPatch={setGamePatch} running={app.running.has(instance.id)} />
+                </>
               ) : (
                 <div className="center-spinner">
                   <Spinner />

@@ -15,8 +15,9 @@ import { showInstallResult } from '../../lib/actions.js';
 import * as act from '../../lib/contentActions.js';
 import SwitchVersionDialog from '../../dialogs/SwitchVersionDialog.jsx';
 import { updateProjects } from '../../lib/updateProjects.js';
-import { downServices } from '../browseShared.jsx';
+import { downServices, useFavorites } from '../browseShared.jsx';
 import RefreshButton from '../../components/RefreshButton.jsx';
+import { memoKey, recall, remember } from '../../lib/contentMemo.js';
 import { updatesFound } from '../../lib/format.js';
 
 const KIND_TYPE = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack' };
@@ -70,13 +71,18 @@ function categoryNames(list) {
     .slice(0, 3);
 }
 
-export default function ContentTab({ instance, kind, world, onCount }) {
+export default function ContentTab({ instance, kind, world, onCount, toolbarStart = null }) {
   const app = useApp();
-  const [items, setItems] = useState(null);
-  const [folder, setFolder] = useState('');
+  // what this list showed last time: shown at once, then refreshed quietly
+  const key = memoKey(instance, kind, world || '');
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const seen = recall(key);
+  const [items, setItems] = useState(seen ? seen.items : null);
+  const [folder, setFolder] = useState(seen ? seen.folder : '');
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(new Set());
-  const [updates, setUpdates] = useState({});
+  const [updates, setUpdates] = useState(seen && seen.updates ? seen.updates : {});
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState(new Set());
   const [search, setSearch] = useState('');
@@ -84,7 +90,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   const [sort, setSort] = useState({ key: 'name', dir: 1 });
   const [cols, setCols] = useState({ author: true, env: true, action: true });
   const [compact, setCompact] = useState(false);
-  const [extra, setExtra] = useState({});
+  const [extra, setExtra] = useState(seen && seen.extra ? seen.extra : {});
   const [dropping, setDropping] = useState(false);
   const [opening, setOpening] = useState('');
   const filterMenu = useMenu();
@@ -93,6 +99,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   const viewMenu = useMenu();
   const view = VIEWS.some((v) => v.id === (app.config && app.config.contentView)) ? app.config.contentView : 'table';
   const rowMenu = useContextMenu();
+  const favs = useFavorites();
   const opts = useMemo(() => (world ? { world } : {}), [world]);
   const loadId = useRef(0);
 
@@ -103,6 +110,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
       if (my !== loadId.current) return;
       setItems(r.items);
       setFolder(r.folder);
+      remember(keyRef.current, { items: r.items, folder: r.folder });
       setError('');
       onCount && onCount(r.items.length);
       const missing = r.items.filter((i) => i.meta && (!i.authors.length || !i.icon));
@@ -124,11 +132,18 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   const check = useCallback(
     async (force = false) => {
       if (kind === 'datapacks' && !world) return;
-      setChecking(true);
+      const at = keyRef.current;
+      // the wheel only turns while the internet is asked: a saved answer comes back at once
+      if (force) setChecking(true);
       try {
         let r = force ? null : await call('content.cachedUpdates', instance.id, kind, opts);
-        if (!r) r = await call('content.checkUpdates', instance.id, kind, opts);
+        if (!r) {
+          setChecking(true);
+          r = await call('content.checkUpdates', instance.id, kind, opts);
+        }
+        if (at !== keyRef.current) return;
         setUpdates(r ? r.updates : {});
+        remember(at, { updates: r ? r.updates : {} });
         const down = downServices(r && r.errors);
         if (down.length) app.toast(t('No se pudo consultar {s}: se muestran las actualizaciones disponibles.', { s: down.join(' / ') }), { type: 'warning' });
         return { updates: Object.keys((r && r.updates) || {}).length, partial: down.length > 0 };
@@ -142,9 +157,12 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   );
 
   useEffect(() => {
-    setItems(null);
+    const m = recall(key);
+    setItems(m ? m.items : null);
+    setFolder(m ? m.folder : '');
     setSelected(new Set());
-    setUpdates({});
+    setUpdates(m && m.updates ? m.updates : {});
+    if (m && m.extra) setExtra(m.extra);
     load();
     if (app.config && app.config.checkUpdatesOnOpen) check(false);
     // also when the profile moves to another game version or loader: its updates are others
@@ -153,6 +171,10 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   useEffect(() => {
     if (items) load();
   }, [app.contentVersion]);
+
+  useEffect(() => {
+    if (Object.keys(extra).length) remember(keyRef.current, { extra });
+  }, [extra]);
 
   useEffect(() => {
     if (view !== 'list' || !items) return undefined;
@@ -330,7 +352,12 @@ export default function ContentTab({ instance, kind, world, onCount }) {
   const sortBy = (key) => setSort((s) => ({ key, dir: s.key === key ? -s.dir : 1 }));
 
   if (kind === 'datapacks' && !world && error) {
-    return <Empty icon="layers" title={t('Data Packs')} text={error} />;
+    return (
+      <>
+        {toolbarStart ? <div className="content-toolbar">{toolbarStart}</div> : null}
+        <Empty icon="layers" title={t('Data Packs')} text={error} />
+      </>
+    );
   }
 
   return (
@@ -353,6 +380,7 @@ export default function ContentTab({ instance, kind, world, onCount }) {
       }}
     >
       <div className="content-toolbar" data-tour="content-bar">
+        {toolbarStart}
         {selItems.length ? (
           <div className="bulk-bar">
             <span className="bulk-count">{t('{n} seleccionados', { n: selItems.length })}</span>
@@ -653,6 +681,9 @@ export default function ContentTab({ instance, kind, world, onCount }) {
       {rowMenu.data ? (
         <Popover point={rowMenu.point} open={rowMenu.open} onClose={rowMenu.close} className="menu">
           <MenuItem icon={rowMenu.data.enabled ? 'eyeOff' : 'check'} label={rowMenu.data.enabled ? t('Desactivar') : t('Activar')} onClick={() => (rowMenu.close(), toggle(rowMenu.data, !rowMenu.data.enabled))} />
+          {act.asProject(rowMenu.data, kind, extra) ? (
+            <MenuItem icon="star" label={favs.isFavorite(act.asProject(rowMenu.data, kind, extra)) ? t('Quitar de favoritos') : t('Agregar a favoritos')} onClick={() => (rowMenu.close(), favs.toggle(act.asProject(rowMenu.data, kind, extra)))} />
+          ) : null}
           {updates[rowMenu.data.fileName] ? <MenuItem icon="download" label={t('Actualizar')} onClick={() => (rowMenu.close(), updateOne(rowMenu.data))} /> : null}
           {!rowMenu.data.isDir ? <MenuItem icon="swap" label={t('Cambiar versión…')} onClick={() => (rowMenu.close(), switchVersion(rowMenu.data))} /> : null}
           {!rowMenu.data.isDir ? (
@@ -702,12 +733,20 @@ export function DataPacksTab({ instance, worlds, onCount }) {
   }, [worlds]);
   return (
     <div className="datapacks">
-      <div className="row datapack-loc">
-        <Icon name="globe" size={20} />
-        <span className="label">{t('Data packs de:')}</span>
-        <Select value={loc} options={options} onChange={setLoc} />
-      </div>
-      <ContentTab instance={instance} kind="datapacks" world={loc === '__global' ? undefined : loc} onCount={onCount} />
+      {/* the world picker sits in the toolbar, so the list starts where it does in the other subsections */}
+      <ContentTab
+        instance={instance}
+        kind="datapacks"
+        world={loc === '__global' ? undefined : loc}
+        onCount={onCount}
+        toolbarStart={
+          <div className="datapack-loc">
+            <Icon name="globe" size={24} />
+            <span>{t('Data packs de:')}</span>
+            <Select value={loc} options={options} onChange={setLoc} />
+          </div>
+        }
+      />
     </div>
   );
 }

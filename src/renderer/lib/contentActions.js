@@ -11,6 +11,14 @@ import { namesList } from '../components/DepTag.jsx';
 
 // what Modrinth / CurseForge add about an item (content.enrich): author, icon, categories, env
 export const extraOf = (extra, i) => (i && i.meta ? extra[`${i.meta.provider}:${i.meta.projectId}`] || null : null);
+
+// An installed file as the project it comes from (for favorites), or null when it came from no site
+const PROJECT_TYPE = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack' };
+export function asProject(i, kind, extra = {}) {
+  if (!i || !i.meta || !i.meta.projectId || !['curseforge', 'modrinth'].includes(i.meta.provider)) return null;
+  const x = extraOf(extra, i) || {};
+  return { source: i.meta.provider, id: String(i.meta.projectId), title: i.name, icon: x.icon || i.icon || '', author: (x.authors || i.authors || [])[0] || '', description: i.description || '', type: PROJECT_TYPE[i.kind || kind] || 'mod' };
+}
 export const iconOf = (extra, i) => i.icon || (extraOf(extra, i) || {}).icon || null;
 export const authorOf = (extra, i) => i.authors[0] || (extraOf(extra, i) || {}).author || '';
 

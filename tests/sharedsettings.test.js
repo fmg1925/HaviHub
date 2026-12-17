@@ -1,0 +1,146 @@
+// The same game settings in every profile (src/main/sharedsettings.js)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const nbt = require('../src/main/util/nbt');
+const { SharedSettings, familyOf, mergeServers, serverList, serverBytes } = require('../src/main/sharedsettings');
+
+function setup() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-'));
+  const profiles = {};
+  const add = (id, mcVersion, options, servers) => {
+    const root = path.join(base, 'instances', id);
+    fs.mkdirSync(path.join(root, 'minecraft'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'instance.cfg'), '[General]\nname=' + id + '\n');
+    if (options) fs.writeFileSync(path.join(root, 'minecraft', 'options.txt'), Object.entries(options).map(([k, v]) => `${k}:${v}`).join('\n') + '\n');
+    if (servers) fs.writeFileSync(path.join(root, 'minecraft', 'servers.dat'), datOf(servers));
+    profiles[id] = { root, mcVersion };
+  };
+  const conf = { enabled: true, options: true, servers: true };
+  const s = new SharedSettings({ dir: path.join(base, 'shared'), instances: { get: async (id) => ({ id, ...profiles[id] }) }, enabled: () => conf });
+  const opts = (id) => Object.fromEntries(fs.readFileSync(path.join(profiles[id].root, 'minecraft', 'options.txt'), 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1)]));
+  const setOpt = (id, k, v) => {
+    const o = opts(id);
+    o[k] = v;
+    fs.writeFileSync(path.join(profiles[id].root, 'minecraft', 'options.txt'), Object.entries(o).map(([a, b]) => `${a}:${b}`).join('\n') + '\n');
+  };
+  const servers = (id) => serverList(fs.readFileSync(path.join(profiles[id].root, 'minecraft', 'servers.dat'))).map((x) => x.ip);
+  const setServers = (id, list) => fs.writeFileSync(path.join(profiles[id].root, 'minecraft', 'servers.dat'), datOf(list));
+  return { base, add, s, conf, opts, setOpt, servers, setServers, profiles };
+}
+const datOf = (list) => serverBytes(list.map((ip) => ({ item: { ip: nbt.tag.string(ip), name: nbt.tag.string(ip.split('.')[0]) } })));
+
+test('options.txt families: key names (1.13) and quoted values (1.19)', () => {
+  assert.equal(familyOf('1.12.2'), 'legacy');
+  assert.equal(familyOf('b1.7.3'), 'legacy');
+  assert.equal(familyOf('1.16.5'), '1.13');
+  assert.equal(familyOf('1.19'), 'modern');
+  assert.equal(familyOf('1.21.8'), 'modern');
+  assert.equal(familyOf('26.2'), 'modern');
+  assert.equal(familyOf('22w06a'), '1.13');
+  assert.equal(familyOf('24w14a'), 'modern');
+});
+
+test('what the player changes in one profile reaches the others; packs stay each its own', async () => {
+  const e = setup();
+  e.add('a', '1.21.8', { version: '4440', fov: '0.0', key_key_jump: 'key.keyboard.space', resourcePacks: '["vanilla","file/A.zip"]' });
+  e.add('b', '1.21.1', { version: '3955', fov: '0.5', renderDistance: '8', resourcePacks: '["vanilla","file/B.zip"]' });
+  e.add('old', '1.12.2', { fov: '0.25', key_key_jump: '57' });
+  await e.s.beforeLaunch('a');
+  e.setOpt('a', 'fov', '1.0'); // in the game
+  e.setOpt('a', 'key_key_jump', 'key.keyboard.j');
+  e.setOpt('a', 'resourcePacks', '["vanilla","file/A2.zip"]');
+  const r = await e.s.afterGame('a');
+  assert.deepEqual(r.options.sort(), ['fov', 'key_key_jump']);
+  await e.s.beforeLaunch('b');
+  const b = e.opts('b');
+  assert.equal(b.fov, '1.0');
+  assert.equal(b.key_key_jump, 'key.keyboard.j');
+  assert.equal(b.renderDistance, '8', "b's own option, unchanged, stays (and joins the shared ones)");
+  assert.equal(b.resourcePacks, '["vanilla","file/B.zip"]');
+  assert.equal(b.version, '3955');
+  // an older game reads its keys another way: untouched
+  await e.s.beforeLaunch('old');
+  assert.equal(e.opts('old').key_key_jump, '57');
+  assert.equal(e.opts('old').fov, '0.25');
+  // b's own renderDistance goes to a too, once it plays again
+  await e.s.beforeLaunch('a');
+  assert.equal(e.opts('a').renderDistance, '8');
+  // copies of each profile's own files, to go back to
+  assert.ok(fs.existsSync(path.join(e.profiles.b.root, '.havihub-own-settings', 'options.txt')));
+});
+
+test('a change made outside the game (Opciones del juego) is the newest one', async () => {
+  const e = setup();
+  e.add('a', '1.21.8', { fov: '0.0' });
+  e.add('b', '1.21.8', { fov: '0.0' });
+  await e.s.beforeLaunch('a');
+  await e.s.afterGame('a');
+  await e.s.beforeLaunch('b');
+  await e.s.afterGame('b');
+  e.setOpt('b', 'fov', '0.75'); // edited in Havi Hub, no game
+  await e.s.beforeLaunch('b');
+  assert.equal(e.opts('b').fov, '0.75');
+  await e.s.beforeLaunch('a');
+  assert.equal(e.opts('a').fov, '0.75');
+});
+
+test('servers: joined, then what one game added or removed', async () => {
+  const e = setup();
+  e.add('a', '1.21.8', { fov: '0.0' }, ['mc.one.net', 'mc.two.net']);
+  e.add('b', '1.20.1', { fov: '0.0' }, ['mc.three.net']);
+  await e.s.beforeLaunch('a');
+  await e.s.afterGame('a');
+  await e.s.beforeLaunch('b');
+  assert.deepEqual(e.servers('b'), ['mc.one.net', 'mc.two.net', 'mc.three.net']);
+  await e.s.afterGame('b');
+  await e.s.beforeLaunch('a');
+  e.setServers('a', ['mc.one.net', 'mc.three.net', 'mc.four.net']); // two removed, four added
+  await e.s.beforeLaunch('b');
+  await e.s.afterGame('a');
+  e.setServers('b', ['mc.one.net', 'mc.two.net', 'mc.three.net', 'mc.five.net']); // b played at the same time
+  await e.s.afterGame('b');
+  await e.s.beforeLaunch('a');
+  assert.deepEqual(e.servers('a'), ['mc.one.net', 'mc.three.net', 'mc.four.net', 'mc.five.net']);
+});
+
+test('mergeServers keeps a lone game\'s order', () => {
+  const x = (ip) => ({ ip, sig: ip, item: {} });
+  const shared = [x('a'), x('b')];
+  const at = { a: 'a', b: 'b' };
+  assert.deepEqual(mergeServers(shared, at, [x('b'), x('a')]).map((s) => s.ip), ['b', 'a']);
+});
+
+test('a profile that keeps its own, and going back to what it had', async () => {
+  const e = setup();
+  e.add('a', '1.21.8', { fov: '0.0' });
+  e.add('b', '1.21.8', { fov: '0.5', gamma: '0.2' }, ['mc.b.net']);
+  e.add('c', '1.21.8', { fov: '0.9' });
+  await e.s.beforeLaunch('a');
+  e.setOpt('a', 'fov', '1.0');
+  await e.s.afterGame('a');
+  await e.s.setOwn('c', true);
+  await e.s.beforeLaunch('c');
+  assert.equal(e.opts('c').fov, '0.9');
+  await e.s.beforeLaunch('b');
+  assert.equal(e.opts('b').fov, '1.0');
+  assert.equal((await e.s.status('b')).canRestore, true);
+  await e.s.restoreOwn('b');
+  assert.equal(e.opts('b').fov, '0.5');
+  assert.deepEqual(e.servers('b'), ['mc.b.net']);
+  const st = await e.s.status('b');
+  assert.equal(st.own, true);
+  assert.equal(st.canRestore, false);
+  await e.s.beforeLaunch('b');
+  assert.equal(e.opts('b').fov, '0.5');
+});
+
+test('off: nothing is touched', async () => {
+  const e = setup();
+  e.conf.enabled = false;
+  e.add('a', '1.21.8', { fov: '0.0' });
+  assert.equal(await e.s.beforeLaunch('a'), null);
+  assert.equal(fs.existsSync(path.join(e.base, 'shared')), false);
+});

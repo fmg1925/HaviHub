@@ -201,7 +201,7 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForSelector('.switch-version', { state: 'detached' });
     // update all: check, choose, update one of the two
-    await page.locator('.mr-textbtn', { hasText: 'Recargar' }).click();
+    await page.locator('.mr-ct-bar .refresh-btn[aria-label="Recargar"]').click();
     await page.waitForSelector('.mr-textbtn.brand:not(:disabled)', { timeout: 20000 });
     await page.locator('.mr-textbtn.brand', { hasText: 'Actualizar todo' }).click();
     // the first time it asks how to update

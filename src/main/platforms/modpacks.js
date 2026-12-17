@@ -21,6 +21,7 @@ const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalS
 const { hasSandbox, stripSandbox } = require('../sandbox');
 const { UserError, tr } = require('../../shared/usertext');
 const packupdate = require('./packupdate');
+const packwiz = require('./packwiz');
 const share = require('./sharepack');
 const { forgeSetupOf } = require('../prism/forgeinstall');
 
@@ -91,13 +92,27 @@ function comparePacks(before, after, have) {
   const removed = [];
   const kept = [];
   let same = 0;
+  // one side may know a file's project and the other not (packwiz's installed
+  // version is read from its record): then the same file, without its version
+  const byStem = new Map([...old].map(([k, e]) => [`${e.folder}|${stemOf(e.file || e.name)}`, k]));
   for (const [k, e] of next) {
-    const was = old.get(k);
+    let was = old.get(k);
+    if (!was) {
+      const other = byStem.get(`${e.folder}|${stemOf(e.file || e.name)}`);
+      if (other !== undefined && !next.has(other)) {
+        was = old.get(other);
+        old.delete(other);
+        old.set(k, was);
+      }
+    }
     if (!was) added.push(pick(e));
     else if (String(was.file).toLowerCase() !== String(e.file).toLowerCase()) (isLocked(was) ? kept : updated).push({ ...pick(e), from: was.file });
     else same++;
   }
-  for (const [k, e] of old) if (!next.has(k)) (isLocked(e) ? kept : removed).push(pick(e));
+  // what goes, by the name the profile shows for it when the pack's list has only its file
+  const shownName = new Map(have.map((h) => [`${h.folder}|${String(h.file || '').toLowerCase()}`, h.name]));
+  const named = (e) => (e.id ? pick(e) : { ...pick(e), name: shownName.get(`${e.folder}|${String(e.file || '').toLowerCase()}`) || e.name });
+  for (const [k, e] of old) if (!next.has(k)) (isLocked(e) ? kept : removed).push(named(e));
   // the person's own: what the profile has that the installed version did not bring
   const packFiles = new Set(shown(before).map((e) => `${e.folder}|${String(e.file || '').toLowerCase()}`));
   const yours = before ? have.filter((h) => !packFiles.has(`${h.folder}|${h.file.toLowerCase()}`)).map((h) => h.name) : [];
@@ -153,10 +168,26 @@ class Modpacks {
     return { url: f.url, filename: f.filename, sha1: f.hashes.sha1, format: 'modrinth', managed: { id: projectId, versionId: v.id, versionName: v.versionNumber } };
   }
 
+  // a packwiz pack (packwiz.js), built as a Modrinth one; versionId: its
+  // index's hash (packwiz keeps no older versions: only the one published)
+  async fetchPackwiz(url, versionId, task) {
+    if (task) task.progress(0, tr('Leyendo el modpack…'));
+    const pack = await packwiz.readPack(url, { curseforge, onProgress: (p) => task && task.progress(p * 0.1, tr('Leyendo el modpack…')) });
+    if (versionId && String(versionId) !== pack.head.indexHash) throw new UserError('Esa versión del modpack ya no está publicada');
+    const tmp = await this.tempFile(`${safeName(pack.head.name) || 'packwiz'}.mrpack`);
+    await packwiz.buildMrpack(pack, tmp, { onProgress: (p) => task && task.progress(0.1 + p * 0.1, tr('Descargando modpack…')) });
+    return { file: tmp, format: 'modrinth', managedType: 'packwiz', managed: { id: pack.head.url, versionId: pack.head.indexHash, versionName: pack.head.version || pack.head.indexHash.slice(0, 8) }, skipped: pack.skipped };
+  }
+
   async fetchPack({ source, projectId, versionId }, task) {
     const key = `${source}:${projectId}:${versionId || ''}`;
     const kept = this.fetched.get(key);
     if (kept && (await exists(kept.file))) return kept;
+    if (source === 'packwiz') {
+      const out = await this.fetchPackwiz(projectId, versionId, task);
+      this.fetched.set(key, out);
+      return out;
+    }
     const pick = await this.pickPack({ source, projectId, versionId });
     const tmp = await this.tempFile(pick.filename);
     if (task) task.progress(0, tr('Descargando modpack…'));
@@ -210,7 +241,7 @@ class Modpacks {
     const inst = await this.instances.get(id);
     const managed = inst && inst.managed;
     if (!managed || !managed.id) throw new UserError('Este perfil no es un modpack de CurseForge o Modrinth');
-    const source = managed.type === 'flame' ? 'curseforge' : 'modrinth';
+    const source = packupdate.sourceOf(managed);
     const look = async (v) => {
       try {
         return await this.contents({ source, projectId: managed.id, versionId: v, light: true });
@@ -219,7 +250,19 @@ class Modpacks {
         throw e;
       }
     };
-    const [before, after] = await Promise.all([managed.versionId ? look(String(managed.versionId)) : null, look(String(versionId))]);
+    // packwiz publishes only its newest version: the installed one is what its install placed (packupdate RECORD)
+    const placed = async () => {
+      const rec = await readJson(path.join(inst.root, packupdate.RECORD), null);
+      if (!rec || String(rec.versionId) !== String(managed.versionId) || !Array.isArray(rec.files)) return null;
+      const entries = rec.files.map((f) => {
+        const parts = String(f.rel || '').split('/');
+        const file = parts[parts.length - 1];
+        return { key: f.key, name: file.replace(/\.(jar|zip)$/i, ''), file, folder: parts.length > 1 ? parts[0] : '', sha1: f.sha1 || '' };
+      });
+      return { entries };
+    };
+    const old = managed.versionId ? (source === 'packwiz' ? placed() : look(String(managed.versionId))) : null;
+    const [before, after] = await Promise.all([old, look(String(versionId))]);
     return comparePacks(before ? before.entries : null, after.entries, this.content ? await profileFiles(this.content, id) : []);
   }
 
@@ -251,9 +294,12 @@ class Modpacks {
     return this.tasks.run(name ? tr('Instalando modpack {name}', { name }) : tr('Instalando modpack'), { kind: 'modpack' }, async (task) => {
       const key = `${source}:${projectId}:${versionId || ''}`;
       const pack = await this.fetchPack({ source, projectId, versionId }, task);
-      const opts = { task, name, group, icon, managed: pack.managed, exclude };
+      const opts = { task, name, group, icon, managed: pack.managed, managedType: pack.managedType, exclude };
       try {
-        return pack.format === 'curseforge' ? await this.installCurseZip(pack.file, opts) : await this.installMrpack(pack.file, opts);
+        const r = pack.format === 'curseforge' ? await this.installCurseZip(pack.file, opts) : await this.installMrpack(pack.file, opts);
+        // packwiz: what could not be read or downloaded from it
+        for (const s of pack.skipped || []) if (s.reason !== 'server') r.failed.push({ title: s.path, reason: s.reason });
+        return r;
       } finally {
         this.fetched.delete(key);
         await fsp.rm(path.dirname(pack.file), { recursive: true, force: true }).catch(() => {});
@@ -273,6 +319,11 @@ class Modpacks {
     if (file) {
       const format = (await zip.readEntry(file, 'modrinth.index.json')) ? 'modrinth' : 'curseforge';
       return { format, read: (n) => zip.readEntry(file, n), names: () => zip.listEntries(file) };
+    }
+    if (source === 'packwiz') {
+      if (light) throw Object.assign(new UserError('Para ver su contenido hay que descargar el modpack.'), { code: 'NEEDS_DOWNLOAD' });
+      const pack = await this.fetchPack({ source, projectId, versionId }, task);
+      return { format: pack.format, read: (n) => zip.readEntry(pack.file, n), names: () => zip.listEntries(pack.file) };
     }
     const pick = await this.pickPack({ source, projectId, versionId });
     const want = pick.format === 'modrinth' ? 'modrinth.index.json' : 'manifest.json';
@@ -300,17 +351,21 @@ class Modpacks {
           const rel = safeRelPath(f.path);
           if (!rel || (f.env && f.env.client === 'unsupported')) continue;
           const parts = rel.split('/');
-          entries.push({ key: f.path, name: parts[parts.length - 1].replace(/\.(jar|zip)$/i, ''), file: parts[parts.length - 1], folder: parts.length > 1 ? parts[0] : '', size: Number(f.fileSize) || 0, optional: Boolean(f.env && f.env.client === 'optional'), sha1: f.hashes && typeof f.hashes.sha1 === 'string' ? f.hashes.sha1 : '' });
+          entries.push({ key: f.path, name: parts[parts.length - 1].replace(/\.(jar|zip)$/i, ''), file: parts[parts.length - 1], folder: parts.length > 1 ? parts[0] : '', size: Number(f.fileSize) || 0, optional: Boolean(f.env && f.env.client === 'optional'), sha1: f.hashes && typeof f.hashes.sha1 === 'string' ? f.hashes.sha1 : '', sha512: f.hashes && typeof f.hashes.sha512 === 'string' ? f.hashes.sha512 : '' });
         }
         // names and icons of the projects, from Modrinth (only nicer: the file names stay if it can't say)
         try {
-          const withHash = entries.filter((e) => e.sha1);
-          const byHash = withHash.length ? await modrinth.versionsByHash(withHash.map((e) => e.sha1), 'sha1') : {};
+          // by sha1, or by sha512 when that is all the pack gives (packwiz)
+          const hashOf = (e) => e.sha1 || e.sha512;
+          const withHash = entries.filter(hashOf);
+          const s1 = withHash.filter((e) => e.sha1).map((e) => e.sha1);
+          const s512 = withHash.filter((e) => !e.sha1).map((e) => e.sha512);
+          const byHash = { ...(s1.length ? await modrinth.versionsByHash(s1, 'sha1') : {}), ...(s512.length ? await modrinth.versionsByHash(s512, 'sha512') : {}) };
           const ids = [...new Set(Object.values(byHash).map((v) => v.projectId))];
           const projects = new Map();
           for (let i = 0; i < ids.length; i += 200) for (const pr of await modrinth.projects(ids.slice(i, i + 200))) projects.set(pr.id, pr);
           for (const e of withHash) {
-            const v = byHash[e.sha1];
+            const v = byHash[hashOf(e)];
             const pr = v && projects.get(v.projectId);
             if (!pr) continue;
             e.name = pr.title || e.name;
@@ -435,7 +490,7 @@ class Modpacks {
     };
   }
 
-  async installMrpack(file, { task, name, group, icon, managed, exclude } = {}) {
+  async installMrpack(file, { task, name, group, icon, managed, managedType = 'modrinth', exclude } = {}) {
     const skip = new Set(exclude || []);
     const idxBuf = await zip.readEntry(file, 'modrinth.index.json');
     if (!idxBuf) throw new UserError('El archivo no es un modpack de Modrinth válido');
@@ -459,7 +514,7 @@ class Modpacks {
       group,
       iconPng: await this.iconPng(icon),
       managed: managed || { id: '', versionId: '', versionName: index.versionId || '' },
-      managedType: 'modrinth',
+      managedType,
     });
     const root = await this.instances.locate(id);
     // stopped half way: don't leave a broken profile behind

@@ -98,7 +98,7 @@ for (const layout of ['curseforge', 'modrinth']) {
         if (layout === 'modrinth') {
           await page.getByText('[26.2] Vanilla').first().click();
           await page.waitForSelector('.mr-tr:not(.mr-th)');
-          await page.locator('.mr-textbtn', { hasText: L('Recargar') }).click();
+          await page.locator(`.mr-ct-bar .refresh-btn[aria-label="${L('Recargar')}"]`).click();
           await page.waitForSelector('.mr-textbtn.brand:not(:disabled)');
         } else {
           await page.locator('.top-tab', { hasText: L('Mis modpacks') }).click();

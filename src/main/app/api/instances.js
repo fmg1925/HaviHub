@@ -288,6 +288,14 @@ const handlers = {
     return launchInstance(id, clean);
   },
   'instances.stop': async (id) => need('launcher').stop(id),
+  // the same game settings in every profile (sharedsettings.js)
+  'sharedSettings.summary': async () => need('sharedsettings').summary(),
+  'sharedSettings.status': async (id) => need('sharedsettings').status(String(id)),
+  'sharedSettings.setOwn': async (id, own) => need('sharedsettings').setOwn(String(id), Boolean(own)),
+  'sharedSettings.restoreOwn': async (id) => {
+    if (need('launcher').isRunning(String(id))) throw new UserError('Cierra el juego de este perfil antes');
+    return need('sharedsettings').restoreOwn(String(id));
+  },
   'instances.applyKeys': async () => need('instances').applyKeys((id) => need('launcher').isRunning(id)),
   // a modpack that brought its own key bindings: the person chose theirs (modpacks.js, packKeys)
   'instances.applyKeysTo': async (id) => need('instances').applyKeysTo(id),

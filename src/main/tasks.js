@@ -1,7 +1,9 @@
 // Background task tracking (downloads, installs, exports) with progress events
 // that the renderer shows in the downloads panel. Tasks can be cancelled:
 // their downloads and copies stop (see util/cancel.js) and the cleanup
-// functions they registered undo what was left half done.
+// functions they registered undo what was left half done. A task that downloads
+// can also be paused: its downloads stop where they are (the part already
+// received is kept) and go on from there when it is resumed.
 const { runInTask, cancelledError } = require('./util/cancel');
 const { plain, textOf, tr } = require('../shared/usertext');
 
@@ -35,12 +37,13 @@ class TaskManager {
   // cancelable: false for work that must not stop half way (moving folders)
   create(title, { kind = 'generic', instanceId = null, cancelable = true } = {}) {
     const id = nextId++;
-    const t = { id, title: '', kind, instanceId, progress: 0, status: 'running', detail: '', startedAt: Date.now(), error: null, cancelable };
+    // paused: still running (unfinished), only waiting; pausable once it downloads something
+    const t = { id, title: '', kind, instanceId, progress: 0, status: 'running', detail: '', startedAt: Date.now(), error: null, cancelable, pausable: false, paused: false };
     setText(t, 'title', title);
     setText(t, 'detail', '');
     setText(t, 'error', null);
     const controller = new AbortController();
-    const ctl = { controller, cleanups: [], settled: null };
+    const ctl = { controller, cleanups: [], settled: null, waiters: [], onPause: new Set(), detail: null };
     let settle;
     ctl.settled = new Promise((r) => {
       settle = r;
@@ -61,6 +64,23 @@ class TaskManager {
       },
       // undo half-done work if the task is cancelled
       onCancel: (fn) => ctl.cleanups.push(fn),
+      // downloads: the task can be paused from now on
+      markPausable: () => {
+        if (t.pausable || !cancelable) return;
+        t.pausable = true;
+        this.schedule();
+      },
+      paused: () => t.paused,
+      // called when the task is paused (a download stops where it is); returns the way to stop listening
+      onPause: (fn) => {
+        ctl.onPause.add(fn);
+        return () => ctl.onPause.delete(fn);
+      },
+      // waits while the task is paused; throws once it is cancelled
+      waitIfPaused: async () => {
+        while (t.paused && !controller.signal.aborted) await new Promise((r) => ctl.waiters.push(r));
+        if (controller.signal.aborted) throw cancelledError();
+      },
       set: (patch) => {
         const p = { ...patch };
         for (const f of ['title', 'detail']) {
@@ -74,12 +94,16 @@ class TaskManager {
       },
       progress: (p, detail) => {
         t.progress = Math.max(0, Math.min(1, p));
-        if (detail !== undefined) setText(t, 'detail', detail);
+        if (detail !== undefined) {
+          if (t.paused) ctl.detail = detail;
+          else setText(t, 'detail', detail);
+        }
         this.schedule();
       },
       done: (detail) => {
         if (t.status !== 'running') return finish();
         t.status = 'done';
+        t.paused = false;
         t.progress = 1;
         if (detail !== undefined) setText(t, 'detail', detail);
         t.finishedAt = Date.now();
@@ -91,6 +115,7 @@ class TaskManager {
         if (t.status === 'running') {
           const cancelled = controller.signal.aborted || (err && err.code === 'CANCELLED');
           t.status = cancelled ? 'cancelled' : 'error';
+          t.paused = false;
           setText(t, 'error', cancelled ? null : err && err.message ? err : String(err));
           if (cancelled) setText(t, 'detail', tr('Cancelado'));
           t.finishedAt = Date.now();
@@ -125,12 +150,45 @@ class TaskManager {
     return this.list().filter((t) => t.status === 'running');
   }
 
+  // Pause a task that downloads: what it is downloading stops where it is.
+  pause(id) {
+    const t = this.tasks.get(id);
+    const ctl = this.control.get(id);
+    if (!t || !ctl || t.status !== 'running' || !t.pausable || t.paused) return false;
+    t.paused = true;
+    ctl.detail = t.detail;
+    setText(t, 'detail', tr('En pausa'));
+    for (const fn of [...ctl.onPause]) {
+      try {
+        fn();
+      } catch {
+        /* best effort */
+      }
+    }
+    this.flush();
+    return true;
+  }
+
+  // Go on from where it was paused.
+  resume(id) {
+    const t = this.tasks.get(id);
+    const ctl = this.control.get(id);
+    if (!t || !ctl || !t.paused) return false;
+    t.paused = false;
+    setText(t, 'detail', ctl.detail || '');
+    for (const r of ctl.waiters.splice(0)) r();
+    this.flush();
+    return true;
+  }
+
   // Stop one task: its downloads end now, then its cleanups run.
   async cancel(id) {
     const t = this.tasks.get(id);
     const ctl = this.control.get(id);
     if (!t || !ctl || t.status !== 'running' || !t.cancelable) return false;
     ctl.controller.abort();
+    t.paused = false;
+    for (const r of ctl.waiters.splice(0)) r(); // a paused download wakes up to see it was cancelled
     t.status = 'cancelled';
     setText(t, 'detail', tr('Cancelado'));
     t.finishedAt = Date.now();
