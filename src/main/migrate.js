@@ -2,8 +2,10 @@
 // profiles, the downloaded engine, the installed app). Folders called
 // "Havi Hub" or "havi-hub" (older names) are renamed on the first start, the
 // absolute paths saved inside them are updated, and the links of synced
-// profiles are pointed to the new place.
+// profiles are pointed to the new place. On Linux the big folders also move
+// out of ~/.config, to where the system keeps programs' data (moveToXdg).
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const DIR_NAME = 'havihub';
@@ -77,9 +79,14 @@ function replacePathInFile(file, from, to) {
 }
 
 function fixPathsInside(root, from, to) {
+  return fixPaths({ configFile: path.join(root, 'config.json'), launcher: path.join(root, 'launcher') }, from, to);
+}
+
+// The same in Havi Hub's settings and in the launcher folder (its settings and
+// each profile's), wherever each of them is
+function fixPaths({ configFile, launcher }, from, to) {
   let n = 0;
-  if (replacePathInFile(path.join(root, 'config.json'), from, to)) n++;
-  const launcher = path.join(root, 'launcher');
+  if (replacePathInFile(configFile, from, to)) n++;
   if (replacePathInFile(path.join(launcher, 'prismlauncher.cfg'), from, to)) n++;
   let entries = [];
   try {
@@ -216,6 +223,56 @@ function migrateLegacyFolders({ appData, userData, localAppData, busy = () => fa
   return out;
 }
 
+// Linux: Havi Hub's big folders go where the system keeps programs' data and
+// caches (the XDG folders), like any other launcher: the profiles (launcher),
+// the engine, Java and the games' consoles to ~/.local/share/havihub, and what
+// can be downloaded again to ~/.cache/havihub. Only the settings (and
+// Chromium's own files) stay in ~/.config/havihub.
+const XDG_DATA_FOLDERS = ['launcher', 'engine', 'java', 'consoles'];
+
+// $XDG_DATA_HOME/havihub and $XDG_CACHE_HOME/havihub (a relative value is
+// ignored, as the specification says)
+function xdgRoots(env = process.env, home = os.homedir()) {
+  const abs = (v) => (v && path.isAbsolute(v) ? v : '');
+  return {
+    data: path.join(abs(env.XDG_DATA_HOME) || path.join(home, '.local', 'share'), DIR_NAME),
+    cache: path.join(abs(env.XDG_CACHE_HOME) || path.join(home, '.cache'), DIR_NAME),
+  };
+}
+
+// Moves those folders from ~/.config/havihub (`userData`, where earlier
+// versions kept them) on the first start, and updates the absolute paths saved
+// in the settings and the profiles (Java, the folders) and the links of synced
+// profiles. A folder in use (a game still open from it: `busy`) or that can't
+// be renamed (another disk) stays where it is and is used from there; it is
+// tried again on the next start. Returns where each folder is ({ dirs }) and
+// what moved.
+function moveToXdg({ userData, data, cache, busy = () => false }) {
+  const out = { dirs: {}, moved: [], kept: [] };
+  const places = [...XDG_DATA_FOLDERS.map((name) => [name, path.join(data, name)]), ['cache', cache]];
+  for (const [name, to] of places) {
+    const from = path.join(userData, name);
+    out.dirs[name] = to;
+    if (!isDir(from) || isEmptyDir(from)) continue;
+    // already in its new place (an older version ran again since): that one counts
+    if (isDir(to) && !isEmptyDir(to)) {
+      out.kept.push(from);
+      continue;
+    }
+    const r = name !== 'cache' && busy(from) ? 'busy' : moveFolder(from, to);
+    if (r === 'moved') out.moved.push({ name, from, to });
+    else {
+      out.dirs[name] = from;
+      out.kept.push(from);
+    }
+  }
+  const configFile = path.join(userData, 'config.json');
+  for (const m of out.moved) if (m.name !== 'cache') fixPaths({ configFile, launcher: out.dirs.launcher }, m.from, m.to);
+  const launcher = out.moved.find((m) => m.name === 'launcher');
+  if (launcher) relinkSynced(userData, [launcher.from]);
+  return out;
+}
+
 // Windows: desktop shortcuts of profiles ("--launch <id>") made before the app
 // moved to its new folder point to the old .exe (and to icons in the old data
 // folder). Point them to this copy of Havi Hub. Returns how many were updated.
@@ -258,4 +315,4 @@ function repairShortcuts({ shell, dirs, exe, oldRoots = [], newRoot }) {
   return fixed;
 }
 
-module.exports = { migrateLegacyFolders, relinkSynced, inUseOnLinux, repairShortcuts, moveFolder, replacePathInFile, DIR_NAME, LEGACY_NAMES };
+module.exports = { migrateLegacyFolders, relinkSynced, inUseOnLinux, repairShortcuts, moveFolder, replacePathInFile, moveToXdg, xdgRoots, XDG_DATA_FOLDERS, DIR_NAME, LEGACY_NAMES };

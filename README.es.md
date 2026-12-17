@@ -30,7 +30,7 @@ Havi Hub es un launcher de escritorio construido sobre [Prism Launcher](https://
 - Revisión de los mods antes de jugar: un mod cuyo archivo ya no tiene el hash con el que se instaló (como se propagaba fractureiser), uno que cambió desde la última partida, o uno que ni Modrinth ni CurseForge conocen y cuyo código muestra señales de malware (descargar y ejecutar código, webhooks de Discord, buscar contraseñas de navegadores…) aparece antes de que empiece el juego. La pestaña Seguridad lista los mods desconocidos y qué hace su código y, si lo activas, anota qué lee, escribe, a qué se conecta y qué inicia cada mod mientras juegas (Java Flight Recorder, Java 14 o más nuevo). Con la red «Solo servidores y LAN» en Linux, Havi Hub pregunta antes de que el juego llegue a una web que no sea de Mojang ni de Microsoft.
 - Perfil para un servidor con mods a partir de su dirección: la versión de Minecraft, el cargador y los mods que publica un servidor de Forge, buscados en Modrinth o CurseForge. Y un perfil se puede pasar a otro PC con Havi Hub en la misma red, con un código de 6 cifras.
 - Visor de skins con las skins por defecto del juego, buscador de servidores con los más conocidos y la lista de Modrinth (con avisos escritos a mano, como pagar para ganar o estafas, cada uno con su fuente), galería de capturas de todos los perfiles y varios temas, también de temporada.
-- Sin anuncios ni telemetría. Havi Hub no tiene servidores propios: las cuentas, los perfiles y los ajustes se quedan en la computadora. Los servicios a los que se conecta están en la [política de privacidad](https://havihub.github.io/privacy/); la página de Inicio muestra las redes del autor, que solo se cargan después de que la bienvenida del primer inicio pregunta por ellas, y se pueden configurar para cargarse solo al abrirlas (en la bienvenida o en Ajustes → Privacidad).
+- Sin anuncios ni telemetría. Havi Hub no tiene servidores propios: las cuentas, los perfiles y los ajustes se quedan en la computadora. Los servicios a los que se conecta están en la [política de privacidad](https://havihub.github.io/privacy/); la página de Inicio muestra las redes del autor, que solo se cargan al abrir una, salvo que en Ajustes → Privacidad se elija que se carguen solas.
 
 ## Capturas
 
@@ -89,7 +89,7 @@ Las imágenes y los sonidos del juego (el logo de Minecraft, bloques, objetos, s
 Los datos se guardan en:
 
 - Windows: `%APPDATA%\havihub` (perfiles, cuentas y ajustes) y `%LOCALAPPDATA%\havihub` (el motor).
-- Linux: `~/.config/havihub`.
+- Linux: `~/.local/share/havihub` (perfiles, cuentas, Java y el motor), `~/.config/havihub` (ajustes) y `~/.cache/havihub`.
 
 En Windows, desinstalar Havi Hub borra la aplicación y su motor, pero conserva los perfiles, los mundos y los ajustes.
 

@@ -30,7 +30,7 @@ Havi Hub is a desktop launcher built on top of [Prism Launcher](https://prismlau
 - A check of the mods before playing: a mod whose file no longer has the hash it was installed with (the way fractureiser spread), one that changed since the last game, or one that neither Modrinth nor CurseForge knows and whose code shows signs of malware (downloading and running code, Discord webhooks, looking for browsers' passwords…) is shown before the game starts. The Safety tab lists the unknown mods and what their code does and, if turned on, records what each mod reads, writes, connects to and starts while playing (Java Flight Recorder, Java 14 or newer). With the "Servers and LAN only" network on Linux, Havi Hub asks before the game reaches a website other than Mojang's and Microsoft's.
 - A profile for a modded server from its address: the Minecraft version, the loader and the mods a Forge server lists, found on Modrinth or CurseForge. And a profile can be passed to another computer with Havi Hub on the same network, with a 6-digit code.
 - A skin viewer with the game's default skins, a server browser with the best-known servers and Modrinth's list (with hand-written notes such as pay to win or scams, each with its source), a screenshot gallery covering every profile, and several themes, seasonal ones included.
-- No ads and no telemetry. Havi Hub has no servers of its own: accounts, profiles and settings stay on your computer. The services it connects to are listed in the [privacy policy](https://havihub.github.io/privacy/); the Home page shows the author's social media channels, which load only after the first-start welcome asks about them, and can be set to load only when opened (in the welcome or in Settings → Privacy).
+- No ads and no telemetry. Havi Hub has no servers of its own: accounts, profiles and settings stay on your computer. The services it connects to are listed in the [privacy policy](https://havihub.github.io/privacy/); the Home page shows the author's social media channels, which load only when one is opened, unless Settings → Privacy says they load on their own.
 
 ## Screenshots
 
@@ -89,7 +89,7 @@ Pictures and sounds from the game (the Minecraft logo, blocks, items, skins) are
 Your data is stored in:
 
 - Windows: `%APPDATA%\havihub` (profiles, accounts and settings) and `%LOCALAPPDATA%\havihub` (the engine).
-- Linux: `~/.config/havihub`.
+- Linux: `~/.local/share/havihub` (profiles, accounts, Java and the engine), `~/.config/havihub` (settings) and `~/.cache/havihub`.
 
 On Windows, uninstalling Havi Hub removes the app and its engine but keeps your profiles, worlds and settings.
 
