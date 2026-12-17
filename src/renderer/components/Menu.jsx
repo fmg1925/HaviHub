@@ -44,6 +44,8 @@ export function Popover({ anchor, point, open, onClose, align = 'left', side = '
     if (!open) return undefined;
     const onDown = (e) => {
       if (ref.current && ref.current.contains(e.target)) return;
+      // the tutorial's card sits over the page: a click on it is not one beside the menu
+      if (e.target && e.target.closest && e.target.closest('.tour')) return;
       if (anchor && anchor.current && anchor.current.contains(e.target)) return;
       onClose();
     };

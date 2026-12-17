@@ -137,6 +137,44 @@ function useOpenMenu(open) {
   }, [open]);
 }
 
+// Where the card goes: below, above, right or left of the first lit part (what
+// the step is about), inside the window; the first spot that covers none of the
+// lit parts, else the one that covers the least of them
+function place(rects, size, vw, vh) {
+  const clamp = (p) => ({ left: Math.round(Math.min(Math.max(16, p.left), vw - size.w - 16)), top: Math.round(Math.min(Math.max(16, p.top), vh - size.h - 16)) });
+  if (!rects.length) return clamp({ left: (vw - size.w) / 2, top: (vh - size.h) / 2 });
+  const main = rects[0];
+  const cx = main.x + main.w / 2 - size.w / 2;
+  const cy = main.y + main.h / 2 - size.h / 2;
+  // beside it, or beside all of them (a lit menu hangs under its button)
+  const x1 = Math.min(...rects.map((r) => r.x)) - PAD - GAP;
+  const x2 = Math.max(...rects.map((r) => r.x + r.w)) + PAD + GAP;
+  const y1 = Math.min(...rects.map((r) => r.y)) - PAD - GAP;
+  const y2 = Math.max(...rects.map((r) => r.y + r.h)) + PAD + GAP;
+  const spots = [
+    { left: cx, top: main.y + main.h + PAD + GAP, fits: main.y + main.h + PAD + GAP + size.h <= vh - 16 },
+    { left: cx, top: main.y - PAD - GAP - size.h, fits: main.y - PAD - GAP - size.h >= 16 },
+    { left: x2, top: cy, fits: x2 + size.w <= vw - 16 },
+    { left: x1 - size.w, top: cy, fits: x1 - size.w >= 16 },
+    { left: cx, top: y2, fits: y2 + size.h <= vh - 16 },
+    { left: cx, top: y1 - size.h, fits: y1 - size.h >= 16 },
+  ];
+  const covered = (p) =>
+    rects.reduce((sum, r) => {
+      const w = Math.min(p.left + size.w, r.x + r.w + PAD) - Math.max(p.left, r.x - PAD);
+      const h = Math.min(p.top + size.h, r.y + r.h + PAD) - Math.max(p.top, r.y - PAD);
+      return sum + (w > 0 && h > 0 ? w * h : 0);
+    }, 0);
+  let best = null;
+  for (const spot of spots) {
+    const p = clamp(spot);
+    const c = covered(p) + (spot.fits ? 0 : 1e9);
+    if (!best || c < best.c) best = { p, c };
+    if (c === 0) break;
+  }
+  return best.p;
+}
+
 const onRoute = (route, want) => Object.keys(want).every((k) => route[k] === want[k]);
 
 export default function Tour() {
@@ -154,6 +192,25 @@ export default function Tour() {
   const [size, setSize] = useState({ w: 380, h: 200 });
   const [ending, setEnding] = useState(false);
   const rects = useTargetRects(pending ? step.targets : []);
+  // where the card was when the pointer went down on it
+  const placed = useRef(null);
+  const held = useRef(null);
+  useEffect(() => {
+    const up = () => {
+      held.current = null;
+    };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+  // the page under it can be seen, not used: a lit menu included
+  useEffect(() => {
+    document.body.classList.toggle('touring', pending);
+    return () => document.body.classList.remove('touring');
+  }, [pending]);
   useOpenMenu(pending && !ending ? step.open : null);
 
   // where the person was when it started: skipped or finished, back there
@@ -204,34 +261,25 @@ export default function Tour() {
     return () => window.removeEventListener('keydown', onKey);
   }, [pending, i, go, finish]);
 
+  // its size, again whenever it changes (another step, a narrower window)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- compared first, so it settles
   useLayoutEffect(() => {
-    if (card.current) setSize({ w: card.current.offsetWidth, h: card.current.offsetHeight });
-  }, [i, pending]);
+    const el = card.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    if (w !== size.w || h !== size.h) setSize({ w, h });
+  });
 
   if (!pending) return null;
 
-  // the card goes beside everything that is lit: below, above, to its right or left
+  // the card goes beside the part the step is about, where it covers no lit part;
+  // held still while it is pressed, so a click always lands where it started
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  let pos = { left: (vw - size.w) / 2, top: (vh - size.h) / 2 };
-  if (rects.length) {
-    const x1 = Math.min(...rects.map((r) => r.x));
-    const y1 = Math.min(...rects.map((r) => r.y));
-    const x2 = Math.max(...rects.map((r) => r.x + r.w));
-    const y2 = Math.max(...rects.map((r) => r.y + r.h));
-    // the first one is what the step is about: the card stays near it
-    const main = rects[0];
-    const below = y2 + PAD + GAP;
-    const above = y1 - PAD - GAP - size.h;
-    const right = x2 + PAD + GAP;
-    const left = x1 - PAD - GAP - size.w;
-    if (below + size.h <= vh - 16) pos = { left: main.x + main.w / 2 - size.w / 2, top: below };
-    else if (right + size.w <= vw - 16) pos = { left: right, top: main.y + main.h / 2 - size.h / 2 };
-    else if (above >= 16) pos = { left: main.x + main.w / 2 - size.w / 2, top: above };
-    else if (left >= 16) pos = { left, top: main.y + main.h / 2 - size.h / 2 };
-    pos.left = Math.min(Math.max(16, pos.left), vw - size.w - 16);
-    pos.top = Math.min(Math.max(16, pos.top), vh - size.h - 16);
-  }
+  let pos = place(rects, size, vw, vh);
+  if (held.current) pos = held.current;
+  else placed.current = pos;
   const last = i === steps.length - 1;
 
   return createPortal(
@@ -251,7 +299,15 @@ export default function Tour() {
       {rects.map((r, n) => (
         <div key={n} className={`tour-ring ${n === 0 ? 'tour-ring-lead' : ''}`} style={{ left: r.x - PAD, top: r.y - PAD, width: r.w + PAD * 2, height: r.h + PAD * 2 }} />
       ))}
-      <div ref={card} className="tour-card" style={{ left: pos.left, top: pos.top }} key={i}>
+      <div
+        ref={card}
+        className="tour-card"
+        style={{ left: pos.left, top: pos.top }}
+        key={i}
+        onPointerDown={() => {
+          held.current = placed.current;
+        }}
+      >
         <div className="tour-head">
           <span className="tour-icon">
             <Icon name={step.icon} size={18} />

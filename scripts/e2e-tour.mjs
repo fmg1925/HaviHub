@@ -16,6 +16,24 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'havihub-tour'));
 fs.mkdirSync(out, { recursive: true });
 
+// a press as a person does it: down where the button is, a moment, up there
+async function human(page, sel) {
+  const b = await page.locator(sel).boundingBox();
+  if (!b) throw new Error(`no ${sel}`);
+  const x = b.x + b.width / 2;
+  const y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(140);
+  await page.mouse.up();
+}
+
+const sizes = { curseforge: [1536, 864], modrinth: [1536, 864] };
+if (process.env.TOUR_SMALL) {
+  sizes.curseforge = [1050, 680];
+  sizes.modrinth = [1050, 680];
+}
+
 for (const layout of ['curseforge', 'modrinth']) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-tour-'));
   const data = path.join(work, 'PrismLauncher');
@@ -30,7 +48,7 @@ for (const layout of ['curseforge', 'modrinth']) {
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1536, 864));
+  await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), sizes[layout]);
   try {
     await page.waitForSelector('.tour-card', { timeout: 20000 });
     // what each step must have lit up (all of it, and nothing missing)
@@ -54,8 +72,43 @@ for (const layout of ['curseforge', 'modrinth']) {
       const box = await page.locator('.tour-card').boundingBox();
       const vp = await page.evaluate(() => [innerWidth, innerHeight]);
       if (!box || box.x < 0 || box.y < 0 || box.x + box.width > vp[0] || box.y + box.height > vp[1]) throw new Error(`${layout}: step ${i + 1} card off screen`);
+      // and covers none of the lit parts
+      const over = await page.evaluate(() => {
+        const c = document.querySelector('.tour-card').getBoundingClientRect();
+        return [...document.querySelectorAll('.tour-ring')].some((r) => {
+          const b = r.getBoundingClientRect();
+          return Math.min(c.right, b.right) - Math.max(c.left, b.left) > 2 && Math.min(c.bottom, b.bottom) - Math.max(c.top, b.top) > 2;
+        });
+      });
       await page.screenshot({ path: path.join(out, `${layout}-${i + 1}.png`) });
-      await page.locator('.tour-btn.primary').click();
+      if (over) throw new Error(`${layout}: step ${i + 1} card covers a lit part`);
+      // pressed as a person does (down, a moment, up), back and forth on the
+      // steps that have a menu open: the button stays where it was pressed
+      if (i > 0) {
+        await human(page, '.tour-btn:not(.primary)');
+        await page.waitForTimeout(700);
+        if ((await page.locator('.tour-count').innerText()) !== `${i} de ${expect.length}`) throw new Error(`${layout}: Anterior on step ${i + 1} did nothing`);
+        await human(page, '.tour-btn.primary');
+        await page.waitForTimeout(900);
+        if ((await page.locator('.tour-count').innerText()) !== `${i + 1} de ${expect.length}`) throw new Error(`${layout}: Siguiente on step ${i} did nothing`);
+      }
+      if (i === 3) {
+        // the lit menu is to look at: a press on it does nothing
+        await page.waitForTimeout(500);
+        const item = page.locator('.account-menu .menu-item, .account-menu button').last();
+        const b = await item.boundingBox();
+        if (b) {
+          await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+          await page.waitForTimeout(400);
+          if (await page.locator('.modal-backdrop').count()) throw new Error(`${layout}: the lit account menu could be used`);
+          if ((await page.locator('.tour-count').innerText()) !== `4 de ${expect.length}`) throw new Error(`${layout}: a press on the menu moved the tour`);
+        }
+      }
+      await human(page, '.tour-btn.primary');
+      if (i < expect.length - 1) {
+        await page.waitForTimeout(300);
+        if ((await page.locator('.tour-count').innerText()) !== `${i + 2} de ${expect.length}`) throw new Error(`${layout}: Siguiente on step ${i + 1} did nothing`);
+      }
     }
     await page.waitForTimeout(400);
     if (await page.locator('.account-menu').count()) throw new Error(`${layout}: the account menu stayed open`);

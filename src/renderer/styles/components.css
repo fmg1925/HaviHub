@@ -2574,6 +2574,10 @@ html[data-quiet] .sleigh-run {
   width: 100%;
   height: 100%;
 }
+/* a menu the tutorial lights up is shown, not used */
+.touring .account-menu {
+  pointer-events: none;
+}
 .tour-veil {
   fill: rgba(0, 0, 0, 0.6);
 }
