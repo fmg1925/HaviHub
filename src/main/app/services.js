@@ -35,7 +35,7 @@ const { resolvePalette } = require('../../shared/themes.js');
 const { UserError } = require('../../shared/usertext');
 const state = require('./state');
 const env = require('./env');
-const { defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitmap } = require('./system');
+const { ownDir, defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitmap } = require('./system');
 const { keyMark, CF_BUILD_KEY } = require('./curseforge-key');
 const events = require('./events');
 const sandbox = require('./sandbox');
@@ -141,13 +141,13 @@ async function initPrism() {
   });
   // what no profile uses any more, trimmed to the limit a while after starting
   setTimeout(() => store.prune().catch((e) => console.error('store prune', e.message)), 90 * 1000).unref();
-  const javaInstaller = new JavaInstaller({ dir: path.join(app.getPath('userData'), 'java'), tasks, prismJavaDir: async () => (state.ctx ? (await state.ctx.dirs()).javaDir : null) });
+  const javaInstaller = new JavaInstaller({ dir: ownDir('java'), tasks, prismJavaDir: async () => (state.ctx ? (await state.ctx.dirs()).javaDir : null) });
   const instances = new Instances(state.ctx, config);
-  const content = new Content(instances, path.join(app.getPath('userData'), 'cache'));
+  const content = new Content(instances, ownDir('cache'));
   const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit });
   let lastWrapper = ''; // the sandbox's, for the game's console
   // the games' consoles: in Havi Hub's folder, not in the game folders (see gameconsole.js)
-  const consolesDir = () => path.join(app.getPath('userData'), 'consoles');
+  const consolesDir = () => ownDir('consoles');
   state.services = {
     tasks,
     instances,
@@ -231,7 +231,7 @@ async function initPrism() {
         }),
     modpacks: new Modpacks({ ctxProvider: () => state.ctx, instances, tasks, appConfig: config, emit: events.emit, content }),
     serverpack: new ServerPack({ instances, tasks }),
-    meta: new Meta(path.join(app.getPath('userData'), 'cache'), () => state.metaUrl),
+    meta: new Meta(ownDir('cache'), () => state.metaUrl),
     importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),
   };
   const { services } = state;
@@ -251,7 +251,7 @@ async function initPrism() {
   const { Security } = require('../security');
   const { Activity } = require('../activity');
   const { adoptUnknown } = require('../platforms/adopt');
-  const jars = new JarInfoCache(path.join(app.getPath('userData'), 'cache'));
+  const jars = new JarInfoCache(ownDir('cache'));
   const where = async (id) => {
     const root = await instances.locate(id);
     return { root, gameDir: gameDirOf(root) };
@@ -259,9 +259,9 @@ async function initPrism() {
   const isRunning = (id) => Boolean(services.launcher && (services.launcher.isRunning(id) || services.launcher.starting.has(id)));
   services.jarinfo = jars;
   // Havi Hub's notes about mods (modnotes.js)
-  services.modnotes = new (require('../modnotes').ModNotes)({ cacheDir: path.join(app.getPath('userData'), 'cache') });
+  services.modnotes = new (require('../modnotes').ModNotes)({ cacheDir: ownDir('cache') });
   // and about servers (pay to win, scams…)
-  services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: path.join(app.getPath('userData'), 'cache') });
+  services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: ownDir('cache') });
   // and the ones found here, from what the games did, waiting to be reviewed (modreview.js)
   services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get() });
   // the notes about servers the person wrote (serverreview.js)
@@ -503,9 +503,9 @@ async function refreshPrismCfgCache() {
     state.metaUrl = cfg.get('MetaURLOverride', '') || '';
     const d = await state.ctx.dirs();
     state.instanceDirs = d.instanceDirs;
-    state.allowedRoots = [state.ctx.dataDir, ...d.instanceDirs, d.iconsDir, d.skinsDir, path.join(app.getPath('userData'), 'cache'), env.RENDERER_DIR];
+    state.allowedRoots = [state.ctx.dataDir, ...d.instanceDirs, d.iconsDir, d.skinsDir, ownDir('cache'), env.RENDERER_DIR];
   } catch {
-    state.allowedRoots = [state.ctx.dataDir, path.join(app.getPath('userData'), 'cache'), env.RENDERER_DIR];
+    state.allowedRoots = [state.ctx.dataDir, ownDir('cache'), env.RENDERER_DIR];
   }
   state.allowedRoots.push(...state.extraRoots);
 }

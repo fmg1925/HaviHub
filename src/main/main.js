@@ -30,7 +30,7 @@ const { repairShortcuts } = require('./migrate');
 const env = require('./app/env');
 const applog = require('./applog');
 const state = require('./app/state');
-const { systemLocale, selfCommand } = require('./app/system');
+const { ownDir, systemLocale, selfCommand } = require('./app/system');
 const curseforgeKey = require('./app/curseforge-key');
 const { initPrism } = require('./app/services');
 const events = require('./app/events');
@@ -54,8 +54,13 @@ guardGuestPages();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Linux: the profiles, the engine, Java and the cache out of ~/.config (only
+  // the copy that stays open moves them, before anything reads them)
+  env.settleFolders();
   // Havi Hub's own log (only the copy that stays open writes it)
   applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
+  for (const m of env.xdg.moved) applog.write('INFO', [`[folders] ${m.from} -> ${m.to}`]);
+  for (const k of env.xdg.kept) applog.write('WARN', [`[folders] left in ${k} (in use, on another disk, or already moved)`]);
   // The main process stalls (downloads, the window and the tray all wait on
   // it): how long, in the log, to tell such a hang from a frozen page (window.js)
   let tick = Date.now();
@@ -98,7 +103,7 @@ if (!app.requestSingleInstanceLock()) {
     // the icon next to the clock, for as long as Havi Hub is open
     ensureTray();
     // Havikun's channels: what was fetched is kept on disk, and fetched again shortly after start
-    social.configure({ file: path.join(app.getPath('userData'), 'cache', 'social.json'), emit: events.emit });
+    social.configure({ file: path.join(ownDir('cache'), 'social.json'), emit: events.emit });
     if (!process.env.HAVIHUB_MOCK_NET) setTimeout(() => socialAutoload() && social.warm(), 6000);
     if (!launchFromArgs(process.argv)) openPackFromArgs(process.argv);
     // tests: the social networks' pages are served by a stand-in on this computer

@@ -8,7 +8,7 @@ const sandbox = require('../sandbox');
 const applog = require('../../applog');
 const { writeDiagnostics, launcherLogs, readLauncherLog } = require('../../diagnostics');
 const { consoleFile } = require('../../prism/gameconsole');
-const { installKind, installChannel, osLabel, systemLocale } = require('../system');
+const { ownDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { CF_BUILD_KEY } = require('../curseforge-key');
 const { need } = require('../services');
 const { trash, saveDialog } = require('../helpers');
@@ -70,7 +70,7 @@ async function exportDiagnostics() {
     info,
     settings: cfg,
     ...launcherSources(),
-    profiles: insts.map((i) => ({ id: i.id, root: i.root, gameDir: i.gameDir, lastPlayed: i.lastLaunch || 0, console: consoleFile(path.join(app.getPath('userData'), 'consoles'), i.id) })),
+    profiles: insts.map((i) => ({ id: i.id, root: i.root, gameDir: i.gameDir, lastPlayed: i.lastLaunch || 0, console: consoleFile(ownDir('consoles'), i.id) })),
   });
   shell.showItemInFolder(r.file);
   return r.file;
