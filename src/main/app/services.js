@@ -195,6 +195,7 @@ async function initPrism() {
               return String(l && l !== 'auto' ? l : systemLocale() || '').startsWith('en') ? 'en' : 'es';
             },
             sandboxed: async () => Boolean(lastWrapper),
+            onGameLines: (id, lines) => state.services && state.services.gamestate && state.services.gamestate.lines(id, lines),
           }),
           ensureJava: async (id) => {
             if (config.get().autoJava === false) return null;
@@ -234,6 +235,12 @@ async function initPrism() {
     importer: new Importer({ ctxProvider: () => state.ctx, appConfig: config, tasks, emit: events.emit, allowRoot: allowRoots }),
   };
   const { services } = state;
+  // where each open game is (a world opened to LAN, a server): for the
+  // "open in your network" notice and Discord's "Unirse" (gamestate.js)
+  services.gamestate = new (require('../gamestate').GameState)((id, where) => {
+    events.emit('game:where', { id, where, reach: where && where.lan ? require('./lanworlds').reachAt(where.lan.port) : [] });
+    require('./discord-presence').onWhere(id, where);
+  });
   // the same game settings in every profile (Ajustes → Minecraft)
   services.sharedsettings = new (require('../sharedsettings').SharedSettings)({ dir: path.join(app.getPath('userData'), 'shared-game'), instances, enabled: () => config.get().sharedGameSettings });
   // what Havi Hub knows of each mod's code (jarinfo.js), each profile's

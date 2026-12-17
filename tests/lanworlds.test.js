@@ -1,0 +1,172 @@
+// Playing together: the networks by kind (home, Radmin VPN, Hamachi,
+// ZeroTier, Tailscale), where an open game is (its log), and the worlds
+// opened to LAN heard on each network and said again on the virtual ones.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+
+const netkinds = require('../src/main/netkinds');
+const { GameState } = require('../src/main/gamestate');
+const { LanWorlds, parse, message } = require('../src/main/lanworlds');
+
+const IFACES = {
+  lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+  'Ethernet 2': [{ address: '192.168.1.20', family: 'IPv4', internal: false }, { address: 'fe80::1', family: 'IPv6', internal: false }],
+  'Radmin VPN': [{ address: '26.12.34.56', family: 'IPv4', internal: false }],
+  ham0: [{ address: '25.1.2.3', family: 'IPv4', internal: false }],
+  ztabcdef12: [{ address: '172.27.0.5', family: 'IPv4', internal: false }],
+  tailscale0: [{ address: '100.101.102.103', family: 'IPv4', internal: false }],
+  docker0: [{ address: '172.17.0.1', family: 'IPv4', internal: false }],
+  vboxnet0: [{ address: '192.168.56.1', family: 'IPv4', internal: false }],
+  'Wi-Fi': [{ address: '169.254.3.4', family: 'IPv4', internal: false }],
+};
+
+test('netkinds: each network by its name or its addresses, the virtual ones first', () => {
+  const nets = netkinds.networks(IFACES);
+  assert.deepEqual(
+    nets.map((n) => [n.kind, n.address]),
+    [
+      ['radmin', '26.12.34.56'],
+      ['hamachi', '25.1.2.3'],
+      ['zerotier', '172.27.0.5'],
+      ['tailscale', '100.101.102.103'],
+      ['lan', '192.168.1.20'],
+    ],
+  );
+  assert.equal(nets[0].label, 'Radmin VPN');
+  // an adapter named otherwise, known by its addresses
+  assert.equal(netkinds.kindOf('Ethernet 5', '26.0.0.9'), 'radmin');
+  assert.equal(netkinds.kindOf('utun4', '100.64.1.1'), 'tailscale');
+  assert.equal(netkinds.kindOf('eth0', '203.0.113.9'), 'lan', 'an address of its own');
+  assert.equal(netkinds.kindOf('vEthernet (WSL)', '172.20.0.1'), '');
+  assert.equal(netkinds.networkFor('26.99.1.1', nets).kind, 'radmin');
+  assert.equal(netkinds.networkFor('192.168.1.77', nets).kind, 'lan');
+  assert.equal(netkinds.networkFor('100.80.1.2', nets).label, 'Tailscale');
+});
+
+test('gamestate: a world opened to LAN, a server joined, and leaving', () => {
+  const seen = [];
+  const g = new GameState((id, s) => seen.push(s));
+  g.start('a');
+  g.lines('a', ['[12:00:01] [Server thread/INFO]: Preparing spawn area: 0%']);
+  assert.equal(g.get('a').world, true);
+  g.lines('a', ['[12:00:30] [Server thread/INFO]: Started serving on 51234']);
+  assert.deepEqual(g.get('a').lan, { port: 51234 });
+  g.lines('a', ['[12:01:00] [Server thread/INFO]: Stopping server']);
+  assert.equal(g.get('a').lan, null);
+  g.lines('a', ['[12:02:00] [Render thread/INFO]: Connecting to play.example.net, 25565']);
+  assert.deepEqual(g.get('a').server, { host: 'play.example.net', port: 25565 });
+  // 1.12's way of saying it
+  g.lines('b', ['[Server thread/INFO]: Started on 40001']);
+  assert.equal(g.get('b').lan.port, 40001);
+  g.lines('a', ['nothing new']);
+  assert.equal(seen.length, 5, 'only when something changed');
+  g.end('a');
+  assert.equal(g.get('a'), null);
+});
+
+// a pretend network: what each socket sends, and messages that arrive
+function fakeDgram() {
+  const sockets = [];
+  return {
+    sockets,
+    createSocket() {
+      const s = new EventEmitter();
+      Object.assign(s, {
+        sent: [],
+        groups: [],
+        bind: (...a) => {
+          s.bound = a.filter((x) => typeof x !== 'function');
+          const cb = a.find((x) => typeof x === 'function');
+          if (cb) cb();
+        },
+        addMembership: (g, i) => s.groups.push([g, i]),
+        setMulticastInterface: (i) => (s.iface = i),
+        setMulticastTTL: () => {},
+        send: (buf, port, host) => s.sent.push([buf.toString(), port, host]),
+        close: () => (s.closed = true),
+      });
+      sockets.push(s);
+      return s;
+    },
+  };
+}
+
+test('lanworlds: worlds heard on every network, and this computer\'s said again on the virtual ones', () => {
+  assert.deepEqual(parse(Buffer.from('[MOTD]§aJuan - §lMi mundo[/MOTD][AD]51234[/AD]')), { motd: 'Juan - Mi mundo', port: 51234 });
+  assert.equal(parse(Buffer.from('[MOTD]x[/MOTD]')), null);
+  assert.equal(parse(Buffer.from('[MOTD]x[/MOTD][AD]99999[/AD]')), null);
+
+  const dg = fakeDgram();
+  const lists = [];
+  let repeat = true;
+  const lan = new LanWorlds({ onChange: (l) => lists.push(l), repeat: () => repeat, networks: () => netkinds.networks(IFACES), dgramImpl: dg });
+  lan.start();
+  const [listen] = dg.sockets;
+  assert.deepEqual(listen.bound, [4445]);
+  assert.deepEqual(
+    listen.groups.map((g) => g[1]),
+    ['26.12.34.56', '25.1.2.3', '172.27.0.5', '100.101.102.103', '192.168.1.20'],
+    'every network is heard',
+  );
+  // a friend's world on Radmin
+  listen.emit('message', message('Ana - Survival', 40000), { address: '26.7.7.7', port: 50000 });
+  assert.deepEqual(lan.list(), [{ motd: 'Ana - Survival', address: '26.7.7.7', port: 40000, network: { kind: 'radmin', label: 'Radmin VPN' }, own: false }]);
+  assert.equal(dg.sockets.length, 1, 'nothing said again');
+  // this computer's game opens its world: said again on Radmin, Hamachi and ZeroTier (not Tailscale, not home)
+  listen.emit('message', message('Yo - Creativo', 51234), { address: '192.168.1.20', port: 50001 });
+  const senders = dg.sockets.slice(1);
+  assert.deepEqual(senders.map((s) => s.iface), ['26.12.34.56', '25.1.2.3', '172.27.0.5']);
+  assert.ok(senders.every((s) => s.sent.length === 1 && s.sent[0][0] === '[MOTD]Yo - Creativo[/MOTD][AD]51234[/AD]' && s.sent[0][1] === 4445 && s.sent[0][2] === '224.0.2.60'));
+  // what it said comes back on Radmin: not a new world
+  listen.emit('message', message('Yo - Creativo', 51234), { address: '26.12.34.56', port: 50002 });
+  assert.equal(lan.list().length, 2);
+  assert.equal(lan.list()[1].own, true, 'the others\' worlds first');
+  // turned off in Ajustes: heard, not said again
+  repeat = false;
+  listen.emit('message', message('Yo - Creativo', 51234), { address: '192.168.1.20', port: 50001 });
+  assert.ok(senders.every((s) => s.sent.length === 1));
+  // where friends reach it
+  assert.deepEqual(
+    lan.reachAt(51234).map((r) => [r.label, r.address]),
+    [
+      ['Radmin VPN', '26.12.34.56:51234'],
+      ['Hamachi', '25.1.2.3:51234'],
+      ['ZeroTier', '172.27.0.5:51234'],
+      ['Tailscale', '100.101.102.103:51234'],
+      ['', '192.168.1.20:51234'],
+    ],
+  );
+  // a world that stops saying it is open leaves the list
+  for (const w of lan.found.values()) w.seen -= 10000;
+  lan.tidy();
+  assert.deepEqual(lan.list(), []);
+  lan.stop();
+  assert.ok(dg.sockets.every((s) => s.closed));
+});
+
+test('joinsecret: where a game is, in the 128 characters Discord carries', () => {
+  const js = require('../src/main/joinsecret');
+  const lan = js.encode({ mc: '1.21.1', loader: 'fabric', port: 51234, addresses: ['26.12.34.56', '25.1.2.3', 'not-an-ip', '192.168.1.20'] });
+  assert.equal(lan, 'hh1|1.21.1|fabric|51234|26.12.34.56,25.1.2.3,192.168.1.20');
+  assert.deepEqual(js.decode(lan), { mc: '1.21.1', loader: 'fabric', port: 51234, addresses: ['26.12.34.56', '25.1.2.3', '192.168.1.20'] });
+  const server = js.encode({ mc: '1.20.1', loader: 'vanilla', server: { host: 'play.example.net', port: 25565 } });
+  assert.deepEqual(js.decode(server), { mc: '1.20.1', loader: 'vanilla', server: { host: 'play.example.net', port: 25565 } });
+  // many networks: as many as fit
+  const many = js.encode({ mc: '1.21.1', loader: 'neoforge', port: 1, addresses: Array.from({ length: 20 }, (_, i) => `10.0.0.${i + 100}`) });
+  assert.ok(many.length <= 128 && js.decode(many).addresses.length > 3);
+  // what isn't one of these
+  for (const bad of ['', 'hh2|1|fabric|1|1.1.1.1', 'hh1|1.21|fabric|0|1.1.1.1', 'hh1|1.21|fabric|80|', 'hh1|1.21|fabric|s|bad host:80', 'hh1|1.21|Fab ric|80|1.1.1.1', 'hh1|1.21|fabric|s|a.b:99999']) assert.equal(js.decode(bad), null, bad);
+  assert.equal(js.encode({ mc: '1', loader: 'fabric', server: { host: 'bad host', port: 80 } }), '');
+});
+
+test('discord: a friend\'s "Unirse" and a friend asking to join reach the page', () => {
+  const { DiscordIpc, encode, OP } = require('../src/main/discord');
+  const ipc = new DiscordIpc('1');
+  const got = [];
+  ipc.onEvent = (evt, data) => got.push([evt, data]);
+  ipc.onData(encode(OP.FRAME, { cmd: 'DISPATCH', evt: 'ACTIVITY_JOIN', data: { secret: 'hh1|1.21|fabric|80|1.1.1.1' } }));
+  ipc.onData(encode(OP.FRAME, { cmd: 'DISPATCH', evt: 'ACTIVITY_JOIN_REQUEST', data: { user: { id: '42', username: 'ana' } } }));
+  assert.deepEqual(got.map((g) => g[0]), ['ACTIVITY_JOIN', 'ACTIVITY_JOIN_REQUEST']);
+  assert.equal(got[0][1].secret, 'hh1|1.21|fabric|80|1.1.1.1');
+});

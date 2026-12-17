@@ -87,10 +87,25 @@ const OPEN_SUB = /^[a-z][a-z0-9_-]{0,31}$/i;
 // The crash doctor (crashdoctor.js): what it needs to know about a profile
 async function doctorFacts(id) {
   const mods = ((await need('content').list(id, 'mods').catch(() => ({ items: [] }))).items || []).map((i) => ({ name: i.name, modId: i.modId, provides: i.provides, fileName: i.fileName, enabled: i.enabled, mtime: i.mtime }));
+  return { mods, memoryMb: await memoryOf(id), totalMemoryMb: Math.round(os.totalmem() / 1048576) };
+}
+
+// the most memory a profile's game gets: its own, or Havi Hub's for every profile (0: not set)
+async function memoryOf(id) {
   const own = await need('instances').getSettings(id).catch(() => ({}));
   const global = state.ctx && state.ctx.dataDir ? await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg')).catch(() => null) : null;
-  const memoryMb = Number(String(own.OverrideMemory) === 'true' ? own.MaxMemAlloc : global ? global.get('MaxMemAlloc', '') : '') || 0;
-  return { mods, memoryMb, totalMemoryMb: Math.round(os.totalmem() / 1048576) };
+  return Number(String(own.OverrideMemory) === 'true' ? own.MaxMemAlloc : global ? global.get('MaxMemAlloc', '') : '') || 0;
+}
+
+// the texts of a .zip for the Minecraft Launcher, as the page translated them
+const PLAIN_TEXTS = ['needLauncher', 'needInstaller', 'notFound', 'done', 'already', 'readmeName', 'readme'];
+function plainTexts(texts) {
+  const out = {};
+  for (const k of PLAIN_TEXTS) out[k] = cleanMultiline(texts && texts[k], k === 'readme' ? 4000 : 300);
+  return out;
+}
+function cleanMultiline(v, max) {
+  return typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, max) : '';
 }
 
 const handlers = {
@@ -350,6 +365,7 @@ const handlers = {
       atlauncher: { format: 'mrpack', ext: 'mrpack', tag: 'ATLauncher', filter: 'Modrinth modpack' },
       ftb: { format: 'curseforge', ext: 'zip', tag: 'FTB App', filter: 'CurseForge modpack' },
       technic: { format: 'technic', ext: 'zip', tag: 'Technic', filter: 'Technic modpack' },
+      minecraft: { format: 'plain', ext: 'zip', tag: 'Minecraft', filter: 'Minecraft' },
     };
     const byFormat = { mrpack: 'modrinth', zip: 'prism', curseforge: 'curseforge' };
     const to = LAUNCHERS[opts.launcher] || LAUNCHERS[byFormat[opts.format]] || LAUNCHERS.prism;
@@ -364,6 +380,7 @@ const handlers = {
     if (to.format === 'mrpack') await mp.exportMrpack(id, dest, { name, version: cleanText(opts.version, LIMITS.version) || '1.0.0', summary: cleanText(opts.summary, LIMITS.summary), choice });
     else if (to.format === 'curseforge') await mp.exportCurseZip(id, dest, { name, version: cleanText(opts.version, LIMITS.version) || '1.0.0', author: cleanText(opts.author, 64), includeWorlds: Boolean(opts.includeWorlds), choice, label: to.tag });
     else if (to.format === 'technic') await mp.exportTechnicZip(id, dest, { choice });
+    else if (to.format === 'plain') await mp.exportPlainZip(id, dest, { choice, name, memoryMb: await memoryOf(id), texts: plainTexts(opts.texts) });
     else await mp.exportZip(id, dest, { includeWorlds: opts.includeWorlds !== false, personalSettings: opts.personalSettings === 'keep' ? 'keep' : 'drop', choice, name });
     shell.showItemInFolder(dest);
     return dest;

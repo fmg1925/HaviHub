@@ -42,7 +42,10 @@ const DEFAULTS = {
   // mods, resource packs and shaders kept once and shared by every profile
   // (contentStore.js); files no profile uses are kept up to the limit
   contentStore: { enabled: true, cacheLimitMB: 2048 },
-  discord: { enabled: true, showProfile: true, appId: '' }, // Rich Presence (discord-presence.js)
+  // Rich Presence (discord-presence.js); joinable: friends can ask to join a world opened to LAN or a server
+  discord: { enabled: true, showProfile: true, joinable: true, appId: '' },
+  // a world opened to LAN here, said again on Radmin VPN, Hamachi and ZeroTier (lanworlds.js)
+  lanRepeat: true,
   closeOnLaunch: false,
   minimizeOnLaunch: true,
   trayOnLaunch: false, // hide to the system tray while a game is open

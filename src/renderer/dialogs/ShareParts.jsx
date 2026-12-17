@@ -20,7 +20,36 @@ export const SHARE_LAUNCHERS = [
     fields: [],
     noDisabled: true,
   },
+  { id: 'minecraft', ext: '.zip', how: () => t('Sin otro launcher, solo con el de Minecraft: descomprime el .zip y abre instalar-windows.bat (en Linux o macOS: sh instalar.sh). El perfil aparece en Instalaciones.'), fields: ['name'], noDisabled: true },
 ];
+
+// the texts of the .zip for the Minecraft Launcher (its scripts and its
+// instructions), in the person's language; {name}, {installer} and {folder}
+// are filled in when it is made
+export function plainTexts(loaderId) {
+  const forge = loaderId === 'forge' || loaderId === 'neoforge';
+  const steps = [
+    t('Abre el launcher de Minecraft al menos una vez y ciérralo.'),
+    ...(forge ? [t('Abre {installer}, elige «Install client» y presiona OK. Si no se abre, instala Java desde adoptium.net y vuelve a intentarlo.')] : []),
+    t('Descomprime este .zip. En Windows abre instalar-windows.bat. En Linux o macOS abre una terminal en esta carpeta y escribe: sh instalar.sh'),
+    t('Abre el launcher de Minecraft: el perfil aparece en Instalaciones como «{name}».'),
+  ];
+  return {
+    needLauncher: t('Abre el launcher de Minecraft una vez, ciérralo y vuelve a ejecutar este archivo.'),
+    needInstaller: t('Primero abre {installer} y elige «Install client». Después vuelve a ejecutar este archivo.'),
+    notFound: t('No se pudo agregar el perfil al launcher. No se cambió nada.'),
+    done: t('Listo: abre el launcher de Minecraft y elige «{name}» en Instalaciones.'),
+    already: t('El perfil ya estaba en el launcher: sus archivos quedaron al día.'),
+    readmeName: t('LEEME.txt'),
+    readme: [
+      t('{name}: un perfil para el launcher de Minecraft'),
+      '',
+      ...steps.map((s, i) => `${i + 1}. ${s}`),
+      '',
+      t('Los mods, la configuración y los mundos del perfil van a la carpeta .minecraft/{folder}. El resto de tu carpeta .minecraft no cambia, y queda una copia de launcher_profiles.json como launcher_profiles.json.bak.'),
+    ].join('\n'),
+  };
+}
 
 export function LauncherPicker({ value, onChange }) {
   return (

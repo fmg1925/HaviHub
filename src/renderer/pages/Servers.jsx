@@ -9,7 +9,7 @@ import { Button, IconButton, Empty, Spinner, Input, Select, Tabs, Checkbox, Sear
 import { Modal } from '../components/Modal.jsx';
 import InstanceImage, { LoaderIcon, loaderLabel } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
-import { call } from '../lib/api.js';
+import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { maskIp, formatCount } from '../lib/format.js';
 import { CATEGORY_GROUPS, categoriesOf, categoryLabel, REGION_IDS, regionLabel, LANGUAGES } from '../lib/server-tags.js';
@@ -58,7 +58,7 @@ function ServerDialog({ server, instances, onResolve }) {
 
 export default function Servers() {
   const app = useApp();
-  const tab = app.route.tab === 'saved' ? 'saved' : 'discover';
+  const tab = app.route.tab === 'saved' || app.route.tab === 'lan' ? app.route.tab : 'discover';
   return (
     <div className="page servers">
       <div className="browse-top">
@@ -68,10 +68,11 @@ export default function Servers() {
           tabs={[
             { value: 'discover', label: t('Descubrir') },
             { value: 'saved', label: t('Mis servidores') },
+            { value: 'lan', label: t('En tu red') },
           ]}
         />
       </div>
-      {tab === 'discover' ? <DiscoverServers /> : <SavedServers />}
+      {tab === 'discover' ? <DiscoverServers /> : tab === 'lan' ? <LanWorlds /> : <SavedServers />}
     </div>
   );
 }
@@ -655,6 +656,87 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
           }
         }}
       />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ in your network
+// Worlds opened to LAN on every network this computer is on: home, Radmin
+// VPN, Hamachi, ZeroTier, Tailscale (main/lanworlds.js)
+const netName = (n) => (n && n.label) || t('Tu red de casa');
+
+function LanWorlds() {
+  const app = useApp();
+  const [worlds, setWorlds] = useState(null);
+  const [nets, setNets] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    call('lanworlds.watch').then((l) => alive && setWorlds(l || []), () => alive && setWorlds([]));
+    call('lanworlds.networks').then((n) => alive && setNets(n || []), () => {});
+    const off = on('lanworlds:changed', (l) => alive && setWorlds(l || []));
+    const timer = setInterval(() => call('lanworlds.networks').then((n) => alive && setNets(n || []), () => {}), 15000);
+    return () => {
+      alive = false;
+      off();
+      clearInterval(timer);
+      call('lanworlds.unwatch').catch(() => {});
+    };
+  }, []);
+  const repeat = !app.config || app.config.lanRepeat !== false;
+  const join = async (w) => {
+    const { default: JoinGameDialog } = await import('../dialogs/JoinGameDialog.jsx');
+    const r = await app.openDialog(JoinGameDialog, { to: { title: t('Unirse a {name}', { name: w.motd || w.address }), port: w.port, addresses: [w.address] } });
+    if (r) app.launch(r.id, { server: r.server });
+  };
+  const virtual = nets.filter((n) => n.kind !== 'lan');
+  return (
+    <div className="lan-worlds">
+      <div className="lan-nets">
+        <span className="muted">{nets.length ? t('Buscando en:') : t('No encontré redes donde buscar.')}</span>
+        {nets.map((n) => (
+          <span key={n.address} className={`net-chip net-${n.kind}`} title={n.address}>
+            {netName(n)}
+          </span>
+        ))}
+      </div>
+      {worlds === null ? (
+        <div className="center-spinner">
+          <Spinner />
+        </div>
+      ) : worlds.length === 0 ? (
+        <Empty icon="globe" title={t('No hay mundos abiertos en tu red')} text={t('Cuando alguien abra su mundo a LAN (Esc → Abrir en LAN) en tu red de casa, Radmin VPN, Hamachi o ZeroTier, aparece aquí.')} />
+      ) : (
+        <div className="server-list">
+          {worlds.map((w) => (
+            <div key={`${w.address}:${w.port}`} className="proj-row srv-row lan-world">
+              <span className="proj-icon placeholder">
+                <Icon name="globe" size={30} />
+              </span>
+              <div className="proj-main">
+                <div className="proj-title-row">
+                  <span className="proj-title srv-title">{w.motd || t('Mundo sin nombre')}</span>
+                  <span className={`net-chip net-${(w.network && w.network.kind) || 'lan'}`}>{netName(w.network)}</span>
+                  {w.own ? <span className="known-tag">{t('Tu mundo')}</span> : null}
+                </div>
+                <div className="proj-meta srv-meta">
+                  <code>{`${w.address}:${w.port}`}</code>
+                </div>
+              </div>
+              <div className="proj-side srv-side">
+                {!w.own ? (
+                  <Button variant="primary" icon="play" onClick={() => join(w)}>
+                    {t('Unirse')}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="lan-repeat">
+        <Checkbox checked={repeat} disabled={!virtual.length} onChange={(v) => app.updateConfig({ lanRepeat: v })} label={t('Cuando abras tu mundo a LAN, anunciarlo también en Radmin VPN, Hamachi y ZeroTier')} />
+        <span className="muted">{t('Así tus amigos lo ven en su lista de LAN del juego, aunque no usen Havi Hub.')}</span>
+      </div>
     </div>
   );
 }

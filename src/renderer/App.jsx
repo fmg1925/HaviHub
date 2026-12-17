@@ -34,6 +34,7 @@ import MrShell from './modrinth/MrShell.jsx';
 import MrHome from './modrinth/MrHome.jsx';
 import MrInstance from './modrinth/MrInstance.jsx';
 import MrBrowse from './modrinth/MrBrowse.jsx';
+import PlayTogether from './components/PlayTogether.jsx';
 
 function Toasts() {
   const { toasts, dismissToast } = useApp();
@@ -300,6 +301,7 @@ function Shell() {
         <CloseGuard />
         <LaunchRequests />
         <PackRequests />
+        <PlayTogether />
         <TooltipLayer />
         <ErrorBoundary resetKey="season" fallback={() => null}>
           <SeasonLayer />
@@ -318,6 +320,7 @@ function Shell() {
         <CloseGuard />
         <LaunchRequests />
         <PackRequests />
+        <PlayTogether />
         <TooltipLayer />
         <ErrorBoundary resetKey="season" fallback={() => null}>
           <SeasonLayer />

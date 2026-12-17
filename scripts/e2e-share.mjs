@@ -55,20 +55,23 @@ async function run(layout) {
     await page.waitForTimeout(800);
     const notice = page.locator('button', { hasText: /^Entendido$/ });
     if (await notice.count()) await notice.first().click();
-    if (layout === 'modrinth') {
-      await page.locator('.mr-inst', { hasText: '[26.2] Vanilla' }).first().click();
-      await page.locator('.mr-inst-head .mr-icon-btn[aria-label="Más opciones"]').click();
-    } else {
-      await page.locator('.group-card', { hasText: 'Vanilla' }).click();
-      await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click({ button: 'right' });
-    }
-    await page.locator('.menu-item', { hasText: 'Compartir perfil' }).click();
+    const openShare = async () => {
+      if (layout === 'modrinth') {
+        if (!(await page.locator('.mr-inst-head').count())) await page.locator('.mr-inst', { hasText: '[26.2] Vanilla' }).first().click();
+        await page.locator('.mr-inst-head .mr-icon-btn[aria-label="Más opciones"]').click();
+      } else {
+        if (!(await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).count())) await page.locator('.group-card', { hasText: 'Vanilla' }).click();
+        await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click({ button: 'right' });
+      }
+      await page.locator('.menu-item', { hasText: 'Compartir perfil' }).click();
+    };
+    await openShare();
     const dlg = page.locator('.share-dialog');
     await dlg.waitFor();
     const tabs = (await dlg.locator('.pills .pill').allInnerTexts()).map((s) => s.trim());
     check(`${L} three ways to share`, JSON.stringify(tabs) === JSON.stringify(['Otro launcher', 'Servidor', 'Red local']), tabs.join(' | '));
     const names = (await dlg.locator('.share-launcher-name').allInnerTexts()).map((s) => s.trim());
-    check(`${L} six launchers to choose from`, JSON.stringify(names) === JSON.stringify(['CurseForge', 'Modrinth', 'Prism Launcher', 'ATLauncher', 'FTB App', 'Technic']), names.join(' | '));
+    check(`${L} seven launchers to choose from`, JSON.stringify(names) === JSON.stringify(['CurseForge', 'Modrinth', 'Prism Launcher', 'ATLauncher', 'FTB App', 'Technic', 'Minecraft']), names.join(' | '));
     check(`${L} CurseForge comes chosen`, (await dlg.locator('.share-launcher.active .share-launcher-name').innerText()) === 'CurseForge');
     await dlg.locator('.share-part-row').first().waitFor();
     const parts = (await dlg.locator('.share-part-text strong').allInnerTexts()).map((s) => s.trim());
@@ -88,6 +91,7 @@ async function run(layout) {
     check(`${L} the FTB App opens a .zip`, /FTB.*\.zip/.test(how['FTB App'].text), how['FTB App'].text);
     check(`${L} Technic explains it is published online`, /technicpack\.net/.test(how.Technic.text) && how.Technic.fields.length === 0, how.Technic.text);
     check(`${L} CurseForge asks name, version and author`, JSON.stringify(how.CurseForge.fields) === JSON.stringify(['Nombre', 'Versión', 'Autor']), how.CurseForge.fields.join(','));
+    check(`${L} Minecraft alone: its installer scripts`, /instalar-windows\.bat/.test(how.Minecraft.text) && /sh instalar\.sh/.test(how.Minecraft.text) && JSON.stringify(how.Minecraft.fields) === JSON.stringify(['Nombre']), how.Minecraft.text);
     check(`${L} Prism asks only the name`, JSON.stringify(how['Prism Launcher'].fields) === JSON.stringify(['Nombre']), how['Prism Launcher'].fields.join(','));
     await page.screenshot({ path: path.join(out, `${layout}-2-technic.png`) });
 
@@ -135,6 +139,23 @@ async function run(layout) {
     check(`${L} …the mods at its top, without the one left out`, files.some((n) => n.startsWith('mods/fabric-api')) && !files.some((n) => n.startsWith('mods/capes')));
     check(`${L} …the world picked and not the others`, files.some((n) => n.startsWith('saves/Creativo/')) && !files.some((n) => n.startsWith('saves/Hardcore')));
     check(`${L} …without the game settings`, !files.includes('options.txt') && files.includes('config/mod.json'));
+
+    // the official Minecraft Launcher alone: the game folder, Fabric's version file and the installers
+    fs.rmSync(dest, { force: true });
+    await dlg.waitFor({ state: 'detached' });
+    await openShare();
+    await dlg.waitFor();
+    await dlg.locator('.share-launcher', { hasText: 'Minecraft' }).click();
+    await dlg.locator('.share-field input').first().fill('Para el launcher');
+    await dlg.locator('.btn', { hasText: 'Exportar' }).click();
+    for (let i = 0; i < 60 && !fs.existsSync(dest); i++) await page.waitForTimeout(250);
+    await page.waitForTimeout(600);
+    const plain = fs.existsSync(dest) ? await zip.listEntries(dest) : [];
+    check(`${L} the Minecraft .zip has its installers`, ['instalar-windows.bat', 'instalar.ps1', 'instalar.sh', 'LEEME.txt'].every((n) => plain.includes(n)), plain.slice(0, 6).join(','));
+    check(`${L} …Fabric as its installer leaves it`, plain.some((n) => /^versions\/fabric-loader-[^/]+\/fabric-loader-[^/]+\.json$/.test(n)));
+    check(`${L} …the game folder under game/`, plain.some((n) => n.startsWith('game/mods/fabric-api')) && plain.includes('game/options.txt'));
+    const readme = plain.includes('LEEME.txt') ? (await zip.readEntry(dest, 'LEEME.txt')).toString('utf8') : '';
+    check(`${L} …instructions with the profile's name`, /Para el launcher: un perfil para el launcher de Minecraft/.test(readme) && /modpacks\/para-el-launcher/.test(readme), readme.slice(0, 120));
   } catch (e) {
     check(`${L} ran without errors`, false, e.message.split('\n')[0]);
     await page.screenshot({ path: path.join(out, `${layout}-fail.png`) }).catch(() => {});

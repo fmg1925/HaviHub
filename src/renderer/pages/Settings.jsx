@@ -1598,7 +1598,7 @@ function SandboxSection({ app, config, cset }) {
 // Discord Rich Presence: "Jugando X en Havi Hub" in the person's Discord
 // profile while a game is open (main/app/discord-presence.js)
 function DiscordSection({ app, config, cset }) {
-  const d = { enabled: true, showProfile: true, appId: '', ...(config.discord || {}) };
+  const d = { enabled: true, showProfile: true, joinable: true, appId: '', ...(config.discord || {}) };
   const builtin = Boolean(app.appState && app.appState.discordBuiltin);
   const [id, setId] = useState(d.appId || '');
   useEffect(() => setId(d.appId || ''), [d.appId]);
@@ -1610,6 +1610,9 @@ function DiscordSection({ app, config, cset }) {
       </Field>
       <Field label={t('Mostrar el nombre del perfil y la versión')} hint={t('Si lo desactivas, solo se ve "Minecraft en Havi Hub".')}>
         <Toggle checked={d.showProfile} disabled={!d.enabled} onChange={(v) => set({ showProfile: v })} />
+      </Field>
+      <Field label={t('Tus amigos pueden pedir unirse')} hint={t('Con tu mundo abierto a LAN o en un servidor, Discord muestra «Pedir unirse». Tú aceptas o rechazas cada pedido, y quien entra necesita Havi Hub abierto.')}>
+        <Toggle checked={d.joinable !== false} disabled={!d.enabled} onChange={(v) => set({ joinable: v })} />
       </Field>
       {!builtin ? (
         <Field label={t('ID de la aplicación de Discord')} hint={t('Esta versión no trae uno. Crea una aplicación en el portal de desarrolladores de Discord y pega aquí su Application ID.')}>

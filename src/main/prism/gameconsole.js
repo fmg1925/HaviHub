@@ -197,8 +197,10 @@ function systemName() {
 class GameConsole {
   // instances: prism/instances.js; dataDir(): the engine's data folder;
   // about(): { app, engine } versions; language(): 'es' | 'en'; sandboxed(id)
-  // dir(): the folder of the consoles' files
-  constructor({ instances, dataDir, about, language, sandboxed, dir } = {}) {
+  // dir(): the folder of the consoles' files; onGameLines(id, lines): the
+  // game's log lines as they come (gamestate.js)
+  constructor({ instances, dataDir, about, language, sandboxed, dir, onGameLines } = {}) {
+    this.onGameLines = onGameLines || null;
     this.instances = instances;
     this.dir = dir || (() => path.join(os.tmpdir(), 'havihub-consoles'));
     this.dataDir = dataDir || (() => null);
@@ -340,6 +342,13 @@ class GameConsole {
     try {
       const engine = (await this.fresh(s.engine)).map(engineLine).filter(Boolean);
       const game = await this.fresh(s.latest);
+      if (game.length && this.onGameLines) {
+        try {
+          this.onGameLines(s.id, game);
+        } catch {
+          /* only a listener */
+        }
+      }
       const add = [...engine, ...game];
       if (add.length) await fsp.appendFile(s.file, `${add.join('\n')}\n`);
     } finally {

@@ -420,7 +420,7 @@ export default function MrContent({ instance }) {
             <Checkbox checked={allSel} indeterminate={!allSel && sel.length > 0} onChange={(v) => setSelected(new Set(v ? visible.map(keyOf) : []))} label="" />
           </span>
           <span>{t('Proyecto')}</span>
-          <span>{t('Versión')}</span>
+          <span className="mr-th-version">{t('Versión')}</span>
           <span className="mr-td-actions">{t('Acciones')}</span>
         </div>
         {lists === null || (filter === 'datapacks' && dpItems === null) ? (
@@ -455,7 +455,7 @@ export default function MrContent({ instance }) {
                   <span className="mr-td-text">
                     <strong>
                       <Icon name={KIND_ICON[i.kind]} size={14} className="mr-kind" />
-                      {i.name}
+                      <span className="mr-name">{i.name}</span>
                     </strong>
                     <small>{authorOf(i) || i.baseName}</small>
                   </span>

@@ -29,6 +29,9 @@ function emit(channel, payloadIn) {
   const payload = channel === 'config:changed' && state.config ? state.config.snapshot() : payloadIn;
   // Discord: "Jugando X en Havi Hub" while a game is open
   if (channel === 'instance:running') require('./discord-presence').onRunning(payload);
+  // a game open: its world opened to LAN is said on the virtual networks too (lanworlds.js)
+  if (channel === 'instance:running') require('./lanworlds').onRunning(payload);
+  if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.gamestate) state.services.gamestate.end(payload.id);
   if (channel === 'instance:running' && payload && payload.running === false) setTimeout(payload.crash || payload.failed ? tray.bringToFront : tray.restoreAfterGame, 400);
   // a first game may just have been downloaded: its textures can be used now
   const mcAssets = gameAssets.currentMcAssets();

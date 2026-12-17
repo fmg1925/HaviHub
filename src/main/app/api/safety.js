@@ -206,4 +206,37 @@ module.exports = {
   'lan.found': async () => lan.listShares(),
   'lan.receive': async (key, code) => lan.receive(str(key, 32), str(code, 8)),
   'lan.discard': async (file) => lan.discard(str(file, 1024)),
+
+  // ---- worlds opened to LAN nearby, on every network (lanworlds.js)
+  'lanworlds.watch': async () => require('../lanworlds').watch(),
+  'lanworlds.unwatch': async () => require('../lanworlds').unwatch(),
+  'lanworlds.networks': async () => require('../../netkinds').networks().map(({ kind, label, address }) => ({ kind, label, address })),
+  // the first of these addresses that answers (a friend's world: on which of their networks it is reachable)
+  'game.reachable': async (addresses, port) => {
+    const list = (Array.isArray(addresses) ? addresses : []).slice(0, 8).map((a) => str(a, 64));
+    const p = Number(port);
+    if (!(p > 0 && p < 65536)) return '';
+    const net = require('node:net');
+    const tryOne = (host) =>
+      new Promise((resolve) => {
+        const s = net.connect({ host, port: p, timeout: 1500 });
+        const done = (ok) => {
+          s.destroy();
+          resolve(ok ? host : '');
+        };
+        s.once('connect', () => done(true));
+        s.once('timeout', () => done(false));
+        s.once('error', () => done(false));
+      });
+    const found = await Promise.all(list.map(tryOne));
+    return found.find(Boolean) || '';
+  },
+  // a friend asked on Discord to join this game: yes or no
+  'discord.answerJoin': async (userId, accept) => require('../discord-presence').answerJoin(str(userId, 24), Boolean(accept)),
+  // where an open game is now: { where, reach } (gamestate.js)
+  'game.where': async (id) => {
+    const svc = state.services && state.services.gamestate;
+    const where = svc ? svc.get(str(id)) : null;
+    return { where, reach: where && where.lan ? require('../lanworlds').reachAt(where.lan.port) : [] };
+  },
 };

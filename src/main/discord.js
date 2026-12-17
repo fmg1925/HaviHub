@@ -56,6 +56,8 @@ class DiscordIpc {
     this.buf = Buffer.alloc(0);
     this.pending = new Map();
     this.onClose = null;
+    // onEvent(evt, data): what was subscribed to (ACTIVITY_JOIN…)
+    this.onEvent = null;
   }
 
   get connected() {
@@ -123,12 +125,18 @@ class DiscordIpc {
           this.pending.delete(msg.nonce);
           if (msg.evt === 'ERROR') p.reject(new Error((msg.data && msg.data.message) || 'Discord error'));
           else p.resolve(msg.data);
+        } else if (msg.cmd === 'DISPATCH' && typeof msg.evt === 'string' && this.onEvent) {
+          try {
+            this.onEvent(msg.evt, msg.data && typeof msg.data === 'object' ? msg.data : {});
+          } catch {
+            /* only a listener */
+          }
         }
       }
     }
   }
 
-  request(cmd, args) {
+  request(cmd, args, evt) {
     if (!this.connected) return Promise.reject(new Error('Not connected to Discord'));
     const nonce = crypto.randomUUID();
     return new Promise((resolve, reject) => {
@@ -136,8 +144,14 @@ class DiscordIpc {
       setTimeout(() => {
         if (this.pending.delete(nonce)) reject(new Error('Discord did not answer'));
       }, 5000);
-      this.sock.write(encode(OP.FRAME, { cmd, args, nonce }));
+      this.sock.write(encode(OP.FRAME, evt ? { cmd, args, evt, nonce } : { cmd, args, nonce }));
     });
+  }
+
+  // Discord's events for this app: ACTIVITY_JOIN (a friend's "Unirse" was
+  // clicked here), ACTIVITY_JOIN_REQUEST (a friend asks to join)
+  subscribe(evt) {
+    return this.request('SUBSCRIBE', {}, evt);
   }
 
   // activity: null clears it

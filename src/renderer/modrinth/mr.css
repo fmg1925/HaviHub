@@ -21,7 +21,7 @@ html[data-layout='modrinth'] {
 }
 html[data-layout='modrinth'] body {
   font-family: var(--font);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--text2);
   background: var(--titlebar);
 }
@@ -34,7 +34,7 @@ html[data-layout='modrinth'] body {
   grid-template-columns: var(--mr-left) minmax(0, 1fr);
   grid-template-rows: var(--mr-top) minmax(0, 1fr);
   background: var(--sidebar);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 .mr-titlebar {
   grid-column: 1 / -1;
@@ -414,7 +414,7 @@ html[data-layout='modrinth'] .help-go {
 }
 .mr-side-section h3 {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -460,7 +460,7 @@ html[data-layout='modrinth'] .help-go {
 }
 .mr-account-text small {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
 }
 .mr-steps {
   display: flex;
@@ -497,7 +497,7 @@ html[data-layout='modrinth'] .help-go {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-size: 0.7rem;
+  font-size: 0.78rem;
 }
 .mr-side-task-title {
   color: var(--text);
@@ -566,12 +566,12 @@ html[data-layout='modrinth'] .help-go {
   padding: 0 0.75rem 1rem;
 }
 .mr-settings-window .settings-group {
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 600;
   padding: 0.75rem 0.75rem 0.375rem;
 }
 .mr-settings-window .settings-item {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
   gap: 0.625rem;
   padding: 0.5rem 0.75rem;
@@ -635,7 +635,7 @@ html[data-layout='modrinth'] .help-go {
   background: var(--surface2);
   color: var(--text);
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   white-space: nowrap;
   transition: filter 0.12s, transform 0.08s;
 }
@@ -790,7 +790,7 @@ html[data-layout='modrinth'] .help-go {
   background: var(--surface2);
   color: var(--text2);
   font-weight: 600;
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   white-space: nowrap;
 }
 .mr-pill {
@@ -826,7 +826,7 @@ html[data-layout='modrinth'] .help-go {
   padding: 0 0.3rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   text-align: center;
 }
@@ -864,7 +864,7 @@ html[data-layout='modrinth'] .help-go {
   color: var(--accent);
 }
 .mr-tab-count {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   padding: 0 0.375rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
@@ -917,7 +917,7 @@ html[data-layout='modrinth'] .help-go {
   align-items: center;
   gap: 0.5rem;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.82rem;
 }
 
 /* ------------------------------------------------------------ home + library */
@@ -961,7 +961,7 @@ html[data-layout='modrinth'] .help-go {
   align-items: center;
   gap: 0.25rem;
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
 }
 .mr-groups {
   display: flex;
@@ -1016,18 +1016,18 @@ html[data-layout='modrinth'] .help-go {
 .mr-group-count {
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: 0.82rem;
 }
 .mr-group-drop {
   margin-left: auto;
   color: var(--accent);
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: 0.82rem;
 }
 .mr-group-empty {
   margin: 0 0 0.25rem 1.75rem;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.82rem;
 }
 .mr-inst-grid {
   display: grid;
@@ -1099,14 +1099,14 @@ html[data-layout='modrinth'] .help-go {
 }
 .mr-inst-text strong {
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mr-inst-text span {
   color: var(--text2);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1186,7 +1186,7 @@ html[data-layout='modrinth'] .help-go {
 }
 /* the shared tabs (worlds, logs, screenshots) inside this layout */
 .mr-inst-body > *:not(.mr-content) {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 
 /* content table */
@@ -1218,7 +1218,7 @@ html[data-layout='modrinth'] .mr-select {
   min-width: 9rem;
   background: transparent;
   border: 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 .mr-ct-filter-ico {
@@ -1267,6 +1267,7 @@ html[data-layout='modrinth'] .mr-select {
 .mr-table {
   display: flex;
   flex-direction: column;
+  container: mr-table / inline-size;
   border-radius: var(--mr-r-lg);
   border: 1px solid var(--surface2);
   overflow: hidden;
@@ -1357,6 +1358,11 @@ html[data-layout='modrinth'] .mr-select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.mr-td-text .mr-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .mr-kind {
   flex: none;
   color: var(--text-muted);
@@ -1364,7 +1370,7 @@ html[data-layout='modrinth'] .mr-select {
 .mr-td-text small,
 .mr-td-version small {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1389,6 +1395,17 @@ html[data-layout='modrinth'] .mr-select {
 }
 .mr-th .mr-td-actions {
   padding-right: 0.25rem;
+}
+/* a narrow list (small window, the column on the right still open): the name
+   keeps its room and the version goes away (its window still shows it) */
+@container mr-table (max-width: 44rem) {
+  .mr-tr {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  }
+  .mr-td-version,
+  .mr-th-version {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------ browse */
@@ -1416,7 +1433,7 @@ html[data-layout='modrinth'] .mr-select {
 }
 .mr-install-text small {
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
 }
 .mr-install-text strong {
   color: var(--text);
@@ -1708,7 +1725,7 @@ html[data-tone='light'] .mr-tag.loader-neoforge {
   align-items: center;
   padding: 0.125rem 0.25rem;
   border-radius: var(--mr-r-sm);
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   text-transform: capitalize;
 }
 .mr-check:hover {
@@ -1729,7 +1746,7 @@ html[data-layout='modrinth'] .popover {
   border: 1px solid var(--surface2);
   background: var(--surface);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 html[data-layout='modrinth'] .menu .menu-item {
   border-radius: var(--mr-r-sm);
@@ -1768,12 +1785,12 @@ html[data-layout='modrinth'] .btn {
 }
 html[data-layout='modrinth'] .btn-md {
   height: 2.25rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   padding: 0 0.875rem;
 }
 html[data-layout='modrinth'] .btn-sm {
   height: 1.875rem;
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   padding: 0 0.625rem;
 }
 html[data-layout='modrinth'] .btn-lg {
@@ -1797,7 +1814,7 @@ html[data-layout='modrinth'] .select {
 }
 html[data-layout='modrinth'] .input input,
 html[data-layout='modrinth'] .textarea {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 html[data-layout='modrinth'] .checkbox-box {
   border-radius: 0.3rem;
@@ -1805,7 +1822,7 @@ html[data-layout='modrinth'] .checkbox-box {
 html[data-layout='modrinth'] .modal {
   border-radius: var(--mr-r-xl);
   border: 1px solid var(--surface2);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 html[data-layout='modrinth'] .modal-head {
   padding: 1.1rem 1.25rem 0.75rem;
@@ -2236,7 +2253,7 @@ html[data-layout='modrinth'] .tabs .tab {
   height: 2.25rem;
   padding: 0 1rem;
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text2);
   border: 0;
@@ -2311,7 +2328,7 @@ html[data-layout='modrinth'] .dropbar {
   box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.45);
 }
 html[data-layout='modrinth'] .dropbar-label {
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   font-weight: 600;
   padding: 0 0.5rem;
 }
@@ -2321,7 +2338,7 @@ html[data-layout='modrinth'] .dropbar-target {
   border-radius: var(--mr-r-md);
   background: var(--surface2);
   border: 2px dashed transparent;
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -2360,7 +2377,7 @@ html[data-layout='modrinth'] .inst-image img {
   border-radius: 999px;
   background: var(--mr-tint);
   color: var(--accent);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: none;
   display: inline-block;
@@ -2441,11 +2458,11 @@ html[data-layout='modrinth'] .inst-image img {
   display: flex;
   align-items: center;
   gap: calc(0.4 * var(--su));
-  font-size: calc(0.8 * var(--su));
+  font-size: max(13.5px, calc(0.8 * var(--su)));
   font-weight: 600;
 }
 .mr-social-name small {
-  font-size: calc(0.7 * var(--su));
+  font-size: max(13.5px, calc(0.7 * var(--su)));
   color: var(--text2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2457,7 +2474,7 @@ html[data-layout='modrinth'] .inst-image img {
   border-radius: calc(0.25 * var(--su));
   background: #eb0400;
   color: #fff;
-  font-size: calc(0.6 * var(--su));
+  font-size: max(13px, calc(0.6 * var(--su)));
   font-weight: 700;
   font-style: normal;
   letter-spacing: 0.02em;
@@ -2493,7 +2510,7 @@ html[data-layout='modrinth'] .inst-image img {
 /* with the automatic loading off: they load when opened */
 .mr-social-hint {
   margin: calc(-0.35 * var(--su)) 0 calc(0.1 * var(--su));
-  font-size: calc(0.72 * var(--su));
+  font-size: max(13.5px, calc(0.72 * var(--su)));
   line-height: 1.4;
   color: var(--text2);
 }
@@ -2503,12 +2520,12 @@ html[data-layout='modrinth'] .inst-image img {
   justify-content: center;
   gap: calc(0.5 * var(--su));
   min-height: calc(2.25 * var(--su));
-  font-size: calc(0.72 * var(--su));
+  font-size: max(13.5px, calc(0.72 * var(--su)));
   color: var(--text2);
 }
 .mr-social-sub {
   margin: calc(0.25 * var(--su)) 0 0;
-  font-size: calc(0.7 * var(--su));
+  font-size: max(13.5px, calc(0.7 * var(--su)));
   font-weight: 600;
   color: var(--text2);
 }
@@ -2528,7 +2545,7 @@ html[data-layout='modrinth'] .inst-image img {
   border-radius: var(--mr-r-md);
   background: var(--surface2);
   color: var(--text);
-  font-size: calc(0.74 * var(--su));
+  font-size: max(13.5px, calc(0.74 * var(--su)));
   font-weight: 500;
   text-align: left;
 }
@@ -2584,7 +2601,7 @@ html[data-layout='modrinth'] .inst-image img {
   border-radius: calc(0.2 * var(--su));
   background: rgba(0, 0, 0, 0.8);
   color: #fff;
-  font-size: calc(0.55 * var(--su));
+  font-size: max(13px, calc(0.55 * var(--su)));
   font-weight: 600;
   font-style: normal;
 }
@@ -2599,12 +2616,12 @@ html[data-layout='modrinth'] .inst-image img {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: calc(0.7 * var(--su));
+  font-size: max(13.5px, calc(0.7 * var(--su)));
   font-weight: 600;
   line-height: 1.25;
 }
 .mr-social-clip-text small {
-  font-size: calc(0.62 * var(--su));
+  font-size: max(13.5px, calc(0.62 * var(--su)));
   color: var(--text2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2632,11 +2649,11 @@ html[data-layout='modrinth'] .inst-image img {
   top: calc(0.4 * var(--su));
 }
 .mr-social-live strong {
-  font-size: calc(0.74 * var(--su));
+  font-size: max(13.5px, calc(0.74 * var(--su)));
   font-weight: 600;
 }
 .mr-social-live small {
-  font-size: calc(0.65 * var(--su));
+  font-size: max(13.5px, calc(0.65 * var(--su)));
   color: var(--text2);
 }
 .mr-social-embed {
@@ -2681,7 +2698,7 @@ html[data-layout='modrinth'] .inst-image img {
   padding: calc(0.625 * var(--su));
   border-radius: var(--mr-r-md);
   background: var(--surface2);
-  font-size: calc(0.72 * var(--su));
+  font-size: max(13.5px, calc(0.72 * var(--su)));
   line-height: 1.4;
   color: var(--text);
 }
@@ -2689,7 +2706,7 @@ html[data-layout='modrinth'] .inst-image img {
   margin: 0;
 }
 .mr-social-limited small {
-  font-size: calc(0.64 * var(--su));
+  font-size: max(13.5px, calc(0.64 * var(--su)));
   color: var(--text2);
 }
 .mr-social-actions {
@@ -2706,7 +2723,7 @@ html[data-layout='modrinth'] .inst-image img {
   border-radius: var(--mr-r-md);
   background: var(--surface3);
   color: var(--text);
-  font-size: calc(0.7 * var(--su));
+  font-size: max(13.5px, calc(0.7 * var(--su)));
   font-weight: 600;
 }
 .mr-social-btn:hover {
@@ -2732,7 +2749,7 @@ html[data-layout='modrinth'] .inst-image img {
   min-height: calc(1.9 * var(--su));
   background: var(--surface3);
   color: var(--text);
-  font-size: calc(0.7 * var(--su));
+  font-size: max(13.5px, calc(0.7 * var(--su)));
   font-weight: 600;
 }
 .mr-social-signin:hover {
@@ -2767,7 +2784,7 @@ html[data-layout='modrinth'] .inst-image img {
   font-size: calc(0.85 * var(--su));
 }
 .mr-support-head span {
-  font-size: calc(0.7 * var(--su));
+  font-size: max(13.5px, calc(0.7 * var(--su)));
   color: var(--text2);
 }
 .mr-support-heart {
@@ -2797,7 +2814,7 @@ html[data-layout='modrinth'] .inst-image img {
 }
 .mr-support p {
   margin: 0;
-  font-size: calc(0.72 * var(--su));
+  font-size: max(13.5px, calc(0.72 * var(--su)));
   line-height: 1.45;
   color: var(--text);
 }
@@ -2810,7 +2827,7 @@ html[data-layout='modrinth'] .inst-image img {
   border-radius: var(--mr-r-md);
   background: var(--warm);
   color: #fff;
-  font-size: calc(0.8 * var(--su));
+  font-size: max(13.5px, calc(0.8 * var(--su)));
   font-weight: 800;
   transition: filter 0.15s ease, transform 0.15s ease;
 }
@@ -2819,7 +2836,7 @@ html[data-layout='modrinth'] .inst-image img {
   transform: translateY(-1px);
 }
 .mr-support small {
-  font-size: calc(0.62 * var(--su));
+  font-size: max(13.5px, calc(0.62 * var(--su)));
   color: var(--text2);
   text-align: center;
 }
@@ -2856,7 +2873,7 @@ html[data-layout='modrinth'] .inst-image img {
 
 /* ---- A window forced very narrow (a tile of a tiling window manager): the
    column on the right (account, channels) steps aside so the page keeps its room */
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   html[data-layout='modrinth'] .mr-sidebar {
     display: none;
   }
@@ -2924,7 +2941,7 @@ html[data-layout='modrinth'] .import-tile-icon {
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   font-weight: 700;
   display: inline-grid;
   place-items: center;

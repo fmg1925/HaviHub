@@ -24,6 +24,7 @@ const packupdate = require('./packupdate');
 const packwiz = require('./packwiz');
 const share = require('./sharepack');
 const { forgeSetupOf } = require('../prism/forgeinstall');
+const plainpack = require('./plainpack');
 
 const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' };
 
@@ -946,6 +947,54 @@ class Modpacks {
       task.progress(0.4, tr('Empaquetando…'));
       const files = await zip.collectFiles(game, '', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel === 'bin' || rel.startsWith('bin/') || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
       await zip.writeZip(dest, [...bin, ...files]);
+      return dest;
+    });
+  }
+
+  // For the official Minecraft Launcher alone (see plainpack.js): the game
+  // folder under game/, the loader, and scripts that add the profile.
+  async exportPlainZip(id, dest, { choice, name, memoryMb, texts } = {}) {
+    const inst = await this.instances.get(id);
+    const game = gameDirOf(inst.root);
+    const out = share.excluder(share.normalizeChoice(choice) || share.legacyChoice(false));
+    const loader = inst.loader || { id: 'vanilla' };
+    const label = loader.name || loader.id;
+    return this.tasks.run(tr('Exportando {name} ({format})', { name: inst.name, format: 'Minecraft' }), { kind: 'export', instanceId: id }, async (task) => {
+      let versionJson = null;
+      let installer = null;
+      if (loader.id === 'fabric' || loader.id === 'quilt') {
+        task.progress(0.1, tr('Preparando el cargador…'));
+        try {
+          const [bin] = await share.technicBin({ mcVersion: inst.mcVersion, loader }, { http });
+          versionJson = JSON.parse(bin.buffer.toString('utf8'));
+        } catch (e) {
+          if (e.code === 'CANCELLED') throw e;
+          throw new UserError('No se pudo descargar lo que necesita {loader}. Revisa tu conexión e inténtalo de nuevo.', { loader: label });
+        }
+      } else if (loader.id === 'forge' || loader.id === 'neoforge') {
+        task.progress(0.1, tr('Preparando el cargador…'));
+        const ctx = this.ctxProvider();
+        const setup = await forgeSetupOf(inst.root, ctx && ctx.dataDir).catch(() => null);
+        const local = setup && setup.installer && /installer\.jar$/i.test(setup.installer) && (await exists(setup.installer)) ? setup.installer : '';
+        if (local) installer = await fsp.readFile(local);
+        else {
+          for (const url of plainpack.installerUrls(loader, inst.mcVersion)) {
+            try {
+              installer = await http.getBuffer(url);
+              break;
+            } catch (e) {
+              if (e.code === 'CANCELLED') throw e;
+            }
+          }
+          if (!installer) throw new UserError('No se pudo descargar lo que necesita {loader}. Revisa tu conexión e inténtalo de nuevo.', { loader: label });
+        }
+      } else if (loader.id && loader.id !== 'vanilla') {
+        throw new UserError('El launcher de Minecraft no puede abrir perfiles con {loader}.', { loader: label });
+      }
+      task.progress(0.4, tr('Empaquetando…'));
+      const own = plainpack.launcherFiles({ name: name || inst.name, mcVersion: inst.mcVersion, loader, memoryMb, versionJson, installer, texts: texts || {} });
+      const files = await zip.collectFiles(game, 'game/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled') || rel.endsWith('.part'), game);
+      await zip.writeZip(dest, [...own.files, ...files]);
       return dest;
     });
   }

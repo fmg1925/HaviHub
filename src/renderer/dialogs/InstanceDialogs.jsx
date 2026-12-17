@@ -12,7 +12,7 @@ import { compatIssue, cmpVersion } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import CreateInstanceDialog from './CreateInstanceDialog.jsx';
 import { useLanShare } from './LanDialogs.jsx';
-import { SHARE_LAUNCHERS, LauncherPicker, ShareChoice, startChoice, choiceForExport } from './ShareParts.jsx';
+import { SHARE_LAUNCHERS, LauncherPicker, ShareChoice, startChoice, choiceForExport, plainTexts } from './ShareParts.jsx';
 
 export function CloneDialog({ instance, onResolve }) {
   const app = useApp();
@@ -224,7 +224,7 @@ export function ShareDialog({ instance, onResolve }) {
       const opts =
         tab === 'server'
           ? { format: 'server', mods: [...serverMods] }
-          : { launcher, name, version, author, summary, choice: choiceForExport(choice, contents, launcher), personalSettings: sharePersonal ? 'keep' : 'drop' };
+          : { launcher, name, version, author, summary, choice: choiceForExport(choice, contents, launcher), personalSettings: sharePersonal ? 'keep' : 'drop', ...(launcher === 'minecraft' ? { texts: plainTexts(instance.loader && instance.loader.id) } : {}) };
       const dest = await call('instances.export', instance.id, opts);
       if (dest) {
         app.toast(t('Exportado en {p}', { p: dest }), { type: 'success' });
@@ -263,7 +263,7 @@ export function ShareDialog({ instance, onResolve }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'launcher', label: t('Otro launcher'), icon: 'shareBox', title: t('Un archivo que se abre en CurseForge, Modrinth, Prism, ATLauncher, FTB o Technic') },
+            { value: 'launcher', label: t('Otro launcher'), icon: 'shareBox', title: t('Un archivo que se abre en CurseForge, Modrinth, Prism, ATLauncher, FTB, Technic o el launcher de Minecraft') },
             { value: 'server', label: t('Servidor'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
             { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro equipo de tu red, con un código') },
           ]}

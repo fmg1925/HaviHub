@@ -1,0 +1,72 @@
+// The worlds opened to LAN nearby (../lanworlds.js), heard while someone
+// looks at them (Servidores → En tu red) or while a game started here is
+// open (to say its world again on Radmin VPN, Hamachi and ZeroTier).
+const { LanWorlds } = require('../lanworlds');
+const state = require('./state');
+const { emit } = require('./events');
+
+let worlds = null;
+let watchers = 0;
+const games = new Set();
+let netTimer = null;
+
+// Ajustes → Privacidad: a world opened here, said on the virtual networks too
+const repeatOn = () => !state.config || state.config.get().lanRepeat !== false;
+
+function make() {
+  // the tests play a friend's world from this same computer: it is told by its name
+  const peer = process.env.HAVIHUB_TEST_LAN_PEER;
+  const isOwn = peer ? (address, motd, mine) => mine && !motd.includes(peer) : null;
+  if (!worlds) worlds = new LanWorlds({ onChange: (list) => emit('lanworlds:changed', list), repeat: repeatOn, isOwn });
+  return worlds;
+}
+
+function ensure() {
+  make();
+  if (watchers > 0 || games.size) {
+    worlds.start();
+    // a VPN turned on or off while listening
+    if (!netTimer) {
+      netTimer = setInterval(() => worlds && worlds.refresh(), 15000);
+      netTimer.unref?.();
+    }
+  } else {
+    worlds.stop();
+    clearInterval(netTimer);
+    netTimer = null;
+  }
+}
+
+function watch() {
+  watchers++;
+  ensure();
+  return list();
+}
+function unwatch() {
+  watchers = Math.max(0, watchers - 1);
+  ensure();
+}
+function list() {
+  return worlds ? worlds.list() : [];
+}
+
+// from events.emit('instance:running', …)
+function onRunning(payload) {
+  if (!payload || !payload.id) return;
+  if (payload.running) games.add(payload.id);
+  else games.delete(payload.id);
+  ensure();
+}
+
+// where friends reach a world of this computer, network by network
+function reachAt(port) {
+  return make().reachAt(port);
+}
+
+function shutdown() {
+  watchers = 0;
+  games.clear();
+  ensure();
+}
+
+module.exports = { watch, unwatch, list, onRunning, reachAt, shutdown };

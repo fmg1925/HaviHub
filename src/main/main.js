@@ -135,12 +135,15 @@ if (!app.requestSingleInstanceLock()) {
       setTimeout(() => state.engine.check({ force: true }), 2500);
       setInterval(() => state.engine.check(), 6 * 3600 * 1000).unref();
     }
+    // Discord: where a friend's "Unirse" reaches this computer (discord-presence.js)
+    setTimeout(() => require('./app/discord-presence').start(), 6000).unref?.();
   });
   app.on('before-quit', () => {
     state.quitting = true;
     require('./app/discord-presence').shutdown();
     require('./app/lan').stopShare().catch(() => {});
     require('./app/lan').stopListening();
+    require('./app/lanworlds').shutdown();
   });
   app.on('window-all-closed', () => {
     if (sleep.isAsleep() || BrowserWindow.getAllWindows().length) return; // put away in the tray, not closed
