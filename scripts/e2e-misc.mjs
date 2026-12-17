@@ -86,7 +86,7 @@ try {
   await page.locator('.top-tab', { hasText: 'Servidores' }).click();
   await page.waitForSelector('.page.servers .srv-row.known');
   const tabs = await page.locator('.page.servers .browse-top .tab').allInnerTexts();
-  check('two tabs: Descubrir and Mis servidores', tabs.map((x) => x.trim()).join('|') === 'Descubrir|Mis servidores', tabs.join(' | '));
+  check('three tabs: Descubrir, Mis servidores and En tu red', tabs.map((x) => x.trim()).join('|') === 'Descubrir|Mis servidores|En tu red', tabs.join(' | '));
   const all = await page.locator('.srv-row.known').count();
   const names = await page.locator('.srv-row .srv-title').allTextContents();
   check('the well-known servers are in the list', all >= 28 && ['Hypixel', 'CubeCraft Games', 'UniversoCraft', 'LibreCraft'].some((n) => names.includes(n)) && ['CubeCraft Games', 'UniversoCraft', 'LibreCraft'].every((n) => names.includes(n)), `${all} servers`);

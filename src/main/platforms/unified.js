@@ -101,6 +101,9 @@ function loadersFor(instance) {
   const l = instance && instance.loader ? instance.loader.id : null;
   if (!l) return [];
   if (l === 'quilt') return ['quilt', 'fabric'];
+  // Legacy Fabric runs Fabric mods made for the old versions; Cleanroom, Forge's of 1.12.2
+  if (l === 'legacy-fabric') return ['legacy-fabric', 'fabric'];
+  if (l === 'cleanroom') return ['forge'];
   if (l === 'neoforge' && instance.mcVersion === '1.20.1') return ['neoforge', 'forge'];
   return [l];
 }

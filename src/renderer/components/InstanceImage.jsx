@@ -43,7 +43,7 @@ export default function InstanceImage({ instance, size, res, className = '', fit
   );
 }
 
-const LOADER_ICONS = { fabric: 'feather', quilt: 'quilt', forge: 'anvil', neoforge: 'fox', liteloader: 'zap' };
+const LOADER_ICONS = { fabric: 'feather', quilt: 'quilt', forge: 'anvil', neoforge: 'fox', liteloader: 'zap', 'legacy-fabric': 'feather', cleanroom: 'anvil' };
 
 export function LoaderIcon({ loader, size = 18 }) {
   const id = loader ? loader.id || loader : 'vanilla';

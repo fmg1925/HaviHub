@@ -36,6 +36,9 @@ const LOADERS = [
   { id: 'quilt', label: 'Quilt' },
   { id: 'forge', label: 'Forge' },
   { id: 'neoforge', label: 'NeoForge' },
+  // only for the versions they run on (1.13.2 and older)
+  { id: 'legacy-fabric', label: 'Legacy Fabric', old: true },
+  { id: 'cleanroom', label: 'Cleanroom', old: true },
 ];
 
 // preset: { mc, loader } to start with (e.g. a profile that can use a mod)
@@ -125,6 +128,9 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
     return versions.filter((v) => vfilter === 'all' || kindOf(v) === vfilter).filter((v) => !vsearch || v.version.toLowerCase().includes(vsearch.toLowerCase()));
   }, [versions, vfilter, vsearch]);
 
+  // on the old versions, the loaders they have (the newer ones don't run there)
+  const oldOnes = available.some((id) => LOADERS.some((l) => l.old && l.id === id));
+  const shownLoaders = LOADERS.filter((l) => (l.old ? available.includes(l.id) || loader === l.id : !oldOnes || available.includes(l.id)));
   const finalName = name.trim() || (mc ? `${loader === 'vanilla' ? '' : LOADERS.find((l) => l.id === loader).label + ' '}${mc}` : '');
   const groupOptions = [{ value: '', label: t('Sin grupo') }, ...app.groups.map((g) => ({ value: g, label: g })), { value: '__new', label: t('+ Nuevo grupo…') }];
 
@@ -234,14 +240,20 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
             </p>
           ) : null}
           <span className="label">{t('Cargador de mods')}</span>
-          <div className="loader-picker">
-            {LOADERS.map((l) => (
+          <div className="loader-picker" style={oldOnes ? { gridTemplateColumns: `repeat(${shownLoaders.length}, 1fr)` } : undefined}>
+            {shownLoaders.map((l) => (
               <button key={l.id} className={`loader-opt ${loader === l.id ? 'active' : ''}`} disabled={!available.includes(l.id)} onClick={() => setLoader(l.id)} title={!available.includes(l.id) ? t('No disponible para {v}', { v: mc }) : ''}>
                 <LoaderIcon loader={l.id} size={22} />
                 {l.label}
               </button>
             ))}
           </div>
+          {loader === 'cleanroom' ? (
+            <p className="version-note test">
+              <Icon name="alert" size={16} />
+              {t('Cleanroom está en alpha: usa los mods de Forge 1.12.2 y Java 25, que se instala solo al jugar.')}
+            </p>
+          ) : null}
           {loader !== 'vanilla' ? (
             <div className="row">
               <span className="label">{t('Versión del cargador')}</span>

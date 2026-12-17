@@ -11,11 +11,21 @@ function loaderOf(instance) {
   return instance && instance.loader ? instance.loader.id || instance.loader : '';
 }
 
+// the loaders a search for mods of this loader asks for: Quilt runs Fabric's
+// mods, Legacy Fabric the Fabric mods made for the old versions, Cleanroom
+// Forge's of 1.12.2
+function loadersRun(l) {
+  if (l === 'quilt') return ['quilt', 'fabric'];
+  if (l === 'legacy-fabric') return ['legacy-fabric', 'fabric'];
+  if (l === 'cleanroom') return ['forge'];
+  return l ? [l] : [];
+}
+
 // loaders whose mods run on this instance
 function modLoadersFor(instance) {
   const l = loaderOf(instance);
   if (!l) return [];
-  if (l === 'quilt') return ['quilt', 'fabric'];
+  if (l === 'quilt' || l === 'legacy-fabric' || l === 'cleanroom') return loadersRun(l);
   if (l === 'neoforge' && instance.mcVersion === '1.20.1') return ['neoforge', 'forge'];
   return [l];
 }
@@ -90,4 +100,4 @@ function compatIssue(hit, instance, type) {
 // kind (folder) -> type
 const TYPE_OF_KIND = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack', worlds: 'world' };
 
-module.exports = { loaderOf, modLoadersFor, typesFor, typeAllowed, searchFiltersFor, versionCompatible, compatIssue, cmpVersion, TYPE_OF_KIND };
+module.exports = { loaderOf, loadersRun, modLoadersFor, typesFor, typeAllowed, searchFiltersFor, versionCompatible, compatIssue, cmpVersion, TYPE_OF_KIND };

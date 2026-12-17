@@ -281,6 +281,14 @@ function mrpackBytes(p, filename = '') {
   return makeStoredZip({ 'modrinth.index.json': JSON.stringify(index), 'overrides/config/sample.json5': '{ enabled: true }', 'overrides/options.txt': 'renderDistance:12\n' });
 }
 
+// Cleanroom's profile zip for a release: its Forge and LWJGL 3 components and
+// the empty jars that stand in for the old libraries
+function cleanroomZip(v) {
+  const forge = { formatVersion: 1, uid: 'net.minecraftforge', name: 'Cleanroom', version: v, mainClass: 'top.outlands.foundation.boot.Foundation', compatibleJavaMajors: [25], requires: [{ uid: 'net.minecraft', equals: '1.12.2' }, { uid: 'org.lwjgl', equals: '3.4.3' }], libraries: [{ name: 'org.lwjgl.lwjgl:lwjgl:999999.0-empty', 'MMC-hint': 'local' }] };
+  const pack = { formatVersion: 1, components: [{ uid: 'net.minecraft', version: '1.12.2', important: true }, { uid: 'org.lwjgl', version: '3.4.3' }, { uid: 'net.minecraftforge', version: v }] };
+  return makeStoredZip({ 'instance.cfg': `InstanceType=OneSix\nname=Cleanroom ${v}\n`, 'mmc-pack.json': JSON.stringify(pack), 'patches/net.minecraftforge.json': JSON.stringify(forge), 'patches/org.lwjgl.json': JSON.stringify({ formatVersion: 1, uid: 'org.lwjgl', name: 'LWJGL 3', version: '3.4.3', libraries: [] }), 'libraries/lwjgl-999999.0-empty.jar': 'PK' });
+}
+
 // A packwiz modpack (platforms/packwiz.js) at raw.githubusercontent.com/havi-test/pw-pack/main/.
 // HAVIHUB_MOCK_PACKWIZ_V2=file: once that file exists, the pack is at its
 // second version (Iris instead of Lithium, a newer Fabric API, its config changed).
@@ -684,6 +692,33 @@ async function mockFetch(input, init = {}) {
     const f = path.join(META_DIR, `${uid}.json`);
     if (fs.existsSync(f)) return bin(fs.readFileSync(f), 'application/json');
     return json({}, 404);
+  }
+  // Legacy Fabric's and Cleanroom's lists, and what each one puts into a profile
+  if (u.host === 'meta.legacyfabric.net') {
+    if (u.pathname === '/v2/versions/game') return json(['1.13.2', '1.12.2', '1.8.9', '1.7.10'].map((version) => ({ version, stable: true })));
+    if (u.pathname === '/v2/versions/loader') return json([{ separator: '.', build: 1, maven: 'net.fabricmc:fabric-loader:0.20.1', version: '0.20.1', stable: true }, { separator: '.', build: 0, maven: 'net.fabricmc:fabric-loader:0.20.0', version: '0.20.0', stable: false }]);
+    const m = /^\/v2\/versions\/loader\/([^/]+)\/([^/]+)\/profile\/json$/.exec(u.pathname);
+    if (m) {
+      return json({
+        id: `fabric-loader-${m[2]}-${m[1]}`,
+        inheritsFrom: m[1],
+        type: 'release',
+        mainClass: 'net.fabricmc.loader.impl.launch.knot.KnotClient',
+        libraries: [
+          { name: `net.legacyfabric:intermediary:${m[1]}`, url: 'https://maven.legacyfabric.net/' },
+          { name: `net.fabricmc:fabric-loader:${m[2]}`, url: 'https://maven.fabricmc.net/' },
+          { name: 'org.lwjgl.lwjgl:lwjgl:2.9.4+legacyfabric.18', url: 'https://maven.legacyfabric.net/' },
+        ],
+      });
+    }
+    return json({}, 404);
+  }
+  if (u.host === 'download.cleanroommc.com') {
+    const link = (v) => `<a href="https://github.com/CleanroomMC/Cleanroom/releases/download/${v}/cleanroom-${v}.zip">${v}</a>`;
+    return new Response(`<html><body>${['0.7.21-alpha', '0.7.20-alpha'].map(link).join('')}</body></html>`, { status: 200, headers: { 'content-type': 'text/html' } });
+  }
+  if (u.host === 'github.com' && /^\/CleanroomMC\/Cleanroom\/releases\/download\/[^/]+\/cleanroom-[^/]+\.zip$/.test(u.pathname)) {
+    return bin(cleanroomZip(decodeURIComponent(u.pathname.split('/')[5])), 'application/zip');
   }
   if (u.host === 'raw.githubusercontent.com' && u.pathname.startsWith('/havi-test/pw-pack/main/')) {
     const text = packwizFiles()[u.pathname.slice('/havi-test/pw-pack/main/'.length)];

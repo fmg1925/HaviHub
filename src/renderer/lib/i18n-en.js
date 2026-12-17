@@ -3025,5 +3025,10 @@ export default {
  "Unirse a la partida de tu amigo": "Join your friend's game",
  "Unirse a {name}": "Join {name}",
  "Ver direcciones": "See addresses",
- "{name} quiere unirse a tu partida": "{name} wants to join your game"
+ "{name} quiere unirse a tu partida": "{name} wants to join your game",
+ "Cleanroom está en alpha: usa los mods de Forge 1.12.2 y Java 25, que se instala solo al jugar.": "Cleanroom is in alpha: it uses Forge 1.12.2 mods and Java 25, which installs itself when you play.",
+ "Cleanroom solo funciona en Minecraft {mc}.": "Cleanroom only works on Minecraft {mc}.",
+ "La descarga de Cleanroom no es la esperada. Inténtalo de nuevo en un rato.": "The Cleanroom download isn't what was expected. Try again in a while.",
+ "Legacy Fabric no funciona en Minecraft {mc}.": "Legacy Fabric doesn't work on Minecraft {mc}.",
+ "Legacy Fabric no respondió bien. Inténtalo de nuevo en un rato.": "Legacy Fabric didn't answer properly. Try again in a while."
 };

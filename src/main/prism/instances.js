@@ -13,6 +13,13 @@ const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/
 const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
 const { DEFAULTS: APP_DEFAULTS } = require('../appconfig');
+const oldLoaders = require('../platforms/oldloaders');
+const { isCleanroom } = oldLoaders;
+
+const OLD_LOADERS = new Set(['legacy-fabric', 'cleanroom']);
+let oldLoaderSource = null;
+// Legacy Fabric and Cleanroom go into the profile as its own components
+const oldInstaller = () => (oldLoaderSource = oldLoaderSource || new oldLoaders.OldLoaders(null));
 
 const ICON_EXTS = ['png', 'svg', 'jpg', 'jpeg', 'webp', 'gif', 'ico'];
 // instance.cfg key with the recipe of a generated icon ("background/symbol")
@@ -49,15 +56,18 @@ async function readPack(instanceRoot) {
   const pack = await readJson(path.join(instanceRoot, 'mmc-pack.json'), null);
   const components = (pack && Array.isArray(pack.components) ? pack.components : []).filter((c) => !c.disabled);
   const mc = components.find((c) => c.uid === 'net.minecraft');
+  const mcVersion = mc ? mc.version || mc.cachedVersion || '' : '';
   let loader = null;
   for (const c of components) {
     if (LOADERS[c.uid]) {
       loader = { ...LOADERS[c.uid], uid: c.uid, version: c.version || c.cachedVersion || '' };
+      // Cleanroom comes as a Forge of its own
+      if (isCleanroom(c, mcVersion)) Object.assign(loader, { id: 'cleanroom', name: 'Cleanroom' });
       break;
     }
   }
   return {
-    mcVersion: mc ? mc.version || mc.cachedVersion || '' : '',
+    mcVersion,
     loader,
     components,
   };
@@ -374,6 +384,7 @@ class Instances {
     const file = path.join(root, 'mmc-pack.json');
     const pack = (await readJson(file, null)) || { formatVersion: 1, components: [] };
     let comps = Array.isArray(pack.components) ? pack.components : [];
+    const mcBefore = (comps.find((c) => c.uid === 'net.minecraft') || {}).version || '';
     const mcChanged = mcVersion && !comps.some((c) => c.uid === 'net.minecraft' && c.version === mcVersion);
     if (mcVersion) {
       const mc = comps.find((c) => c.uid === 'net.minecraft');
@@ -383,10 +394,28 @@ class Instances {
         delete mc.cachedRequires;
       } else comps.unshift({ uid: 'net.minecraft', version: mcVersion, important: true });
     }
+    const mcNow = (comps.find((c) => c.uid === 'net.minecraft') || {}).version || '';
+    // another Minecraft, same loader: Legacy Fabric's mappings are per version
+    // (made again for the new one), Cleanroom is for 1.12.2 alone
+    if (loader === undefined && mcChanged) {
+      const lf = comps.find((c) => c.uid === oldLoaders.LF_UID);
+      const cr = comps.find((c) => isCleanroom(c, mcBefore));
+      if (cr) throw new UserError('Cleanroom solo funciona en Minecraft {mc}.', { mc: oldLoaders.CR_MC });
+      if (lf) {
+        const fresh = await oldInstaller().install(root, 'legacy-fabric', mcNow, lf.version);
+        comps = comps.map((c) => (c.uid === oldLoaders.LF_UID ? fresh[0] : c));
+      }
+    }
     if (loader !== undefined) {
-      // remove existing loaders and dependency-only components that depend on the MC version
+      // remove existing loaders (with the files Legacy Fabric or Cleanroom put
+      // in) and dependency-only components that depend on the MC version
+      comps = await oldLoaders.removeFrom(root, comps, mcBefore);
       comps = comps.filter((c) => !LOADERS[c.uid]);
-      if (loader && loader !== 'vanilla') {
+      if (OLD_LOADERS.has(loader)) {
+        // Cleanroom brings its own LWJGL (3)
+        if (loader === 'cleanroom') comps = comps.filter((c) => c.uid !== 'org.lwjgl');
+        comps.push(...(await oldInstaller().install(root, loader, mcNow, loaderVersion)));
+      } else if (loader && loader !== 'vanilla') {
         const uid = LOADER_UIDS[loader];
         if (!uid) throw new Error(`Loader desconocido: ${loader}`);
         comps.push({ uid, version: loaderVersion });
@@ -426,7 +455,8 @@ class Instances {
     await cfg.save();
 
     const components = [{ uid: 'net.minecraft', version: mcVersion, important: true }];
-    if (loader && loader !== 'vanilla') {
+    if (OLD_LOADERS.has(loader)) components.push(...(await oldInstaller().install(root, loader, mcVersion, loaderVersion)));
+    else if (loader && loader !== 'vanilla') {
       const uid = LOADER_UIDS[loader];
       if (!uid) throw new Error(`Loader desconocido: ${loader}`);
       components.push({ uid, version: loaderVersion });

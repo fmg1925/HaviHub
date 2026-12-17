@@ -17,6 +17,8 @@ import GameOptions from './GameOptions.jsx';
 import VersionChangeDialog from './VersionChangeDialog.jsx';
 import { OverrideBlock, JavaFields, EnvFields, settingsHelpers } from '../components/LaunchSettings.jsx';
 
+const OLD_LOADERS = { 'legacy-fabric': 'Legacy Fabric', cleanroom: 'Cleanroom' };
+
 const truthy = (v) => v === true || v === 'true';
 
 const SECTIONS = [
@@ -181,6 +183,8 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const [loaderVersion, setLoaderVersion] = useState(instance.loader ? instance.loader.version : '');
   const [versions, setVersions] = useState([]);
   const [loaderVersions, setLoaderVersions] = useState([]);
+  // Legacy Fabric and Cleanroom: only for the old versions they run on
+  const [oldLoaders, setOldLoaders] = useState([]);
   // the game's own options (options.txt): read when first opened, written on Guardar
   const [gameData, setGameData] = useState(null);
   const [gamePatch, setGamePatch] = useState({});
@@ -204,6 +208,17 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
     if (section !== 'version' || versions.length) return;
     call('meta.minecraft').then((v) => setVersions(v.filter((x) => x.type === 'release' || x.version === instance.mcVersion))).catch(() => {});
   }, [section]);
+
+  useEffect(() => {
+    if (section !== 'version' || !mc) return undefined;
+    let alive = true;
+    call('meta.loadersFor', mc)
+      .then((l) => alive && setOldLoaders(l.filter((id) => OLD_LOADERS[id])))
+      .catch(() => alive && setOldLoaders([]));
+    return () => {
+      alive = false;
+    };
+  }, [section, mc]);
 
   useEffect(() => {
     if (section !== 'version' || loader === 'vanilla') return;
@@ -316,10 +331,10 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 </Field>
                 <Field label={t('Cargador de mods')}>
                   <div className="loader-picker small">
-                    {['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'].map((l) => (
+                    {['vanilla', 'fabric', 'quilt', 'forge', 'neoforge', ...Object.keys(OLD_LOADERS).filter((l) => oldLoaders.includes(l) || loader === l)].map((l) => (
                       <button key={l} className={`loader-opt ${loader === l ? 'active' : ''}`} onClick={() => setLoader(l)}>
                         <LoaderIcon loader={l} size={18} />
-                        {l === 'vanilla' ? 'Vanilla' : l === 'neoforge' ? 'NeoForge' : l[0].toUpperCase() + l.slice(1)}
+                        {l === 'vanilla' ? 'Vanilla' : l === 'neoforge' ? 'NeoForge' : OLD_LOADERS[l] || l[0].toUpperCase() + l.slice(1)}
                       </button>
                     ))}
                   </div>

@@ -23,7 +23,7 @@ import { loaderText } from './MrHome.jsx';
 import { SafeImg } from '../lib/images.jsx';
 
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'];
-const LOADER_NAME = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' };
+const LOADER_NAME = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', 'legacy-fabric': 'Legacy Fabric', cleanroom: 'Cleanroom' };
 
 function FilterSection({ title, children, open: initial = true }) {
   const [open, setOpen] = useState(initial);
@@ -437,7 +437,7 @@ export default function MrBrowse() {
         {usesLoader ? (
           <FilterSection title={t('Cargador')}>
             <div className="mr-filter-list">
-              {LOADERS.map((l) => (
+              {[...LOADERS, ...(['legacy-fabric', 'cleanroom'].includes(profileLoader) ? [profileLoader] : [])].map((l) => (
                 <label key={l} className="mr-check">
                   <Checkbox checked={loader === l} onChange={(on) => setLoader(on ? l : '')} label={instance && l === profileLoader ? <ProfileMark text={LOADER_NAME[l]} hint={t('el del perfil')} /> : LOADER_NAME[l]} />
                 </label>

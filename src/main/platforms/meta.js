@@ -3,6 +3,7 @@
 const path = require('node:path');
 const http = require('../util/http');
 const { readJson, writeJson } = require('../util/fsx');
+const { OldLoaders } = require('./oldloaders');
 
 const DEFAULT_META = 'https://meta.prismlauncher.org/v1/';
 
@@ -11,6 +12,8 @@ class Meta {
     this.cacheDir = path.join(cacheDir, 'meta');
     this.metaUrlProvider = metaUrlProvider || (() => DEFAULT_META);
     this.mem = new Map();
+    // Legacy Fabric and Cleanroom: not in the engine's metadata
+    this.old = new OldLoaders(cacheDir);
   }
 
   async index(uid) {
@@ -37,6 +40,7 @@ class Meta {
   }
 
   async loaderVersions(loader, mcVersion) {
+    if (loader === 'legacy-fabric' || loader === 'cleanroom') return this.old.versions(loader, mcVersion);
     const uid = {
       fabric: 'net.fabricmc.fabric-loader',
       quilt: 'org.quiltmc.quilt-loader',
@@ -69,6 +73,8 @@ class Meta {
         /* offline */
       }
     }
+    // after the usual ones
+    out.push(...(await this.old.loadersFor(mcVersion).catch(() => [])));
     return out;
   }
 }

@@ -21,7 +21,7 @@ function projectUrl(type, slug) {
 }
 
 // Search hits list the loaders among their categories
-const LOADER_TAGS = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloader', 'modloader', 'rift', 'iris', 'optifine', 'canvas', 'vanilla']);
+const LOADER_TAGS = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'legacy-fabric', 'liteloader', 'modloader', 'rift', 'iris', 'optifine', 'canvas', 'vanilla']);
 
 function normalizeHit(h, typeHint) {
   let type = TYPE_MAP[h.project_type] || typeHint || 'mod';

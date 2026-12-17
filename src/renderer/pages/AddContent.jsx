@@ -18,10 +18,10 @@ import { compatText } from '../lib/compatText.js';
 import { SafeImg } from '../lib/images.jsx';
 
 const SUB_OF = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'worlds' };
-const LOADER_NAMES = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', liteloader: 'LiteLoader', iris: 'Iris', optifine: 'OptiFine', canvas: 'Canvas', vanilla: 'Vanilla' };
+const LOADER_NAMES = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', 'legacy-fabric': 'Legacy Fabric', cleanroom: 'Cleanroom', liteloader: 'LiteLoader', iris: 'Iris', optifine: 'OptiFine', canvas: 'Canvas', vanilla: 'Vanilla' };
 const loaderName = (l) => LOADER_NAMES[l] || (l ? l.charAt(0).toUpperCase() + l.slice(1) : '');
 // which "loaders" make sense for each kind of content
-const KIND_LOADERS = { mod: new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloader', 'modloader', 'rift']), shader: new Set(['iris', 'optifine', 'canvas', 'vanilla']) };
+const KIND_LOADERS = { mod: new Set(['fabric', 'forge', 'neoforge', 'quilt', 'legacy-fabric', 'liteloader', 'modloader', 'rift']), shader: new Set(['iris', 'optifine', 'canvas', 'vanilla']) };
 const isRelease = (v) => /^\d+(\.\d+)+$/.test(v);
 
 // "26.2 + 4": the profile's version when the project has it, otherwise its newest
@@ -377,7 +377,7 @@ export default function AddContent({ instance }) {
                 onChange={setLoader}
                 options={[
                   { value: '', label: t('Cualquiera') },
-                  ...['fabric', 'quilt', 'forge', 'neoforge'].map((l) => ({ value: l, label: loaderName(l), hint: l === profileLoader ? t('el del perfil') : undefined })),
+                  ...['fabric', 'quilt', 'forge', 'neoforge', ...(['legacy-fabric', 'cleanroom'].includes(profileLoader) ? [profileLoader] : [])].map((l) => ({ value: l, label: loaderName(l), hint: l === profileLoader ? t('el del perfil') : undefined })),
                 ]}
               />
             </div>

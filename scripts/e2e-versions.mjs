@@ -77,6 +77,40 @@ async function run(layout) {
     check(`${layout}: an old version only offers Vanilla`, loaders.filter((l) => l.on).map((l) => l.t).join() === 'Vanilla', JSON.stringify(loaders));
     await page.screenshot({ path: path.join(out, `${layout}-old.png`) });
 
+    // 1.12.2 and 1.8.9: Legacy Fabric and Cleanroom (only there), next to what runs there
+    await page.locator('.modal input[placeholder="Buscar versión…"]').first().fill('');
+    await pill('Estables');
+    await pick('1.12.2');
+    await page.waitForTimeout(800);
+    const shown = async () => page.evaluate(() => [...document.querySelectorAll('.loader-opt')].map((b) => (b.disabled ? '-' : '') + b.textContent.trim()).join());
+    let opts = await shown();
+    check(`${layout}: 1.12.2 offers Vanilla, Forge, Legacy Fabric and Cleanroom`, opts === 'Vanilla,Forge,Legacy Fabric,Cleanroom', opts);
+    const oneRow = async () =>
+      page.evaluate(() => {
+        const b = [...document.querySelectorAll('.loader-opt')].map((x) => x.getBoundingClientRect());
+        const p = document.querySelector('.loader-picker').getBoundingClientRect();
+        return b.every((r) => Math.abs(r.top - b[0].top) < 2 && r.left >= p.left - 1 && r.right <= p.right + 1);
+      });
+    check(`${layout}: those loaders fill one row`, await oneRow());
+    await page.locator('.loader-opt', { hasText: 'Cleanroom' }).click();
+    await page.waitForTimeout(900);
+    const crNote = await page.locator('.version-note').textContent().catch(() => '');
+    check(`${layout}: Cleanroom says it is alpha and uses Java 25`, /alpha/.test(crNote) && /Java 25/.test(crNote), crNote);
+    const crVer = await page.locator('.loader-version-select').textContent();
+    check(`${layout}: Cleanroom's newest version picked`, crVer.includes('0.7.21-alpha'), crVer);
+    await page.screenshot({ path: path.join(out, `${layout}-cleanroom.png`) });
+    await page.locator('.loader-opt', { hasText: 'Legacy Fabric' }).click();
+    await page.waitForTimeout(900);
+    const lfVer = await page.locator('.loader-version-select').textContent();
+    check(`${layout}: Legacy Fabric's stable version picked`, lfVer.includes('0.20.1'), lfVer);
+    await pick('1.8.9');
+    await page.waitForTimeout(800);
+    opts = await shown();
+    check(`${layout}: 1.8.9 offers Legacy Fabric, not Cleanroom`, opts.includes('Legacy Fabric') && !opts.includes('Cleanroom'), opts);
+    await pick('1.20.1');
+    await page.waitForTimeout(800);
+    opts = await shown();
+    check(`${layout}: a new version doesn't show them`, !/Legacy Fabric|Cleanroom/.test(opts) && opts.split(',').length === 5, opts);
     await page.locator('.modal input[placeholder="Buscar versión…"]').first().fill('');
     await pill('Snapshots');
     await page.waitForTimeout(200);
@@ -128,6 +162,19 @@ async function run(layout) {
       if (w === 820) await page.screenshot({ path: path.join(out, `${layout}-all-820.png`) });
     }
     await size(1440);
+    // a Cleanroom profile made from here
+    await page.locator('.modal input[placeholder="Buscar versión…"]').first().fill('');
+    await pill('Estables');
+    await pick('1.12.2');
+    await page.waitForTimeout(800);
+    await page.locator('.loader-opt', { hasText: 'Cleanroom' }).click();
+    await page.waitForTimeout(900);
+    await page.locator('.modal input').first().fill('Cleanroom e2e');
+    await page.locator('.modal .btn-primary', { hasText: 'Crear' }).click();
+    await page.waitForSelector('.modal .version-row', { state: 'detached', timeout: 20000 });
+    await page.waitForTimeout(800);
+    const made = await page.evaluate(async () => { const r = await window.havihub.call('instances.list'); return r.value.instances.find((i) => i.name === 'Cleanroom e2e'); });
+    check(`${layout}: the profile is Cleanroom 0.7.21-alpha on 1.12.2`, made && made.loader && made.loader.id === 'cleanroom' && made.loader.version === '0.7.21-alpha' && made.mcVersion === '1.12.2', JSON.stringify(made && { l: made.loader, mc: made.mcVersion }));
     check(`${layout}: no page errors`, errors.length === 0, errors.join(' | '));
   } catch (e) {
     check(`${layout}: ran without throwing`, false, String(e && e.stack ? e.stack : e).slice(0, 500));

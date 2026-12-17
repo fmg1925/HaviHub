@@ -14,7 +14,7 @@ import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
 import { useInstalled, isInstalled, useInstaller, useHiddenProjects, useFavorites, packProfile } from './browseShared.jsx';
 import { projectKey } from '../../shared/hiddenProjects.js';
 import BrandLogo from '../components/BrandLogo.jsx';
-import { typeAllowed, modLoadersFor, versionCompatible } from '../../shared/compat.js';
+import { typeAllowed, modLoadersFor, loadersRun, versionCompatible } from '../../shared/compat.js';
 import { SafeImg } from '../lib/images.jsx';
 import { ProjectRow } from './Browse.jsx';
 
@@ -79,7 +79,7 @@ export default function Project() {
     setVersions(null);
     const filters = {};
     if (fGame) filters.gameVersion = fGame;
-    if (fLoader && isMod) filters.loaders = fLoader === 'quilt' && p.type === 'mod' ? ['quilt', 'fabric'] : [fLoader];
+    if (fLoader && isMod) filters.loaders = p.type === 'mod' ? loadersRun(fLoader) : [fLoader];
     call('platforms.versions', p.source, p.id, filters)
       .then((list) => {
         setVersions(list);

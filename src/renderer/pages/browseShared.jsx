@@ -13,6 +13,7 @@ import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
 import { favoriteKeys, isFavorite } from '../../shared/favorites.js';
 import { appendPage, installedNameKeys, projectNameKeys } from '../../shared/sameProject.js';
+import { loadersRun } from '../../shared/compat.js';
 
 export const TYPE_TABS = () => [
   { value: 'modpack', label: t('Modpacks') },
@@ -366,7 +367,7 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
         query,
         sort,
         gameVersion: version || undefined,
-        loaders: loader && (type === 'mod' || type === 'modpack') ? (loader === 'quilt' && type === 'mod' ? ['quilt', 'fabric'] : [loader]) : undefined,
+        loaders: loader && (type === 'mod' || type === 'modpack') ? (type === 'mod' ? loadersRun(loader) : [loader]) : undefined,
         categories: source === 'curseforge' || type === 'world' ? [] : cats,
         cfCategoryIds: source === 'curseforge' || type === 'world' ? cats : undefined,
         offset: more ? offset : { modrinth: 0, curseforge: 0 },
