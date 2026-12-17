@@ -50,7 +50,7 @@ const DEFAULTS = {
   minimizeOnLaunch: true,
   trayOnLaunch: false, // hide to the system tray while a game is open
   sleepInTray: true, // put the window away (free its memory) after a minute hidden in the tray
-  closeToTray: null, // the window's X keeps Havi Hub in the tray (null: not asked yet)
+  closeToTray: false, // the window's X keeps Havi Hub in the tray (off: the X closes it; never asked)
   layout: null, // 'curseforge' | 'modrinth' (null: not chosen yet, asked in the welcome)
   linuxMenu: true, // Linux: Havi Hub in ~/.local/share/applications
   msaClientId: '', // the person's own Microsoft app ID for the sign-in (empty: the engine's)
@@ -89,12 +89,12 @@ const DEFAULTS = {
     streamerMode: false,
     // Havikun's channels on the Home page load on their own (YouTube, Twitch and
     // Linktree when Havi Hub opens). Off: they stay there and load only when one
-    // is opened. Asked in the first-start welcome (or a dialog, for someone
-    // updating); until then nothing loads on its own.
+    // is opened. The first-start welcome sets it off without asking (a dialog
+    // asks someone updating); until then nothing loads on its own.
     socialAutoload: true,
     socialAsked: false,
     // what mods do (activity.js), recorded in every profile: each can still be
-    // turned off on its own (Seguridad). Asked in the welcome; off until then
+    // turned off on its own (Seguridad). The welcome turns it on without asking
     activityAll: false,
     activityAsked: false,
     // the accounts' sessions encrypted on disk while no game is open

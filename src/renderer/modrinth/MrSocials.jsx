@@ -508,7 +508,7 @@ function SocialRow({ s, isOpen, onToggle, live, auto }) {
 // variant: 'modrinth' (side column) or 'curseforge' (beside the home page)
 export default function Socials({ variant = "modrinth" }) {
   const app = useApp();
-  // on their own only once the person said so (the welcome, or Ajustes → Privacidad)
+  // on their own only once the person said so (Ajustes → Privacidad, or the dialog for someone updating)
   const privacy = (app.config && app.config.privacy) || {};
   const auto = privacy.socialAsked === true && privacy.socialAutoload !== false;
   const [openId, setOpenId] = useState(null);
