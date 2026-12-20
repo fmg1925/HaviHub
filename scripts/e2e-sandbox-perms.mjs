@@ -1,4 +1,4 @@
-// What an isolated profile's game may use (Opciones del perfil → Al iniciar),
+// What an isolated profile's game may use (Opciones del perfil → Sandbox),
 // in both layouts:
 //   A: every permission listed, blocked, with the mods that use each one
 //   B: allowing one shows its risks first; keeping it blocked saves nothing
@@ -98,7 +98,7 @@ async function run(layout) {
         await page.getByText('Opciones del perfil', { exact: true }).click();
       }
       await page.waitForSelector('.options-layout');
-      await page.locator('.options-nav-item', { hasText: 'Al iniciar' }).click();
+      await page.locator('.options-nav-item', { hasText: 'Sandbox' }).click();
     };
 
     await openProfile();

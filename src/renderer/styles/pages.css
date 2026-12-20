@@ -3290,7 +3290,7 @@
   flex: 0 1 380px;
 }
 
-/* Opciones del perfil → Al iniciar: what the isolated game may use */
+/* Opciones del perfil → Sandbox: what the isolated game may use */
 .sandbox-perms {
   gap: 6px;
 }

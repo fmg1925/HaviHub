@@ -27,7 +27,7 @@ const SECTIONS = [
   { id: 'java', icon: 'java', label: () => t('Java y memoria') },
   { id: 'window', icon: 'window', label: () => t('Ventana del juego') },
   { id: 'game', icon: 'gamepad', label: () => t('Opciones del juego') },
-  { id: 'launch', icon: 'play', label: () => t('Al iniciar') },
+  { id: 'sandbox', icon: 'shield', label: () => t('Sandbox') },
   { id: 'console', icon: 'terminal', label: () => t('Consola') },
   { id: 'advanced', icon: 'sliders', label: () => t('Avanzado') },
 ];
@@ -69,9 +69,14 @@ function SharedHere({ app, id, running }) {
   );
 }
 
+// whether the sandbox applies on this computer and is not turned off for all
+function sandboxApplies(app) {
+  return sandboxOn((app.config && app.config.sandbox) || {}) && (platform === 'linux' || platform === 'win32');
+}
+
 function ProfileSandbox({ app, id, name }) {
   const sb = (app.config && app.config.sandbox) || {};
-  const shown = sandboxOn(sb) && (platform === 'linux' || platform === 'win32');
+  const shown = sandboxApplies(app);
   const isolated = !(sb.off || []).includes(id);
   const [perms, setPerms] = useState(null);
   const [busy, setBusy] = useState('');
@@ -295,7 +300,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
       ) : (
         <div className="options-layout">
           <div className="options-nav">
-            {SECTIONS.map((s) => (
+            {SECTIONS.filter((s) => s.id !== 'sandbox' || sandboxApplies(app)).map((s) => (
               <button key={s.id} className={`options-nav-item ${section === s.id ? 'active' : ''}`} onClick={() => setSection(s.id)}>
                 <Icon name={s.icon} size={20} />
                 {s.label()}
@@ -376,9 +381,21 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
               )
             ) : null}
 
-            {section === 'launch' ? (
+            {section === 'sandbox' ? <ProfileSandbox app={app} id={instance.id} name={instance.name} /> : null}
+
+            {section === 'console' ? (
+              <OverrideBlock title={t('Consola del juego')} enabled={bool('OverrideConsole')} onToggle={(v) => set('OverrideConsole', v)}>
+                <Field label={t('Mostrar la consola al iniciar el juego')}>
+                  <Toggle checked={bool('ShowConsole')} onChange={(v) => set('ShowConsole', v)} disabled={!bool('OverrideConsole')} />
+                </Field>
+                <Field label={t('Cerrar la consola cuando el juego termine')}>
+                  <Toggle checked={bool('AutoCloseConsole')} onChange={(v) => set('AutoCloseConsole', v)} disabled={!bool('OverrideConsole')} />
+                </Field>
+              </OverrideBlock>
+            ) : null}
+
+            {section === 'advanced' ? (
               <>
-                <ProfileSandbox app={app} id={instance.id} name={instance.name} />
                 <div className="override on">
                   <div className="override-head">
                     <h4>{t('Entrar directo a un servidor')}</h4>
@@ -406,22 +423,6 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   <Input className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                 </OverrideBlock>
                 <EnvFields s={helpers} />
-              </>
-            ) : null}
-
-            {section === 'console' ? (
-              <OverrideBlock title={t('Consola del juego')} enabled={bool('OverrideConsole')} onToggle={(v) => set('OverrideConsole', v)}>
-                <Field label={t('Mostrar la consola al iniciar el juego')}>
-                  <Toggle checked={bool('ShowConsole')} onChange={(v) => set('ShowConsole', v)} disabled={!bool('OverrideConsole')} />
-                </Field>
-                <Field label={t('Cerrar la consola cuando el juego termine')}>
-                  <Toggle checked={bool('AutoCloseConsole')} onChange={(v) => set('AutoCloseConsole', v)} disabled={!bool('OverrideConsole')} />
-                </Field>
-              </OverrideBlock>
-            ) : null}
-
-            {section === 'advanced' ? (
-              <>
                 <OverrideBlock title={t('Librerías nativas')} enabled={bool('OverrideNativeWorkarounds')} onToggle={(v) => set('OverrideNativeWorkarounds', v)}>
                   <Field label={t('Usar GLFW del sistema')}>
                     <Toggle checked={bool('UseNativeGLFW')} onChange={(v) => set('UseNativeGLFW', v)} disabled={!bool('OverrideNativeWorkarounds')} />

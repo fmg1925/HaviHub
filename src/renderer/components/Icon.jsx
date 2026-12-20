@@ -162,7 +162,7 @@ const P = {
   ),
   language: <path d="M4 5.5h9M8.5 4v1.5M6 5.5c.6 3 2.4 5.5 5.5 7M11 5.5c-.7 3.4-2.8 6-6.5 7.8M12.5 20l3.8-9 3.8 9M13.8 17h5" />,
   shield: <path d="M12 3.5 5 6v5.5c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-2.5Z" />,
-  // what a sandboxed game may be given (Opciones del perfil → Al iniciar)
+  // what a sandboxed game may be given (Opciones del perfil → Sandbox)
   mic: <path d="M12 3.5a2.8 2.8 0 0 0-2.8 2.8v5.4a2.8 2.8 0 0 0 5.6 0V6.3A2.8 2.8 0 0 0 12 3.5ZM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9 20.5h6" />,
   usb: <path d="M12 20.5V4M12 4l-2 2.8h4L12 4ZM12 15.5 7.5 13v-3M12 13.5l4.5-2.5V8.5M6.3 8.8h2.4v2.4H6.3zM15.3 7.3h2.4v2.4h-2.4zM12 20.5a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2Z" />,
   drive: <path d="M4 13.5 6.5 5h11l2.5 8.5M4 13.5h16v5H4zM16.5 16h.01M13.5 16h.01" />,

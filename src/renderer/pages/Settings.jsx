@@ -1536,7 +1536,7 @@ function SandboxSection({ app, config, cset }) {
       </Field>
       {on ? (
         <>
-          <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Al iniciar).')}`}>
+          <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Sandbox).')}`}>
             <Select
               value={netMode}
               onChange={async (v) => {
@@ -1581,8 +1581,8 @@ function SandboxSection({ app, config, cset }) {
               {t('Agregar carpeta (lectura y escritura)')}
             </Button>
           </div>
-          <p className="muted small">{t('El juego aislado no usa micrófono, cámara, USB ni tus discos. Cada perfil puede permitir uno en Opciones del perfil → Al iniciar. Los chats de voz verificados (Simple Voice Chat, Plasmo Voice) usan el micrófono solos.')}</p>
-          <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Al iniciar.')}</p>
+          <p className="muted small">{t('El juego aislado no usa micrófono, cámara, USB ni tus discos. Cada perfil puede permitir uno en Opciones del perfil → Sandbox. Los chats de voz verificados (Simple Voice Chat, Plasmo Voice) usan el micrófono solos.')}</p>
+          <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Sandbox.')}</p>
           <p className="muted small">
             {platform === 'win32'
               ? t('Limitaciones: un juego aislado no entra a servidores de este mismo PC (localhost) ni muestra tu actividad en Discord, y ve los nombres de las carpetas que llevan a su perfil (no su contenido).')

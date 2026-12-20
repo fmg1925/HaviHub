@@ -1,7 +1,7 @@
 // What a mod needs from the computer that the game sandbox keeps from it
 // (sandbox.js): the microphone, the camera, USB devices, the disks, the
 // screen and clipboard, the computer's identity. Each profile can be given
-// each of them on its own (Opciones del perfil → Al iniciar), and a VERIFIED
+// each of them on its own (Opciones del perfil → Sandbox), and a VERIFIED
 // mod gets what it needs without anyone doing anything.
 //
 //   - what a mod uses: read from its own code (the names of the classes and

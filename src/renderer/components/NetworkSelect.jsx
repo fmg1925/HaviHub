@@ -1,6 +1,6 @@
 // The network of a profile's game: the general one (Ajustes → Privacidad)
 // or its own. Applies from the next game started. In Opciones del perfil →
-// Al iniciar and in the profile's Seguridad tab.
+// Sandbox and in the profile's Seguridad tab.
 import { useState } from 'react';
 import { Select } from './ui.jsx';
 import { useApp } from '../lib/store.jsx';
