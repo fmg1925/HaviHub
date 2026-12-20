@@ -192,8 +192,8 @@ async function checkJavaAgents(id, root) {
   const own = found.some((f) => (f.key === 'JvmArgs' ? String(icfg.get('OverrideJavaArgs', '')) === 'true' : String(icfg.get('OverrideEnv', '')) === 'true'));
   const options = [...new Set(found.map((f) => f.value))].join(', ');
   const e = own
-    ? new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos de Java o de las variables de entorno en Opciones del perfil (Java y memoria, Al iniciar), o abre este perfil sin aislamiento en Opciones del perfil → Al iniciar.', { options })
-    : new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos o de las variables de entorno en Ajustes → Java y memoria, o abre este perfil sin aislamiento en Opciones del perfil → Al iniciar.', { options });
+    ? new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos de Java o de las variables de entorno en Opciones del perfil (Java y memoria, Avanzado), o abre este perfil sin aislamiento en Opciones del perfil → Sandbox.', { options })
+    : new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos o de las variables de entorno en Ajustes → Java y memoria, o abre este perfil sin aislamiento en Opciones del perfil → Sandbox.', { options });
   e.code = 'JAVA_AGENT';
   throw e;
 }
