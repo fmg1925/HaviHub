@@ -1,0 +1,65 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const Module = require('node:module');
+
+// second-launch.js talks to Electron and the tray through these; here they only record
+const relaunched = [];
+const realLoad = Module._load;
+Module._load = function load(req, parent, ...rest) {
+  if (parent && /second-launch\.js$/.test(parent.filename)) {
+    if (req === 'electron') return { app: { relaunch: (o) => relaunched.push(o) }, dialog: {} };
+    if (req === './tray') return { showWindow() {}, uiSpanish: () => true, quitApp() {} };
+    if (req === './state') return { win: null };
+    if (req === './system') return { selfCommand: () => ({ exe: '/opt/havihub/havihub', preArgs: [] }) };
+  }
+  return realLoad.call(this, req, parent, ...rest);
+};
+const { handleSecondLaunch, cancelNewOnQuit, onQuit, texts } = require('../src/main/app/second-launch');
+Module._load = realLoad;
+
+function io(answer) {
+  const calls = [];
+  return { calls, show: () => calls.push('show'), ask: async (es) => (calls.push(`ask:${es}`), answer), spanish: () => true, quit: () => calls.push('quit') };
+}
+
+test('keeping the open one only brings it to the front', async () => {
+  const i = io(false);
+  assert.strictEqual(await handleSecondLaunch(i), 'stay');
+  assert.deepStrictEqual(i.calls, ['show', 'ask:true']);
+  onQuit();
+  assert.strictEqual(relaunched.length, 0);
+});
+
+test('closing it quits, and the new one starts only when the quit happens', async () => {
+  const i = io(true);
+  assert.strictEqual(await handleSecondLaunch(i), 'replace');
+  assert.deepStrictEqual(i.calls, ['show', 'ask:true', 'quit']);
+  assert.strictEqual(relaunched.length, 0, 'not before the app quits');
+  onQuit();
+  assert.deepStrictEqual(relaunched, [{ execPath: '/opt/havihub/havihub', args: [] }]);
+  onQuit();
+  assert.strictEqual(relaunched.length, 1, 'only once');
+});
+
+test('a quit called off (tasks kept running) leaves no new start waiting', async () => {
+  relaunched.length = 0;
+  await handleSecondLaunch(io(true));
+  cancelNewOnQuit();
+  onQuit();
+  assert.strictEqual(relaunched.length, 0);
+});
+
+test('a second question while one is open is ignored', async () => {
+  let release;
+  const slow = { show() {}, ask: () => new Promise((r) => (release = r)), spanish: () => false, quit() {} };
+  const first = handleSecondLaunch(slow);
+  assert.strictEqual(await handleSecondLaunch(io(true)), 'busy');
+  release(false);
+  assert.strictEqual(await first, 'stay');
+});
+
+test('the question is in both languages', () => {
+  assert.match(texts(true).message, /ya está abierto/);
+  assert.match(texts(false).message, /already open/);
+  assert.strictEqual(Object.keys(texts(true)).join(), Object.keys(texts(false)).join());
+});

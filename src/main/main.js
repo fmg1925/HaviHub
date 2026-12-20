@@ -12,6 +12,7 @@
 //   sleep.js          putting the window away while hidden in the tray
 //   protocol.js       havihub:// (the page's files, pictures, previews)
 //   ipc.js + api/     what the page can ask for, by area
+//   second-launch.js Havi Hub opened again while open: keep this one or start a new one
 //   …and smaller ones: repair, server pings, the game's assets, shortcut
 //   launches, the Linux menu, CurseForge's site and the social networks' windows.
 const { app, BrowserWindow, session, shell, nativeImage } = require('electron');
@@ -42,6 +43,7 @@ const { registerIpc } = require('./app/ipc');
 const { api } = require('./app/api');
 const { launchFromArgs } = require('./app/launch-args');
 const { openPack, openPackFromArgs } = require('./app/open-pack');
+const secondLaunch = require('./app/second-launch');
 const { syncLinuxMenu } = require('./app/linux-menu');
 const { socialAutoload, guardGuestPages } = require('./app/social-windows');
 
@@ -71,7 +73,11 @@ if (!app.requestSingleInstanceLock()) {
   }, 1000).unref();
   app.on('second-instance', (event, argv) => {
     if (launchFromArgs(argv) || openPackFromArgs(argv)) return;
-    showWindow();
+    // opened again with nothing to do: ask whether to keep this one or start a new one
+    secondLaunch.handleSecondLaunch().catch((e) => {
+      console.error('second launch', e);
+      showWindow();
+    });
   });
   // macOS: a .mrpack opened with Havi Hub (also before the window exists)
   app.on('open-file', (event, file) => {
@@ -145,6 +151,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('before-quit', () => {
     state.quitting = true;
+    secondLaunch.onQuit();
     require('./app/discord-presence').shutdown();
     require('./app/lan').stopShare().catch(() => {});
     require('./app/lan').stopListening();

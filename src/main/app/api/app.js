@@ -212,6 +212,7 @@ const handlers = {
   // The answer to "there are tasks running" when the window was being closed
   'app.closeChoice': async (choice) => {
     closeAnswered();
+    if (choice !== 'stop') require('../second-launch').cancelNewOnQuit();
     if (choice === 'background') {
       hideToTray({ reason: 'close' });
       return true;
