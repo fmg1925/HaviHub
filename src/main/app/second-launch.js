@@ -4,11 +4,12 @@
 // that carries something to do (a shortcut's game, a .mrpack) is not asked
 // about: it goes to the open copy, see launch-args.js and open-pack.js.
 // "Close and start a new one" starts the program again once this copy has quit
-// (app.relaunch), and quits the way the tray's "Salir" does: asking first while
+// (see startAfterExit), and quits the way the tray's "Salir" does: asking first while
 // something is downloading or installing. The new copy is started only when this
 // one really quits: if that question is answered with "no", nothing is left
 // waiting. Games stay open (they are detached).
 const { app, dialog } = require('electron');
+const { spawn } = require('node:child_process');
 const tray = require('./tray');
 const state = require('./state');
 const { selfCommand } = require('./system');
@@ -61,7 +62,28 @@ function onQuit() {
   if (!startNewOnQuit) return;
   startNewOnQuit = false;
   const { exe, preArgs } = selfCommand();
-  app.relaunch({ execPath: exe, args: preArgs });
+  if (process.platform === 'win32' || process.platform === 'darwin') return app.relaunch({ execPath: exe, args: preArgs });
+  startAfterExit(exe, preArgs);
+}
+
+// Linux: app.relaunch starts the new copy with "no new privileges", and with
+// that the AppImage can't mount itself (fusermount is setuid: "Cannot mount
+// AppImage, please check your FUSE setup"). So a small shell, started from here
+// with this process's own privileges, waits for this process to end (the lock
+// is released then) and starts the program.
+function startAfterExit(exe, args) {
+  const env = { ...process.env };
+  // what this copy's AppImage set up for itself: the new one sets up its own
+  const mount = env.APPDIR;
+  for (const k of ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR']) {
+    if (mount && env[k]) env[k] = env[k].split(':').filter((d) => d && !d.startsWith(mount)).join(':');
+    if (!env[k]) delete env[k];
+  }
+  for (const k of ['APPDIR', 'ARGV0', 'OWD']) delete env[k];
+  const script = 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec "$@"';
+  const child = spawn('/bin/sh', ['-c', script, String(process.pid), exe, ...args], { detached: true, stdio: 'ignore', env });
+  child.on('error', (e) => console.error('start new copy', e.message));
+  child.unref();
 }
 
 module.exports = { handleSecondLaunch, cancelNewOnQuit, onQuit, texts };
