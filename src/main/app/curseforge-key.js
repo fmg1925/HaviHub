@@ -1,9 +1,10 @@
 // CurseForge's API key: the person's own (Ajustes → Addons), one they put in
 // the engine's settings, or the one Havi Hub is built with. install() hands it
-// to the CurseForge client and to the downloads from its file servers.
+// to the CurseForge client and to the downloads from its file servers, and
+// tells the client whether it may use the mirror when there is no key.
 const crypto = require('node:crypto');
 const http = require('../util/http');
-const { setKeyProvider } = require('../platforms/curseforge');
+const { setKeyProvider, setMirrorProvider } = require('../platforms/curseforge');
 const { CF_BUILD_KEY } = require('../buildinfo');
 const { UserError } = require('../../shared/usertext');
 const state = require('./state');
@@ -34,6 +35,8 @@ const isForgeCdn = (url) => {
 
 function install() {
   setKeyProvider(curseforgeKey);
+  // with no key, CurseForge's data through the mirror, unless turned off in Ajustes → Addons
+  setMirrorProvider(() => Boolean(state.config) && state.config.get().curseforgeMirror !== false);
   http.setHostRules({
     headers: (url) => {
       const key = isForgeCdn(url) ? curseforgeKey() : '';

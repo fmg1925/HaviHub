@@ -74,10 +74,10 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
   } catch {
     /* offline or Modrinth down: asked again next time */
   }
-  // CurseForge, by fingerprint, for the rest (only with a key)
-  let curseAnswered = !cf.hasKey();
+  // CurseForge, by fingerprint, for the rest (with a key or through the mirror)
+  let curseAnswered = !cf.available();
   const rest = todo.filter((it) => !found.has(it));
-  if (rest.length && cf.hasKey()) {
+  if (rest.length && cf.available()) {
     try {
       const byFp = new Map();
       for (const it of rest) {

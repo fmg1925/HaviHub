@@ -20,7 +20,7 @@ const { TaskManager } = require('../src/main/tasks');
 const { Platforms } = require('../src/main/platforms/unified');
 const { Modpacks } = require('../src/main/platforms/modpacks');
 const { Meta } = require('../src/main/platforms/meta');
-const { setKeyProvider } = require('../src/main/platforms/curseforge');
+const { setKeyProvider, setMirrorProvider, curseforge } = require('../src/main/platforms/curseforge');
 const { IniFile } = require('../src/main/util/ini');
 
 let tmp, data, ctx, cfg, instances, content, platforms, modpacks, tasks;
@@ -68,6 +68,50 @@ test('search without CurseForge key reports it but still returns Modrinth', asyn
   assert.equal(both.errors.curseforge.code, 'CF_NO_KEY');
   assert.ok(both.hits.length > 0);
   cfKey = 'test-key';
+});
+
+// Without a key, CurseForge's data comes from the MCIM mirror (when allowed):
+// no key is sent there, and with a key the official API is used again
+test('without a CurseForge key its data comes from the mirror', async () => {
+  const seen = [];
+  http.setFetch((input, init = {}) => {
+    const u = new URL(typeof input === 'string' ? input : input.url);
+    const h = init.headers || {};
+    if (/curseforge|mcimirror/.test(u.host)) seen.push({ host: u.host, key: h['x-api-key'] || (h.get && h.get('x-api-key')) || '' });
+    return mock.fetch(input, init);
+  });
+  try {
+    cfKey = '';
+    setMirrorProvider(() => true);
+    assert.equal(curseforge.hasKey(), false);
+    assert.equal(curseforge.available(), true);
+    const r = await platforms.search({ source: 'curseforge', type: 'mod' });
+    assert.deepEqual(r.errors, {});
+    assert.ok(r.hits.length > 0 && r.hits.every((h) => h.source === 'curseforge'));
+    // the mirror has no descriptions: the summary takes its place
+    const p = await platforms.project('curseforge', '238222');
+    assert.ok(p.title && p.description);
+    assert.equal(p.body, `<p>${p.description}</p>`);
+    assert.ok(seen.length > 0);
+    assert.ok(seen.every((x) => x.host === 'mod.mcimirror.top' && !x.key));
+
+    // the mirror turned off: as before, no CurseForge
+    setMirrorProvider(() => false);
+    assert.equal(curseforge.available(), false);
+    const off = await platforms.search({ source: 'curseforge', type: 'mod' });
+    assert.equal(off.errors.curseforge.code, 'CF_NO_KEY');
+
+    // with a key, the official API even if the mirror is allowed
+    setMirrorProvider(() => true);
+    cfKey = 'test-key';
+    seen.length = 0;
+    await platforms.search({ source: 'curseforge', type: 'mod', query: 'jei' });
+    assert.ok(seen.length > 0 && seen.every((x) => x.host === 'api.curseforge.com' && x.key === 'test-key'));
+  } finally {
+    cfKey = 'test-key';
+    setMirrorProvider(() => false);
+    http.setFetch(mock.fetch);
+  }
 });
 
 test('project details from both sources', async () => {
