@@ -42,6 +42,19 @@ test("Java's own crash file (hs_err_pid) is a crash", async () => {
   assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 1), { kind: 'crash', file: 'hs_err_pid4242.log' });
 });
 
+test('Java falling over while shutting down, after the game stopped, is a normal close', async () => {
+  const exiting = '# A fatal error has been detected by the Java Runtime Environment\n\n---------------  P R O C E S S  ---------------\n\nVM state: at safepoint (shutting down)\n';
+  const stopped = `${PLAYING}[12:06:00] [Render thread/INFO]: Stopping!\n`;
+  const dir = game('jvm-exit', { 'hs_err_pid2.log': exiting, 'logs/latest.log': stopped });
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 134), { kind: 'closed' });
+  // shutting down but the game never said it stopped: still a crash
+  const noStop = game('jvm-exit-nostop', { 'hs_err_pid2.log': exiting, 'logs/latest.log': PLAYING });
+  assert.deepEqual(await launcherFor(noStop).howItEnded('x', started(), 134), { kind: 'crash', file: 'hs_err_pid2.log' });
+  // a normal stop but Java died while running (not exiting): still a crash
+  const running = game('jvm-run', { 'hs_err_pid3.log': '# A fatal error\n\nVM state: not at safepoint (normal execution)\n', 'logs/latest.log': stopped });
+  assert.deepEqual(await launcherFor(running).howItEnded('x', started(), 134), { kind: 'crash', file: 'hs_err_pid3.log' });
+});
+
 test('a game that never got to write its log could not start', async () => {
   const dir = game('no-start');
   assert.deepEqual(await launcherFor(dir).howItEnded('x', started(true), 1), { kind: 'failed' });

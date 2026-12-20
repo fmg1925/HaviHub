@@ -149,7 +149,10 @@ class Launcher {
       const report = await newestFile(path.join(dir, 'crash-reports'), /\.txt$/i, since);
       if (report) return { kind: 'crash', file: `crash-reports/${report}` };
       const jvm = await newestFile(dir, /^hs_err_pid\d+\.log$/i, since);
-      if (jvm) return { kind: 'crash', file: jvm };
+      // Java can fall over while it is switching off, after the game said
+      // "Stopping!" (a native thread of some library running on): the player
+      // closed the game, so it is not a crash. The file stays for diagnosis.
+      if (jvm && !(await closedThenJvmFell(dir, jvm))) return { kind: 'crash', file: jvm };
     }
     if (code === 0 || code === null) return { kind: 'closed' };
     if (entry.preparing) return { kind: 'failed' };
@@ -218,6 +221,9 @@ class Launcher {
 // a line that tells the game stopped because of an error
 const CRASH_LINE = /\/FATAL\]|Exception in thread|has crashed|Crash report|Caused by:|\bjava\.lang\.\w*(Error|Exception)\b/;
 
+// what an hs_err file says when the crash came while Java was exiting
+const SHUTTING_DOWN = /^VM state:\s*at safepoint \(shutting down\)/m;
+
 // the newest file in a folder that matches, changed after a moment
 async function newestFile(dir, re, since) {
   let best = null;
@@ -233,6 +239,30 @@ async function newestFile(dir, re, since) {
     if (st && st.isFile() && st.mtimeMs >= since && (!best || st.mtimeMs > best.t)) best = { name, t: st.mtimeMs };
   }
   return best ? best.name : null;
+}
+
+// an hs_err file written while Java was shutting down, in a game whose log
+// ends with the game's own normal stop
+async function closedThenJvmFell(dir, errFile) {
+  const head = await headOf(path.join(dir, errFile), 64 * 1024);
+  if (!SHUTTING_DOWN.test(head)) return false;
+  const tail = await tailOf(path.join(dir, 'logs', 'latest.log'), 64 * 1024);
+  return /\bStopping!/.test(tail);
+}
+
+// the first bytes of a text file
+async function headOf(file, bytes) {
+  let fh;
+  try {
+    fh = await fsp.open(file, 'r');
+    const buf = Buffer.alloc(bytes);
+    const { bytesRead } = await fh.read(buf, 0, bytes, 0);
+    return buf.toString('utf8', 0, bytesRead);
+  } catch {
+    return '';
+  } finally {
+    if (fh) await fh.close().catch(() => {});
+  }
 }
 
 // the last bytes of a text file
