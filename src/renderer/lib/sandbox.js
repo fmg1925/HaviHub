@@ -1,4 +1,4 @@
-// The game sandbox (Ajustes → Privacidad, Opciones del perfil → Al iniciar):
+// The game sandbox (Ajustes → Privacidad, Opciones del perfil → Sandbox):
 // on for everyone, and turned off only past a warning of what a malicious
 // mod could do then.
 import { t } from './i18n.js';
@@ -25,7 +25,7 @@ export function confirmSandboxOff(app, name) {
     '',
     t('Ya ha pasado: en 2023, mods infectados con fractureiser se propagaron así por CurseForge y robaron cuentas y contraseñas.'),
     '',
-    name ? t('Desactívalo solo si un mod de este perfil no funciona aislado y viene de una fuente en la que confías por completo.') : t('Desactívalo solo si sabes lo que haces. Si un mod no funciona aislado, es mejor desactivarlo solo para ese perfil, en Opciones del perfil → Al iniciar.'),
+    name ? t('Desactívalo solo si un mod de este perfil no funciona aislado y viene de una fuente en la que confías por completo.') : t('Desactívalo solo si sabes lo que haces. Si un mod no funciona aislado, es mejor desactivarlo solo para ese perfil, en Opciones del perfil → Sandbox.'),
   ];
   return app.confirm({
     title: name ? t('¿Abrir este perfil sin aislamiento?') : t('¿Desactivar el aislamiento del juego?'),
@@ -129,7 +129,7 @@ export function confirmPermOn(app, perm, { name, mods = [] } = {}) {
     '',
     ...info.risks.map((r) => `• ${r}`),
     '',
-    t('Permítelo solo si confías por completo en todos los mods de este perfil y en de dónde los bajaste. Puedes quitarlo cuando quieras en Opciones del perfil → Al iniciar.'),
+    t('Permítelo solo si confías por completo en todos los mods de este perfil y en de dónde los bajaste. Puedes quitarlo cuando quieras en Opciones del perfil → Sandbox.'),
   ].filter((x) => x !== null);
   return app.confirm({
     title: info.title,
