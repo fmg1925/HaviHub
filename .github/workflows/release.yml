@@ -1,19 +1,73 @@
 name: Release
 
-# A tag such as v1.7.2 builds the installers and attaches them to a draft
-# release (the tag must be its commit's version: node scripts/version.cjs), which is published by hand after checking it. Started by hand
-# (Actions → Release → Run workflow), it only builds them, as artifacts.
+# Every commit that lands on main (a branch merged by auto-merge.yml, which
+# starts this workflow by hand because its pushes start no other; or a pull
+# request merged on GitHub, which starts it by itself) is built, and published
+# as a release named after the commit's version (node scripts/version.cjs),
+# with the installers attached. A tag such as v1.7.2 pushed by hand does the
+# same, and must be its commit's version. A release that already exists is
+# never built again. Started by hand on any other branch, or in a fork, it
+# only builds the installers, as artifacts.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAVIHUB_CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          # the version the commit has (scripts/version.cjs, without the tag's say)
+          v="$(GITHUB_REF= node scripts/version.cjs)"
+          publish=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is v$v."; exit 1; }
+            publish=true
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_REPOSITORY" = havihub/HaviHub ]; then
+            publish=true
+          fi
+          build=true
+          if [ "$publish" = true ]; then
+            # without the key, CurseForge would ask every user for one of their own
+            test -n "$HAVIHUB_CF_KEY" || { echo "::error::The CURSEFORGE_API_KEY secret is not set."; exit 1; }
+            if gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              echo "::notice::v$v is already released: nothing to build."
+              build=false
+            fi
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "version $v, publish $publish, build $build"
+
   windows:
     name: Windows
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -29,20 +83,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # the version the commit has (scripts/version.cjs, without the tag's say)
-      - name: Check that the tag is the commit's version
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          v="v$(GITHUB_REF= node scripts/version.cjs)"
-          test "$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is $v."; exit 1; }
-      # without it, CurseForge would ask every user for an API key of their own
-      - name: Check that the CurseForge key is set
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          HAVIHUB_CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: test -n "$HAVIHUB_CF_KEY" || { echo "::error::The CURSEFORGE_API_KEY secret is not set."; exit 1; }
       - run: python -m pip install ziglang
       - run: npm ci
       - name: Build the helpers (engine windows, game sandbox) from source
@@ -72,6 +112,8 @@ jobs:
 
   linux:
     name: Linux
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -79,16 +121,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Check that the tag is the commit's version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          v="v$(GITHUB_REF= node scripts/version.cjs)"
-          test "$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is $v."; exit 1; }
-      - name: Check that the CurseForge key is set
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          HAVIHUB_CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: test -n "$HAVIHUB_CF_KEY" || { echo "::error::The CURSEFORGE_API_KEY secret is not set."; exit 1; }
       # javac for the benchmark agent (scripts/build-agent.mjs)
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -114,9 +146,9 @@ jobs:
           path: release/HaviHub-*-linux-amd64.deb
 
   publish:
-    name: Draft release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux]
+    name: Release
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.build == 'true'
+    needs: [plan, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,8 +165,10 @@ jobs:
       # there are any, then the checksums and the policy links, which SignPath
       # asks for on every download page; GitHub appends the merged changes
       - name: Release notes
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          written="docs/releases/${GITHUB_REF_NAME#v}.md"
+          written="docs/releases/$VERSION.md"
           {
             if [ -f "$written" ]; then
               cat "$written"
@@ -149,13 +183,16 @@ jobs:
           EOF
           } > notes.md
           cat notes.md
-      - name: Create the draft release
+      # the tag is created on the commit that was built, if it isn't there yet
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: >
-          gh release create "$GITHUB_REF_NAME" files/*
+          gh release create "v$VERSION" files/*
           --repo "$GITHUB_REPOSITORY"
-          --draft
-          --title "Havi Hub ${GITHUB_REF_NAME#v}"
+          --target "$GITHUB_SHA"
+          --latest
+          --title "Havi Hub $VERSION"
           --notes-file notes.md
           --generate-notes
