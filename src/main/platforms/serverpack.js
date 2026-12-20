@@ -159,7 +159,7 @@ class ServerPack {
       const mr = out.get(m.fileName).modrinth;
       return !mr || !(mr.server === 'unsupported' || SUPPORTED.has(mr.server));
     });
-    if (rest.length && curseforge.hasKey()) {
+    if (rest.length && curseforge.available()) {
       try {
         const byFileId = new Map();
         const unknown = [];

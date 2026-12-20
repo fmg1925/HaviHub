@@ -51,6 +51,7 @@ function fakeServices(files, calls) {
   };
   const curseforge = {
     hasKey: () => true,
+    available: () => true,
     fingerprints: async (fps) => {
       calls.curseforge.push(fps);
       return [{ projectId: '394468', file: { id: '555', projectId: '394468', versionNumber: 'cf 1.0', type: 'release', gameVersions: ['1.21.1'], loaders: ['fabric'], files: [{ fingerprint: fps[0] }], dependencies: [] } }].filter(() => fps.length);

@@ -384,7 +384,7 @@ class Modpacks {
       } else {
         const manifest = JSON.parse((await pack.read('manifest.json')).toString('utf8'));
         const wanted = (manifest.files || []).filter((f) => f.required !== false);
-        if (wanted.length && curseforge.hasKey()) {
+        if (wanted.length && curseforge.available()) {
           const files = [];
           for (let i = 0; i < wanted.length; i += 500) files.push(...(await curseforge.filesByIds(wanted.slice(i, i + 500).map((e) => e.fileID))));
           const mods = [];
@@ -842,7 +842,7 @@ class Modpacks {
         }
       }
       // files added by hand or from Modrinth: the same file on CurseForge? (fingerprint)
-      if (unknown.length && curseforge.hasKey()) {
+      if (unknown.length && curseforge.available()) {
         task.progress(0.2, tr('Buscando los archivos en CurseForge…'));
         try {
           const fps = new Map();
