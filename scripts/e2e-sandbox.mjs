@@ -3,7 +3,7 @@
 //   B: turning it off asks first, with what a malicious mod could do; keeping
 //      it on changes nothing
 //   C: turned off past the warning, it stays off (and is saved as chosen)
-//   D: a profile left out of it asks first too (Opciones del perfil → Al iniciar)
+//   D: a profile left out of it asks first too (Opciones del perfil → Sandbox)
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/e2e-sandbox.mjs [outDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,7 +82,7 @@ try {
   await page.getByText('[1.21.8] PVP').first().click();
   await page.locator('.mr-icon-btn[aria-label="Opciones del perfil"]').click();
   await page.waitForSelector('.options-layout');
-  await page.locator('.options-nav-item', { hasText: 'Al iniciar' }).click();
+  await page.locator('.options-nav-item', { hasText: 'Sandbox' }).click();
   const row = page.locator('.override', { hasText: 'Aislar el juego del resto del equipo' });
   await row.waitFor();
   await row.locator('.override-head [role="switch"]').click();

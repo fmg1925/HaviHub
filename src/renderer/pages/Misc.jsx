@@ -68,7 +68,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo configuro variables de entorno?'),
-          a: t('Para un solo perfil, entra a Opciones del perfil → Al iniciar → Variables de entorno → Personalizado. Para aplicarlas a todos los perfiles, ve a Ajustes → Minecraft → Variables de entorno.'),
+          a: t('Para un solo perfil, entra a Opciones del perfil → Avanzado → Variables de entorno → Personalizado. Para aplicarlas a todos los perfiles, ve a Ajustes → Minecraft → Variables de entorno.'),
           go: { label: t('Ir a Ajustes de Minecraft'), icon: 'cube', run: settings('minecraft') },
         },
       ],

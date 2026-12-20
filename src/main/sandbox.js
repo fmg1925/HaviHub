@@ -103,7 +103,7 @@ function settingsOf(config) {
   // on unless the person turned it off, past the warning (optedOut): a
   // setting saved as off by an earlier version doesn't count
   const enabled = !(s.enabled === false && s.optedOut === true);
-  // what each profile was given (Opciones del perfil → Al iniciar → Permisos)
+  // what each profile was given (Opciones del perfil → Sandbox → Permisos)
   const allow = require('./modperms').cleanAllow(s.allow);
   // (a setting from before the network modes: on or off)
   const networkMode = NET_MODES.includes(s.networkMode) ? s.networkMode : s.network === false ? 'none' : 'all';
@@ -831,7 +831,7 @@ if [ -z "$sound" ] && [ -S "$psock" ]; then
 fi
 # the microphones' own devices too, for the voice chat mod
 [ -n "$mic" ] && set -- --dev-bind-try /dev/snd /dev/snd "$@"
-# What the person gave this profile (Opciones del perfil → Al iniciar):
+# What the person gave this profile (Opciones del perfil → Sandbox):
 # the cameras, the USB devices, the disks, the computer's identity: the
 # devices as they are now, and what the sandbox hides of them
 if [ -n "$camera" ]; then

@@ -47,7 +47,7 @@ try {
   await page.locator('.kebab').click();
   await page.getByText('Opciones del perfil', { exact: true }).click();
   await page.waitForSelector('.options-layout');
-  await page.locator('.options-nav-item', { hasText: 'Al iniciar' }).click();
+  await page.locator('.options-nav-item', { hasText: 'Avanzado' }).click();
   const block = page.locator('.override', { hasText: 'Variables de entorno' });
   await block.scrollIntoViewIfNeeded();
   check('the profile options have "Variables de entorno", off until asked', (await block.count()) === 1 && !(await block.locator('.override-toggle input, .override-toggle [role="switch"]').first().isChecked().catch(() => false)));
@@ -72,7 +72,7 @@ try {
   // ---- open again: the rows are there; removing one and saving
   await page.locator('.kebab').click();
   await page.getByText('Opciones del perfil', { exact: true }).click();
-  await page.locator('.options-nav-item', { hasText: 'Al iniciar' }).click();
+  await page.locator('.options-nav-item', { hasText: 'Avanzado' }).click();
   await block.scrollIntoViewIfNeeded();
   check('opening the options again shows the saved rows', (await block.locator('.env-row').count()) === 2 && (await block.locator('.env-value input').nth(1).inputValue()) === 'C:\\Juegos\\x; "dos", a=b');
   await block.locator('.env-remove').nth(1).click();
