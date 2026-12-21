@@ -18,6 +18,7 @@ const DEFAULTS = {
   reduceMotion: false,
   discoverSource: 'both', // 'modrinth' | 'curseforge' | 'both'
   curseforgeApiKey: '', // the person's own key ('' = the one Havi Hub is built with)
+  curseforgeMirror: true, // with no key, CurseForge's data comes from the MCIM mirror (platforms/curseforge.js)
   engineCfKeyMark: '', // fingerprint of the CurseForge key Havi Hub last wrote into the engine's settings
   preferredRelease: 'release', // release | beta | alpha
   autoInstallDependencies: true,

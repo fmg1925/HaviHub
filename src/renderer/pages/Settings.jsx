@@ -445,10 +445,13 @@ export default function Settings() {
                     </span>
                   ) : (
                     <span className="warn-text">
-                      <Icon name="alert" size={18} /> {t('Sin key: solo se usará Modrinth')}
+                      <Icon name="alert" size={18} /> {config.curseforgeMirror !== false ? t('Sin key: CurseForge se busca a través del mirror, pero sus archivos no se pueden descargar') : t('Sin key: solo se usará Modrinth')}
                     </span>
                   )}
                 </div>
+                <Field label={t('Sin key, usar un mirror de CurseForge')} hint={t('Para buscar y ver lo de CurseForge sin key, Havi Hub pregunta a MCIM (mod.mcimirror.top), un mirror de la comunidad que no es de CurseForge. Con una key no se usa.')}>
+                  <Toggle checked={config.curseforgeMirror !== false} onChange={(v) => cset({ curseforgeMirror: v })} />
+                </Field>
               </Section>
               <Section title={t('Token de Modrinth (opcional)')} desc={t('Solo hace falta para ver proyectos privados o no publicados.')}>
                 <ApiKeyInput value={pget('ModrinthToken', '')} onSave={(v) => pset('ModrinthToken', v.trim())} placeholder="mrp_…" />

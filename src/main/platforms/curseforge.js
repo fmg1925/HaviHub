@@ -1,10 +1,14 @@
-// CurseForge API v1 client (requires the user's own API key), normalized to
-// Havi Hub's common shapes.
+// CurseForge API v1 client, normalized to Havi Hub's common shapes. With an
+// API key it talks to CurseForge itself; without one, and when the person
+// allows it (Ajustes → Addons), its data comes from the MCIM mirror, which
+// answers the same requests with no key. The mirror gives only data: the files
+// themselves are still downloaded from CurseForge, which wants a key for that.
 const http = require('../util/http');
 const { envFromCurseVersions } = require('./env');
 const { UserError } = require('../../shared/usertext');
 
 const BASE = 'https://api.curseforge.com/v1';
+const MIRROR = 'https://mod.mcimirror.top/curseforge/v1';
 const GAME_ID = 432;
 const CLASS_IDS = { mod: 6, modpack: 4471, resourcepack: 12, shader: 6552, datapack: 6945, world: 17 };
 const CLASS_TYPES = Object.fromEntries(Object.entries(CLASS_IDS).map(([k, v]) => [v, k]));
@@ -16,6 +20,11 @@ let keyProvider = () => '';
 function setKeyProvider(fn) {
   keyProvider = fn;
 }
+// whether the mirror may be used when there is no key (off until the app says)
+let mirrorProvider = () => false;
+function setMirrorProvider(fn) {
+  mirrorProvider = fn;
+}
 
 function noKey() {
   const e = new UserError('Para usar CurseForge necesitas una API key de CurseForge (Ajustes → Addons).');
@@ -23,37 +32,52 @@ function noKey() {
   return e;
 }
 
-function headers() {
+// where a request goes: CurseForge with the key, or the mirror with no key
+// (the mirror answers 500 to a key it does not know, so none is sent there)
+function route() {
   const key = keyProvider();
-  if (!key) throw noKey();
-  return { 'x-api-key': key, Accept: 'application/json' };
+  if (key) return { base: BASE, headers: { 'x-api-key': key, Accept: 'application/json' }, mirror: false };
+  if (mirrorProvider()) return { base: MIRROR, headers: { Accept: 'application/json' }, mirror: true };
+  throw noKey();
+}
+
+function explain(e, mirror) {
+  if (mirror) {
+    // a mirror that fails is not the person's key: say what it is (a request
+    // it found wrong, or a project it does not have, stays as it is)
+    if (!e || !e.status || e.status === 400 || e.status === 404) return e;
+    const err = new UserError('El mirror de CurseForge no está disponible ahora. Con una API key de CurseForge (Ajustes → Addons) no hace falta.');
+    err.code = 'CF_MIRROR';
+    err.status = e.status;
+    return err;
+  }
+  if (e.status === 403 || e.status === 401) {
+    const err = new UserError('CurseForge rechazó la API key. Revísala en Ajustes → Addons.');
+    err.code = 'CF_BAD_KEY';
+    return err;
+  }
+  return e;
 }
 
 async function get(path) {
+  const r = route();
   try {
-    return await http.getJson(`${BASE}${path}`, { headers: headers() });
+    return await http.getJson(`${r.base}${path}`, { headers: r.headers });
   } catch (e) {
-    if (e.status === 403 || e.status === 401) {
-      const err = new UserError('CurseForge rechazó la API key. Revísala en Ajustes → Addons.');
-      err.code = 'CF_BAD_KEY';
-      throw err;
-    }
-    throw e;
+    throw explain(e, r.mirror);
   }
 }
 
 async function post(path, body) {
+  const r = route();
   try {
-    return await http.postJson(`${BASE}${path}`, body, { headers: headers() });
+    return await http.postJson(`${r.base}${path}`, body, { headers: r.headers });
   } catch (e) {
-    if (e.status === 403 || e.status === 401) {
-      const err = new UserError('CurseForge rechazó la API key. Revísala en Ajustes → Addons.');
-      err.code = 'CF_BAD_KEY';
-      throw err;
-    }
-    throw e;
+    throw explain(e, r.mirror);
   }
 }
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 function normalizeMod(m) {
   const type = CLASS_TYPES[m.classId] || 'mod';
@@ -139,7 +163,11 @@ function normalizeFile(f) {
 }
 
 const client = {
+  // a key of its own: needed to download CurseForge's files
   hasKey: () => Boolean(keyProvider()),
+  // its data can be asked for: with a key, or through the mirror
+  available: () => Boolean(keyProvider()) || Boolean(mirrorProvider()),
+  viaMirror: () => !keyProvider() && Boolean(mirrorProvider()),
 
   async search({ query = '', type = 'mod', gameVersion, loaders, categoryIds = [], sort = 'relevance', offset = 0, limit = 20 } = {}) {
     const sortField = { relevance: 2, downloads: 6, follows: 2, newest: 11, updated: 3, featured: 1, name: 4 }[sort] || 2;
@@ -175,7 +203,8 @@ const client = {
     const base = normalizeMod(m);
     return {
       ...base,
-      body: desc.data || '',
+      // (the mirror has no descriptions: then its summary)
+      body: desc.data || (base.description ? `<p>${escapeHtml(base.description)}</p>` : ''),
       bodyFormat: 'html',
       gallery: (m.screenshots || []).map((s) => ({ url: s.url, thumb: s.thumbnailUrl || s.url, title: s.title || '', description: s.description || '' })),
       links: {
@@ -239,4 +268,4 @@ const client = {
   },
 };
 
-module.exports = { curseforge: client, setKeyProvider, normalizeMod, normalizeFile, CLASS_IDS, CLASS_TYPES, LOADER_TYPES };
+module.exports = { curseforge: client, setKeyProvider, setMirrorProvider, MIRROR, normalizeMod, normalizeFile, CLASS_IDS, CLASS_TYPES, LOADER_TYPES };
