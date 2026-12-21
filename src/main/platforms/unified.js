@@ -199,7 +199,7 @@ class Platforms {
 
     const cfP = (async () => {
       if (!wantCf && !(type === 'world' && source !== 'modrinth')) return { total: 0, hits: [] };
-      if (!curseforge.hasKey()) {
+      if (!curseforge.available()) {
         errors.curseforge = { code: 'CF_NO_KEY', message: 'Falta la API key de CurseForge' };
         return { total: 0, hits: [] };
       }
@@ -241,7 +241,7 @@ class Platforms {
     let found = null;
     try {
       const p = await this.project(source, id);
-      if (p && p.title && (other === 'modrinth' || curseforge.hasKey())) {
+      if (p && p.title && (other === 'modrinth' || curseforge.available())) {
         const api = other === 'modrinth' ? modrinth : curseforge;
         const r = await withDeadline(api.search({ query: p.title, type: p.type, limit: 10, offset: 0 }), SEARCH_DEADLINE);
         const h = (r.hits || []).find((x) => isSameProject(x, p));
@@ -316,7 +316,7 @@ class Platforms {
     const ids = (source) => [...new Set((Array.isArray(list) ? list : []).filter((x) => x && x.source === source && x.id !== undefined && x.id !== null).map((x) => String(x.id)))].slice(0, 200);
     const mr = ids('modrinth');
     const cf = ids('curseforge');
-    const [a, b] = await Promise.all([mr.length ? modrinth.projects(mr).catch(() => []) : [], cf.length && curseforge.hasKey() ? curseforge.mods(cf).catch(() => []) : []]);
+    const [a, b] = await Promise.all([mr.length ? modrinth.projects(mr).catch(() => []) : [], cf.length && curseforge.available() ? curseforge.mods(cf).catch(() => []) : []]);
     return [...a, ...b];
   }
 
@@ -696,7 +696,7 @@ class Platforms {
     }
 
     // 3) CurseForge entries
-    if (curseforge.hasKey()) {
+    if (curseforge.available()) {
       const cfItems = files.filter((i) => i.meta && i.meta.provider === 'curseforge');
       // identify still-unknown files by fingerprint
       if (sha1Map.size) {
@@ -808,7 +808,7 @@ class Platforms {
     } catch {
       /* offline */
     }
-    if (curseforge.hasKey()) {
+    if (curseforge.available()) {
       try {
         const m = (await curseforge.fingerprints([await curseFingerprint(it.path)]))[0];
         if (m) return { source: 'curseforge', projectId: String(m.projectId), versionId: String(m.file.id), versionNumber: m.file.versionNumber, item: it };
@@ -952,7 +952,7 @@ class Platforms {
       } catch (e) {
         plan.errors.modrinth = serviceError(e);
       }
-      if (bySha.size && curseforge.hasKey()) {
+      if (bySha.size && curseforge.available()) {
         try {
           const fps = new Map();
           for (const it of bySha.values()) fps.set(await curseFingerprint(it.path), it);
@@ -975,7 +975,7 @@ class Platforms {
           plan.unknown.push(brief(it));
           continue;
         }
-        if (id.source === 'curseforge' && !curseforge.hasKey()) {
+        if (id.source === 'curseforge' && !curseforge.available()) {
           plan.unknown.push(brief(it));
           continue;
         }
@@ -1049,7 +1049,7 @@ class Platforms {
     } catch {
       /* offline */
     }
-    if (curseforge.hasKey()) {
+    if (curseforge.available()) {
       try {
         for (const p of await curseforge.mods(cfIds)) out[`curseforge:${p.id}`] = { title: p.title, icon: p.icon, author: p.author, env: p.env, url: p.url, categories: p.categories || [] };
       } catch {

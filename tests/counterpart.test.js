@@ -33,13 +33,13 @@ test('counterpart: the same project on Modrinth, matched as lists match them; re
 test('counterpart: none when only a similar name is there, or CurseForge has no key', async () => {
   const before = modrinth.search;
   modrinth.search = async () => ({ hits: [{ id: 'x', title: 'Sodium Plus', slug: 'sodium-plus' }] });
-  const hasKey = curseforge.hasKey;
-  curseforge.hasKey = () => false;
+  const available = curseforge.available;
+  curseforge.available = () => false;
   try {
     assert.equal(await platforms({ source: 'curseforge', id: '1', title: 'Sodium', slug: 'sodium', type: 'mod' }).counterpart('curseforge', '1'), null);
     assert.equal(await platforms({ source: 'modrinth', id: 'a', title: 'Sodium', slug: 'sodium', type: 'mod' }).counterpart('modrinth', 'a'), null);
   } finally {
     modrinth.search = before;
-    curseforge.hasKey = hasKey;
+    curseforge.available = available;
   }
 });

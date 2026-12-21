@@ -687,6 +687,14 @@ async function mockFetch(input, init = {}) {
     if (!key) return json({ error: 'forbidden' }, 403);
     return handleCurse(u, method, body);
   }
+  // the MCIM mirror: CurseForge's answers with no key (and a 500 to a key it does not know)
+  if (u.host === 'mod.mcimirror.top' && u.pathname.startsWith('/curseforge/v1/')) {
+    const key = init.headers && (init.headers['x-api-key'] || (init.headers.get && init.headers.get('x-api-key')));
+    if (key) return json({ error: 'internal' }, 500);
+    // what MCIM does not have
+    if (/\/(description|changelog)$/.test(u.pathname) || u.pathname.endsWith('/mods/featured')) return json({ detail: 'Not Found' }, 404);
+    return handleCurse(new URL(u.pathname.slice('/curseforge'.length) + u.search, 'https://api.curseforge.com'), method, body);
+  }
   if (u.host === 'meta.prismlauncher.org') {
     const uid = u.pathname.split('/')[2];
     const f = path.join(META_DIR, `${uid}.json`);
