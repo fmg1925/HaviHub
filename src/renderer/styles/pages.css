@@ -4855,6 +4855,9 @@ span.season-preset-state:not(.btn) {
   gap: 36px;
   align-items: start;
 }
+.home-cols.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
 .home-main {
   min-width: 0;
 }

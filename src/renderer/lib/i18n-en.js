@@ -191,6 +191,8 @@ export default {
  "Cargador de mods": "Mod loader",
  "Cargar más": "Load more",
  "Cargarlas automáticamente": "Load them automatically",
+ "No se muestran más, ni se conectan a nada, hasta que lo desactives. También se oculta la tarjeta para apoyar en Ko-fi, que sigue en Ayuda.": "They are not shown again, and nothing connects to them, until you turn this off. The Ko-fi support card is hidden too; it stays in Help.",
+ "Ocultarlas de Inicio": "Hide them from Home",
  "Cargarlas solas": "Load automatically",
  "Carmesí": "Crimson",
  "Carpeta": "Folder",

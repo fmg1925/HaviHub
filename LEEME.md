@@ -85,7 +85,7 @@ Después empieza el tutorial, que te muestra dónde está cada cosa (puedes salt
 Lo demás viene elegido y se cambia en **Ajustes → Privacidad**:
 
 - **Qué hacen los mods** se anota en todos los perfiles (pestaña **Seguridad** de cada perfil, punto 5).
-- **Las redes de Havikun** en Inicio se cargan solo cuando abres una: hasta entonces no se conectan a YouTube, Twitch ni Linktree.
+- **Las redes de Havikun** en Inicio se cargan solo cuando abres una: hasta entonces no se conectan a YouTube, Twitch ni Linktree. Con **Ocultarlas de Inicio** no se muestran más.
 - **La X de la ventana** cierra Havi Hub (punto 5).
 
 Si cierras Havi Hub antes de elegir el diseño, la próxima vez la bienvenida empieza de nuevo.
@@ -838,7 +838,7 @@ La primera versión. Esto es todo lo que trae:
 
 | Qué | Dónde |
 |---|---|
-| **Redes de Havikun** en Inicio (Linktree, YouTube, Twitch, Instagram, X y TikTok). Tú eliges si se cargan solas o solo al abrir una | Inicio; Ajustes → Privacidad |
+| **Redes de Havikun** en Inicio (Linktree, YouTube, Twitch, Instagram, X y TikTok). Tú eliges si se cargan solas, solo al abrir una, o si no se muestran | Inicio; Ajustes → Privacidad |
 | **Apoyar a Havikun** en Ko-fi | Inicio, debajo de las redes |
 | **Privacidad**: la política nombra cada servicio al que se conecta Havi Hub, y el tiempo de juego se registra solo si quieres | Ajustes → Privacidad |
 | **Al cerrar con algo a medias** (una descarga, una instalación, una importación), Havi Hub pregunta si seguir o detenerlo | Al cerrar con la X (punto 4) |
