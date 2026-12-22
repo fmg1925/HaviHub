@@ -8,7 +8,7 @@ import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import SyncProfilesDialog from '../dialogs/SyncProfilesDialog.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 import { Modal } from '../components/Modal.jsx';
-import { timeAgo, formatSize } from '../lib/format.js';
+import { timeAgo, formatDate, formatSize, compareVersions } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { call, platform, on } from '../lib/api.js';
 import { t, LANGUAGES, getLanguage } from '../lib/i18n.js';
@@ -849,6 +849,9 @@ function ApiKeyInput({ value, onSave, placeholder }) {
   );
 }
 
+// a newer engine than the one in use (or than the one waiting for the game to close)
+const isNewer = (st) => Boolean(st.latest && st.version && compareVersions(st.latest, st.pending || st.version) > 0);
+
 function EngineStatus({ app }) {
   const st = app.engineStatus || (app.appState && app.appState.engine) || {};
   const [checking, setChecking] = useState(false);
@@ -860,6 +863,7 @@ function EngineStatus({ app }) {
     try {
       const r = await call('engine.check');
       if (r && r.error) app.toast(t(r.error), { type: 'error' });
+      else if (r && !r.autoUpdate && isNewer(r)) app.toast(t('Hay una versión nueva del motor: {v}', { v: r.latest }), { type: 'success' });
       else app.toast(r && r.version && r.latest && r.version === r.latest ? t('El motor está al día (versión {v})', { v: r.version }) : t('Buscando y descargando la versión nueva…'), { type: 'success' });
     } catch (e) {
       app.showError(e);
@@ -868,30 +872,94 @@ function EngineStatus({ app }) {
       setChecking(false);
     }
   };
+  const [changing, setChanging] = useState(false);
+  const use = async (version) => {
+    setChanging(true);
+    try {
+      const r = await call('engine.setVersion', version);
+      app.toast(r.pending ? t('El motor {v} se activará cuando cierres el juego', { v: r.pending }) : t('Ahora se usa el motor {v}', { v: r.version }), { type: 'success' });
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      setChanging(false);
+    }
+  };
+  const working = st.installing || changing;
+  const auto = app.config.engineAutoUpdate !== false;
   let line;
   if (st.custom) line = t('Usando un motor personalizado: {p}', { p: st.custom });
-  else if (st.installing) line = t('Descargando el motor de juego {v}…', { v: st.latest || '' });
+  else if (st.installing) line = t('Descargando el motor de juego {v}…', { v: st.installingVersion || st.latest || '' });
   else if (st.pending) line = t('El motor {v} se activará cuando cierres el juego', { v: st.pending });
   else if (st.version) line = st.latest && st.latest !== st.version ? t('Motor {v} (hay una versión nueva: {n})', { v: st.version, n: st.latest }) : t('Motor {v} · al día', { v: st.version });
   else line = st.supported === false ? t('Este sistema no tiene un motor descargable; elige uno en Avanzado.') : t('Se descargará la primera vez que juegues.');
   return (
-    <div className="engine-card">
-      <Icon name="engine" size={30} />
-      <div className="engine-main">
-        <strong>{t('Motor de juego')}</strong>
-        <span>{line}</span>
-        <small>
-          {st.lastCheck ? t('Última revisión: {when}', { when: timeAgo(st.lastCheck) }) : t('Al abrirse, revisa si hay una versión nueva.')}
-          {st.error ? ` · ${t(st.error)}` : ''}
-        </small>
-        {st.installing ? <Progress value={st.progress} indeterminate={!st.progress} className="engine-progress" /> : null}
+    <>
+      <div className="engine-card">
+        <Icon name="engine" size={30} />
+        <div className="engine-main">
+          <strong>{t('Motor de juego')}</strong>
+          <span>{line}</span>
+          <small>
+            {st.lastCheck ? t('Última revisión: {when}', { when: timeAgo(st.lastCheck) }) : auto ? t('Al abrirse, revisa si hay una versión nueva.') : t('No busca versiones nuevas por su cuenta.')}
+            {st.error ? ` · ${t(st.error)}` : ''}
+          </small>
+          {st.installing ? <Progress value={st.progress} indeterminate={!st.progress} className="engine-progress" /> : null}
+        </div>
+        {!st.custom ? (
+          <Button variant="secondary" icon="refresh" loading={checking || st.checking} disabled={working} onClick={check}>
+            {t('Buscar actualización')}
+          </Button>
+        ) : null}
+        {!st.custom && !auto && isNewer(st) ? (
+          <Button variant="primary" icon="download" disabled={working} onClick={() => use(st.latest)}>
+            {t('Actualizar a {v}', { v: st.latest })}
+          </Button>
+        ) : null}
       </div>
-      {!st.custom ? (
-        <Button variant="secondary" icon="refresh" loading={checking || st.checking} disabled={st.installing} onClick={check}>
-          {t('Buscar actualización')}
-        </Button>
+      {!st.custom && st.supported !== false ? (
+        <>
+          <Field label={t('Actualizar el motor automáticamente')} hint={t('Al abrir Havi Hub y cada 6 horas. Si lo desactivas, no se conecta para buscar versiones: las buscas tú, y juegas con el motor que ya tienes aunque no haya internet.')}>
+            <Toggle checked={auto} onChange={(v) => call('engine.setAutoUpdate', v).catch(app.showError)} />
+          </Field>
+          <EngineVersion st={st} working={working} onUse={use} />
+        </>
       ) : null}
-    </div>
+    </>
+  );
+}
+
+// Another version of the engine, older ones too. The list is asked for only
+// when it is opened; without internet it has the ones on this computer.
+function EngineVersion({ st, working, onUse }) {
+  const [list, setList] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [picked, setPicked] = useState('');
+  const current = st.pending || st.version;
+  const load = async () => {
+    setLoading(true);
+    const r = await call('engine.versions').catch((e) => ({ items: [], error: e.message }));
+    setList(r);
+    setLoading(false);
+  };
+  const options = ((list && list.items) || []).map((v) => ({ value: v.version, label: [v.version, v.date ? formatDate(v.date) : '', v.version === current ? t('en uso') : v.installed ? t('en este equipo') : ''].filter(Boolean).join(' · ') }));
+  return (
+    <>
+      <Field label={t('Versión del motor')} hint={t('Puedes volver a una versión anterior de Prism Launcher. Al elegir una, se desactivan las actualizaciones automáticas para que se quede. La que usabas antes se guarda y no necesita internet.')}>
+        {list ? (
+          <div className="row engine-version">
+            <Select value={picked || current} options={options} onChange={setPicked} disabled={working} />
+            <Button variant="primary" loading={working} disabled={!picked || picked === current} onClick={() => onUse(picked)}>
+              {t('Usar esta versión')}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="secondary" loading={loading} onClick={load}>
+            {t('Cambiar versión…')}
+          </Button>
+        )}
+      </Field>
+      {list && list.error ? <p className="muted small">{t('{error} Solo se muestran las versiones que ya están en este equipo.', { error: t(list.error) })}</p> : null}
+    </>
   );
 }
 

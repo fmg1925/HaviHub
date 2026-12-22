@@ -854,6 +854,23 @@ async function mockFetch(input, init = {}) {
   if (u.host === 'github.com' && /^\/adoptium\/temurin(\d+)-binaries\//.test(u.pathname)) {
     return bin(temurinZip(/temurin(\d+)-binaries/.exec(u.pathname)[1]), 'application/zip');
   }
+  // several engine versions: HAVIHUB_MOCK_ENGINE_DIR is a folder of archives named
+  // as Prism's, each with its SHA-256; GitHub is out of reach while it has a file named "down"
+  const engines = process.env.HAVIHUB_MOCK_ENGINE_DIR;
+  if (engines && (u.host === 'github.com' || u.host === 'api.github.com') && u.pathname.includes('/PrismLauncher/PrismLauncher/releases')) {
+    if (fs.existsSync(path.join(engines, 'down'))) throw new TypeError('fetch failed');
+    if (u.pathname.includes('/releases/download/')) return bin(fs.readFileSync(path.join(engines, path.basename(decodeURIComponent(u.pathname)))), 'application/gzip');
+    const list = fs
+      .readdirSync(engines)
+      .map((name) => ({ name, v: (/-(\d+(?:\.\d+)+)\.tar\.gz$/.exec(name) || [])[1] }))
+      .filter((x) => x.v)
+      .sort((a, b) => b.v.localeCompare(a.v, undefined, { numeric: true }))
+      .map(({ name, v }) => ({ tag_name: v, published_at: new Date(NOW).toISOString(), assets: [{ name, size: fs.statSync(path.join(engines, name)).size, digest: `sha256:${crypto.createHash('sha256').update(fs.readFileSync(path.join(engines, name))).digest('hex')}`, browser_download_url: `https://github.com/PrismLauncher/PrismLauncher/releases/download/${v}/${name}` }] }));
+    if (u.pathname.endsWith('/releases')) return json(list);
+    if (u.pathname.endsWith('/releases/latest')) return json(list[0]);
+    const one = list.find((r) => u.pathname.endsWith(`/tags/${r.tag_name}`));
+    return one ? json(one) : json({}, 404);
+  }
   // Prism Launcher releases (engine download): HAVIHUB_MOCK_ENGINE_ASSET is a real
   // archive on disk served as the newest release (HAVIHUB_MOCK_ENGINE_VERSION)
   if (u.host === 'api.github.com' && /\/repos\/PrismLauncher\/PrismLauncher\/releases\/latest$/.test(u.pathname)) {

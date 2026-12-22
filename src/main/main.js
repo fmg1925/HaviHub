@@ -142,6 +142,7 @@ if (!app.requestSingleInstanceLock()) {
       }, 5000);
     }
     // Every start: look for a new Prism Launcher release in the background
+    // (nothing is asked while automatic updates are off, engine.js check)
     if (state.engine) {
       setTimeout(() => state.engine.check({ force: true }), 2500);
       setInterval(() => state.engine.check(), 6 * 3600 * 1000).unref();
