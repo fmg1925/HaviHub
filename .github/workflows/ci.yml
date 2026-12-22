@@ -1,11 +1,10 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
-  # main gets its commits from the auto-merge workflow, whose pushes start no
-  # other workflow: this lets CI be started by hand on it
+  # what lands on main is checked by release.yml, which runs these same jobs
+  # and publishes nothing until they pass
+  workflow_call:
   workflow_dispatch:
 
 permissions:

@@ -99,8 +99,9 @@ try {
   check('it searches', (await page.locator('.inst-card').count()) === 1);
   await page.screenshot({ path: path.join(out, 'search-open.png') });
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(500);
-  check('Esc closes it and clears the search', (await xs.locator('.xsearch-field').evaluate((el) => el.getBoundingClientRect().width)) < 2 && (await page.locator('.group-card').count()) === 2);
+  // (its slide takes 0.38 s, and longer on a busy computer: waited for, not timed)
+  const closed = await page.waitForFunction(() => document.querySelector('.xsearch-field').getBoundingClientRect().width < 2 && document.querySelectorAll('.group-card').length === 2, null, { timeout: 10000 }).catch(() => null);
+  check('Esc closes it and clears the search', Boolean(closed));
 
   // ---- a profile's content: updates first, three views
   await page.locator('.group-card', { hasText: 'Vanilla y más' }).click();

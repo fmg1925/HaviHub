@@ -38,7 +38,7 @@ The project is organized as follows:
 - `tests`: unit tests, run with Node's built-in test runner.
 - `scripts`: build, packaging and end-to-end test scripts.
 
-Versions are numbered `MAJOR.MINOR.PATCH`. `MAJOR.MINOR` is set by hand in `package.json` (with `PATCH` written as 0); `PATCH` is counted by `scripts/version.cjs` from git: the commits since `package.json`'s `"version"` line last changed. Each change merged into `main` is one commit, so each one gets the next number. `node scripts/version.cjs` prints the version a build made now would have. Releases are automatic: every commit that lands on `main` is built by `release.yml` and published as a release named after its version (`v1.7.2` for 1.7.2), with the installers and `SHA256SUMS.txt` attached; a version that already has a release is not built again. Pushing a tag by hand does the same, and `release.yml` checks that the tag is the commit's version.
+Versions are numbered `MAJOR.MINOR.PATCH`. `MAJOR.MINOR` is set by hand in `package.json` (with `PATCH` written as 0); `PATCH` is counted by `scripts/version.cjs` from git: the commits since `package.json`'s `"version"` line last changed. Each change merged into `main` is one commit, so each one gets the next number. `node scripts/version.cjs` prints the version a build made now would have. Releases are automatic: every commit that lands on `main` is built by `release.yml` and published as a release named after its version (`v1.7.2` for 1.7.2), with the installers and `SHA256SUMS.txt` attached, once the checks of `ci.yml` pass on it (tests, end-to-end and game sandbox); a version that already has a release is not built again. Pushing a tag by hand does the same, and `release.yml` checks that the tag is the commit's version.
 
 Some guidelines:
 
