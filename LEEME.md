@@ -5,7 +5,7 @@ Havi Hub es un launcher completo para Windows y Linux:
 - Tiene **dos diseños** y tú eliges cuál: el de **CurseForge** o el de **Modrinth**. Los dos tienen todas las funciones (punto 3).
 - Tiene **su propia carpeta** de perfiles, cuentas y skins.
 - Su **motor de juego** se basa en **Prism Launcher** (código abierto). Havi Hub lo descarga solo desde las versiones oficiales y le pone **el nombre y el ícono de Havi Hub**: sus ventanas (consola, agregar cuenta, etc.) dicen "Havi Hub".
-- **Cada vez que abres Havi Hub**, revisa en segundo plano si salió una versión nueva del motor y la instala sola, si ya se probó con tu versión de Havi Hub (una versión de Prism Launcher más nueva espera a una actualización de Havi Hub que la haya probado). Si estás jugando, la nueva versión se activa cuando cierras el juego.
+- **Cada vez que abres Havi Hub**, revisa en segundo plano si salió una versión nueva del motor y la instala sola, si ya se probó con tu versión de Havi Hub (una versión de Prism Launcher más nueva espera a una actualización de Havi Hub que la haya probado). Si estás jugando, la nueva versión se activa cuando cierras el juego. En **Ajustes → Launcher** puedes apagar estas actualizaciones (entonces no se conecta para buscarlas), usar **Buscar actualización** cuando quieras y, con **Cambiar versión…**, volver a una versión anterior. La versión que usabas antes queda guardada, así que volver a ella no necesita internet.
 - No necesitas tener Prism Launcher instalado. Si igual lo usas, puedes **sincronizar los perfiles** con él, con CurseForge y con la app de Modrinth, todo desde **Sincronizar perfiles** (punto 11).
 
 ---
@@ -816,7 +816,7 @@ La primera versión. Esto es todo lo que trae:
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
 | **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Sandbox (punto 5) |
-| **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 y se actualiza solo. Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
+| **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 y se actualiza solo, o cuando tú quieras: también puedes volver a una versión anterior (Ajustes → Launcher). Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
 
 ### Servidores
 
