@@ -133,6 +133,7 @@ test('the setting starts on, and a saved "off" survives the defaults', () => {
   const { DEFAULTS, deepMerge } = require('../src/main/appconfig');
   assert.equal(DEFAULTS.privacy.socialAutoload, true);
   assert.equal(DEFAULTS.privacy.socialAsked, false);
+  assert.equal(DEFAULTS.privacy.socialHidden, false);
   const merged = deepMerge(structuredClone(DEFAULTS), { privacy: { socialAutoload: false, socialAsked: true } });
   assert.equal(merged.privacy.socialAutoload, false);
   assert.equal(merged.privacy.socialAsked, true);

@@ -338,6 +338,8 @@ function RunningTasks() {
 }
 
 function RightSidebar({ setSlot }) {
+  const { config } = useApp();
+  const socialHidden = Boolean(config && config.privacy && config.privacy.socialHidden);
   return (
     <aside className="mr-sidebar">
       <div className="mr-sidebar-scroll">
@@ -346,7 +348,7 @@ function RightSidebar({ setSlot }) {
           <PlayingAs />
           <FirstSteps />
           <RunningTasks />
-          <MrSocials />
+          {socialHidden ? null : <MrSocials />}
         </div>
       </div>
     </aside>
