@@ -82,7 +82,12 @@ for (const file of list) {
   const r = await run(file);
   results.push(r);
   console.log(`${r.ok ? 'ok' : 'FAILED'} (${r.secs} s)`);
-  if (!r.ok) console.log(r.out.split('\n').slice(-25).map((l) => `    ${l}`).join('\n'));
+  if (!r.ok) {
+    // its last lines, and before them any check that failed earlier
+    const lines = r.out.split('\n');
+    const shown = [...lines.slice(0, -25).filter((l) => l.startsWith('FAIL')), ...lines.slice(-25)];
+    console.log(shown.map((l) => `    ${l}`).join('\n'));
+  }
 }
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} passed${failed.length ? `; failed: ${failed.map((r) => r.file).join(', ')}` : ''}`);
