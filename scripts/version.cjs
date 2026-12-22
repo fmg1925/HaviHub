@@ -1,6 +1,6 @@
 // The version number of a build of Havi Hub: MAJOR.MINOR.PATCH.
 //
-//   MAJOR.MINOR  set by hand in package.json ("version": "1.7.0"), when a
+//   MAJOR.MINOR  set by hand in package.json ("version": "1.1.0"), when a
 //                version brings something big (MINOR) or breaks with the past
 //                (MAJOR); PATCH is then written as 0.
 //   PATCH        counted by itself: how many commits main has had since the

@@ -1,7 +1,7 @@
 {
   "name": "havihub",
   "productName": "Havi Hub",
-  "version": "1.7.0",
+  "version": "1.0.0",
   "description": "Havi Hub - launcher de Minecraft",
   "main": "dist/main.js",
   "author": "Havi Hub",
