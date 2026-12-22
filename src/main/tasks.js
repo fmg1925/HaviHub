@@ -43,7 +43,7 @@ class TaskManager {
     setText(t, 'detail', '');
     setText(t, 'error', null);
     const controller = new AbortController();
-    const ctl = { controller, cleanups: [], settled: null, waiters: [], onPause: new Set(), detail: null };
+    const ctl = { controller, cleanups: [], settled: null, waiters: [], onPause: new Set(), detail: null, progress: 0 };
     let settle;
     ctl.settled = new Promise((r) => {
       settle = r;
@@ -93,7 +93,9 @@ class TaskManager {
         this.schedule();
       },
       progress: (p, detail) => {
-        t.progress = Math.max(0, Math.min(1, p));
+        // paused, the bar stays where it was (work already under way may still go on a little)
+        ctl.progress = Math.max(0, Math.min(1, p));
+        if (!t.paused) t.progress = ctl.progress;
         if (detail !== undefined) {
           if (t.paused) ctl.detail = detail;
           else setText(t, 'detail', detail);
@@ -132,6 +134,8 @@ class TaskManager {
     const task = this.create(title, opts);
     try {
       const res = await runInTask(task, () => fn(task));
+      // paused after its last download: it ends once it is resumed
+      if (task.paused()) await task.waitIfPaused();
       if (task.cancelled()) throw cancelledError();
       task.done();
       return res;
@@ -157,6 +161,7 @@ class TaskManager {
     if (!t || !ctl || t.status !== 'running' || !t.pausable || t.paused) return false;
     t.paused = true;
     ctl.detail = t.detail;
+    ctl.progress = t.progress;
     setText(t, 'detail', tr('En pausa'));
     for (const fn of [...ctl.onPause]) {
       try {
@@ -175,6 +180,7 @@ class TaskManager {
     const ctl = this.control.get(id);
     if (!t || !ctl || !t.paused) return false;
     t.paused = false;
+    t.progress = ctl.progress;
     setText(t, 'detail', ctl.detail || '');
     for (const r of ctl.waiters.splice(0)) r();
     this.flush();
