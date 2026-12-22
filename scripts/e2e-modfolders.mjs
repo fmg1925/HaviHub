@@ -203,7 +203,11 @@ async function run(layout) {
       check(`${layout}: the folder bar fits at ${w}px`, r.inside && r.chipsIn && r.wide, JSON.stringify(r));
       await page.screenshot({ path: path.join(out, `${layout}-${w}.png`) });
     }
+    // a menu closes when the window changes size: that has to be over before one is opened
+    const tall = await page.evaluate(() => window.innerHeight);
     await size(820, 700);
+    await page.waitForFunction((h) => window.innerHeight !== h, tall);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await menuOn('Clumps', 'Mover a carpeta…');
     await page.waitForSelector('.folder-dialog');
     const box = await page.locator('.folder-dialog').boundingBox();
