@@ -202,7 +202,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
         setSources(kinds.map((k) => ({ source: k.source, dir: '', label: k.name })));
         setError(e.message);
       });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per dialog: what the person ticked stays
 
   const pickFolder = async (source) => {
     const p = await call('app.pickFolder', { title: FOLDER_TITLE[source]() });

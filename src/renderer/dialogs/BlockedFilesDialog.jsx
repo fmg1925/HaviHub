@@ -59,7 +59,7 @@ export default function BlockedFilesDialog({ entries, onResolve }) {
       off();
       call('platforms.cancelBlocked').catch(() => {});
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per dialog: closing it cancels the search
 
   // the other way: stop this one (the call in flight resolves), then start again
   const switchTo = async (m) => {

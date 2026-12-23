@@ -260,7 +260,7 @@ export default function MrHome() {
     const out = groups.map((g) => ({ key: `g:${g}`, name: g, label: g, list: list.filter((i) => i.group === g), editable: true }));
     out.push({ key: 'g:', name: '', label: t('Sin grupo'), list: list.filter((i) => !i.group) });
     return narrowed ? out.filter((s) => s.list.length) : out;
-  }, [instances, groups, search, sort, config, groupBy, lf.filters, lf.shared, app.langVersion]);
+  }, [instances, groups, search, sort, config, groupBy, lf.filters, lf.shared, lf.count, app.langVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- the texts change with the language
 
   const toggle = (k) =>
     setCollapsed((s) => {

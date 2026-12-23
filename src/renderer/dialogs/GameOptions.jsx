@@ -121,7 +121,7 @@ export default function GameOptions({ instance, data, patch, setPatch, running }
       }
     }
     return list;
-  }, [data, patch, lang]);
+  }, [data, patch, lang]); // eslint-disable-line react-hooks/exhaustive-deps -- value() reads data and patch
 
   const conflicts = useMemo(() => {
     const m = new Map();
@@ -147,9 +147,9 @@ export default function GameOptions({ instance, data, patch, setPatch, running }
     c.controls += binds.length;
     c.all = data.options.filter(([k]) => k !== 'version').length;
     return c;
-  }, [data, patch, binds]);
+  }, [data, patch, binds]); // eslint-disable-line react-hooks/exhaustive-deps -- current() and shown() read data and patch
 
-  const allRows = useMemo(() => data.options.filter(([k]) => k !== 'version' && (!q || k.toLowerCase().includes(q) || String(value(k)).toLowerCase().includes(q))), [data, patch, q]);
+  const allRows = useMemo(() => data.options.filter(([k]) => k !== 'version' && (!q || k.toLowerCase().includes(q) || String(value(k)).toLowerCase().includes(q))), [data, patch, q]); // eslint-disable-line react-hooks/exhaustive-deps -- value() reads data and patch
 
   return (
     <div className={`gopt ${running ? 'locked' : ''}`}>

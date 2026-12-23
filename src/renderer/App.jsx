@@ -151,7 +151,7 @@ function FirstRun() {
       const auto = await app.openDialog(SocialsDialog, {});
       await app.updateConfig({ privacy: { socialAutoload: auto !== false, socialAsked: true } });
     })();
-  }, [app.config, app.instancesLoaded]);
+  }, [app.config, app.instancesLoaded]); // eslint-disable-line react-hooks/exhaustive-deps -- once per start, when both are there
   return null;
 }
 
@@ -233,17 +233,17 @@ function PackRequests() {
 // whether to stop them (CloseTasksDialog). Otherwise the X just closes (or
 // keeps Havi Hub in the tray, if Ajustes → Launcher → Comportamiento says so).
 function CloseGuard() {
-  const app = useApp();
+  const { openDialog } = useApp();
   const open = useRef(false);
   useEffect(
     () =>
       on('app:close-request', async ({ tasks, tray }) => {
         if (open.current) return;
         open.current = true;
-        await app.openDialog(CloseTasksDialog, { tasks, tray });
+        await openDialog(CloseTasksDialog, { tasks, tray });
         open.current = false;
       }),
-    [app.openDialog],
+    [openDialog],
   );
   return null;
 }

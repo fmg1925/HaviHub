@@ -397,7 +397,7 @@ export default function Library() {
     if (search) l = l.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()) || (i.mcVersion || '').includes(search));
     l = applyFilters(l, lf.filters, lf.shared);
     return sortInstances(l, sort, order);
-  }, [instances, group, search, sort, order, lf.filters, lf.shared]);
+  }, [instances, group, search, sort, order, lf.filters, lf.shared, lf.count]);
 
   const groupCounts = useMemo(() => {
     const m = {};

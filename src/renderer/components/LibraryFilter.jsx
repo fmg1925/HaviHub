@@ -43,7 +43,7 @@ export function applyFilters(list, f, shared) {
 
 export function useLibraryFilters(app) {
   const filters = readFilters(app.config);
-  const shared = useMemo(() => sharedIds(app), [app.instances, app.config && app.config.sync, app.appState && app.appState.sharing]);
+  const shared = useMemo(() => sharedIds(app), [app.instances, app.config && app.config.sync, app.appState && app.appState.sharing]); // eslint-disable-line react-hooks/exhaustive-deps -- only what sharedIds reads
   const set = (patch) => app.updateConfig({ libraryFilters: { ...filters, ...patch } });
   const clear = () => app.updateConfig({ libraryFilters: EMPTY });
   return { filters, shared, set, clear, count: filterCount(filters) };

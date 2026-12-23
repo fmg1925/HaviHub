@@ -71,7 +71,7 @@ export default function Project() {
     return () => {
       alive = false;
     };
-  }, [p, instance && instance.id, instance && instance.mcVersion]);
+  }, [p, instance && instance.id, instance && instance.mcVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- not every time the profile's data is read again
 
   const isMod = p && (p.type === 'mod' || p.type === 'modpack');
   useEffect(() => {
@@ -89,7 +89,7 @@ export default function Project() {
         app.showError(e);
         setVersions([]);
       });
-  }, [tab, p, fGame, fLoader]);
+  }, [tab, p, fGame, fLoader]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only these ask again
 
   // Options: everything the project supports (plus what the loaded versions show)
   const gameOptions = useMemo(() => {

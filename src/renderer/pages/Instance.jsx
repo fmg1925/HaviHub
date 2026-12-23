@@ -118,12 +118,12 @@ export default function InstancePage() {
     setWorlds(null);
     loadCounts();
     loadWorlds();
-  }, [route.id]);
+  }, [route.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another profile
 
   useEffect(() => {
     loadCounts();
     if (worlds) loadWorlds();
-  }, [app.contentVersion, instance && instance.lastLaunch]);
+  }, [app.contentVersion, instance && instance.lastLaunch]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the files change or the game was played
 
   const setCount = useCallback((key) => (n) => setCounts((c) => (c ? { ...c, [key]: n } : c)), []);
   const countHandlers = useMemo(() => ({ mods: setCount('mods'), resourcepacks: setCount('resourcepacks'), shaderpacks: setCount('shaderpacks'), datapacks: setCount('datapacks') }), [setCount]);

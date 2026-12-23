@@ -21,7 +21,7 @@ export default function CloseTasksDialog({ tasks: initial, tray, onResolve }) {
   useEffect(() => {
     // everything finished while the question was open: nothing left to stop
     if (!stopping && initial.length && !live.length && app.tasks.length) answer('cancel');
-  }, [live.length]);
+  }, [live.length]); // eslint-disable-line react-hooks/exhaustive-deps -- only when a task ends
   return (
     <Modal
       title={list.length === 1 ? t('Hay una tarea en curso') : t('Hay {n} tareas en curso', { n: list.length })}

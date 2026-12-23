@@ -137,7 +137,7 @@ export default function MrContent({ instance }) {
       setChecking(false);
       return { updates: Object.keys(out).length, partial: down.size > 0 };
     },
-    [instance.id],
+    [instance.id], // eslint-disable-line react-hooks/exhaustive-deps -- the setting is read when the profile is opened
   );
 
   useEffect(() => {
@@ -156,18 +156,18 @@ export default function MrContent({ instance }) {
       })
       .catch(() => setWorlds([]));
     // also when the profile moves to another game version or loader: its updates are others
-  }, [instance.id, instance.mcVersion, instance.loader && instance.loader.id]);
+  }, [instance.id, instance.mcVersion, instance.loader && instance.loader.id]); // eslint-disable-line react-hooks/exhaustive-deps -- not every time the profile's data is read again
   useEffect(() => {
     if (lists) load();
     if (filter === 'datapacks') loadDatapacks();
-  }, [app.contentVersion]);
+  }, [app.contentVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the files change
   useEffect(() => {
     if (world) remember(keyRef.current, { world });
     // another world: what it showed last time, or the wheel until it is read
     const m = recall(memoKey(instance, 'mr-dp', world));
     setDpItems((cur) => (m ? m.items : cur && cur.length && cur[0].world === world ? cur : null));
     if (filter === 'datapacks') loadDatapacks();
-  }, [filter, world]);
+  }, [filter, world]); // eslint-disable-line react-hooks/exhaustive-deps -- only when one of them is chosen
 
   useEffect(() => {
     if (Object.keys(extra).length) remember(keyRef.current, { extra });
@@ -207,7 +207,7 @@ export default function MrContent({ instance }) {
     }
     const order = sort === 'nameDesc' ? (a, b) => -byName(a, b) : sort === 'date' ? (a, b) => b.mtime - a.mtime : sort === 'size' ? (a, b) => b.size - a.size : byName;
     return [...l].sort((a, b) => pending(a) - pending(b) || order(a, b));
-  }, [all, query, state, sort, updates, extra, fs.on, fs.folders, folderView]);
+  }, [all, query, state, sort, updates, extra, fs.on, fs.folders, folderView]); // eslint-disable-line react-hooks/exhaustive-deps -- authorOf() reads extra
 
   const updatable = all.filter((i) => updates[keyOf(i)]);
   const total = lists ? kinds.reduce((n, k) => n + (lists[k] || []).length, 0) : 0;

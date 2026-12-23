@@ -34,7 +34,7 @@ export function usePackContents(project) {
       alive = false;
     };
   };
-  useEffect(() => ask(false), [project && project.source, project && project.id]);
+  useEffect(() => ask(false), [project && project.source, project && project.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another project
   return { ...s, load: () => ask(true) };
 }
 

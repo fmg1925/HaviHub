@@ -71,7 +71,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
         else if (firstRelease) setMc(firstRelease.version);
       })
       .catch((e) => setVerErr(e.message));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per dialog: what the person chose afterwards stays
 
   useEffect(() => {
     if (!mc) return;

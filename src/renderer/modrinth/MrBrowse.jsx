@@ -241,7 +241,7 @@ export default function MrBrowse() {
   const filling = useFillPage(favOnly ? null : results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
     if (route.type !== type) app.patchRoute({ type });
-  }, [route.type, type]);
+  }, [route.type, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only the type matters
   useEffect(() => {
     setQuery(route.query || '');
   }, [route.query]);
@@ -262,7 +262,7 @@ export default function MrBrowse() {
     const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && search.loadMore());
     io.observe(el);
     return () => io.disconnect();
-  }, [search.hasMore, search.loading, results, favOnly]);
+  }, [search.hasMore, search.loading, results, favOnly]); // eslint-disable-line react-hooks/exhaustive-deps -- search is a new object each time: only what it reads
 
   const setType = (v) => app.patchRoute({ type: v });
   const setSource = (v) => {

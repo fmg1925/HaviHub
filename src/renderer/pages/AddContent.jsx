@@ -212,13 +212,13 @@ export default function AddContent({ instance }) {
     // "Hide already downloaded": only what this profile doesn't have yet
     if (l && hideInstalled) l = l.filter((p) => !isInstalled(installed, p));
     return l;
-  }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed, favResults]);
+  }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed, favResults]); // eslint-disable-line react-hooks/exhaustive-deps -- only what it reads of the profile
   // all of a page left out (already in the profile): the next pages come by
   // themselves instead of "Sin resultados"
   const filling = useFillPage(favOnly ? null : results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
     if (route.type && route.type !== type) app.patchRoute({ type });
-  }, [route.type, type]);
+  }, [route.type, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only the type matters
 
   useEffect(() => {
     call('platforms.gameVersions')
@@ -257,7 +257,7 @@ export default function AddContent({ instance }) {
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, loading, results, favOnly]);
+  }, [hasMore, loading, results, favOnly]); // eslint-disable-line react-hooks/exhaustive-deps -- loadMore is new each time
 
   const types = TYPE_TABS().filter((x) => x.value !== 'modpack' && allowed.includes(x.value));
   const typeLabel = (types.find((x) => x.value === type) || types[0]).label;

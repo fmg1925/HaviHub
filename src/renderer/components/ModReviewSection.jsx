@@ -31,9 +31,10 @@ export default function ModReviewSection({ profileId = null }) {
     load();
     return on('modreview:changed', load);
   }, [profileId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loaded = mods !== null;
   useEffect(() => {
     if (app.route.focus === 'modreview' && ref.current) ref.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [app.route.focus, mods !== null]);
+  }, [app.route.focus, loaded]);
 
   const act = async (id, fn) => {
     setBusy(id);
