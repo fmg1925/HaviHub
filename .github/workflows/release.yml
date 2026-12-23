@@ -1,19 +1,23 @@
 name: Release
 
-# Every commit that lands on main (a branch merged by auto-merge.yml, which
-# starts this workflow by hand because its pushes start no other; or a pull
-# request merged on GitHub, which starts it by itself) is built, and published
-# as a release named after the commit's version (node scripts/version.cjs),
-# with the installers attached, once every check of ci.yml (the tests, the
-# interface end to end and the game sandbox) has passed. A tag such as v1.7.2 pushed by hand does the
-# same, and must be its commit's version. A release that already exists is
-# never built again. Started by hand on any other branch, or in a fork, it
-# only builds the installers, as artifacts.
+# Started by hand (Actions → Release → Run workflow), it builds the installers
+# and leaves them as artifacts of the run. Nothing is published, unless
+# "publish" is ticked, on main: then, once every check of ci.yml (the tests,
+# the interface end to end and the game sandbox) has passed, they go out as a
+# release named after the commit's version (node scripts/version.cjs). A tag
+# such as v1.7.2 pushed by hand is published too, and must be its commit's
+# version. A release that already exists is never built again.
+# A commit that lands on main only goes through the checks.
 on:
   push:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publicar la release para todos (solo en main) / Publish the release for everyone"
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -41,24 +45,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HAVIHUB_CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          ASKED_TO_PUBLISH: ${{ inputs.publish }}
         run: |
           # the version the commit has (scripts/version.cjs, without the tag's say)
           v="$(GITHUB_REF= node scripts/version.cjs)"
           publish=false
+          build=false
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is v$v."; exit 1; }
             publish=true
-          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_REPOSITORY" = havihub/HaviHub ]; then
+          elif [ "$ASKED_TO_PUBLISH" = true ]; then
+            { [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_REPOSITORY" = havihub/HaviHub ]; } || { echo "::error::Only main of havihub/HaviHub is published."; exit 1; }
             publish=true
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_ACTOR" != "github-actions[bot]" ]; then
+            # a person asked for the installers (auto-merge.yml starts this too: only the checks)
+            build=true
           fi
-          build=true
           if [ "$publish" = true ]; then
+            build=true
             # without the key, everyone's CurseForge searches would go through a mirror run by others
             test -n "$HAVIHUB_CF_KEY" || { echo "::error::The CURSEFORGE_API_KEY secret is not set."; exit 1; }
             if gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
               echo "::notice::v$v is already released: nothing to build."
               build=false
             fi
+          elif [ "$build" = true ] && [ -z "$HAVIHUB_CF_KEY" ]; then
+            echo "::warning::The CURSEFORGE_API_KEY secret is not set: these installers need a key of one's own (Ajustes → Addons) to download from CurseForge."
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
