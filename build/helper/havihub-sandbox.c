@@ -300,6 +300,24 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write) {
   return TRUE;
 }
 
+// Writes a folder's own permissions and nothing else. SetNamedSecurityInfo
+// goes through everything inside the folder to pass on what is inherited, even
+// when nothing new is: on the person's own folder (C:/Users/name) that is every
+// file they have, minutes before the first game could start. `was` is the
+// folder's descriptor as it was read: whether it inherits is kept as it was.
+static void setHere(const wchar_t *dir, PSECURITY_DESCRIPTOR was, PACL dacl) {
+  SECURITY_DESCRIPTOR sd;
+  SECURITY_DESCRIPTOR_CONTROL control = 0;
+  DWORD revision = 0;
+  if (!GetSecurityDescriptorControl(was, &control, &revision)) return;
+  if (!InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION) || !SetSecurityDescriptorDacl(&sd, TRUE, dacl, FALSE)) return;
+  SECURITY_DESCRIPTOR_CONTROL keep = control & (SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED);
+  // (Windows only stores "auto inherited" when it is asked for along with it)
+  if (keep & SE_DACL_AUTO_INHERITED) keep |= SE_DACL_AUTO_INHERIT_REQ;
+  if (!SetSecurityDescriptorControl(&sd, SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED | SE_DACL_AUTO_INHERIT_REQ, keep)) return;
+  SetFileSecurityW(dir, DACL_SECURITY_INFORMATION, &sd);
+}
+
 // Lets the game see the names in the folders on the way to one it was given
 // (not what is in them): Java needs it to find a file's real path, which the
 // game does with its own jar. Only adds, never narrows what is there.
@@ -325,7 +343,7 @@ static void listOnly(const wchar_t *dir, PSID sid) {
     ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     ea.Trustee.ptstrName = (LPWSTR)sid;
     PACL next = NULL;
-    if (SetEntriesInAclW(1, &ea, dacl, &next) == ERROR_SUCCESS) SetNamedSecurityInfoW((LPWSTR)dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, next, NULL);
+    if (SetEntriesInAclW(1, &ea, dacl, &next) == ERROR_SUCCESS) setHere(dir, sd, next);
     if (next) LocalFree(next);
   }
   LocalFree(sd);
