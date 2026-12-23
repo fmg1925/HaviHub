@@ -160,3 +160,28 @@ test('only tasks that download, and can be stopped, offer a pause', async () => 
   release();
   await Promise.all([job, other]);
 });
+
+// Paused once its last download had ended: what is left (unpacking, writing the
+// profile) can't stop half way, but the task doesn't end behind a "paused" sign
+test('a task paused after its downloads waits to be resumed before it ends', async () => {
+  const tm = new TaskManager(() => {});
+  let go;
+  const unpacking = new Promise((r) => (go = r));
+  const run = tm.run('Instalando', {}, async (task) => {
+    task.markPausable();
+    task.progress(0.95);
+    await unpacking;
+    task.progress(0.98, 'Terminando');
+    return 'ready';
+  });
+  const { id } = tm.list()[0];
+  assert.equal(tm.pause(id), true);
+  go();
+  await new Promise((r) => setTimeout(r, 50));
+  let t = tm.list()[0];
+  assert.deepEqual([t.status, t.paused, t.progress, t.detail], ['running', true, 0.95, 'En pausa']);
+  tm.resume(id);
+  assert.equal(await run, 'ready');
+  t = tm.list()[0];
+  assert.deepEqual([t.status, t.paused, t.progress], ['done', false, 1]);
+});
