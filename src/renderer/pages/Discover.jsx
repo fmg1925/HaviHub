@@ -51,7 +51,7 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
     clearTimeout(timer.current);
     if (n > 1) timer.current = setTimeout(() => step(1), 8000);
     return () => clearTimeout(timer.current);
-  }, [cur, n]);
+  }, [cur, n]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the picture changes
   useEffect(() => {
     if (!leaving) return undefined;
     const t = setTimeout(() => setLeaving(null), 650);
@@ -63,7 +63,7 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
       const x = items[(cur + d + n) % n];
       if (x) probe(x.featuredImage);
     }
-  }, [cur, n]);
+  }, [cur, n]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the picture changes
   if (!n) return null;
   const p = items[cur];
   const prev = items[(cur - 1 + n) % n];
@@ -264,7 +264,7 @@ export default function Discover() {
     return () => {
       alive = false;
     };
-  }, [source, type]);
+  }, [source, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only these ask again
 
   const open = (p) => app.navigate({ page: 'project', source: p.source, id: p.id, alsoOn: p.alsoOn });
   const ctx = (e, p) => projectMenu.show(e, p, { open: () => open(p), install: () => install(p) });

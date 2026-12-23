@@ -57,10 +57,10 @@ export default function MrInstance() {
   useEffect(() => {
     setWorlds(null);
     loadWorlds();
-  }, [route.id]);
+  }, [route.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another profile
   useEffect(() => {
     if (worlds) loadWorlds();
-  }, [app.contentVersion, instance && instance.lastLaunch]);
+  }, [app.contentVersion, instance && instance.lastLaunch]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the files change or the game was played
 
   if (!instance) {
     return (

@@ -180,7 +180,7 @@ function AccountAvatar({ account, size = 24 }) {
     return () => {
       alive = false;
     };
-  }, [account && account.skin && account.skin.data, size]);
+  }, [account && account.skin && account.skin.data, size]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another picture
   return <span className="avatar" style={{ width: size, height: size }}>{face ? <img src={face} alt="" /> : null}</span>;
 }
 

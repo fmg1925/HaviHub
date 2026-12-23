@@ -33,7 +33,7 @@ export default function PackBackupNotice({ instance, layout }) {
     return () => {
       alive = false;
     };
-  }, [instance && instance.id, managed && managed.versionId, running, app.contentVersion]);
+  }, [instance && instance.id, managed && managed.versionId, running, app.contentVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- not every time the profile's data is read again
   if (!state || !state.leftovers) return null;
 
   const restore = async () => {

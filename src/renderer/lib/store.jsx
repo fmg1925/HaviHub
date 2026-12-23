@@ -185,7 +185,7 @@ export function AppProvider({ children }) {
     setAppState(s);
     if (s.engine) setEngineStatus(s.engine);
     return s;
-  }, []);
+  }, [freshConfig]);
 
   const refreshInstances = useCallback(async () => {
     try {
@@ -218,7 +218,7 @@ export function AppProvider({ children }) {
     // The many things Havi Hub notes down by itself go through here too, and say nothing.
     if (document.querySelector('.settings, .mr-settings-window')) saved();
     return config;
-  }, []);
+  }, [freshConfig]);
 
   // Switch layout: its original theme comes with it
   const setLayout = useCallback(async (layout) => {
@@ -226,13 +226,13 @@ export function AppProvider({ children }) {
     const config = await call('app.updateConfig', { layout, themePreset: layout === 'modrinth' ? 'modrinth' : 'forge' });
     if (freshConfig(config)) setAppState((s) => ({ ...s, config }));
     return config;
-  }, []);
+  }, [freshConfig]);
 
   const setConfigKey = useCallback(async (key, value) => {
     const config = await call('app.setConfigKey', key, value);
     if (freshConfig(config)) setAppState((s) => ({ ...s, config }));
     return config;
-  }, []);
+  }, [freshConfig]);
 
   // apply theme & language whenever config changes
   const config = appState ? appState.config : null;
@@ -261,7 +261,7 @@ export function AppProvider({ children }) {
       await updateConfig({ iconStyle: 2 });
       refreshInstances();
     })();
-  }, [instancesLoaded, mcVersion, config && config.iconStyle]);
+  }, [instancesLoaded, mcVersion, config && config.iconStyle]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when everything it needs is there
 
   // seasonal theme: the one whose week it is (unless turned off), or the one
   // being previewed from Settings; checked again every half minute
@@ -277,21 +277,21 @@ export function AppProvider({ children }) {
     if (!config) return null;
     if (seasonPreview) return seasonPreview;
     return activeSeason(now(), config.seasons || {});
-  }, [seasonsKey, seasonPreview, seasonTick, appState && appState.clockOffset]);
+  }, [seasonsKey, seasonPreview, seasonTick, appState && appState.clockOffset]); // eslint-disable-line react-hooks/exhaustive-deps -- seasonsKey stands for the settings it reads; the tick, for the date
 
   // a theme or color chosen during the season wins over the season's colors
   // (seasons.js seasonColorsOn); a preview always shows them
   const seasonColorsKey = config ? JSON.stringify(config.seasonColorsOff || {}) : '';
-  const seasonColors = useMemo(() => Boolean(season) && (Boolean(seasonPreview) || seasonColorsOn(now(), season, config && config.seasonColorsOff)), [season, seasonPreview, seasonColorsKey]);
+  const seasonColors = useMemo(() => Boolean(season) && (Boolean(seasonPreview) || seasonColorsOn(now(), season, config && config.seasonColorsOff)), [season, seasonPreview, seasonColorsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- seasonColorsKey stands for the setting it reads
   useEffect(() => {
     if (!config) return;
     applyTheme(config.themePreset, config.palette, { reduceMotion: config.reduceMotion, season, seasonColors, layout: config.layout || 'curseforge' });
-  }, [config && config.themePreset, config && JSON.stringify(config.palette), config && config.reduceMotion, season, seasonColors, config && config.layout]);
+  }, [config && config.themePreset, config && JSON.stringify(config.palette), config && config.reduceMotion, season, seasonColors, config && config.layout]); // eslint-disable-line react-hooks/exhaustive-deps -- only the settings the theme reads
   useEffect(() => {
     if (!appState) return;
     setLanguage(appState.config.language, appState.locale);
     setLangVersion((v) => v + 1);
-  }, [appState && appState.config.language, appState && appState.locale]);
+  }, [appState && appState.config.language, appState && appState.locale]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another language
 
   // Variables an earlier import had hidden in each profile were moved to the
   // general ones (main: prism/envrepair.js): said once, with the way there
@@ -372,7 +372,7 @@ export function AppProvider({ children }) {
       }),
     ];
     return () => offs.forEach((f) => f());
-  }, [refreshState, refreshInstances, refreshAccounts, showError, toast]);
+  }, [refreshState, refreshInstances, refreshAccounts, freshConfig, openDialog, showError, toast]);
 
   // keyboard / mouse navigation (mouse back/forward buttons, Alt+arrows)
   useEffect(() => {

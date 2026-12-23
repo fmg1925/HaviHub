@@ -943,7 +943,7 @@ function LungeScare({ skin, onFail, onShown }) {
       viewer.dispose();
       viewer.renderer.forceContextLoss();
     };
-  }, [skin]);
+  }, [skin]); // eslint-disable-line react-hooks/exhaustive-deps -- the 3D scene is built once per skin
   return <canvas ref={ref} className="scare-3d" />;
 }
 
@@ -981,7 +981,7 @@ export function ScareNotice() {
       if (off) app.toast(t("Sustos desactivados"), { type: "success" });
     }, 1500);
     return () => clearTimeout(timer);
-  }, [season, seasonPreview, key, config && config.scareNotice, config && config.layout, config && config.welcomeDone, app.instancesLoaded]);
+  }, [season, seasonPreview, key, config && config.scareNotice, config && config.layout, config && config.welcomeDone, app.instancesLoaded]); // eslint-disable-line react-hooks/exhaustive-deps -- other settings must not start the wait again
   return null;
 }
 
@@ -1204,7 +1204,7 @@ export default function SeasonLayer() {
     const key = `${season}-${seasonYear(now(), season)}`;
     if (config.seasonNotices && config.seasonNotices[key]) return;
     setNotice({ season, key });
-  }, [season, seasonPreview, config && config.seasonNotices]);
+  }, [season, seasonPreview, config && config.seasonNotices]); // eslint-disable-line react-hooks/exhaustive-deps -- only the settings it reads
 
   // sounds need the audio engine up before the first effect
   useEffect(() => {

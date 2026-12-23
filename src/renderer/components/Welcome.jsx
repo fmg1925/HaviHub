@@ -90,7 +90,7 @@ function PrepareStep({ onDone }) {
   }, []);
   useEffect(() => {
     if (ready) onDone();
-  }, [ready]);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- said once, when it is ready
   // the files are there: one more look at them, and on even if the pictures could
   // not be made from them (a later version of the game may lay them out otherwise;
   // Havi Hub has to open anyway, with its own drawings). The same when they can't
@@ -103,14 +103,14 @@ function PrepareStep({ onDone }) {
     return () => {
       alive = false;
     };
-  }, [filesThere]);
+  }, [filesThere]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the files arrive
   const retry = () => call('mc.fetch').then(setSt).catch(() => {});
   const failed = Boolean(st && st.error && !st.active && !st.ready);
   useEffect(() => {
     if (!failed) return undefined;
     const timer = setTimeout(retry, 20000);
     return () => clearTimeout(timer);
-  }, [st]);
+  }, [st]); // eslint-disable-line react-hooks/exhaustive-deps -- each new state starts the wait again
   const share = st && st.active && st.total ? Math.min(1, st.received / st.total) : 0;
   return (
     <>

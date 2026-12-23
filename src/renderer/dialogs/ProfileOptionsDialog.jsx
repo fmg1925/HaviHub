@@ -194,10 +194,11 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const [gameData, setGameData] = useState(null);
   const [gamePatch, setGamePatch] = useState({});
 
+  const { showError } = app;
   useEffect(() => {
-    call('instances.getSettings', instance.id).then(setOrig).catch(app.showError);
+    call('instances.getSettings', instance.id).then(setOrig).catch(showError);
     call('prism.getSettings').then(setGlobal).catch(() => {});
-  }, [instance.id]);
+  }, [instance.id, showError]);
 
   useEffect(() => {
     if (section !== 'game' || gameData) return;
@@ -207,12 +208,12 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
         app.showError(e);
         setGameData({ exists: false, options: [], failed: true });
       });
-  }, [section]);
+  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps -- read when the section is opened
 
   useEffect(() => {
     if (section !== 'version' || versions.length) return;
     call('meta.minecraft').then((v) => setVersions(v.filter((x) => x.type === 'release' || x.version === instance.mcVersion))).catch(() => {});
-  }, [section]);
+  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps -- read when the section is opened
 
   useEffect(() => {
     if (section !== 'version' || !mc) return undefined;
@@ -236,7 +237,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
         }
       })
       .catch(() => setLoaderVersions([]));
-  }, [section, loader, mc]);
+  }, [section, loader, mc]); // eslint-disable-line react-hooks/exhaustive-deps -- choosing a loader version must not ask for the list again
 
   const helpers = settingsHelpers(orig, global, patch, setPatch);
   const { val, gval, set, bool } = helpers;

@@ -342,9 +342,10 @@ export default function Settings() {
   const [javas, setJavas] = useState(null);
   const contentRef = useRef(null);
 
+  const prismDir = appState && appState.prism.dataDir;
   useEffect(() => {
     call('prism.getSettings').then(setPrism).catch(() => setPrism({}));
-  }, [appState && appState.prism.dataDir]);
+  }, [prismDir]);
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [section]);
@@ -1113,7 +1114,7 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
 function DownloadsSection({ config, cset }) {
   const saved = { concurrent: 6, writes: 6, stallSeconds: 45, ...(config.downloads || {}) };
   const [d, setD] = useState(saved);
-  useEffect(() => setD(saved), [saved.concurrent, saved.writes, saved.stallSeconds]);
+  useEffect(() => setD(saved), [saved.concurrent, saved.writes, saved.stallSeconds]); // eslint-disable-line react-hooks/exhaustive-deps -- saved is a new object each time: only its values
   const commit = (patch) => cset({ downloads: { ...saved, ...patch } });
   const preset = (concurrent, writes, stallSeconds) => {
     setD({ concurrent, writes, stallSeconds });
@@ -1742,7 +1743,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
   const [dirs, setDirs] = useState(null);
   useEffect(() => {
     setDirs({ InstanceDir: pget('InstanceDir', 'instances'), CentralModsDir: pget('CentralModsDir', 'mods'), IconsDir: pget('IconsDir', 'icons'), SkinsDir: pget('SkinsDir', 'skins'), JavaDir: pget('JavaDir', 'java') });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once: what the person writes afterwards stays
   return (
     <>
       <h1>{t('Avanzado')}</h1>

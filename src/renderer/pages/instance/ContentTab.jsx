@@ -153,7 +153,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
         setChecking(false);
       }
     },
-    [instance.id, kind, opts, world],
+    [instance.id, kind, opts, world], // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything
   );
 
   useEffect(() => {
@@ -166,11 +166,11 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
     load();
     if (app.config && app.config.checkUpdatesOnOpen) check(false);
     // also when the profile moves to another game version or loader: its updates are others
-  }, [instance.id, kind, world, instance.mcVersion, instance.loader && instance.loader.id]);
+  }, [instance.id, kind, world, instance.mcVersion, instance.loader && instance.loader.id]); // eslint-disable-line react-hooks/exhaustive-deps -- not every time the profile's data is read again
 
   useEffect(() => {
     if (items) load();
-  }, [app.contentVersion]);
+  }, [app.contentVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the files change
 
   useEffect(() => {
     if (Object.keys(extra).length) remember(keyRef.current, { extra });
@@ -187,7 +187,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
     return () => {
       alive = false;
     };
-  }, [view, items]);
+  }, [view, items]); // eslint-disable-line react-hooks/exhaustive-deps -- extra is what it fills
 
   const visible = useMemo(() => {
     if (!items) return [];
@@ -730,7 +730,7 @@ export function DataPacksTab({ instance, worlds, onCount }) {
   const [loc, setLoc] = useState(worlds[0] ? worlds[0].folder : '__global');
   useEffect(() => {
     if (!options.some((o) => o.value === loc)) setLoc(worlds[0] ? worlds[0].folder : '__global');
-  }, [worlds]);
+  }, [worlds]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the list of worlds changes
   return (
     <div className="datapacks">
       {/* the world picker sits in the toolbar, so the list starts where it does in the other subsections */}

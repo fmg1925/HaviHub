@@ -50,29 +50,30 @@ export function useHiddenProjects() {
   const app = useApp();
   const list = (app.config && app.config.hiddenProjects) || [];
   const listKey = list.map((h) => h && h.key).join(',');
-  const keys = useMemo(() => hiddenKeys(list), [listKey]);
+  const keys = useMemo(() => hiddenKeys(list), [listKey]); // eslint-disable-line react-hooks/exhaustive-deps -- listKey stands for the list, a new one each time
   const visible = useCallback((items) => (items && keys.size ? items.filter((p) => !isHidden(keys, p)) : items), [keys]);
+  const { refreshState, toast, showError } = app;
   const hide = useCallback(
     async (p) => {
       try {
         await call('projects.hide', p);
-        await app.refreshState();
-        app.toast(t('No vas a ver más {name}.', { name: p.title }), {
+        await refreshState();
+        toast(t('No vas a ver más {name}.', { name: p.title }), {
           type: 'success',
           duration: 8000,
           action: {
             label: t('Deshacer'),
             onClick: () =>
               call('projects.unhide', projectKey(p))
-                .then(() => app.refreshState())
-                .catch(app.showError),
+                .then(() => refreshState())
+                .catch(showError),
           },
         });
       } catch (e) {
-        app.showError(e);
+        showError(e);
       }
     },
-    [app.refreshState, app.toast, app.showError],
+    [refreshState, toast, showError],
   );
   return { keys, visible, hide, isHidden: (p) => isHidden(keys, p) };
 }
@@ -216,7 +217,7 @@ export function useFillPage(visible, search, resetKey) {
     if (!filling || search.loading) return;
     pages.current += 1;
     search.loadMore();
-  }, [filling, search.loading, visible && visible.length, search.results && search.results.length]);
+  }, [filling, search.loading, visible && visible.length, search.results && search.results.length]); // eslint-disable-line react-hooks/exhaustive-deps -- only when a page has arrived
   return filling;
 }
 
@@ -400,7 +401,7 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
     }
     setResults(null);
     run(false);
-  }, [key]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- key stands for the whole search
 
   // what the person chose never to see again is left out of every page
   const { visible } = useHiddenProjects();

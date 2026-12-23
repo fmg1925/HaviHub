@@ -68,7 +68,7 @@ function crumbsFor(route, app) {
 function TitleBar() {
   const app = useApp();
   const { back, forward, history, maximized, route, tasks } = app;
-  const crumbs = useMemo(() => crumbsFor(route, app), [route, app.instances, app.langVersion]);
+  const crumbs = useMemo(() => crumbsFor(route, app), [route, app.instances, app.langVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- only what crumbsFor reads
   const dl = useMenu();
   const more = useMenu();
   const running = tasks.filter((x) => x.status === 'running');

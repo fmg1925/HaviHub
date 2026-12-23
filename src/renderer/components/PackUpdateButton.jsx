@@ -18,7 +18,7 @@ export default function PackUpdateButton({ instance, layout }) {
     return () => {
       alive = false;
     };
-  }, [instance && instance.id, managed && managed.versionId]);
+  }, [instance && instance.id, managed && managed.versionId]); // eslint-disable-line react-hooks/exhaustive-deps -- not every time the profile's data is read again
   if (!latest) return null;
   const tip = t('Hay una versión nueva del modpack: {v}', { v: latest.name });
   // smaller than Jugar, next to it: Jugar stays the main button

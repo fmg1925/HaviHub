@@ -40,7 +40,7 @@ export function useChangelog(source, projectId, version) {
     return () => {
       alive = false;
     };
-  }, [source, projectId, version && version.id]);
+  }, [source, projectId, version && version.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another version
   return log;
 }
 
@@ -73,7 +73,7 @@ export default function SwitchVersionDialog({ instance, kind, world, item, icon,
     return () => {
       alive = false;
     };
-  }, [all]);
+  }, [all]); // eslint-disable-line react-hooks/exhaustive-deps -- the dialog is for one file: only the switch asks again
 
   const list = useMemo(() => {
     if (!data) return [];

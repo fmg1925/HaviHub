@@ -308,7 +308,7 @@ export default function Skins() {
     return FESTIVE_SCENES.includes(cfg.background) ? 'night' : cfg.background || 'night';
   };
   const [bg, setBg] = useState(sceneFor);
-  useEffect(() => setBg(sceneFor()), [festiveKey]);
+  useEffect(() => setBg(sceneFor()), [festiveKey]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the season changes
   const pickBg = (mode) => {
     bgMenu.close();
     setBg(mode);
@@ -356,7 +356,7 @@ export default function Skins() {
     setCapeId(activeAccount.currentCape || '');
     setModel(activeAccount.skin.variant === 'SLIM' ? 'SLIM' : 'CLASSIC');
     picked.current = false;
-  }, [activeAccount && activeAccount.id, activeAccount && activeAccount.skin.url]);
+  }, [activeAccount && activeAccount.id, activeAccount && activeAccount.skin.url]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another account or skin
 
   // Which skin of the list the account wears. One of the game's own, or one
   // put on somewhere else (not in the list yet: then it is saved into it, so
@@ -385,7 +385,7 @@ export default function Skins() {
     return () => {
       alive = false;
     };
-  }, [activeAccount && activeAccount.id, activeAccount && activeAccount.skin.url, skins === null, defaults === null]);
+  }, [activeAccount && activeAccount.id, activeAccount && activeAccount.skin.url, skins === null, defaults === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another account or skin, once the lists are there
 
   // cape textures (from accounts.json data, or fetched through the main process)
   useEffect(() => {
@@ -408,7 +408,7 @@ export default function Skins() {
     return () => {
       alive = false;
     };
-  }, [activeAccount && activeAccount.id]);
+  }, [activeAccount && activeAccount.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another account
 
   const shownKey = selected || inUse;
   const currentSkin = useMemo(() => {
@@ -533,7 +533,7 @@ export default function Skins() {
       return;
     }
     v.loadSkin(currentSkin.url, { model: model === 'SLIM' ? 'slim' : 'default' });
-  }, [currentSkin && currentSkin.url, model, webglError, viewerGen]);
+  }, [currentSkin && currentSkin.url, model, webglError, viewerGen]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another picture
 
   // when choosing a skin: the arms and cape it was saved with (the ones worn, for the skin in use)
   useEffect(() => {
@@ -552,7 +552,7 @@ export default function Skins() {
     if (!own) return;
     setModel(own.model === 'SLIM' ? 'SLIM' : 'CLASSIC');
     if (own.capeId !== undefined && own.capeId !== null && activeAccount && activeAccount.capes.some((c) => c.id === own.capeId)) setCapeId(own.capeId);
-  }, [selected]);
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps -- only when a skin is chosen: the arms and cape chosen afterwards stay
 
   // cape / elytra
   useEffect(() => {
@@ -565,11 +565,13 @@ export default function Skins() {
   }, [capeId, elytra, capeTextures, viewerGen]);
 
   // background
+  const themePreset = app.config && app.config.themePreset;
+  const palette = app.config && JSON.stringify(app.config.palette);
   useEffect(() => {
     const surface = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#101010';
     if (skyRef.current) skyRef.current.setMode(bg, surface);
     if (soundRef.current) soundRef.current.setMode(bg);
-  }, [bg, app.config && app.config.themePreset, app.config && JSON.stringify(app.config.palette), viewerGen]);
+  }, [bg, themePreset, palette, viewerGen]);
 
   // animation
   useEffect(() => {
@@ -581,7 +583,7 @@ export default function Skins() {
     a.paused = paused;
     if (skyRef.current) skyRef.current.setMotion(anim);
     v.animation = a;
-  }, [anim, viewerGen]);
+  }, [anim, viewerGen]); // eslint-disable-line react-hooks/exhaustive-deps -- pausing must not start the animation again
 
   useEffect(() => {
     if (soundRef.current) soundRef.current.setEnabled(sound);
@@ -600,7 +602,7 @@ export default function Skins() {
     // a festive scene is not kept as the usual one: after its season, the usual one is back
     const background = FESTIVE_SCENES.includes(bg) ? s.background : bg;
     if (s.background !== background || s.paused !== paused || s.animation !== anim) app.updateConfig({ skins: { background, paused, animation: anim } }).catch(() => {});
-  }, [bg, paused, anim]);
+  }, [bg, paused, anim]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only these are kept
 
   const original = useMemo(() => {
     if (!activeAccount) return null;

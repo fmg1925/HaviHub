@@ -59,7 +59,7 @@ function useFeed(id, enabled, opened) {
   };
   useEffect(() => {
     if (enabled && !state.data && !state.loading) load(false);
-  }, [enabled]);
+  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it is turned on: a failure is not tried again on its own
   // fresher data fetched behind (see main/social.js)
   useEffect(
     () =>
@@ -358,11 +358,11 @@ function EmbedBody({ s }) {
       wv.removeEventListener("dom-ready", ready);
       wv.removeEventListener("did-fail-load", failed);
     };
-  }, [attempt, stage]);
+  }, [attempt, stage]); // eslint-disable-line react-hooks/exhaustive-deps -- the page is made anew only for these
   // signing in happens in a window of its own; when it closes, look again
   useEffect(
     () => on("social:signed", (id) => id === s.id && startOver()),
-    [s.id],
+    [s.id], // eslint-disable-line react-hooks/exhaustive-deps -- only for another network
   );
   const ua = navigator.userAgent.replace(
     /\s(?:Electron|havi-hub|HaviHub)\/\S+/gi,
