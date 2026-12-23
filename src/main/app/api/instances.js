@@ -238,7 +238,7 @@ const handlers = {
   'instances.gameOptions': async (id) => need('instances').gameOptions(id),
   'instances.setGameOptions': async (id, patch) => {
     // the game writes its own options when it closes, over these
-    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de cambiar sus opciones: al cerrarse, guarda las suyas encima.');
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de cambiar sus opciones.');
     if (!patch || typeof patch !== 'object' || Object.keys(patch).length > 2000) throw new UserError('No se pudieron guardar las opciones del juego');
     return need('instances').setGameOptions(id, patch);
   },

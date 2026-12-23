@@ -128,7 +128,7 @@ export function AppProvider({ children }) {
   );
 
   useEffect(() => {
-    setInputNotice((max) => toast(t('El texto se recortó: este campo admite hasta {n} caracteres.', { n: max }), { type: 'warning' }));
+    setInputNotice((max) => toast(t('El texto se recortó: caben {n} caracteres.', { n: max }), { type: 'warning' }));
   }, [toast]);
 
   const showError = useCallback(
@@ -299,7 +299,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!envNotice || !envNotice.profiles) return;
     setConfigKey('envRepairNotice', null).catch(() => {});
-    toast(t('Encontré variables de entorno de otro launcher escondidas en {n} perfiles. Ahora están en Ajustes → Minecraft → Variables de entorno, donde puedes verlas o quitarlas.', { n: envNotice.profiles }), {
+    toast(t('{n} perfiles traían variables de entorno de otro launcher. Puedes verlas o quitarlas en Ajustes → Minecraft.', { n: envNotice.profiles }), {
       type: 'info',
       duration: 20000,
       action: { label: t('Ver'), onClick: () => navigate({ page: 'settings', section: 'minecraft' }) },
@@ -442,13 +442,13 @@ export function AppProvider({ children }) {
           // Windows: the firewall's rules for a game without web pages (once per profile)
           const ok = await confirm({
             title: t('Dejar a {name} sin páginas web', { name: inst ? inst.name : id }),
-            message: t('Para que este perfil llegue a servidores y LAN pero no a páginas web, Windows tiene que agregar unas reglas a su firewall. Te pedirá permiso de administrador una vez para este perfil.'),
+            message: t('Para que este perfil entre a servidores y LAN pero no a páginas web, Windows agrega reglas a su firewall. Pide permiso de administrador una sola vez.'),
             confirmLabel: t('Continuar'),
           });
           if (!ok) return;
           const done = await call('sandbox.setupFirewall', [id]).catch((err) => (showError(err), null));
           if (done) launch(id, opts);
-          else if (done === false) toast(t('Las reglas del firewall no quedaron hechas (¿se canceló el permiso de administrador?). El juego no se inició.'), { type: 'error', duration: 10000 });
+          else if (done === false) toast(t('El juego no se inició: faltó el permiso de administrador para crear las reglas del firewall.'), { type: 'error', duration: 10000 });
         } else if (e.code === 'NEEDS_LOGIN') {
           // loaded here: the dialog itself uses this store
           const { default: AddAccountDialog } = await import('../dialogs/AddAccountDialog.jsx');
@@ -483,17 +483,17 @@ export function AppProvider({ children }) {
         // the engine's Java check said no (it says so only in its own console, kept closed)
         const text =
           why && why.kind === 'incompatible'
-            ? t('{name} no se pudo iniciar: esta versión solo se inicia con Java {list}, y el perfil usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
+            ? t('{name} no se pudo iniciar: necesita Java {list} y usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
             : why && why.kind === 'missing'
               ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
               : why && why.kind === 'forgeFiles'
-                ? t('{name} no se pudo iniciar: Forge tenía que preparar sus archivos la primera vez. Ya están listos: vuelve a iniciarlo.', { name })
+                ? t('Forge tuvo que preparar {name} la primera vez. Ya está: vuelve a darle a Jugar.', { name })
               : why && why.kind === 'vmOption' && why.removed && why.removed.length
-                ? t('{name} no se pudo iniciar: Java {have} no acepta {options}. Se quitó de los argumentos de Java del perfil: vuelve a iniciarlo.', { name, have: why.have, options: why.removed.join(', ') })
+                ? t('Java {have} no acepta {options}, así que lo quité de los argumentos de {name}. Vuelve a darle a Jugar.', { name, have: why.have, options: why.removed.join(', ') })
                 : why && why.kind === 'vmOption'
                 ? why.own
-                  ? t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java de este perfil.', { name, have: why.have, option: why.option })
-                  : t('{name} no se pudo iniciar: Java {have} no acepta la opción {option} de los argumentos de Java globales.', { name, have: why.have, option: why.option })
+                  ? t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos de Java del perfil.', { name, have: why.have, option: why.option })
+                  : t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos en Ajustes → Java y memoria.', { name, have: why.have, option: why.option })
                 : t('{name} no se pudo iniciar.', { name });
         toast(text, { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
       }

@@ -137,13 +137,13 @@ function ServerExport({ preview, chosen, onToggle, onReset }) {
       {preview.offline ? (
         <div className="banner warn">
           <Icon name="alert" size={20} />
-          <span>{t('No se pudo consultar Modrinth: solo se usó lo que dice cada mod. Revisa la lista antes de exportar.')}</span>
+          <span>{t('Modrinth no respondió: revisa la lista antes de exportar.')}</span>
         </div>
       ) : null}
-      <p className="muted small">{preview.folders.length ? t('También se incluye la configuración: {list}. Quedan fuera los mundos, resource packs, shaders y tus opciones del juego.', { list: preview.folders.map((f) => `${f}/`).join(', ') }) : t('Quedan fuera los mundos, resource packs, shaders y tus opciones del juego.')}</p>
+      <p className="muted small">{preview.folders.length ? t('También va la configuración: {list}. No van los mundos, texturas, shaders ni tus opciones.', { list: preview.folders.map((f) => `${f}/`).join(', ') }) : t('No van los mundos, texturas, shaders ni tus opciones.')}</p>
       <div className="info-box">
         <Icon name="info" size={18} />
-        <span>{t('En el servidor instala {loader} para Minecraft {mc} y copia ahí el contenido del .zip. Trae un LEEME-SERVIDOR.txt con los pasos.', { loader, mc: preview.mcVersion || '?' })}</span>
+        <span>{t('Instala {loader} para Minecraft {mc} en el servidor y copia ahí lo del .zip. Los pasos están en LEEME-SERVIDOR.txt.', { loader, mc: preview.mcVersion || '?' })}</span>
       </div>
     </>
   );
@@ -263,7 +263,7 @@ export function ShareDialog({ instance, onResolve }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'launcher', label: t('Otro launcher'), icon: 'shareBox', title: t('Un archivo que se abre en CurseForge, Modrinth, Prism, ATLauncher, FTB, Technic o el launcher de Minecraft') },
+            { value: 'launcher', label: t('Otro launcher'), icon: 'shareBox', title: t('Un archivo para CurseForge, Modrinth, Prism, ATLauncher, FTB, Technic o el launcher oficial') },
             { value: 'server', label: t('Servidor'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
             { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro equipo de tu red, con un código') },
           ]}
@@ -272,7 +272,7 @@ export function ShareDialog({ instance, onResolve }) {
           lan.body
         ) : tab === 'server' ? (
           <>
-            <p className="muted">{t('Lo que necesita un servidor para este perfil: los mods que también funcionan en el servidor y su configuración. Los mods solo de cliente (shaders, minimapas, menús…) se quedan fuera.')}</p>
+            <p className="muted">{t('Un .zip con lo que necesita un servidor: sus mods y su configuración. Los de solo cliente (minimapas, menús…) no van.')}</p>
             <ServerExport preview={serverPv} chosen={serverMods} onToggle={toggleServerMod} onReset={() => serverPv && serverPv.mods && setServerMods(recommended(serverPv))} />
           </>
         ) : (
@@ -418,7 +418,7 @@ export function InstallResultDialog({ result, title, onResolve }) {
         {blocked.length ? (
           <div>
             <h4>{t('Descarga manual necesaria')}</h4>
-            <p className="muted small">{t('Los autores de estos archivos no permiten descargarlos desde otras apps. Descárgalos desde su página y ponlos en la carpeta indicada.')}</p>
+            <p className="muted small">{t('Sus autores solo permiten bajarlos desde su página. Descárgalos y ponlos en la carpeta indicada.')}</p>
             {blocked.map((b) => (
               <div key={b.fileName} className="result-row warn">
                 <Icon name="alert" size={16} />
@@ -488,7 +488,7 @@ export function InstallTargetDialog({ project, version, onResolve }) {
       title={t('¿En qué perfil lo instalo?')}
       icon="download"
       onClose={() => onResolve(null)}
-      width={580}
+      width={660}
       footer={
         <>
           <Button variant="ghost" icon="plus" onClick={createCompatible}>
@@ -525,7 +525,7 @@ export function InstallTargetDialog({ project, version, onResolve }) {
         ) : (
           <div className="target-none">
             <Icon name="info" size={20} />
-            <span>{t('Ninguno de tus perfiles puede usar {name}. Crea uno compatible y se instala ahí.', { name: project.title })}</span>
+            <span>{t('Ninguno de tus perfiles es compatible con {name}. Crea uno y se instala ahí.', { name: project.title })}</span>
           </div>
         )}
         {no.length ? (

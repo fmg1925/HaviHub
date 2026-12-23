@@ -152,13 +152,13 @@ function ProfileFilterNote({ instance, type, version, loader, defVersion, defLoa
   let text = '';
   if (type === 'mod' && version === defVersion && loader === defLoader && defVersion) text = t('Solo los que tienen una versión para {v} con {l}', { v: defVersion, l: loaderText(instance) });
   else if (type === 'datapack' && version === defVersion && defVersion) text = t('Solo los que tienen una versión para {v}', { v: defVersion });
-  else if (type === 'world' && olderMaps && instance.mcVersion) text = t('Mapas de {v} o anteriores (el juego actualiza los mundos antiguos)', { v: instance.mcVersion });
+  else if (type === 'world' && olderMaps && instance.mcVersion) text = t('Mapas de {v} o anteriores', { v: instance.mcVersion });
   const info = type === 'shader' ? t('Los shaders necesitan Iris, Oculus u OptiFine en el perfil') : '';
   if (!text && !info && !changed) return null;
   return (
     <div className="mr-locked">
       <Icon name={text || changed ? 'filter' : 'info'} size={16} />
-      <span>{text || (changed ? t('Filtros cambiados: también se muestra lo que no es compatible con este perfil') : info)}</span>
+      <span>{text || (changed ? t('Con estos filtros también sale lo que no es compatible con el perfil') : info)}</span>
       {text ? (
         <button className="mr-link" onClick={onClear}>
           {t('Ver todos')}
@@ -360,7 +360,7 @@ export default function MrBrowse() {
         <div className="mr-empty">
           <Icon name="star" size={36} />
           <strong>{query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')}</strong>
-          <span>{t('Haz clic derecho en un proyecto y elige "Agregar a favoritos": lo vas a encontrar aquí desde cualquier perfil.')}</span>
+          <span>{t('Clic derecho en un proyecto → "Agregar a favoritos" y lo tendrás aquí en todos tus perfiles.')}</span>
           <button className="mr-btn" onClick={() => setFavOnly(false)}>
             {t('Ver todo')}
           </button>

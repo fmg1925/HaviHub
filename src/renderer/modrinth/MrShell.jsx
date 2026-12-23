@@ -10,7 +10,6 @@ import { Progress, Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.jsx';
 import { Logo, AccountAvatar, AccountMenuContent, DownloadsPanel } from '../components/Shell.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
-import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -39,7 +38,7 @@ const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse']);
 function crumbsFor(route, app) {
   const inst = route.instanceId || route.id ? app.instances.find((i) => i.id === (route.instanceId || route.id)) : null;
   const TYPE = { modpack: t('Modpacks'), mod: t('Mods'), resourcepack: t('Resource Packs'), shader: t('Shaders'), datapack: t('Data Packs'), world: t('Mundos') };
-  const TAB = { worlds: t('Mundos'), console: t('Consola'), logs: t('Logs guardados'), screenshots: t('Capturas'), bench: t('Rendimiento') };
+  const TAB = { worlds: t('Mundos'), console: t('Consola'), logs: t('Logs guardados'), screenshots: t('Capturas'), bench: t('Rendimiento'), history: t('Historial'), safety: t('Seguridad') };
   switch (route.page) {
     case 'instance':
       return [{ label: t('Biblioteca'), to: { page: 'library' } }, { label: inst ? inst.name : route.id, to: { page: 'instance', id: route.id } }, ...(route.tab && TAB[route.tab] ? [{ label: TAB[route.tab] }] : [])];
@@ -134,7 +133,6 @@ function TitleBar() {
         </Popover>
         <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu mr-pop">
           <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir'))} />
-          <MenuItem icon="import" label={t('Importar desde otro launcher…')} onClick={() => (more.close(), app.openDialog(ImportLaunchersDialog, {}))} />
           <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), app.navigate({ page: 'settings', section: 'minecraft' }))} />
           <MenuSeparator />
           <MenuItem icon="help" label={t('Ayuda')} onClick={() => (more.close(), app.navigate({ page: 'help' }))} />

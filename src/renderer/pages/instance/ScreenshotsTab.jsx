@@ -54,7 +54,7 @@ export default function ScreenshotsTab({ instance }) {
           <Spinner />
         </div>
       ) : shots.length === 0 ? (
-        <Empty icon="camera" title={t('Sin capturas')} text={t('Presiona F2 en el juego para sacar una captura de pantalla.')} />
+        <Empty icon="camera" title={t('Sin capturas')} text={t('Presiona F2 dentro del juego para sacar una.')} />
       ) : (
         <div className="shots-grid">
           {shots.map((s, i) => (

@@ -258,7 +258,6 @@ function ServerInstanceDialog({ server, mode, newVersion, current, onResolve }) 
         </>
       }
     >
-      {mode === 'play' ? <p className="sid-note">{t('Minecraft se abrirá con la instancia que elijas y entrará directo a {name}.', { name: server.name })}</p> : null}
       <div className="sid-list" role="radiogroup">
         {fits.map((i) => row(i, false))}
         {mode === 'play' && server.kind !== 'modpack' && version ? (
@@ -368,8 +367,8 @@ function DiscoverServers() {
       const ok = await app.confirm({
         title: t('Entrar a {name}', { name: s.name }),
         message: install
-          ? t('Se instalará el modpack {pack} y después Minecraft se abrirá y entrará directo a {name}.', { pack: s.modpack.name || s.name, name: s.name })
-          : t('Minecraft se abrirá con el perfil {inst} y entrará directo a {name}.', { inst: linked.name, name: s.name }),
+          ? t('Instala el modpack {pack} y entra directo a {name}.', { pack: s.modpack.name || s.name, name: s.name })
+          : t('Abre {inst} y entra directo a {name}.', { inst: linked.name, name: s.name }),
         confirmLabel: t('Jugar'),
         icon: 'play',
       });
@@ -627,7 +626,7 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
             if (await confirmServer(app, s, notes)) app.launch(s.instanceId, { server: s.ip });
             return;
           }
-          const ok = await app.confirm({ title: t('Entrar a {name}', { name: s.name }), message: t('Minecraft se abrirá con el perfil {inst} y entrará directo a {name}.', { inst: s.instance.name, name: s.name }), confirmLabel: t('Jugar'), icon: 'play' });
+          const ok = await app.confirm({ title: t('Entrar a {name}', { name: s.name }), message: t('Abre {inst} y entra directo a {name}.', { inst: s.instance.name, name: s.name }), confirmLabel: t('Jugar'), icon: 'play' });
           if (ok) app.launch(s.instanceId, { server: s.ip });
         }}
       >
@@ -704,7 +703,7 @@ function LanWorlds() {
           <Spinner />
         </div>
       ) : worlds.length === 0 ? (
-        <Empty icon="globe" title={t('No hay mundos abiertos en tu red')} text={t('Cuando alguien abra su mundo a LAN (Esc → Abrir en LAN) en tu red de casa, Radmin VPN, Hamachi o ZeroTier, aparece aquí.')} />
+        <Empty icon="globe" title={t('No hay mundos abiertos en tu red')} text={t('Los mundos abiertos (Esc → Abrir en LAN) en tu casa, Radmin VPN, Hamachi o ZeroTier aparecen aquí.')} />
       ) : (
         <div className="server-list">
           {worlds.map((w) => (
@@ -734,8 +733,8 @@ function LanWorlds() {
         </div>
       )}
       <div className="lan-repeat">
-        <Checkbox checked={repeat} disabled={!virtual.length} onChange={(v) => app.updateConfig({ lanRepeat: v })} label={t('Cuando abras tu mundo a LAN, anunciarlo también en Radmin VPN, Hamachi y ZeroTier')} />
-        <span className="muted">{t('Así tus amigos lo ven en su lista de LAN del juego, aunque no usen Havi Hub.')}</span>
+        <Checkbox checked={repeat} disabled={!virtual.length} onChange={(v) => app.updateConfig({ lanRepeat: v })} label={t('Mostrar mi mundo en LAN también en Radmin VPN, Hamachi y ZeroTier')} />
+        <span className="muted">{t('Tus amigos lo ven en su lista de LAN, aunque no usen Havi Hub.')}</span>
       </div>
     </div>
   );

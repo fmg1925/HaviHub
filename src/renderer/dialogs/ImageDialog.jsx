@@ -198,9 +198,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
               <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="color-native" />
             </div>
           ) : null}
-          <p className="muted small">
-            {img ? t('Se guarda en {w}×{h}, con la calidad original de la imagen.', { w: outputSize(), h: outputSize() }) : t('La imagen se guarda con su resolución original, sin comprimir.')}
-          </p>
+          {img ? <p className="muted small">{t('Se guarda en {w}×{h}.', { w: outputSize(), h: outputSize() })}</p> : null}
         </div>
       </div>
     </Modal>

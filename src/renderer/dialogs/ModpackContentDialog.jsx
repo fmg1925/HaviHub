@@ -67,7 +67,7 @@ export default function ModpackContentDialog({ project, versionId, onResolve }) 
       onClose={() => onResolve(null)}
       footer={
         <>
-          {data && off.size ? <span className="mp-content-warn muted small">{t('Si otro mod necesita uno de los que quitas, el modpack podría no abrir.')}</span> : <span className="spacer" />}
+          {data && off.size ? <span className="mp-content-warn muted small">{t('Si otro mod necesita lo que quitas, el modpack puede no abrir.')}</span> : <span className="spacer" />}
           <Button variant="ghost" onClick={() => onResolve(null)}>
             {t('Cancelar')}
           </Button>

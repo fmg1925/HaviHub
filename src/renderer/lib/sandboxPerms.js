@@ -22,9 +22,9 @@ export async function checkModPerms(app, instanceId) {
     const want = await app.confirm({
       title: names.length === 1 ? t('{mod} necesita: {perm}', { mod: names[0], perm: info.label }) : t('{n} mods necesitan: {perm}', { n: names.length, perm: info.label }),
       message: [
-        t('En "{name}", {mods} usa algo que el juego aislado tiene bloqueado: {perm}. Esa parte del mod no funcionará (el resto del juego sí).', { name, mods: names.join(', '), perm: info.label }),
+        t('En "{name}", {mods} quiere usar algo bloqueado: {perm}. Sin permiso, esa parte del mod no funciona.', { name, mods: names.join(', '), perm: info.label }),
         '',
-        t('No es un mod verificado: no se puede asegurar que sea seguro. Para que funcione tendrías que permitirlo en este perfil, y antes verás sus riesgos.'),
+        t('No es un mod verificado. Antes de permitirlo verás los riesgos.'),
       ].join('\n'),
       confirmLabel: t('Permitir…'),
       cancelLabel: t('Dejarlo bloqueado'),

@@ -969,7 +969,7 @@ export function ScareNotice() {
       const off = await app.confirm({
         title: t("Aviso: sustos en la semana de Halloween"),
         message: t(
-          "Del 25 de octubre al 1 de noviembre puede haber algún susto de vez en cuando: una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando. Si tienes epilepsia fotosensible, un problema del corazón, ansiedad, o simplemente no te gustan los sustos, desactívalos ahora. También se cambia después en Ajustes → Temas → Sustos ocultos.",
+          "Hasta el 1 de noviembre puede salir algún susto: una figura de golpe, con un sonido fuerte y la imagen parpadeando. Si tienes epilepsia fotosensible, problemas del corazón o ansiedad, o no te gustan, desactívalos. También están en Ajustes → Temas.",
         ),
         confirmLabel: t("Desactivar los sustos"),
         cancelLabel: t("Dejarlos activados"),
@@ -1114,7 +1114,7 @@ function SeasonNotice({ season, onClose }) {
         <strong>{n.title()}</strong>
         <p>
           {t(
-            "Se quedará hasta el {date}. Si no lo quieres, apágalo en Ajustes → Temas → Temas de temporada.",
+            "Se queda hasta el {date}. Se apaga en Ajustes → Temas.",
             { date: until },
           )}
         </p>

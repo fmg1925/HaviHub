@@ -294,7 +294,7 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
         <TextArea rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
         <label className="label">{pack ? t('Enlace que lo prueba (opcional)') : t('Enlace que lo prueba')}</label>
         <Input value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
-        <p className="muted small">{pack ? t('Una incidencia, un video o su página. Si solo se ve al abrir el modpack, déjalo vacío.') : t('Su código, su página o una incidencia. Sin prueba no entra en la lista.')}</p>
+        <p className="muted small">{pack ? t('Un enlace o un video. Si solo se ve al abrir el modpack, déjalo vacío.') : t('Un enlace a su código o a su página. Sin prueba no entra en la lista.')}</p>
         <button type="button" className="link-btn modnote-more" aria-expanded={more} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevronUp' : 'chevronDown'} size={16} /> {t('Más opciones')}
         </button>

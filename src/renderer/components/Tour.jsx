@@ -18,7 +18,7 @@ const STEPS = (layout, inst) =>
       targets: ['sources', 'types', 'more'],
       icon: 'compass',
       title: t('CurseForge y Modrinth juntos'),
-      text: t('Busca en uno, en otro o en los dos. "Ver más" te lleva a Explorar.'),
+      text: t('Busca en CurseForge, en Modrinth o en los dos.'),
     },
     {
       id: 'library',
@@ -26,7 +26,7 @@ const STEPS = (layout, inst) =>
       targets: ['filter', 'create'],
       icon: 'layers',
       title: t('Tus perfiles'),
-      text: t('Créalos, fíltralos y arrástralos a grupos. Clic derecho para el resto.'),
+      text: t('Arrástralos para agruparlos. Clic derecho para más opciones.'),
     },
     inst && {
       id: 'instance',
@@ -51,7 +51,7 @@ const STEPS = (layout, inst) =>
       targets: ['layout', 'settings-themes'],
       icon: 'layout',
       title: t('¿No te gusta el layout? ¡Puedes cambiarlo!'),
-      text: t('CurseForge o Modrinth, cuando quieras: los dos hacen lo mismo.'),
+      text: t('Cambia entre CurseForge y Modrinth cuando quieras.'),
     },
     {
       id: 'help',

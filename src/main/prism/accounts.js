@@ -12,7 +12,7 @@ const msarenew = require('./msarenew');
 const MC_API = 'https://api.minecraftservices.com/minecraft/profile';
 
 function tokenError() {
-  const e = new UserError('La sesión de esta cuenta expiró. Juega una vez o renueva la sesión y vuelve a intentarlo.');
+  const e = new UserError('La sesión de esta cuenta expiró. Juega una partida o renuévala.');
   e.code = 'TOKEN_EXPIRED';
   return e;
 }
@@ -118,7 +118,7 @@ class Accounts {
     }
     const accounts = data.accounts || [];
     const premium = accounts.some((a) => (a.type || 'MSA') !== 'Offline' && a.profile && a.profile.id);
-    if (!premium) throw Object.assign(new UserError('Primero agrega una cuenta de Microsoft que tenga Minecraft. Después puedes sumar cuentas offline.'), { code: 'NEEDS_PREMIUM' });
+    if (!premium) throw Object.assign(new UserError('Primero agrega una cuenta de Microsoft con Minecraft comprado.'), { code: 'NEEDS_PREMIUM' });
     if (accounts.some((a) => a.type === 'Offline' && a.profile && a.profile.name.toLowerCase() === name.toLowerCase())) throw new UserError('Ya tienes una cuenta offline llamada {name}.', { name });
     const account = {
       type: 'Offline',

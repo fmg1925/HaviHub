@@ -145,7 +145,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
         setUpdates(r ? r.updates : {});
         remember(at, { updates: r ? r.updates : {} });
         const down = downServices(r && r.errors);
-        if (down.length) app.toast(t('No se pudo consultar {s}: se muestran las actualizaciones disponibles.', { s: down.join(' / ') }), { type: 'warning' });
+        if (down.length) app.toast(t('{s} no responde: pueden faltar actualizaciones.', { s: down.join(' / ') }), { type: 'warning' });
         return { updates: Object.keys((r && r.updates) || {}).length, partial: down.length > 0 };
       } catch (e) {
         if (force) app.showError(e);
@@ -332,7 +332,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
         <Spinner />
       </div>
     ) : (
-      <Empty icon={kind === 'mods' ? 'puzzle' : kind === 'shaderpacks' ? 'sun' : 'layers'} title={items.length ? t('Sin resultados') : t('No hay nada aquí todavía')} text={items.length ? '' : t('Agrega contenido desde el botón "Agregar contenido" o arrastra archivos a esta lista.')}>
+      <Empty icon={kind === 'mods' ? 'puzzle' : kind === 'shaderpacks' ? 'sun' : 'layers'} title={items.length ? t('Sin resultados') : t('No hay nada aquí todavía')} text={items.length ? '' : t('Usa "Agregar contenido" o arrastra archivos aquí.')}>
         {!items.length ? (
           <div className="row">
             <Button variant="primary" icon="plus" onClick={() => app.navigate({ page: 'browse', type: KIND_TYPE[kind], instanceId: instance.id, world })}>

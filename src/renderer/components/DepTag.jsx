@@ -19,7 +19,7 @@ export default function DepTag({ item }) {
   }
   if (item.isDir) return null;
   if (item.unused) {
-    const tip = item.autoFor && item.autoFor.length ? t('Se instaló sola para {list}. Ningún mod activado la necesita ahora: puedes quitarla.', { list: namesList(item.autoFor) }) : t('Ningún mod activado la necesita ahora: puedes quitarla.');
+    const tip = item.autoFor && item.autoFor.length ? t('Se instaló para {list}. Ya ningún mod la necesita: puedes quitarla.', { list: namesList(item.autoFor) }) : t('Ningún mod activado la necesita ahora: puedes quitarla.');
     return (
       <span className="dep-tag unused" data-tip={tip}>
         <Icon name="link" size={12} />

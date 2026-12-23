@@ -201,7 +201,7 @@ class McAssets {
 
   // { source: key | null, textures: { name: 'data:image/png;base64,…' } } (only the ones that exist)
   async textures(names) {
-    const list = [...new Set((Array.isArray(names) ? names : []).map(String).filter((n) => NAME.test(n)))].slice(0, 600);
+    const list = [...new Set((Array.isArray(names) ? names : []).map(String).filter((n) => NAME.test(n)))].slice(0, 1200);
     const src = await this.source();
     if (!src) {
       this.lastKey = null;

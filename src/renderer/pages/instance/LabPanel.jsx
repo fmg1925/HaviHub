@@ -45,7 +45,7 @@ export default function LabPanel({ instance, focus }) {
   const start = async (kind, opts) => {
     const ok = await app.confirm({
       title: KIND_NAME[kind](),
-      message: t('{name} se abrirá y cerrará varias veces solo. Puede tardar unos minutos: no toques el mouse ni el teclado. Al terminar, el perfil queda como estaba.', { name: instance.name }),
+      message: t('{name} se abre y se cierra solo varias veces. Tarda unos minutos: no toques nada. Al final queda como estaba.', { name: instance.name }),
       confirmLabel: t('Empezar'),
     });
     if (!ok) return;
@@ -94,13 +94,13 @@ export default function LabPanel({ instance, focus }) {
       <h3>
         <Icon name="bug" size={20} /> {t('Pruebas automáticas')}
       </h3>
-      <p className="bench-text">{t('Prueban el perfil por ti abriendo el juego varias veces. Luego queda como estaba.')}</p>
+      <p className="bench-text">{t('Abren el juego varias veces y luego dejan el perfil como estaba.')}</p>
       {other ? <p className="bench-note bench-warn">{t('Ya se está probando otro perfil ({name}).', { name: status.name })}</p> : null}
       <div className={`lab-option ${focus === 'bisect' ? 'focus' : ''}`}>
         <div>
           <b>{t('Encontrar el mod que cierra el juego')}</b>
           <p className="bench-note">
-            {t('Quita mods por mitades hasta dar con el culpable.')} <Help text={t('Desactiva la mitad de los mods (y los que dependen de ellos) y vuelve a probar. Con 200 mods son unas 9 pruebas.')} />
+            {t('Quita mods por mitades hasta dar con el culpable.')} <Help text={t('Con 200 mods son unas 9 pruebas.')} />
           </p>
           <Pills
             value={test}
@@ -144,7 +144,7 @@ export default function LabPanel({ instance, focus }) {
         <div>
           <b>{t('La mejor Java para este perfil')}</b>
           <p className="bench-note">
-            {t('Prueba cada Java instalada y elige la que da menos tirones.')} <Help text={t('Prueba cada Java que acepta esta versión de Minecraft con varios recolectores de memoria (G1, ZGC, Shenandoah). Gana la de mejor 1% de FPS más bajos.')} />
+            {t('Prueba cada Java instalada y elige la que da menos tirones.')} <Help text={t('También prueba recolectores de memoria (G1, ZGC, Shenandoah). Gana la de mejor 1% de FPS más bajos.')} />
           </p>
         </div>
         <Button variant={focus === 'javaTune' ? 'primary' : 'secondary'} disabled={busy || other} onClick={() => start('javaTune', {})}>
@@ -187,12 +187,12 @@ function LabResult({ instance, status, innerRef }) {
   else if (r.kind === 'bisect') {
     body = r.culprit ? (
       <>
-        <p className="bench-text">{t('El juego se cierra por {mod}. Sin él (en {n} pruebas), el juego abre bien.', { mod: r.culprit.name, n: r.tests })}</p>
+        <p className="bench-text">{t('El juego se cierra por {mod}. Sin él abre bien ({n} pruebas).', { mod: r.culprit.name, n: r.tests })}</p>
         <p className="lab-culprit">
           <Icon name="bug" size={20} /> <b>{r.culprit.name}</b> <span className="muted">{r.culprit.file}</span>
         </p>
-        {r.culprit.needed.length ? <p className="bench-note">{t('Estos mods lo necesitan y también dejarán de funcionar sin él: {list}', { list: r.culprit.needed.map((m) => m.name).join(', ') })}</p> : null}
-        <p className="bench-note">{t('Busca una versión más nueva o más antigua del mod, o quítalo.')}</p>
+        {r.culprit.needed.length ? <p className="bench-note">{t('Estos mods lo necesitan: {list}', { list: r.culprit.needed.map((m) => m.name).join(', ') })}</p> : null}
+        <p className="bench-note">{t('Prueba otra versión del mod, o quítalo.')}</p>
         <div className="bench-actions">
           <Button variant="primary" onClick={() => disable(r.culprit.file)}>
             {t('Desactivarlo')}
@@ -200,9 +200,9 @@ function LabResult({ instance, status, innerRef }) {
         </div>
       </>
     ) : r.why === 'not-reproduced' ? (
-      <p className="bench-text">{t('El juego abrió bien con todos los mods, así que no hay nada que buscar. Si se cerraba al entrar en un mundo, prueba esa opción.')}</p>
+      <p className="bench-text">{t('El juego abrió bien con todos los mods. Si se cierra al entrar en un mundo, prueba esa opción.')}</p>
     ) : r.why === 'no-mod' ? (
-      <p className="bench-text">{t('El juego se cierra aunque se quiten los mods: el problema no es un mod. Mira el registro del error en la pestaña Logs, o la Java del perfil.')}</p>
+      <p className="bench-text">{t('El problema no es un mod: el juego se cierra también sin ellos. Mira el error en la Consola, o la Java del perfil.')}</p>
     ) : (
       <>
         <p className="bench-text">{t('El error aparece solo cuando estos mods están juntos:')}</p>
@@ -240,7 +240,7 @@ function LabResult({ instance, status, innerRef }) {
             ))}
           </tbody>
         </table>
-        <p className="bench-note">{t('Diferencias de menos del 5% suelen ser ruido de la medición.')}</p>
+        <p className="bench-note">{t('Una diferencia de menos del 5% no significa nada.')}</p>
       </>
     );
   } else if (r.kind === 'javaTune') {

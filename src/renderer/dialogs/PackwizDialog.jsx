@@ -59,7 +59,7 @@ export default function PackwizDialog({ group = '', onResolve }) {
           onChange={(e) => (setUrl(e.target.value), setInfo(null), setError(''))}
           onKeyDown={(e) => e.key === 'Enter' && url.trim() && !busy && (info ? install() : look())}
         />
-        <p className="muted small">{t('El autor del modpack la publica (por ejemplo en GitHub). Cuando la actualice, vas a ver qué cambia antes de aplicarlo.')}</p>
+        <p className="muted small">{t('La publica el autor del modpack, por ejemplo en GitHub.')}</p>
         {error ? (
           <p className="warn-text">
             <Icon name="alert" size={16} /> {error}
@@ -85,7 +85,7 @@ export default function PackwizDialog({ group = '', onResolve }) {
             </div>
           </div>
         ) : null}
-        {info ? <p className="muted small">{t('Se creará un perfil nuevo con este modpack. Importa solo modpacks de fuentes en las que confíes.')}</p> : null}
+        {info ? <p className="muted small">{t('Se crea un perfil nuevo. Importa solo modpacks en los que confíes.')}</p> : null}
       </div>
     </Modal>
   );

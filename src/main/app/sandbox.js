@@ -44,8 +44,8 @@ function unavailableError(st) {
   if (st.platform === 'win32') e = new UserError('Falta el programa que aísla el juego (havihub-sandbox.exe). Reinstala Havi Hub o desactiva el aislamiento en Ajustes → Privacidad.');
   else if (st.reason === 'missing') e = new UserError('El aislamiento del juego necesita bubblewrap, que no está instalado. Instálalo con: {cmd} (o desactiva el aislamiento en Ajustes → Privacidad).', { cmd: sandbox.bwrapInstallCommand() });
   else if (/namespace|uid map|operation not permitted|permission denied/i.test(st.detail || ''))
-    e = new UserError('Este sistema no deja que bubblewrap cree su espacio aislado ({detail}). Suele pasar cuando los espacios de nombres de usuario están desactivados (kernel.unprivileged_userns_clone o user.max_user_namespaces en 0) o los limita AppArmor (Ubuntu 23.10 o más nuevo: kernel.apparmor_restrict_unprivileged_userns). Mientras tanto, puedes desactivar el aislamiento en Ajustes → Privacidad.', { detail: st.detail });
-  else e = new UserError('Este sistema no permite que bubblewrap aísle el juego ({detail}). Desactiva el aislamiento en Ajustes → Privacidad.', { detail: st.detail || '?' });
+    e = new UserError('Tu sistema no deja que bubblewrap aísle el juego ({detail}). Revisa que kernel.unprivileged_userns_clone y user.max_user_namespaces no estén en 0; en Ubuntu 23.10 o más nuevo, también kernel.apparmor_restrict_unprivileged_userns. O desactiva el aislamiento en Ajustes → Privacidad.', { detail: st.detail });
+  else e = new UserError('Tu sistema no deja aislar el juego con bubblewrap ({detail}). Desactiva el aislamiento en Ajustes → Privacidad.', { detail: st.detail || '?' });
   e.code = 'SANDBOX_UNAVAILABLE';
   return e;
 }
@@ -130,10 +130,10 @@ async function windowsNoWeb(id) {
   const root = await state.services.instances.locate(id);
   const sid = (await fw.sidsOf(helperExe(), [root])).get(root);
   const fail = (text, vars, code = 'SANDBOX_UNAVAILABLE') => Object.assign(new UserError(text, vars), { code, data: { id } });
-  if (!sid) throw fail('No se pudo saber qué AppContainer usa este perfil; el juego no se inició. Elige otra opción de red o reinstala Havi Hub.');
+  if (!sid) throw fail('El juego no se inició: no se encontró su AppContainer. Elige otra opción de red o reinstala Havi Hub.');
   const st = await fw.check([sid]);
-  if (!st) throw fail('No se pudo comprobar el Firewall de Windows, que deja al juego sin páginas web; el juego no se inició.');
-  if (st.firewallOff.length) throw fail('El Firewall de Windows está apagado ({list}): sin él, el juego llegaría a cualquier página web, así que no se inició. Enciéndelo, o elige otra opción de red.', { list: st.firewallOff.join(', ') });
+  if (!st) throw fail('El juego no se inició: no se pudo comprobar el Firewall de Windows, que le bloquea las páginas web.');
+  if (st.firewallOff.length) throw fail('El juego no se inició: el Firewall de Windows está apagado ({list}). Enciéndelo o elige otra opción de red.', { list: st.firewallOff.join(', ') });
   if (st.missing.length) throw fail('Para dejar al juego sin páginas web, Windows necesita unas reglas del firewall para este perfil.', {}, 'NEEDS_FIREWALL');
   return (await proxyFor(id)).port;
 }
@@ -192,8 +192,8 @@ async function checkJavaAgents(id, root) {
   const own = found.some((f) => (f.key === 'JvmArgs' ? String(icfg.get('OverrideJavaArgs', '')) === 'true' : String(icfg.get('OverrideEnv', '')) === 'true'));
   const options = [...new Set(found.map((f) => f.value))].join(', ');
   const e = own
-    ? new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos de Java o de las variables de entorno en Opciones del perfil (Java y memoria, Avanzado), o abre este perfil sin aislamiento en Opciones del perfil → Sandbox.', { options })
-    : new UserError('El juego se iniciaría con {options}: cargan en Java código que no es un mod, o ejecutan comandos, y el aislamiento no lo permite. Quítalo de los argumentos o de las variables de entorno en Ajustes → Java y memoria, o abre este perfil sin aislamiento en Opciones del perfil → Sandbox.', { options });
+    ? new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Opciones del perfil, o desactiva ahí el Sandbox.', { options })
+    : new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Ajustes, o desactiva el Sandbox en Opciones del perfil.', { options });
   e.code = 'JAVA_AGENT';
   throw e;
 }
@@ -249,7 +249,7 @@ function checkFolder(dir) {
   // Compared both as written and through links, so a link to them is no way in.
   const pairs = own.flatMap((o) => [[path.resolve(o), path.resolve(dir)], [real(o), real(dir)]]);
   for (const [o, d] of pairs) {
-    if (o === d || sandbox.isInside(o, d)) throw new UserError('Esa carpeta contiene los datos de Havi Hub (tus cuentas y ajustes): el juego no puede tener acceso a ella.');
+    if (o === d || sandbox.isInside(o, d)) throw new UserError('Ahí están tus cuentas y ajustes de Havi Hub: el juego no puede verla.');
   }
   return path.resolve(dir);
 }

@@ -21,7 +21,7 @@ export const BACKGROUNDS = [
   { id: 'graphite', es: 'Grafito', a: '#3d4048', b: '#1b1d22' },
 ];
 
-export const SYMBOL_GROUPS = ['blocks', 'objects', 'items'];
+export const SYMBOL_GROUPS = ['blocks', 'objects', 'items', 'mobs'];
 export { SYMBOLS };
 
 const BG = new Map(BACKGROUNDS.map((b) => [b.id, b]));

@@ -123,7 +123,7 @@ async function run(layout) {
     check(`${layout}: pre-release, release candidate and snapshot told apart`, (!pre || pre.type === 'Pre-release') && (!rc || rc.type === 'Release candidate') && (!snap || snap.type === 'Snapshot') && (!exp || exp.type === 'Experimental') && Boolean(pre && rc && snap), JSON.stringify({ pre, rc, snap, exp }));
     await pick((snap || pre || rc).name);
     const note2 = await page.locator('.version-note').textContent().catch(() => '');
-    check(`${layout}: a test version warns about worlds`, note2.includes('versión de prueba'), note2);
+    check(`${layout}: a test version warns about worlds`, note2.includes('Versión de prueba'), note2);
 
     await page.locator('.modal input[placeholder="Buscar versión…"]').first().fill('');
     await pill('Todas');

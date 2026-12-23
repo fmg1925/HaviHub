@@ -277,22 +277,15 @@ export default function Discover() {
         {/* the same kinds, in the same order, as Explore */}
         {mr ? <MrTabs tour="types" value={type} onChange={setType} tabs={TYPE_TABS().map((x) => ({ ...x, icon: TYPE_ICON[x.value] }))} /> : <Tabs tour="types" value={type} onChange={setType} tabs={TYPE_TABS()} />}
         <span className="spacer" />
-        <span className="muted">{t('Buscar en:')}</span>
+        {/* not sure what to play: three questions and modpacks that fit */}
+        {type === 'modpack' ? (
+          <button type="button" className="wtp-link" onClick={() => app.openDialog(WhatToPlayDialog, {})}>
+            <Icon name="sparkle" size={16} />
+            {t('¿Qué quiero jugar?')}
+          </button>
+        ) : null}
         <Pills value={source} onChange={(v) => app.updateConfig({ discoverSource: v })} options={SOURCE_OPTIONS()} tour="sources" />
       </div>
-      {type === 'modpack' ? (
-        // not sure what to play: three questions and modpacks that fit (dialogs/WhatToPlayDialog.jsx)
-        <button type="button" className="wtp-cta" onClick={() => app.openDialog(WhatToPlayDialog, {})}>
-          <span className="wtp-cta-ico">
-            <Icon name="sparkle" size={22} />
-          </span>
-          <span className="wtp-cta-text">
-            <strong>{t('¿Qué quiero jugar?')}</strong>
-            <small>{t('Responde tres preguntas y mira qué modpacks te pueden gustar.')}</small>
-          </span>
-          <Icon name="arrowRight" size={20} />
-        </button>
-      ) : null}
       <ServiceDownNote errors={data && data.errors} />
       {cfBanner && source !== 'modrinth' ? (
         <div className="banner warn">

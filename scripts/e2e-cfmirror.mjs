@@ -43,7 +43,7 @@ const cap = async (n, wait = 300) => {
   await page.screenshot({ path: path.join(out, `${n}.png`) });
 };
 const hosts = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').map((l) => l.split('/')[0]);
-const BANNER = 'Para ver resultados de CurseForge necesitas';
+const BANNER = 'Para ver CurseForge necesitas';
 
 try {
   await page.waitForSelector('.top-tab', { timeout: 30000 });
@@ -63,7 +63,7 @@ try {
   await page.locator('.settings-item', { hasText: 'Addons' }).click();
   const note = page.locator('.warn-text', { hasText: 'Sin key' });
   await note.waitFor({ timeout: 10000 });
-  check('Addons says the mirror is used', /mirror/.test(await note.innerText()), (await note.innerText()).trim());
+  check('Addons says what works without a key', /puedes buscar en CurseForge/.test(await note.innerText()), (await note.innerText()).trim());
   const field = page.locator('.field', { hasText: 'Sin key, usar un mirror de CurseForge' });
   const sw = field.locator('[role="switch"]');
   check('the mirror switch is on', (await sw.getAttribute('aria-checked')) === 'true');

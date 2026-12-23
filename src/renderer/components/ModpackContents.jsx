@@ -76,7 +76,7 @@ export default function ModpackContents({ project, contents }) {
     return (
       <div className="mp-content-state">
         <Icon name="package" size={32} />
-        <p className="muted">{t('Este servidor no deja leer el contenido sin descargar el modpack entero.')}</p>
+        <p className="muted">{t('Para ver el contenido hay que descargar el modpack entero.')}</p>
         <Button variant="primary" icon="download" onClick={contents.load}>
           {t('Descargarlo y ver el contenido')}
         </Button>

@@ -50,7 +50,7 @@ export default function ModReviewSection({ profileId = null }) {
     act(`copy:${m.key}`, async () => {
       await call('app.copyText', await call('modreview.entry', m.key));
       await call('modreview.setStatus', m.key, null, 'copied');
-      app.toast(t('Copiado. Pégalo donde quieras compartirlo y añade un enlace que lo pruebe.'), { type: 'success' });
+      app.toast(t('Copiado. Al compartirlo, agrega un enlace que lo pruebe.'), { type: 'success' });
     });
   const propose = (m) =>
     act(`gh:${m.key}`, async () => {
@@ -66,7 +66,7 @@ export default function ModReviewSection({ profileId = null }) {
     if (ok) act(`r:${m.key}:${n.id}`, () => call('modreview.remove', m.key, n.id));
   };
   const clearAll = async () => {
-    const ok = await app.confirm({ title: t('Vaciar los avisos detectados'), message: t('Se borran todos los avisos detectados en las partidas, también los descartados. Volverán a aparecer si los mods hacen lo mismo en otra partida. Los que escribiste tú se quedan.'), confirmLabel: t('Vaciar'), danger: true });
+    const ok = await app.confirm({ title: t('Vaciar los avisos detectados'), message: t('Se borran los avisos de tus partidas; los que escribiste tú se quedan. Pueden volver a salir si juegas.'), confirmLabel: t('Vaciar'), danger: true });
     if (ok) act('clear', () => call('modreview.clear'));
   };
   // everything for Havi Hub's lists, in one zip (main/listexport.js)
@@ -161,7 +161,7 @@ export default function ModReviewSection({ profileId = null }) {
             {t('Ver todos los perfiles')}
           </button>
         </div>
-        <p className="bench-text">{t('Lo que se vio en tus partidas y en su código. Puede ser normal: descarta lo que no importe.')}</p>
+        <p className="bench-text">{t('Lo que se vio en tus partidas. Puede ser normal: descarta lo que no importe.')}</p>
         {body(false)}
       </section>
     );
@@ -170,12 +170,12 @@ export default function ModReviewSection({ profileId = null }) {
   return (
     <section className="set-section" ref={ref}>
       <h3>{t('Avisos en tu PC')}</h3>
-      <p className="muted set-desc">{t('Lo que se vio en tus partidas y los avisos que escribiste. Descarta lo que no importe o compártelo.')}</p>
+      <p className="muted set-desc">{t('Lo que se vio en tus partidas y los avisos que escribiste.')}</p>
       <div className="row wrap">
         <Button icon="download" loading={busy === 'export'} onClick={exportAll}>
           {t('Exportar todo (.zip)…')}
         </Button>
-        <Help text={t('Un .zip con estos avisos y lo que hicieron los mods de tus perfiles, para mejorar las listas de avisos. Tu usuario, tus carpetas y tu red no aparecen. No se envía nada: tú decides a quién pasarlo.')} />
+        <Help text={t('Un .zip con estos avisos para mejorar las listas. No lleva tu usuario, carpetas ni red, y no se envía solo.')} />
       </div>
       {body(true)}
       <ServerReviewList />

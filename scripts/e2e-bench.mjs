@@ -115,6 +115,7 @@ try {
     await page.waitForSelector('.inst-card', { timeout: 20000 });
     await page.locator('.inst-card', { hasText: NAME }).first().locator('.inst-card-img').click();
   }
+  await page.locator('[role="tab"]', { hasText: /^Avanzado$/ }).click();
   await page.locator('[role="tab"]', { hasText: /^Rendimiento$/ }).click();
   await page.waitForSelector('.bench-tab', { timeout: 10000 });
   await page.waitForSelector('.bench-table tbody tr', { timeout: 10000 });
@@ -186,7 +187,7 @@ try {
   await page.waitForSelector('.bench-run', { state: 'detached', timeout: 20000 });
   await page.waitForTimeout(500);
   const msg = await page.locator('.toasts').innerText().catch(() => '');
-  check('it ends saying why', /antes de que el medidor arrancara/.test(msg), msg.replace(/\s+/g, ' ').slice(0, 140));
+  check('it ends saying why', /se cerró antes de medir/.test(msg), msg.replace(/\s+/g, ' ').slice(0, 140));
   check('nothing saved', fs.readdirSync(path.join(userData, 'benchmarks')).length === runs.length, fs.readdirSync(path.join(userData, 'benchmarks')).join(' '));
   const gameDirs = ['minecraft', '.minecraft'].map((d) => path.join(data, 'instances', PROFILE, d));
   check("afterwards the profile's own settings are back", fs.readFileSync(optionsFile, 'utf8') === ownOptions);

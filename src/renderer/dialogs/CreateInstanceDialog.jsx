@@ -8,6 +8,7 @@ import ImageDialog from './ImageDialog.jsx';
 import IconEditorDialog from './IconEditorDialog.jsx';
 import { randomRecipe, recipeKey, iconPng } from '../lib/instance-icons.js';
 import { call } from '../lib/api.js';
+import { formatDate } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { LIMITS } from '../../shared/limits.js';
@@ -120,8 +121,8 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
   const mcNote = useMemo(() => {
     const v = versions && versions.find((x) => x.version === mc);
     if (!v || v.type === 'release') return null;
-    if (kindOf(v) === 'old') return { kind: 'old', text: t('De los inicios del juego: no admite mods, y algunas cosas (como el sonido o las skins) pueden no funcionar.') };
-    return { kind: 'test', text: t('Una versión de prueba de Mojang: puede tener errores o dañar mundos. Mejor en un mundo nuevo.') };
+    if (kindOf(v) === 'old') return { kind: 'old', text: t('Muy antigua: no admite mods, y el sonido o las skins pueden fallar.') };
+    return { kind: 'test', text: t('Versión de prueba: puede dañar tus mundos. Úsala en uno nuevo.') };
   }, [versions, mc]);
   const shownVersions = useMemo(() => {
     if (!versions) return [];
@@ -229,7 +230,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
               <button key={v.version} className={`version-row ${v.version === mc ? 'active' : ''}`} onClick={() => setMc(v.version)}>
                 <span className="version-name">{v.version}</span>
                 <span className={`version-type ${kindOf(v)}`}>{typeLabel(v)}</span>
-                <span className="version-date">{v.releaseTime ? new Date(v.releaseTime).toLocaleDateString() : ''}</span>
+                <span className="version-date">{v.releaseTime ? formatDate(v.releaseTime) : ''}</span>
               </button>
             ))}
           </div>
@@ -251,7 +252,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
           {loader === 'cleanroom' ? (
             <p className="version-note test">
               <Icon name="alert" size={16} />
-              {t('Cleanroom está en alpha: usa los mods de Forge 1.12.2 y Java 25, que se instala solo al jugar.')}
+              {t('En alpha. Usa mods de Forge 1.12.2 y Java 25, que se instala sola.')}
             </p>
           ) : null}
           {loader !== 'vanilla' ? (

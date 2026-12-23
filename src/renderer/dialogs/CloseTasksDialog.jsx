@@ -56,9 +56,9 @@ export default function CloseTasksDialog({ tasks: initial, tray, onResolve }) {
         <p className="muted">
           {stopping
             ? blocking.length
-              ? t('Esperando a que termine lo que no se puede cortar a medias. Luego se cerrará solo.')
+              ? t('Falta terminar algo que no se puede cortar. Luego se cierra solo.')
               : t('Deteniendo…')
-            : t('Si cierras ahora, se detienen y se borra lo que quedó a medias (por ejemplo, un modpack que se estaba instalando).')}
+            : t('Si cierras ahora, se detienen y se pierde lo que estaba a medias.')}
         </p>
         <div className="close-task-list">
           {list.map((x) => (
@@ -68,7 +68,7 @@ export default function CloseTasksDialog({ tasks: initial, tray, onResolve }) {
                 <span className="muted small">{x.progress ? `${Math.round(x.progress * 100)} %` : ''}</span>
               </div>
               <Progress value={x.progress || 0} indeterminate={!x.progress} />
-              {x.cancelable === false ? <span className="muted small">{t('Mover carpetas no se puede detener a medias: se cerrará cuando termine.')}</span> : null}
+              {x.cancelable === false ? <span className="muted small">{t('Se están moviendo carpetas: se cierra cuando termine.')}</span> : null}
             </div>
           ))}
         </div>

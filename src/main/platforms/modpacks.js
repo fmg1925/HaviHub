@@ -159,7 +159,7 @@ class Modpacks {
       const file = versionId ? await curseforge.file(projectId, versionId) : (await curseforge.files(projectId, { pageSize: 20 })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
       if (!file) throw new UserError('No se encontró una versión del modpack');
       const f = file.files[0];
-      if (!f.url) throw new UserError('El autor de este modpack no permite descargarlo desde otras apps. Descárgalo desde CurseForge e impórtalo.');
+      if (!f.url) throw new UserError('Este modpack solo se puede bajar desde CurseForge. Descárgalo ahí e impórtalo.');
       return { url: f.url, filename: f.filename, sha1: '', format: 'curseforge', managed: { id: projectId, versionId: file.id, versionName: file.name } };
     }
     const versions = versionId ? [await modrinth.version(versionId)] : await modrinth.versions(projectId, {});
@@ -709,7 +709,7 @@ class Modpacks {
         return { id, blocked: [], failed: [] };
       });
     }
-    throw new UserError('No reconozco este archivo. Usa un .mrpack, un modpack de CurseForge (.zip) o una instancia exportada de Prism (.zip).');
+    throw new UserError('No reconozco este archivo. Usa un .mrpack, o un .zip de CurseForge o de Prism.');
   }
 
   // ---------- export ----------
@@ -942,7 +942,7 @@ class Modpacks {
       } catch (e) {
         if (e.code === 'CANCELLED') throw e;
         if (e.code === 'TECHNIC_LOADER') throw new UserError('Technic no puede abrir perfiles con {loader}.', { loader: inst.loader.name || inst.loader.id });
-        throw new UserError('No se pudo descargar lo que Technic necesita para {loader}. Revisa tu conexión e inténtalo de nuevo.', { loader: inst.loader.name || inst.loader.id });
+        throw new UserError('No se pudo descargar lo que Technic necesita para {loader}. Revisa tu internet e inténtalo de nuevo.', { loader: inst.loader.name || inst.loader.id });
       }
       task.progress(0.4, tr('Empaquetando…'));
       const files = await zip.collectFiles(game, '', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel === 'bin' || rel.startsWith('bin/') || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
@@ -969,7 +969,7 @@ class Modpacks {
           versionJson = JSON.parse(bin.buffer.toString('utf8'));
         } catch (e) {
           if (e.code === 'CANCELLED') throw e;
-          throw new UserError('No se pudo descargar lo que necesita {loader}. Revisa tu conexión e inténtalo de nuevo.', { loader: label });
+          throw new UserError('No se pudo descargar lo que necesita {loader}. Revisa tu internet e inténtalo de nuevo.', { loader: label });
         }
       } else if (loader.id === 'forge' || loader.id === 'neoforge') {
         task.progress(0.1, tr('Preparando el cargador…'));
@@ -986,7 +986,7 @@ class Modpacks {
               if (e.code === 'CANCELLED') throw e;
             }
           }
-          if (!installer) throw new UserError('No se pudo descargar lo que necesita {loader}. Revisa tu conexión e inténtalo de nuevo.', { loader: label });
+          if (!installer) throw new UserError('No se pudo descargar lo que necesita {loader}. Revisa tu internet e inténtalo de nuevo.', { loader: label });
         }
       } else if (loader.id && loader.id !== 'vanilla') {
         throw new UserError('El launcher de Minecraft no puede abrir perfiles con {loader}.', { loader: label });

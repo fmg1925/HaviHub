@@ -252,7 +252,7 @@ try {
   check('the engine\'s log is shown', /Instance failed to start/.test(engineText) && /Failed to download library/.test(engineText));
   check('with the user name covered', /\/home\/\{COMPUTER_USERNAME\}\//.test(engineText) && !/\/home\/juan\//.test(engineText));
   check('the button says which log it is', /Motor \(Prism Launcher\)/.test(await page.locator('.recent-logs').innerText()));
-  check('a note says what it is for', (await page.locator('.log-note', { hasText: 'ni alcanza a iniciarse' }).count()) === 1);
+  check('a note says what it is for', (await page.locator('.log-note', { hasText: 'no llega a abrir' }).count()) === 1);
   await cap('09-engine-log');
   await page.locator('.recent-logs').click();
   await recentMenu.locator('.menu-item', { hasText: /^Havi Hub/ }).click();

@@ -10,6 +10,9 @@ const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)
 const VERSION = /^[A-Za-z0-9._+-]{1,32}$/;
 const LOADER = /^[a-z-]{1,20}$/;
 
+// a server on this same computer: no friend reaches it by that name
+const isHere = (host) => /^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?)$/i.test(String(host || ''));
+
 const portOk = (p) => Number.isInteger(p) && p > 0 && p < 65536;
 
 function encode({ mc, loader, port, addresses, server }) {
@@ -46,4 +49,4 @@ function decode(secret) {
   return { mc, loader, port, addresses };
 }
 
-module.exports = { encode, decode };
+module.exports = { encode, decode, isHere };

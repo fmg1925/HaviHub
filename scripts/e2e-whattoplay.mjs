@@ -1,4 +1,4 @@
-// "¿Qué quiero jugar?", in both layouts: the card in Descubrir opens it; it
+// "¿Qué quiero jugar?", in both layouts: the button in Descubrir opens it; it
 // asks what you like (up to three), how strong your PC is (already chosen
 // from its memory) and who you play with; then modpacks that fit, each saying
 // why, with its trust mark and Instalar. A heavy pack never leads on a modest
@@ -71,9 +71,9 @@ async function run(layout) {
     for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
     if (MR) await page.locator('.mr-navbtn[aria-label="Descubrir"]').click();
     else await page.locator('button, a', { hasText: /^Descubrir$/ }).first().click();
-    const cta = page.locator('.wtp-cta');
+    const cta = page.locator('.wtp-link');
     await cta.waitFor();
-    check(`${layout}: the card is in Descubrir`, (await cta.textContent()).includes('¿Qué quiero jugar?'));
+    check(`${layout}: the button is in Descubrir`, (await cta.textContent()).includes('¿Qué quiero jugar?'));
     await page.screenshot({ path: path.join(out, `${layout}-discover.png`) });
     await cta.click();
     const dlg = page.locator('.wtp-dialog');

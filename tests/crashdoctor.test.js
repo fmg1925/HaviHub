@@ -27,7 +27,7 @@ More details:
     { mods },
   );
   assert.equal(d.kind, 'missing');
-  assert.equal(say(d), 'A Sodium Extra le falta Fabric API — Sodium Extra necesita Fabric API para funcionar, y no está en el perfil.');
+  assert.equal(say(d), 'A Sodium Extra le falta Fabric API — Sodium Extra necesita Fabric API, y no está en el perfil.');
   assert.deepEqual(d.actions, [{ kind: 'install', query: 'Fabric API', name: 'Fabric API' }]);
 });
 
@@ -67,7 +67,7 @@ test('doctor: Forge missing and wrong dependencies', () => {
   const miss = diagnose(`Missing or unsupported mandatory dependencies:
 	Mod ID: 'architectury', Requested by: 'rei', Expected range: '[9.1.12,)', Actual version: '[MISSING]'`, { mods });
   assert.equal(miss.kind, 'missing');
-  assert.equal(say(miss), 'A Roughly Enough Items le falta Architectury API — Roughly Enough Items necesita Architectury API para funcionar, y no está en el perfil.');
+  assert.equal(say(miss), 'A Roughly Enough Items le falta Architectury API — Roughly Enough Items necesita Architectury API, y no está en el perfil.');
   const wrong = diagnose(`	Mod ID: 'create', Requested by: 'jei', Expected range: '[6.0,)', Actual version: '0.5'`, { mods });
   assert.equal(wrong.kind, 'wrongDep');
   assert.equal(say(wrong), 'Just Enough Items necesita otra versión de Create — Pide [6.0,) y tienes 0.5.');
@@ -90,7 +90,7 @@ test('doctor: out of memory offers more, within what the computer has', () => {
   const d = diagnose('java.lang.OutOfMemoryError: Java heap space', { mods, memoryMb: 4096, totalMemoryMb: 16384 });
   assert.equal(d.kind, 'memory');
   assert.equal(d.actions[0].mb, 6144);
-  assert.match(fill(d.detail, d.vars), /usa 4 GB/);
+  assert.match(fill(d.detail, d.vars), /tiene 4 GB/);
   const full = diagnose('java.lang.OutOfMemoryError: Java heap space', { mods, memoryMb: 12288, totalMemoryMb: 16384 });
   assert.deepEqual(full.actions, []);
   const tooMuch = diagnose('Error occurred during initialization of VM\nCould not reserve enough space for 8388608KB object heap', { memoryMb: 8192, totalMemoryMb: 8192 });
@@ -149,7 +149,7 @@ test('doctor: reads the end of a big file, and nothing outside the game folder',
 test("doctor: a mod name with an apostrophe (Reese's Sodium Options)", () => {
   const d = diagnose(`	 - Mod 'Sodium Extra' (sodium-extra) 0.9.4 requires any version of mod 'Reese's Sodium Options' (reeses-sodium-options), which is missing!`, { mods });
   assert.equal(d.kind, 'missing');
-  assert.equal(say(d), "A Sodium Extra le falta Reese's Sodium Options — Sodium Extra necesita Reese's Sodium Options para funcionar, y no está en el perfil.");
+  assert.equal(say(d), "A Sodium Extra le falta Reese's Sodium Options — Sodium Extra necesita Reese's Sodium Options, y no está en el perfil.");
   const c = diagnose(`	 - Mod 'Bob's Tools' (bobstools) 1.0 is incompatible with any version of mod 'Sodium' (sodium), but a matching version is present: 0.6.0!`, { mods });
   assert.equal(c.kind, 'clash');
   assert.equal(c.vars.a, "Bob's Tools");

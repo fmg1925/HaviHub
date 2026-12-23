@@ -39,7 +39,7 @@ function UnknownMods({ instance }) {
     <section className="bench-card">
       <h3>
         <Icon name="shield" size={20} /> {t('Mods desconocidos')}
-        <Help text={t('Se buscan por su huella en Modrinth y CurseForge. Los que no aparecen se revisan por dentro, sin abrirlos, buscando trucos típicos del malware. Una señal no significa que el mod sea malo: muchos mods de rendimiento traen código nativo.')} />
+        <Help text={t('Busca trucos típicos del malware en su código, sin ejecutarlo. Una señal no significa que el mod sea malo.')} />
       </h3>
       <p className="bench-text">{t('Mods que no están en Modrinth ni en CurseForge, revisados por dentro.')}</p>
       {list === null ? (
@@ -120,7 +120,7 @@ function Activity({ instance }) {
       <div className="bench-head">
         <h3>
           <Icon name="eye" size={20} /> {t('Vigilar lo que hacen los mods')}
-          <Help text={t('Lo anota Java mientras juegas, casi sin afectar al rendimiento. Necesita Java 14 o más nueva.')} />
+          <Help text={t('Casi no afecta al rendimiento. Necesita Java 14 o más nueva.')} />
         </h3>
         {enabled !== null ? <Toggle checked={enabled} onChange={toggle} /> : null}
       </div>
@@ -143,9 +143,9 @@ function Activity({ instance }) {
             />
             <IconButton icon="trash" title={t('Borrar lo anotado')} onClick={() => call('activity.clear', instance.id).then(load, app.showError)} />
           </div>
-          {!run.recorded ? <p className="bench-note bench-warn">{t('Esa partida no se pudo anotar: usaba una Java anterior a la 14 o se cerró antes de empezar.')}</p> : null}
+          {!run.recorded ? <p className="bench-note bench-warn">{t('Esa partida no se anotó: usaba una Java anterior a la 14 o se cerró muy pronto.')}</p> : null}
           {run.dropped ? <p className="bench-note">{t('Hubo tanto movimiento que {n} cosas quedaron fuera.', { n: run.dropped })}</p> : null}
-          {run.recorded && !items.length ? <p className="muted">{t('Nada raro: ningún mod salió de la carpeta del juego, se conectó ni abrió programas.')}</p> : null}
+          {run.recorded && !items.length ? <p className="muted">{t('Nada raro: ningún mod tocó otras carpetas, se conectó ni abrió programas.')}</p> : null}
           {items.length ? (
             <table className="bench-table activity-table">
               <thead>
@@ -235,7 +235,7 @@ function Sites({ instance }) {
       <h3>
         <Icon name="globe" size={20} /> {t('Sitios que pidió el juego')}
       </h3>
-      <p className="bench-text">{t('Cada sitio nuevo se pregunta antes de abrirse. Aquí ves los que permitiste y los últimos que pidió.')}</p>
+      <p className="bench-text">{t('Antes de abrir un sitio nuevo te pregunta.')}</p>
       {r.allowed.length ? (
         <ul className="safety-list">
           {r.allowed.map((h) => (

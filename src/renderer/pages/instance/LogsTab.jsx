@@ -298,7 +298,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           <div className="log-empty console-empty muted">
             <Icon name="terminal" size={36} />
             <strong>{t('La consola está vacía')}</strong>
-            <span>{t('Inicia el juego desde Havi Hub y aquí verás en vivo todo lo que pasa: cómo se inicia, los avisos y errores del motor y cada línea del juego.')}</span>
+            <span>{t('Dale a Jugar y aquí verás el log en vivo.')}</span>
             <Button size="sm" variant="secondary" icon="logs" onClick={() => onView('logs')}>
               {t('Ver los logs guardados')}
             </Button>
@@ -307,7 +307,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           <div className="log-empty muted">{t('El log está vacío.')}</div>
         ) : (
           <>
-            {launcherWhich ? <div className="log-note">{t('Lo de Havi Hub y del motor, para cuando el juego ni alcanza a iniciarse. Tus cuentas, claves y tu usuario van tapados.')}</div> : null}
+            {launcherWhich ? <div className="log-note">{t('Los logs de Havi Hub y del motor, por si el juego no llega a abrir. Tus cuentas, claves y usuario van tapados.')}</div> : null}
             {truncated ? <div className="log-note">{t('Mostrando solo el final del archivo (es muy grande).')}</div> : null}
             {chunks.map((chunk, ci) => (
               <div key={ci} className="log-chunk" style={{ containIntrinsicHeight: `auto ${chunk.length * 22}px` }}>

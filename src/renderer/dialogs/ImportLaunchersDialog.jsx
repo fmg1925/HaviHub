@@ -322,7 +322,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
     <Modal title={t('Importar desde otro launcher')} icon="import" onClose={close} closeOnBackdrop={false} width={800} className="import-dialog launchers-dialog" footer={footer}>
       {step === 'pick' ? (
         <>
-          <p className="import-intro">{t('Elige de dónde traer tus perfiles. Puedes marcar varios.')}</p>
+          <p className="import-intro">{t('Puedes marcar varios.')}</p>
           {sources === null ? (
             <div className="center-spinner">
               <Spinner />

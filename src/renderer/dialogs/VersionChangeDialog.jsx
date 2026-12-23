@@ -96,7 +96,7 @@ export default function VersionChangeDialog({ instance, mcVersion, loader, loade
       ) : error ? (
         <div className="info-box warn">
           <Icon name="alert" size={18} />
-          <span>{t('No se pudieron revisar los mods ({e}). Si cambias igual, quedan como están.', { e: error })}</span>
+          <span>{t('No se pudieron revisar los mods ({e}). Si sigues, quedan como están.', { e: error })}</span>
         </div>
       ) : (
         <div className="stack vchange">
@@ -122,7 +122,7 @@ export default function VersionChangeDialog({ instance, mcVersion, loader, loade
               tone="warn"
               icon="alert"
               title={t('{n} todavía no tienen versión para {v}', { n: plan.missing.length, v: mcVersion })}
-              note={t('Se desactivan. Cuando salga su versión, los activas y los actualizas.')}
+              note={t('Se desactivan hasta que salga su versión.')}
               items={plan.missing}
               open
               render={(m) => (
@@ -146,7 +146,7 @@ export default function VersionChangeDialog({ instance, mcVersion, loader, loade
           {!fits && !plan.missing.length && !plan.unknown.length ? <p className="muted">{t('Este perfil no tiene mods.')}</p> : null}
           <p className="vchange-foot muted small">
             <Icon name="history" size={15} />
-            {t('Si algo no te gusta, el historial del perfil lo deja como estaba.')}
+            {t('Puedes deshacerlo en el historial del perfil.')}
           </p>
         </div>
       )}

@@ -230,13 +230,13 @@ export function Tabs({ tabs, value, onChange, className = '', size = 'md', tour 
 }
 
 // Sub tabs separated with vertical bars (Mods | Data Packs | ...)
-export function SubTabs({ tabs, value, onChange }) {
+export function SubTabs({ tabs, value, onChange, label }) {
   return (
-    <div className="subtabs">
+    <div className="subtabs" role="tablist" aria-label={label}>
       {tabs.map((tab, i) => (
         <span key={tab.value} className="subtab-wrap">
           {i > 0 ? <span className="subtab-sep" /> : null}
-          <button className={`subtab ${tab.value === value ? 'active' : ''}`} onClick={() => onChange(tab.value)}>
+          <button role="tab" aria-selected={tab.value === value} className={`subtab ${tab.value === value ? 'active' : ''}`} onClick={() => onChange(tab.value)}>
             {tab.label}
             {tab.count !== undefined ? ` (${tab.count})` : ''}
           </button>

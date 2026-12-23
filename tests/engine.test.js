@@ -521,7 +521,7 @@ test('engine: latest version without the API when it answers 403 or 429', async 
     http.setFetch(null);
   }
   assert.ok(seen.every((s) => /^HaviHub\//.test(s.ua)));
-  assert.equal(engineErrorText(new http.HttpError(403, 'https://api.github.com/x')), 'GitHub limitó las consultas por un rato. Havi Hub lo intentará de nuevo más tarde.');
+  assert.equal(engineErrorText(new http.HttpError(403, 'https://api.github.com/x')), 'GitHub recibió muchas consultas. Se intentará de nuevo más tarde.');
   assert.ok(!/https?:/.test(engineErrorText(new Error('HTTP 500 - https://api.github.com/x'))));
 });
 

@@ -193,7 +193,7 @@ async function removeTree(dir) {
       await fsp.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
     } else throw e;
   }
-  if (await fsp.lstat(dir).catch(() => null)) throw new UserError('No se pudo eliminar por completo la carpeta del perfil: cierra los programas que la estén usando e inténtalo de nuevo');
+  if (await fsp.lstat(dir).catch(() => null)) throw new UserError('Otro programa está usando la carpeta del perfil: ciérralo e inténtalo de nuevo');
 }
 async function makeWritable(dir) {
   for (const ent of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -613,7 +613,7 @@ class Instances {
       lines.set(k, v);
       n++;
     }
-    if (n && !(await writeOptions(file, lines))) throw new UserError('El options.txt de este perfil es un enlace a otro archivo: no se cambia');
+    if (n && !(await writeOptions(file, lines))) throw new UserError('El options.txt de este perfil es un enlace: no se cambia');
     return { changed: n };
   }
 

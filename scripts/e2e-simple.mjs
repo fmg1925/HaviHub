@@ -113,6 +113,10 @@ try {
   }
   await resize(1440);
 
+  // the three under "Avanzado", one at a time, the first one shown
+  await page.locator('[role="tab"]', { hasText: /^Avanzado$/ }).first().click();
+  await page.waitForSelector('.advanced-tab .bench-tab');
+  check('Avanzado: Rendimiento, Historial and Seguridad inside, not beside it', JSON.stringify(await page.locator('.advanced-tab [role="tab"]').allInnerTexts()) === JSON.stringify(['Rendimiento', 'Historial', 'Seguridad']) && (await page.locator('[role="tab"]', { hasText: /^(Rendimiento|Historial|Seguridad)$/ }).count()) === 3);
   for (const tab of ['Rendimiento', 'Historial', 'Seguridad']) {
     await page.locator('[role="tab"]', { hasText: new RegExp(`^${tab}`) }).first().click();
     await page.waitForTimeout(600);

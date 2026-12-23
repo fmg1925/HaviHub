@@ -9,11 +9,10 @@ import ContentTab, { DataPacksTab } from './instance/ContentTab.jsx';
 import WorldsTab from './instance/WorldsTab.jsx';
 import LogsTab from './instance/LogsTab.jsx';
 import ScreenshotsTab from './instance/ScreenshotsTab.jsx';
-import BenchTab from './instance/BenchTab.jsx';
-import HistoryTab from './instance/HistoryTab.jsx';
-import SafetyTab from './instance/SafetyTab.jsx';
+import AdvancedTab, { ADVANCED } from './instance/AdvancedTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
+import { InviteButton } from '../components/PlayTogether.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import { instanceSubtitle } from './Library.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -160,6 +159,7 @@ export default function InstancePage() {
             <button ref={kebab.anchor} className={`icon-btn kebab ${kebab.open ? 'active' : ''}`} onClick={kebab.toggle} data-tip={t('Más opciones')} aria-label={t('Más opciones')}>
               <Icon name="more" size={32} />
             </button>
+            <InviteButton instance={instance} />
             <PackUpdateButton instance={instance} />
             <div className="play-split">
               <button
@@ -213,15 +213,13 @@ export default function InstancePage() {
       <div className="inst-tabs-row">
         <Tabs
           tour="instance-tabs"
-          value={tab === 'logs' ? 'console' : tab}
-          onChange={(v) => app.patchRoute({ tab: v })}
+          value={tab === 'logs' ? 'console' : ADVANCED.includes(tab) ? 'advanced' : tab}
+          onChange={(v) => app.patchRoute({ tab: v === 'advanced' ? 'bench' : v })}
           tabs={[
             { value: 'content', label: t('Contenido'), count: totalContent === null ? undefined : totalContent },
             { value: 'screenshots', label: t('Capturas') },
             { value: 'console', label: t('Consola') },
-            { value: 'bench', label: t('Rendimiento') },
-            { value: 'history', label: t('Historial') },
-            { value: 'safety', label: t('Seguridad') },
+            { value: 'advanced', label: t('Avanzado') },
           ]}
         />
         <Button variant="secondary" size="lg" icon="plus" iconSize={28} className="add-content" onClick={() => app.navigate({ page: 'browse', type: SUB_TYPE[sub] || 'mod', instanceId: instance.id })}>
@@ -258,9 +256,7 @@ export default function InstancePage() {
       {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
       {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
       {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
-      {tab === 'bench' ? <BenchTab instance={instance} lab={route.lab} /> : null}
-      {tab === 'history' ? <HistoryTab instance={instance} /> : null}
-      {tab === 'safety' ? <SafetyTab instance={instance} /> : null}
+      {ADVANCED.includes(tab) ? <AdvancedTab instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} /> : null}
     </div>
   );
 }

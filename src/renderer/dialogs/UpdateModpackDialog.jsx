@@ -65,7 +65,7 @@ function PackChanges({ preview }) {
     return (
       <div className="pc-loading">
         <Icon name="info" size={18} />
-        {t('No se pudo ver qué cambia. Puedes actualizar igual: lo que se quite queda en una copia.')}
+        {t('No se pudo ver qué cambia. Puedes actualizar igual.')}
       </div>
     );
   }
@@ -160,7 +160,7 @@ export default function UpdateModpackDialog({ instance, onResolve }) {
           <>
             <span className="sv-warning">
               <Icon name="info" size={18} />
-              {t('Lo que agregaste tú, los mods fijados, tus mundos y tus opciones se mantienen. Lo que se reemplace o se quite queda en una copia dentro del perfil.')}
+              {t('Tus mundos, opciones, mods fijados y lo que agregaste se mantienen. Lo que se quite queda en una copia.')}
             </span>
             <Button variant="ghost" icon="x" onClick={() => onResolve(null)}>
               {t('Cancelar')}

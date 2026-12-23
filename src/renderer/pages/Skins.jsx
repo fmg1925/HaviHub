@@ -635,7 +635,7 @@ export default function Skins() {
       }
       picked.current = false;
       await app.refreshAccounts();
-      app.toast(t('¡Skin aplicada! Se verá en el juego la próxima vez que entres.'), { type: 'success' });
+      app.toast(t('¡Skin aplicada! La verás la próxima vez que juegues.'), { type: 'success' });
     } catch (e) {
       if (e.code === 'TOKEN_EXPIRED') {
         app.toast(e.message, { type: 'warning', duration: 9000, action: { label: t('Renovar sesión'), onClick: () => renewSession(app, activeAccount) } });
@@ -695,7 +695,7 @@ export default function Skins() {
           {webglError ? (
             <div className="skin-fallback">
               {fallbackFront ? <img src={fallbackFront} alt="" /> : null}
-              <p className="muted small">{t('Tu tarjeta gráfica no permitió mostrar la vista animada (WebGL), así que se ve una imagen fija. Actualizar los drivers de video suele arreglarlo.')}</p>
+              <p className="muted small">{t('Tu tarjeta gráfica no pudo mostrar la vista animada (WebGL). Actualizar sus drivers suele arreglarlo.')}</p>
             </div>
           ) : null}
         </div>
@@ -773,7 +773,7 @@ export default function Skins() {
         {!activeAccount ? (
           <div className="banner warn">
             <Icon name="user" size={20} />
-            <span>{t('No hay una cuenta de Microsoft en Havi Hub. Puedes ver y guardar skins, pero para aplicarlas necesitas iniciar sesión.')}</span>
+            <span>{t('Puedes ver y guardar skins, pero para usarlas inicia sesión con Microsoft.')}</span>
             <Button size="sm" variant="secondary" onClick={() => app.openDialog(AddAccountDialog, {})}>
               {t('Iniciar sesión')}
             </Button>
@@ -781,7 +781,7 @@ export default function Skins() {
         ) : activeAccount && !activeAccount.tokenValid ? (
           <div className="banner info">
             <Icon name="info" size={20} />
-            <span>{t('La sesión de {name} expiró. Para aplicar cambios juega una vez o renueva la sesión.', { name: activeAccount.name })}</span>
+            <span>{t('La sesión de {name} expiró. Juega una partida o renuévala para cambiar tu skin.', { name: activeAccount.name })}</span>
             <Button size="sm" variant="secondary" onClick={() => renewSession(app, activeAccount)}>
               {t('Renovar sesión')}
             </Button>

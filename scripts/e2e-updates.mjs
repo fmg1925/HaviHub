@@ -116,7 +116,7 @@ for (const layout of ['curseforge', 'modrinth']) {
       const ask = page.locator('.update-review');
       await ask.waitFor();
       check(`${tag} A: asks the first time`, (await ask.innerText()).includes(L('¿Cómo quieres actualizar?')));
-      check(`${tag} A: says where to change it`, (await ask.innerText()).includes(L('Puedes cambiarlo cuando quieras en Ajustes → Descargas.')));
+      check(`${tag} A: says where to change it`, (await ask.innerText()).includes(L('Puedes cambiarlo en Ajustes → Descargas.')));
       check(`${tag} A: nothing sticks out`, (await overflow(page)).length === 0, (await overflow(page)).join('; '));
       await shot('a-first-time');
       await ask.locator('.cb-option', { hasText: L('Revisar antes de actualizar') }).click();

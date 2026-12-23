@@ -133,7 +133,7 @@ export default function MrContent({ instance }) {
         setUpdates(out);
         remember(at, { updates: out });
       }
-      if (down.size) app.toast(t('No se pudo consultar {s}: se muestran las actualizaciones disponibles.', { s: [...down].join(' / ') }), { type: 'warning' });
+      if (down.size) app.toast(t('{s} no responde: pueden faltar actualizaciones.', { s: [...down].join(' / ') }), { type: 'warning' });
       setChecking(false);
       return { updates: Object.keys(out).length, partial: down.size > 0 };
     },

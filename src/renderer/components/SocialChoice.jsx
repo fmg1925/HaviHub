@@ -53,8 +53,8 @@ function OnOpenPicture() {
 
 export function SocialChoice({ value, onChange }) {
   const options = [
-    { value: true, title: t('Cargarlas solas'), tag: t('Recomendado'), text: t('Se actualizan apenas abres Havi Hub, así ves lo nuevo sin hacer nada.'), Picture: AutoPicture },
-    { value: false, title: t('Solo cuando abra una'), text: t('Siguen en Inicio, pero no se cargan hasta que abras una. Solo se desactiva la carga automática.'), Picture: OnOpenPicture },
+    { value: true, title: t('Cargarlas solas'), tag: t('Recomendado'), text: t('Siempre al día en Inicio.'), Picture: AutoPicture },
+    { value: false, title: t('Solo cuando abra una'), text: t('Siguen en Inicio y se cargan cuando abres una.'), Picture: OnOpenPicture },
   ];
   return (
     <div className="cb-options" role="radiogroup">

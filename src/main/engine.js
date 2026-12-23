@@ -41,8 +41,8 @@ const STABLE_TAG = /^v?\d+(\.\d+)+$/;
 // URLs (Spanish source strings, translated by the renderer)
 function engineErrorText(e) {
   const status = e && (e.status || (/^HTTP_(\d+)$/.exec(e.code || '') || [])[1]);
-  if (Number(status) === 403 || Number(status) === 429) return 'GitHub limitó las consultas por un rato. Havi Hub lo intentará de nuevo más tarde.';
-  if (status) return 'GitHub no respondió como se esperaba. Inténtalo de nuevo en unos minutos.';
+  if (Number(status) === 403 || Number(status) === 429) return 'GitHub recibió muchas consultas. Se intentará de nuevo más tarde.';
+  if (status) return 'GitHub no respondió bien. Prueba en unos minutos.';
   if (e && (e.code === 'NETWORK' || e.code === 'SLOW')) return 'No hay conexión con GitHub. Revisa tu conexión a internet.';
   const msg = String((e && e.message) || e || '');
   if (!msg || /https?:\/\//i.test(msg)) return 'No se pudo buscar la versión nueva del motor.';
@@ -528,7 +528,7 @@ class EngineManager {
   async setVersion(version) {
     const v = String(version || '');
     if (this.customExe()) throw new UserError('Estás usando un motor personalizado (Ajustes → Avanzado).');
-    if (!STABLE_TAG.test(v) || !this.isTested(v)) throw new UserError('Esa versión del motor no se puede usar con esta versión de Havi Hub.');
+    if (!STABLE_TAG.test(v) || !this.isTested(v)) throw new UserError('Esa versión del motor no es compatible.');
     if (this.checking) await this.checking;
     if (this.installing) throw new UserError('El motor ya se está descargando. Espera a que termine.');
     if (await this.onDisk(v)) {
@@ -547,7 +547,7 @@ class EngineManager {
       } catch (e) {
         throw e instanceof UserError || e.code === 'CANCELLED' ? e : new UserError(engineErrorText(e));
       }
-      if (!verifiable(rel)) throw new UserError('No se pudo comprobar esa versión en GitHub. Revisa tu conexión a internet e inténtalo de nuevo.');
+      if (!verifiable(rel)) throw new UserError('No se pudo comprobar esa versión en GitHub. Revisa tu internet e inténtalo de nuevo.');
     }
     this.state.chosen = v;
     this.state.skipVersion = '';
@@ -593,7 +593,7 @@ class EngineManager {
         await pipeline(fs.createReadStream(archive), hash);
         if (hash.digest('hex') !== want[1].toLowerCase()) {
           await fsp.rm(archive, { force: true });
-          throw new UserError('La descarga del motor no coincide con la huella SHA-256 que publica GitHub. Se descartó y se intentará de nuevo.');
+          throw new UserError('La descarga del motor llegó dañada (su SHA-256 no coincide). Se descartó y se intentará de nuevo.');
         }
       }
       if (task) task.progress(0.88, tr('Descomprimiendo…'));
@@ -770,7 +770,7 @@ class EngineManager {
       this.state.rolledBack = { from: failed, to: prev, reason: res.reason, at: Date.now() };
       await this.save();
       await fsp.rm(this.versionDir(failed), { recursive: true, force: true }).catch(() => {});
-      this.emit('toast', { type: 'warning', message: 'El motor de juego {from} {why}: Havi Hub volvió a la versión anterior ({to}) y restauró su configuración.', vars: { from: failed, to: prev, why } });
+      this.emit('toast', { type: 'warning', message: 'El motor de juego {from} {why}. Volvió la versión anterior ({to}) con su configuración.', vars: { from: failed, to: prev, why } });
     } else {
       // nothing to go back to: download it again
       this.state.version = '';
@@ -788,7 +788,7 @@ class EngineManager {
   async ensure() {
     let exe = await this.exe();
     if (exe) return exe;
-    if (this.customExe()) throw Object.assign(new UserError('No se encontró el motor personalizado configurado en Ajustes → Avanzado.'), { code: 'NO_ENGINE' });
+    if (this.customExe()) throw Object.assign(new UserError('No encuentro el motor que elegiste en Ajustes → Avanzado.'), { code: 'NO_ENGINE' });
     // a search going on may be one that only looks
     if (this.checking) await this.checking;
     exe = await this.exe();

@@ -197,7 +197,7 @@ export async function createShortcut(app, inst) {
     const r = await call('instances.shortcut', inst.id);
     const files = (r && r.files) || [];
     const menu = files.length > 1;
-    app.toast(menu ? t('Lo encuentras en el escritorio y en el menú de aplicaciones. Al abrirlo, se inicia {name}.', { name: inst.name }) : t('Al abrirlo, se inicia {name}.', { name: inst.name }), {
+    app.toast(menu ? t('Está en el escritorio y en el menú de aplicaciones.', { name: inst.name }) : t('Al abrirlo, se inicia {name}.', { name: inst.name }), {
       type: 'success',
       title: t('Acceso directo creado'),
     });

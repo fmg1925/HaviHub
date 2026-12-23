@@ -2,6 +2,7 @@
 // looks at them (Servidores → En tu red) or while a game started here is
 // open (to say its world again on Radmin VPN, Hamachi and ZeroTier).
 const { LanWorlds } = require('../lanworlds');
+const { isHere } = require('../joinsecret');
 const state = require('./state');
 const { emit } = require('./events');
 
@@ -63,10 +64,17 @@ function reachAt(port) {
   return make().reachAt(port);
 }
 
+// …and an open game (gamestate.js): its world, or a server on this same computer
+function reachOf(where) {
+  if (!where) return [];
+  if (where.lan) return reachAt(where.lan.port);
+  return where.server && isHere(where.server.host) ? reachAt(where.server.port) : [];
+}
+
 function shutdown() {
   watchers = 0;
   games.clear();
   ensure();
 }
 
-module.exports = { watch, unwatch, list, onRunning, reachAt, shutdown };
+module.exports = { watch, unwatch, list, onRunning, reachOf, shutdown };

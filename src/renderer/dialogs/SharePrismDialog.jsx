@@ -65,7 +65,7 @@ export default function SharePrismDialog({ onResolve }) {
       const r = await call('share.enable', { prismDir: dir, move: [...move] });
       await Promise.all([app.refreshState(), app.refreshInstances()]);
       if (r.failed && r.failed.length) app.toast(t('{n} perfiles no se pudieron mover: {list}', { n: r.failed.length, list: r.failed.map((f) => f.id).join(', ') }), { type: 'error', duration: 12000 });
-      app.toast(t('Listo: Havi Hub y Prism Launcher ahora comparten los perfiles'), { type: 'success' });
+      app.toast(t('Havi Hub y Prism Launcher ya comparten los perfiles'), { type: 'success' });
       onResolve(r);
     } catch (e) {
       app.showError(e);
@@ -93,7 +93,7 @@ export default function SharePrismDialog({ onResolve }) {
         </>
       }
     >
-      <p className="import-intro">{t('Havi Hub y Prism Launcher van a usar la misma carpeta de perfiles: lo que cambies en un perfil (mundos, mods, ajustes) aparece en los dos. Las cuentas, el motor y los ajustes de cada launcher siguen separados.')}</p>
+      <p className="import-intro">{t('Los dos usarán la misma carpeta: lo que cambies en un perfil aparece en ambos. Cada launcher conserva sus cuentas y ajustes.')}</p>
       <div className="import-source">
         <span className="label">{t('Prism Launcher')}</span>
         {sources === null ? (
@@ -128,7 +128,7 @@ export default function SharePrismDialog({ onResolve }) {
             <>
               <div className="import-list-head">
                 <strong>{t('Tus perfiles de Havi Hub ({n})', { n: data.own.length })}</strong>
-                <span className="muted small">{t('Marca los que quieres pasar a la carpeta compartida. Los demás quedan guardados en Havi Hub y vuelven si dejas de compartir.')}</span>
+                <span className="muted small">{t('Marca los que quieres compartir. Los demás se guardan y vuelven si dejas de compartir.')}</span>
               </div>
               <div className="import-list share-list">
                 {data.own.map((i) => (
@@ -139,7 +139,7 @@ export default function SharePrismDialog({ onResolve }) {
                       <strong>{i.name}</strong>
                       <small className="muted">
                         <LoaderIcon loader={i.loader} size={13} /> {i.loader ? i.loader.name : 'Vanilla'} · {i.mcVersion || '?'}
-                        {i.running ? ` · ${t('está abierto en el juego')}` : i.inPrism ? ` · ${move.has(i.id) ? t('Prism Launcher ya tiene uno con ese nombre: se moverá como "{name} (Havi Hub)"', { name: i.name }) : t('Prism Launcher ya tiene uno con ese nombre')}` : ''}
+                        {i.running ? ` · ${t('está abierto en el juego')}` : i.inPrism ? ` · ${move.has(i.id) ? t('Ya hay uno con ese nombre: se llamará "{name} (Havi Hub)"', { name: i.name }) : t('Prism Launcher ya tiene uno con ese nombre')}` : ''}
                       </small>
                     </span>
                   </div>
@@ -149,7 +149,7 @@ export default function SharePrismDialog({ onResolve }) {
           ) : null}
           <div className="banner warn share-warn">
             <Icon name="alert" size={20} />
-            <span>{t('No abras el mismo perfil en Havi Hub y en Prism Launcher al mismo tiempo.')}</span>
+            <span>{t('No abras el mismo perfil en los dos a la vez.')}</span>
           </div>
         </>
       ) : null}

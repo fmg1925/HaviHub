@@ -10,8 +10,8 @@ import { useApp } from '../lib/store.jsx';
 import { formatCount } from '../lib/format.js';
 
 const WHY = {
-  vanilla: () => t('Este servidor no dice que tenga mods. Puedes jugar en él con un perfil normal de su versión.'),
-  'no-list': () => t('El servidor tiene mods pero no dice cuáles. Pregunta en su web o Discord qué modpack usa.'),
+  vanilla: () => t('Este servidor no usa mods: entra con un perfil normal de su versión.'),
+  'no-list': () => t('El servidor tiene mods pero no dice cuáles. Pregunta en su web o Discord.'),
   'no-version': () => t('El servidor no dice qué versión de Minecraft usa.'),
 };
 
@@ -79,7 +79,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
       }
     >
       <div className="stack">
-        <p className="muted">{t('Pregunta al servidor su versión y sus mods, y los busca en Modrinth y CurseForge. Sirve con servidores Forge (hasta la 1.20) que publican su lista.')}</p>
+        <p className="muted">{t('Arma un perfil con la versión y los mods del servidor. Solo con servidores Forge hasta la 1.20 que muestran su lista.')}</p>
         <div className="row">
           <Input value={address} placeholder="play.example.net" autoFocus onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && address.trim() && !busy && look()} />
           <Button loading={busy && !plan} disabled={!address.trim() || busy} onClick={look}>
@@ -100,7 +100,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
                 <b>Minecraft {plan.mcVersion}</b> · {plan.loader === 'neoforge' ? 'NeoForge' : 'Forge'} {plan.loaderVersion}
               </p>
               {plan.truncated ? <p className="bench-note bench-warn">{t('El servidor solo envió parte de su lista: puede que falten mods.')}</p> : null}
-              {plan.capped ? <p className="bench-note bench-warn">{t('El servidor lista más de {n} mods: solo se buscaron los primeros {n}.', { n: plan.capped })}</p> : null}
+              {plan.capped ? <p className="bench-note bench-warn">{t('El servidor tiene más de {n} mods: solo se buscaron los primeros.', { n: plan.capped })}</p> : null}
               <label className="stack">
                 <span className="label">{t('Nombre del perfil')}</span>
                 <Input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
@@ -119,7 +119,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
                         {m.found.author ? ` · ${t('por {author}', { author: m.found.author })}` : ''}
                         {m.found.downloads ? ` · ${t('{n} descargas', { n: formatCount(m.found.downloads) })}` : ''}
                       </small>
-                      {m.found.byTitle ? <small className="bench-warn">{t('Encontrado solo por su nombre ({id}): comprueba que sea el mod del servidor antes de marcarlo.', { id: m.id })}</small> : null}
+                      {m.found.byTitle ? <small className="bench-warn">{t('Encontrado solo por su nombre ({id}): revisa que sea el correcto.', { id: m.id })}</small> : null}
                     </div>
                     <SourceBadge source={m.found.source} small />
                   </div>
@@ -128,7 +128,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
               {missing.length ? (
                 <>
                   <h4>{t('No encontrados ({n})', { n: missing.length })}</h4>
-                  <p className="muted">{t('Puede que sean mods solo del servidor, o que estén en otra web. Si el juego no te deja entrar, búscalos a mano.')}</p>
+                  <p className="muted">{t('Quizá son solo del servidor. Si no te deja entrar, búscalos a mano.')}</p>
                   <p className="srvprof-missing">{missing.map((m) => `${m.id}${m.version ? ` ${m.version}` : ''}`).join(', ')}</p>
                 </>
               ) : null}

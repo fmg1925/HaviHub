@@ -185,7 +185,7 @@ async function versionsOf(managed) {
   // packwiz: only the version published now (its index's hash), and the installed one
   if (sourceOf(managed) === 'packwiz') {
     const head = await require('./packwiz').readHead(managed.id);
-    const now = { id: head.indexHash, name: head.version || head.indexHash.slice(0, 8), date: null, type: 'release', changelog: tr('Los modpacks de packwiz no traen notas de la versión: mira qué cambia en el perfil.'), mcVersions: head.mcVersion ? [head.mcVersion] : [], current: head.indexHash === String(managed.versionId) };
+    const now = { id: head.indexHash, name: head.version || head.indexHash.slice(0, 8), date: null, type: 'release', changelog: tr('packwiz no trae notas de la versión: mira qué cambia en el perfil.'), mcVersions: head.mcVersion ? [head.mcVersion] : [], current: head.indexHash === String(managed.versionId) };
     // (the installed one's Minecraft is not known from here: none, rather than a wrong one)
     return now.current ? [now] : [now, { id: String(managed.versionId), name: managed.versionName || '', date: null, type: 'release', mcVersions: null, current: true }];
   }
@@ -255,13 +255,13 @@ async function update(mp, id, versionId, task) {
     if (task) task.progress(0.2, tr('Comparando con la versión instalada…'));
     let before = await readJson(path.join(root, RECORD), null);
     if (!before || String(before.versionId) !== String(managed.versionId) || !Array.isArray(before.files)) {
-      if (!managed.versionId) throw new UserError('No se sabe qué versión del modpack tiene este perfil, así que no se puede actualizar sin riesgo');
+      if (!managed.versionId) throw new UserError('No se sabe qué versión del modpack tienes: actualizar no sería seguro');
       let old;
       try {
         old = await mp.fetchPack({ source, projectId: managed.id, versionId: managed.versionId });
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
-        throw new UserError('No se pudo leer la versión instalada del modpack, así que no se puede actualizar sin riesgo');
+        throw new UserError('No se pudo leer la versión instalada del modpack: actualizar no sería seguro');
       }
       cleanup.push(old);
       const oldPlan = await planOf(old);
@@ -369,7 +369,7 @@ async function update(mp, id, versionId, task) {
     });
     if (failed.length) {
       const list = failed.slice(0, 5).map((f) => f.title).join(', ') + (failed.length > 5 ? '…' : '');
-      throw new UserError('No se pudieron descargar {n} archivos del modpack ({list}). El perfil quedó como estaba: inténtalo de nuevo más tarde', { n: failed.length, list });
+      throw new UserError('No se pudieron descargar {n} archivos ({list}). El perfil quedó como estaba: prueba más tarde', { n: failed.length, list });
     }
 
     // 2. the profile changes, every step written down so it can be undone

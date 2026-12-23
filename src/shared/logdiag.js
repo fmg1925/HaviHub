@@ -51,7 +51,7 @@ function diagnoseLog(text) {
     out.push({
       id: 'missing-dependency',
       title: 'Falta una dependencia',
-      detail: known.length ? 'Uno o más mods necesitan otro mod que no está instalado: {list}. Instálalo desde Añadir contenido o quita el mod que lo pide.' : 'Uno o más mods necesitan otro mod que no está instalado. Busca "Missing" en el log para ver cuál.',
+      detail: known.length ? 'Falta un mod que otros necesitan: {list}. Instálalo, o quita el que lo pide.' : 'Falta un mod que otros necesitan. Busca "Missing" en el log para ver cuál.',
       vars: { list: known.join(', ') },
     });
   }
@@ -61,12 +61,12 @@ function diagnoseLog(text) {
       id: 'java',
       title: 'Java incompatible',
       detail: java.vmOption
-        ? 'Java no aceptó uno de los argumentos de la JVM. Revisa los argumentos en Opciones del perfil → Java o vuelve a los predeterminados.'
+        ? 'Java no aceptó uno de sus argumentos. Revísalos en Opciones del perfil → Java, o vuelve a los predeterminados.'
         : java.need && java.have
-          ? 'Este perfil necesita Java {need} y está usando Java {have}. Activa la descarga automática de Java en Ajustes → Java y memoria o elige esa versión en las opciones del perfil.'
+          ? 'Este perfil necesita Java {need} y usa Java {have}. Activa la descarga automática en Ajustes → Java y memoria.'
           : java.need
-          ? 'Este perfil necesita Java {need}. Activa la descarga automática de Java en Ajustes → Java y memoria o elige esa versión en las opciones del perfil.'
-          : 'Un mod o el juego se compiló para una versión de Java más nueva que la que usa este perfil. Activa la descarga automática de Java en Ajustes → Java y memoria.',
+          ? 'Este perfil necesita Java {need}. Activa la descarga automática en Ajustes → Java y memoria.'
+          : 'Este perfil necesita una Java más nueva. Activa la descarga automática en Ajustes → Java y memoria.',
       vars: { need: java.need || '', have: java.have || '' },
     });
   }
@@ -75,7 +75,7 @@ function diagnoseLog(text) {
     out.push({
       id: 'memory',
       title: 'Falta de memoria (RAM)',
-      detail: mem === 'reserve' ? 'Java no pudo reservar la memoria asignada. Baja la memoria máxima del perfil o cierra otros programas.' : 'El juego se quedó sin memoria. Sube la memoria máxima del perfil (Opciones → Java) sin pasar de la mitad de la RAM de tu PC.',
+      detail: mem === 'reserve' ? 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java, sin pasar de la mitad de tu RAM.',
       vars: {},
     });
   }

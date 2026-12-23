@@ -100,7 +100,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
       return {
         kind: 'missing',
         title: deps.length === 1 ? tr('A {mod} le falta {dep}').text : tr('A tus mods les faltan {n} mods').text,
-        detail: deps.length === 1 ? tr('{mod} necesita {dep} para funcionar, y no está en el perfil.').text : tr('Faltan: {list}.').text,
+        detail: deps.length === 1 ? tr('{mod} necesita {dep}, y no está en el perfil.').text : tr('Faltan: {list}.').text,
         vars: { mod: needer, dep: dep.name, n: deps.length, list: deps.map((d) => d.name).join(', ') },
         mods: [needer],
         actions: deps.slice(0, 3).map((d) => ({ kind: 'install', query: d.name, name: d.name })),
@@ -155,7 +155,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
       return {
         kind: 'missing',
         title: deps.length === 1 ? tr('A {mod} le falta {dep}').text : tr('A tus mods les faltan {n} mods').text,
-        detail: deps.length === 1 ? tr('{mod} necesita {dep} para funcionar, y no está en el perfil.').text : tr('Faltan: {list}.').text,
+        detail: deps.length === 1 ? tr('{mod} necesita {dep}, y no está en el perfil.').text : tr('Faltan: {list}.').text,
         vars: { mod: needer, dep: deps[0], n: deps.length, list: deps.join(', ') },
         mods: [needer],
         actions: deps.slice(0, 3).map((d) => ({ kind: 'install', query: d, name: d })),
@@ -201,16 +201,16 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   if (/java\.lang\.OutOfMemoryError|There is insufficient memory for the Java Runtime|Out of memory/.test(text)) {
     const room = totalMemoryMb ? Math.floor((totalMemoryMb * 0.6) / 512) * 512 : 8192;
     const mb = Math.min(room, Math.max(4096, Math.ceil(((memoryMb || 2048) * 1.5) / 512) * 512));
-    if (mb > (memoryMb || 0)) return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('El perfil usa {have} GB y necesitó más. Con muchos mods o shaders conviene darle más.').text, vars: { have: gb(memoryMb || 2048), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };
+    if (mb > (memoryMb || 0)) return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('El perfil tiene {have} GB y necesitó más.').text, vars: { have: gb(memoryMb || 2048), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };
     return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('Tu equipo no tiene más memoria libre para darle. Cierra otros programas o quita mods pesados.').text, vars: { have: gb(memoryMb || 0) }, mods: [], actions: [] };
   }
 
   // ---- the video card ----
   if (/Pixel format not accelerated|GLFW error 65542|WGL: The driver does not appear to support OpenGL|GLFW error 65543/.test(text)) {
-    return { kind: 'noDriver', title: tr('Falta el driver de tu tarjeta de video').text, detail: tr('El equipo está usando uno básico que no sirve para Minecraft. Instala el de NVIDIA, AMD o Intel desde su página.').text, vars: {}, mods: [], actions: [] };
+    return { kind: 'noDriver', title: tr('Falta el driver de tu tarjeta de video').text, detail: tr('Tu PC usa un driver básico que no sirve para Minecraft. Instala el de NVIDIA, AMD o Intel desde su página.').text, vars: {}, mods: [], actions: [] };
   }
   if (/(?:atio6axx|atioglxx|atig6pxx|nvoglv(?:32|64)|ig[0-9a-z]*icd(?:32|64)|libnvidia-glcore|radeonsi_dri|iris_dri|amdxx64)\b/i.test(text) && /EXCEPTION_ACCESS_VIOLATION|SIGSEGV|A fatal error has been detected/.test(text)) {
-    return { kind: 'driver', title: tr('Se cerró por el driver de tu tarjeta de video').text, detail: tr('Instala la versión más nueva del driver desde la página de NVIDIA, AMD o Intel. Si usas shaders, prueba sin ellos.').text, vars: {}, mods: [], actions: [] };
+    return { kind: 'driver', title: tr('Se cerró por el driver de tu tarjeta de video').text, detail: tr('Actualiza el driver desde la página de NVIDIA, AMD o Intel. Si usas shaders, prueba sin ellos.').text, vars: {}, mods: [], actions: [] };
   }
 
   // ---- a mod's change to the game (Mixin) did not fit ----
@@ -232,7 +232,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   // ---- something of the world ----
   if (/Ticking (?:entity|block entity|player)|Exception ticking world|Feature placement|Exception generating new chunk/.test(text)) {
     const s = suspect(text, mods);
-    return { kind: 'world', title: tr('Algo del mundo hace que se cierre').text, detail: s ? tr('Una criatura o un bloque del mundo causa el error, y en él aparece {mod}.').text : tr('Una criatura o un bloque del mundo causa el error. Si empezó después de agregar un mod, desactívalo.').text, vars: { mod: s ? s.name : '' }, mods: s ? [s.name] : [], actions: s ? [...disable(s)] : [] };
+    return { kind: 'world', title: tr('Algo del mundo hace que se cierre').text, detail: s ? tr('Lo causa una criatura o un bloque del mundo, y tiene que ver con {mod}.').text : tr('Lo causa una criatura o un bloque del mundo. Si empezó al agregar un mod, desactívalo.').text, vars: { mod: s ? s.name : '' }, mods: s ? [s.name] : [], actions: s ? [...disable(s)] : [] };
   }
 
   // ---- a mod that shows up in the error ----

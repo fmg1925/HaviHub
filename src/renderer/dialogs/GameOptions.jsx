@@ -156,12 +156,12 @@ export default function GameOptions({ instance, data, patch, setPatch, running }
       {running ? (
         <p className="gopt-note warn">
           <Icon name="alert" size={18} />
-          {t('El juego está abierto: ciérralo para cambiar sus opciones (al cerrarse, guarda las suyas encima).')}
+          {t('Cierra el juego para cambiar sus opciones.')}
         </p>
       ) : !data.exists ? (
         <p className="gopt-note">
           <Icon name="info" size={18} />
-          {t('Este perfil todavía no se ha jugado: aquí está lo básico. El resto aparece cuando el juego cree sus opciones.')}
+          {t('El resto de las opciones aparece después de jugar una vez.')}
         </p>
       ) : null}
       <Pills

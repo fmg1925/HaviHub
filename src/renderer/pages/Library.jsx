@@ -349,7 +349,7 @@ function GroupCard({ name, count, image, members, onOpen, onDrop }) {
           onClick={async (e) => {
             e.stopPropagation();
             m.close();
-            const ok = await app.confirm({ title: t('Eliminar grupo'), message: t('Las instancias del grupo "{g}" no se eliminan: quedan sin grupo.', { g: name }), confirmLabel: t('Eliminar grupo'), danger: true });
+            const ok = await app.confirm({ title: t('Eliminar grupo'), message: t('Los perfiles de "{g}" no se eliminan: quedan sin grupo.', { g: name }), confirmLabel: t('Eliminar grupo'), danger: true });
             if (ok) call('instances.deleteGroup', name).catch(app.showError);
           }}
         />
@@ -526,7 +526,7 @@ export default function Library() {
               ))}
             </div>
           ) : instances.length === 0 ? (
-            <Empty icon="cube" title={t('Todavía no tienes perfiles')} text={t('Crea un perfil nuevo, importa un modpack o instala uno desde Descubrir.')}>
+            <Empty icon="cube" title={t('Todavía no tienes perfiles')} text={t('Crea uno, importa un modpack o instala uno desde Descubrir.')}>
               <div className="row">
                 <Button variant="primary" icon="plus" onClick={openCreate}>
                   {t('Crear perfil')}
@@ -546,7 +546,7 @@ export default function Library() {
               </Button>
             </Empty>
           ) : group || search ? (
-            <Empty icon="search" title={group && !search ? t('Este grupo está vacío') : t('Sin resultados')} text={group && !search ? t('Arrastra un perfil a la tarjeta del grupo o usa "Mover a grupo…" en su menú.') : ''} />
+            <Empty icon="search" title={group && !search ? t('Este grupo está vacío') : t('Sin resultados')} text={group && !search ? t('Arrastra un perfil a la tarjeta del grupo.') : ''} />
           ) : null}
         </>
       )}

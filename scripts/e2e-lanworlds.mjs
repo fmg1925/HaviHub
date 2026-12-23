@@ -41,10 +41,11 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-lw-'));
   const data = path.join(work, 'PrismLauncher');
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
-  // the stand-in game: opens its world to LAN after a moment, as the real one logs it
+  // the stand-in game, as the real one logs it: a world of one player, opened
+  // to LAN, then a server; it goes on when this test says so (the go-… files)
   fs.writeFileSync(
     path.join(data, 'prismlauncher'),
-    `#!/bin/sh\necho "fake prism $@" >> "$(dirname "$0")/launch.log"\nlog="$(dirname "$0")/instances/26.2 Vanilla/minecraft/logs/latest.log"\nmkdir -p "$(dirname "$log")"\nsleep 2\necho "[12:00:00] [Server thread/INFO]: Preparing spawn area: 0%" >> "$log"\necho "[12:00:05] [Server thread/INFO]: Started serving on 51234" >> "$log"\nsleep 8\n`,
+    `#!/bin/sh\necho "fake prism $@" >> "$(dirname "$0")/launch.log"\nlog="$(dirname "$0")/instances/26.2 Vanilla/minecraft/logs/latest.log"\nmkdir -p "$(dirname "$log")"\nwait_for() { i=0; while [ ! -f "$(dirname "$0")/go-$1" ] && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; }\nsleep 1\necho "[12:00:00] [Server thread/INFO]: Preparing spawn area: 0%" >> "$log"\nwait_for lan\necho "[12:00:05] [Server thread/INFO]: Started serving on 51234" >> "$log"\nwait_for server\necho "[12:01:00] [Server thread/INFO]: Stopping server" >> "$log"\necho "[12:01:05] [Render thread/INFO]: Connecting to mc.hypixel.net, 25565" >> "$log"\necho "[12:01:06] [Render thread/INFO]: Loaded 1271 advancements" >> "$log"\nwait_for world\necho "[12:02:00] [Server thread/INFO]: Starting integrated minecraft server version 26.2" >> "$log"\nwait_for end\n`,
   );
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
   fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
@@ -101,6 +102,20 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     // ---------------------------------------------------------- a world opened here
     const r = await page.evaluate(() => window.havihub.call('instances.launch', '26.2 Vanilla'));
     if (!r.ok) throw new Error(`launch: ${r.error && r.error.message}`);
+    const go = (step) => fs.writeFileSync(path.join(data, `go-${step}`), '');
+    // "Invitar" (to Discord) in the profile's page: not in a world of one player
+    if (MR) {
+      await page.locator('.mr-navbtn[aria-label="Inicio"]').first().click();
+      await page.locator('.mr-inst', { hasText: '[26.2] Vanilla' }).first().click();
+    } else {
+      await page.locator('.top-tab').first().click();
+      await page.locator('.group-card', { hasText: 'Vanilla' }).click();
+      await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).first().locator('.inst-card-img').click();
+    }
+    const invite = page.locator('.invite-btn');
+    await page.waitForTimeout(3500);
+    check(`${layout}: no "Invitar" in a world of one player`, (await invite.count()) === 0);
+    go('lan');
     const toast = page.locator('.toast', { hasText: 'Tu mundo está abierto en tu red' });
     await toast.waitFor({ timeout: 15000 });
     check(`${layout}: a world opened to LAN says so`, true);
@@ -111,12 +126,34 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     check(`${layout}: where friends reach it, with its port`, rows.length >= 1 && rows.every((t) => /:51234/.test(t)), rows.join(' | '));
     await page.screenshot({ path: path.join(out, `${layout}-4-open.png`) });
     await open.locator('.btn', { hasText: 'Entendido' }).click();
+    // (the game's log is read every little while: asked again until it says so)
+    const copied = async (re) => {
+      let text = '';
+      for (let i = 0; i < 12 && !re.test(text); i++) {
+        await invite.click();
+        await page.waitForTimeout(600);
+        text = await app.evaluate(({ clipboard }) => clipboard.readText());
+      }
+      return text;
+    };
+    await invite.waitFor({ timeout: 8000 });
+    const lanText = await copied(/51234/);
+    check(`${layout}: "Invitar" with the world opened to LAN: its addresses`, /51234/.test(lanText), lanText.replace(/\n/g, ' / '));
+    go('server');
+    const serverText = await copied(/hypixel/);
+    check(`${layout}: …on a server: that server`, /mc\.hypixel\.net/.test(serverText) && !/51234/.test(serverText), serverText);
+    await page.screenshot({ path: path.join(out, `${layout}-5-invite.png`) });
+    go('world');
+    await invite.waitFor({ state: 'detached', timeout: 8000 });
+    check(`${layout}: …and gone back in a world of one player`, true);
+    go('end');
     check(`${layout}: no page errors`, errors.length === 0, errors.join(' | '));
   } catch (e) {
     check(`${layout}: ran without errors`, false, e.message.split('\n')[0]);
     await (await app.firstWindow()).screenshot({ path: path.join(out, `${layout}-fail.png`) }).catch(() => {});
   } finally {
     stopFriend();
+    for (const step of ['lan', 'server', 'world', 'end']) fs.writeFileSync(path.join(data, `go-${step}`), '');
     await app.close();
     fs.rmSync(work, { recursive: true, force: true });
   }

@@ -52,9 +52,9 @@ export async function shareEverywhere(app, instance, item, scope = {}) {
     title: t('Poner {name} en todos los perfiles', { name: item.name }),
     message: others
       ? others === 1
-        ? t('Se agrega a tu otro perfil y a los que crees después, sin ocupar espacio extra. Si un perfil ya lo tiene, no cambia.')
-        : t('Se agrega a tus otros {n} perfiles y a los que crees después, sin ocupar espacio extra. Si un perfil ya lo tiene, no cambia.', { n: others })
-      : t('Los perfiles que crees después lo tendrán también, sin ocupar espacio extra.'),
+        ? t('Se agrega a tu otro perfil y a los nuevos, sin ocupar más espacio.')
+        : t('Se agrega a tus otros {n} perfiles y a los nuevos, sin ocupar más espacio.', { n: others })
+      : t('También lo tendrán los perfiles nuevos, sin ocupar más espacio.'),
     confirmLabel: t('Poner en todos'),
   });
   if (!ok) return false;
@@ -73,7 +73,7 @@ export async function shareOnlyHere(app, instance, item) {
   if (!item.shared) return false;
   const ok = await app.confirm({
     title: t('Dejar {name} solo en este perfil', { name: item.name }),
-    message: t('Se quita de los otros perfiles y va a la papelera, por si lo quieres de vuelta. Aquí se queda.'),
+    message: t('Aquí se queda. En los otros perfiles va a la papelera.'),
     confirmLabel: t('Dejar solo aquí'),
   });
   if (!ok) return false;
@@ -134,8 +134,8 @@ export async function removeItems(app, instance, list, scope = {}) {
       title: orphans.length === 1 ? t('¿Quitar también {name}?', { name: orphans[0].name }) : t('¿Quitar también {n} dependencias?', { n: orphans.length }),
       message:
         orphans.length === 1
-          ? t('Se instaló sola para lo que quitaste y ya ningún mod la necesita.')
-          : t('{list}: se instalaron solas para lo que quitaste y ya ningún mod las necesita.', { list: namesList(orphans.map((o) => o.name)) }),
+          ? t('Ya ningún mod la necesita.')
+          : t('Ya ningún mod las necesita: {list}', { list: namesList(orphans.map((o) => o.name)) }),
       confirmLabel: t('Quitar'),
       cancelLabel: t('Dejarlas'),
     });
@@ -193,7 +193,7 @@ export async function openProject(app, instance, i, { kind, world, onLooking } =
     if (onLooking) onLooking(false);
   }
   if (!target) {
-    app.toast(t('{name} no está en CurseForge ni en Modrinth (se agregó a mano), así que no tiene página.', { name: i.name }), { type: 'info' });
+    app.toast(t('{name} se agregó a mano: no tiene página en CurseForge ni en Modrinth.', { name: i.name }), { type: 'info' });
     return;
   }
   app.navigate({ page: 'project', source: target.source, id: target.projectId, instanceId: instance.id, world: w || undefined });

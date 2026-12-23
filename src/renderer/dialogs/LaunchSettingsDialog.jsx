@@ -30,7 +30,7 @@ export default function LaunchSettingsDialog({ file, settings, onResolve }) {
       }
     >
       <div className="stack">
-        <p>{t('{file} trae ajustes que hacen que tu PC ejecute algo cada vez que juegas con él, además del juego y sus mods:', { file })}</p>
+        <p>{t('{file} hace que tu PC ejecute algo más cada vez que juegas:', { file })}</p>
         <div className="info-box warn">
           <div className="stack">
             {settings.map((s) => (
@@ -41,7 +41,7 @@ export default function LaunchSettingsDialog({ file, settings, onResolve }) {
             ))}
           </div>
         </div>
-        <p className="muted">{t('Déjalos solo si sabes qué hacen y confías en quien te pasó el perfil. Sin ellos, el perfil se importa igual y después puedes agregarlos en Opciones del perfil.')}</p>
+        <p className="muted">{t('Déjalos solo si confías en quien te pasó el perfil. Sin ellos se importa igual.')}</p>
       </div>
     </Modal>
   );

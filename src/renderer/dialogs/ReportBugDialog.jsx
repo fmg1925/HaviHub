@@ -141,7 +141,7 @@ export default function ReportBugDialog({ onResolve }) {
         </label>
         <label className="stack report-field">
           <span className="label">{t('Qué pasó')}</span>
-          <TextArea value={what} maxLength={LIMITS.what} placeholder={t('Qué estabas haciendo, qué pasó y qué esperabas que pasara. Si apareció un mensaje de error, cópialo tal cual.')} onChange={(e) => setWhat(e.target.value)} />
+          <TextArea value={what} maxLength={LIMITS.what} placeholder={t('Qué hacías, qué pasó y el mensaje de error, si salió uno.')} onChange={(e) => setWhat(e.target.value)} />
         </label>
         <label className="stack report-field">
           <span className="label">
@@ -157,7 +157,7 @@ export default function ReportBugDialog({ onResolve }) {
         <div className="report-diag">
           <div className="report-diag-text">
             <strong>{t('Información de diagnóstico')}</strong>
-            <span className="muted small">{t('Un ZIP con los logs de Havi Hub, del motor y de tus perfiles, sin contraseñas, tokens, cuentas, correos ni IPs. Guárdalo y arrástralo al reporte en GitHub (o adjúntalo en Discord).')}</span>
+            <span className="muted small">{t('Un ZIP con tus logs, sin contraseñas, cuentas, correos ni IPs. Arrástralo al reporte en GitHub o Discord.')}</span>
           </div>
           <Button size="sm" variant="secondary" icon="download" loading={busy === 'diag'} disabled={Boolean(busy)} onClick={saveDiagnostics}>
             {t('Exportar diagnóstico (.zip)')}
@@ -170,7 +170,7 @@ export default function ReportBugDialog({ onResolve }) {
           </span>
         </div>
         <p className="muted small report-note">
-          {t('¿No tienes cuenta de GitHub? «Copiar y abrir Discord» copia el reporte para que lo pegues en el canal {channel}.', { channel: DISCORD_CHANNEL })} {t('No escribas contraseñas ni datos que prefieras no compartir: el reporte es público.')}
+          {t('¿Sin cuenta de GitHub? «Copiar y abrir Discord» y pégalo en {channel}.', { channel: DISCORD_CHANNEL })} {t('El reporte es público: no escribas contraseñas ni datos personales.')}
         </p>
       </div>
     </Modal>

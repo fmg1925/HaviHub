@@ -39,7 +39,7 @@ export default function EnvVarsEditor({ value, onChange, disabled = false, lazy 
   };
   return (
     <div className={`env-vars ${disabled ? 'disabled' : ''}`}>
-      {rows.length === 0 ? <p className="muted small env-empty">{t('Sin variables. Ejemplo: __NV_PRIME_RENDER_OFFLOAD = 1 para usar la gráfica NVIDIA en un portátil con Linux.')}</p> : null}
+      {rows.length === 0 ? <p className="muted small env-empty">{t('Ejemplo: __NV_PRIME_RENDER_OFFLOAD = 1 usa la gráfica NVIDIA en un portátil con Linux.')}</p> : null}
       {rows.map((r, i) => {
         const bad = problem(r, i);
         return (

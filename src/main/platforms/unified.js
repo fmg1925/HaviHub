@@ -380,7 +380,7 @@ class Platforms {
     const instance = await this.instances.get(instanceId);
     // a vanilla profile can't run mods or shaders: installing them would do nothing
     if (!typeAllowed(instance, type)) {
-      throw Object.assign(new Error(type === 'shader' ? 'Este perfil es vanilla: los shaders necesitan Iris u OptiFine, que funcionan con un cargador de mods.' : 'Este perfil es vanilla: para usar mods, cambia su versión a una con Fabric, Forge, NeoForge o Quilt.'), { code: 'VANILLA' });
+      throw Object.assign(new Error(type === 'shader' ? 'Este perfil es vanilla: los shaders necesitan un cargador de mods con Iris u OptiFine.' : 'Este perfil es vanilla: para usar mods, ponle Fabric, Forge, NeoForge o Quilt.'), { code: 'VANILLA' });
     }
     return this.tasks.run(tr('Instalando {name}', { name: title || projectId }), { kind: 'install', instanceId }, async (task) => {
       const result = { installed: [], skipped: [], blocked: [], failed: [] };
@@ -856,7 +856,7 @@ class Platforms {
   async versionsFor(instanceId, kind, fileName, { world, all = false } = {}) {
     const instance = await this.instances.get(instanceId);
     const id = await this.identify(instanceId, kind, fileName, { world });
-    if (!id) throw Object.assign(new UserError('No encontré este archivo en CurseForge ni en Modrinth: se agregó a mano, así que no tiene otras versiones para elegir.'), { code: 'UNKNOWN_FILE' });
+    if (!id) throw Object.assign(new UserError('Este archivo se agregó a mano y no está en CurseForge ni Modrinth: no hay otras versiones.'), { code: 'UNKNOWN_FILE' });
     let versions = await this.projectVersions(id.source, id.projectId, instance, kind, { all });
     // the installed version is always in the list, compatible or not
     if (id.versionId && !versions.some((v) => String(v.id) === id.versionId)) {

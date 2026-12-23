@@ -60,7 +60,7 @@ export function JavaFields({ s }) {
         />
       </OverrideBlock>
       <OverrideBlock title={t('Instalación de Java')} enabled={bool('OverrideJavaLocation')} onToggle={(v) => set('OverrideJavaLocation', v)}>
-        <Field label={t('Elegir Java automáticamente')} hint={t('Se elige (y se descarga si hace falta) la Java correcta para cada versión de Minecraft')}>
+        <Field label={t('Elegir Java automáticamente')} hint={t('Usa la Java correcta para cada versión de Minecraft, y la descarga si falta')}>
           <Toggle checked={bool('AutomaticJava')} onChange={(v) => set('AutomaticJava', v)} disabled={!bool('OverrideJavaLocation')} />
         </Field>
         <div className="row">
@@ -78,7 +78,7 @@ export function JavaFields({ s }) {
           />
         </div>
         {javas ? <Select value={val('JavaPath', '')} options={javaOptions} onChange={(v) => set('JavaPath', v)} /> : null}
-        <Field label={t('Ignorar comprobación de compatibilidad de Java')}>
+        <Field label={t('Usar Java aunque no sea compatible')}>
           <Toggle checked={bool('IgnoreJavaCompatibility')} onChange={(v) => set('IgnoreJavaCompatibility', v)} disabled={!bool('OverrideJavaLocation')} />
         </Field>
       </OverrideBlock>
@@ -93,7 +93,7 @@ export function JavaFields({ s }) {
 export function EnvFields({ s }) {
   const { val, gval, set, bool } = s;
   return (
-    <OverrideBlock title={t('Variables de entorno')} enabled={bool('OverrideEnv')} onToggle={(v) => set('OverrideEnv', v)} hint={t('Se pasan al juego al iniciar este perfil. Con "Personalizado", el perfil usa las de aquí en lugar de las globales.')}>
+    <OverrideBlock title={t('Variables de entorno')} enabled={bool('OverrideEnv')} onToggle={(v) => set('OverrideEnv', v)} hint={t('Con "Personalizado", este perfil usa estas en vez de las globales.')}>
       <EnvVarsEditor value={val('Env', gval('Env', '{}'))} onChange={(text) => set('Env', text)} disabled={!bool('OverrideEnv')} />
     </OverrideBlock>
   );
@@ -159,7 +159,7 @@ export function LaunchSettingsCard({ instance, disabled }) {
           <Spinner />
         ) : (
           <>
-            <p className="bench-text">{t('Cámbialos aquí entre una medición y otra para comparar: otra Java, más o menos memoria, otros argumentos o variables. Son los mismos ajustes que en Opciones del perfil.')}</p>
+            <p className="bench-text">{t('Cambia algo, mide otra vez y compara. Son los mismos ajustes de Opciones del perfil.')}</p>
             <fieldset className="launch-settings-fields" disabled={disabled}>
               <JavaFields s={s} />
               <EnvFields s={s} />

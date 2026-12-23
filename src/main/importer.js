@@ -17,10 +17,10 @@ const mrImport = require('./importers/modrinth');
 // launchers whose profiles are folders with a file describing each: read the
 // same way (importers/*.js)
 const FOLDER_SOURCES = {
-  curseforge: { reader: cfImport, label: 'CurseForge', none: 'No se encontraron perfiles de CurseForge en esa carpeta (busca la carpeta "Instances" de CurseForge).' },
-  atlauncher: { reader: require('./importers/atlauncher'), label: 'ATLauncher', none: 'No se encontraron perfiles de ATLauncher en esa carpeta (busca la carpeta de ATLauncher, la que tiene "instances").' },
-  ftb: { reader: require('./importers/ftb'), label: 'FTB App', none: 'No se encontraron perfiles de la FTB App en esa carpeta (busca la carpeta ".ftba").' },
-  technic: { reader: require('./importers/technic'), label: 'Technic', none: 'No se encontraron modpacks de Technic en esa carpeta (busca la carpeta ".technic").' },
+  curseforge: { reader: cfImport, label: 'CurseForge', none: 'Ahí no hay perfiles. Elige la carpeta "Instances" de CurseForge.' },
+  atlauncher: { reader: require('./importers/atlauncher'), label: 'ATLauncher', none: 'Ahí no hay perfiles. Elige la carpeta de ATLauncher que tiene "instances".' },
+  ftb: { reader: require('./importers/ftb'), label: 'FTB App', none: 'Ahí no hay perfiles. Elige la carpeta ".ftba" de la FTB App.' },
+  technic: { reader: require('./importers/technic'), label: 'Technic', none: 'Ahí no hay modpacks. Elige la carpeta ".technic".' },
 };
 const { writeMetadata } = require('./prism/content');
 const { isPlainFileName } = require('./util/safepath');
@@ -148,7 +148,7 @@ class Importer {
 
   async refuseShared(srcDir) {
     if (await this.isShared(srcDir)) {
-      const e = new UserError('Ya compartes los perfiles con esta instalación de Prism Launcher: no hace falta importarlos.');
+      const e = new UserError('Ya compartes tus perfiles con este Prism Launcher: no hace falta importarlos.');
       e.code = 'SHARED';
       throw e;
     }
@@ -157,7 +157,7 @@ class Importer {
   async list(srcDir) {
     await this.refuseShared(srcDir);
     if (!(await isPrismDataDir(srcDir))) {
-      const e = new UserError('Esa carpeta no parece ser de Prism Launcher (no tiene prismlauncher.cfg ni la carpeta instances).');
+      const e = new UserError('Esa carpeta no es de Prism Launcher: no tiene prismlauncher.cfg ni instances.');
       e.code = 'BAD_SOURCE';
       throw e;
     }
@@ -391,7 +391,7 @@ class Importer {
     }
     if (source === 'modrinth') {
       const root = await mrImport.resolveRoot(dir);
-      if (!(await mrImport.isApp(root))) throw Object.assign(new UserError('Esa carpeta no parece ser de la app de Modrinth (no tiene app.db ni la carpeta profiles).'), { code: 'BAD_SOURCE' });
+      if (!(await mrImport.isApp(root))) throw Object.assign(new UserError('Esa carpeta no es de la app de Modrinth: no tiene app.db ni profiles.'), { code: 'BAD_SOURCE' });
       const { configDir, profiles, launch } = await mrImport.readApp(root);
       return { root, profiles, launch, shared: mrImport.sharedDirs(configDir), skip: mrImport.SKIP };
     }

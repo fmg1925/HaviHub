@@ -3,7 +3,8 @@
 // running; nothing happens when it isn't.
 //
 // With a world opened to LAN or a server joined (gamestate.js), friends can
-// join: Discord shows "Pedir unirse"; the person says yes or no here
+// join: the person invites from any chat's "+" in Discord, and their friends
+// see "Pedir unirse", which is answered yes or no here
 // (discord:joinRequest), and the friend's Havi Hub gets where the game is
 // (discord:join) and starts theirs there. Havi Hub stays connected to
 // Discord while it is open (not only while playing) to hear that.
@@ -17,6 +18,8 @@ const { emit } = require('./events');
 const where = new Map(); // instance id -> gamestate's { lan, server }
 // a party per game: the same while it stays open
 const parties = new Map();
+// how many Discord says fit (a world opened to LAN takes 8 players)
+const PARTY_MAX = 8;
 let listening = false;
 
 const LOADER = { fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge', liteloader: 'LiteLoader' };
@@ -35,9 +38,10 @@ async function secretFor(id, inst) {
   const w = where.get(id);
   if (!w || !inst) return '';
   const base = { mc: inst.mcVersion, loader: (inst.loader && inst.loader.id) || 'vanilla' };
-  if (w.server && !/^(localhost|127\.)/i.test(w.server.host)) return joinsecret.encode({ ...base, server: w.server });
-  if (w.lan) return joinsecret.encode({ ...base, port: w.lan.port, addresses: netkinds.networks().map((n) => n.address) });
-  return '';
+  if (w.server && !joinsecret.isHere(w.server.host)) return joinsecret.encode({ ...base, server: w.server });
+  // a world opened to LAN, or a server on this same computer: this computer's addresses
+  const port = w.lan ? w.lan.port : w.server ? w.server.port : 0;
+  return port ? joinsecret.encode({ ...base, port, addresses: netkinds.networks().map((n) => n.address) }) : '';
 }
 
 async function activityFor(id, startedAt) {
@@ -65,7 +69,9 @@ async function activityFor(id, startedAt) {
   if (secret) {
     if (!parties.has(id)) parties.set(id, require('node:crypto').randomUUID());
     delete activity.buttons;
-    activity.party = { id: parties.get(id) };
+    // without a size with room in it, Discord offers no invite at all
+    activity.party = { id: parties.get(id), size: [1, PARTY_MAX] };
+    activity.instance = true;
     activity.secrets = { join: secret };
   }
   return activity;
