@@ -19,6 +19,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # a test that hangs is stopped and named after two minutes (npm test); this
+    # is for anything else, which would otherwise hold a release for six hours
+    timeout-minutes: 15
     env:
       # the tests run on Node; Electron itself is not needed here
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -70,6 +73,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
