@@ -1,6 +1,7 @@
 // Havi Hub's private engine: an official, unmodified Prism Launcher portable
 // build that Havi Hub downloads from Prism Launcher's GitHub releases and
-// keeps up to date in the background. Havi Hub is the only interface: the
+// keeps up to date in the background, unless the person turned that off or
+// chose a version (Ajustes → Launcher). Havi Hub is the only interface: the
 // engine runs only to start the game and, when adding a Microsoft account, to
 // show Microsoft's sign-in (only an approved app may sign in to Minecraft).
 //
@@ -81,6 +82,12 @@ function releaseInfo(r) {
     // digest: the SHA-256 GitHub computes for each release file ("sha256:<hex>")
     assets: (r.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size, digest: typeof a.digest === 'string' ? a.digest : '' })),
   };
+}
+
+// GitHub gives the SHA-256 of this system's file: the download can be checked
+function verifiable(rel) {
+  const names = assetNames(rel.version);
+  return (rel.assets || []).some((a) => names.includes(a.name) && /^sha256:[0-9a-f]{64}$/i.test(a.digest || ''));
 }
 
 function releaseAssetUrl(tag, name) {
@@ -277,7 +284,9 @@ async function accountsNeedCopy(current, copy) {
 class EngineManager {
   // iconBitmap(size): Havi Hub's icon as BGRA pixels, for the engine program's own icon (Windows)
   // configFiles(): settings files worth restoring if an update has to be undone
-  constructor({ dir, tasks, emit, isRunning, customExe, iconBitmap, configFiles, testedVersion = TESTED_VERSION }) {
+  // autoUpdate(): false when the person turned automatic updates off
+  constructor({ dir, tasks, emit, isRunning, customExe, iconBitmap, configFiles, autoUpdate, testedVersion = TESTED_VERSION }) {
+    this.autoUpdate = autoUpdate || (() => true);
     this.testedVersion = testedVersion;
     this.configFiles = configFiles || (() => []);
     this.dir = dir;
@@ -287,9 +296,10 @@ class EngineManager {
     this.isRunning = isRunning || (() => false);
     this.customExe = customExe || (() => '');
     this.stateFile = path.join(dir, 'engine.json');
-    this.state = { version: '', pending: '', latest: '', published: '', lastCheck: 0, previous: '', verified: '', skipVersion: '', rolledBack: null, played: '', gameFails: 0 };
+    this.state = { version: '', pending: '', latest: '', published: '', lastCheck: 0, previous: '', verified: '', skipVersion: '', chosen: '', rolledBack: null, played: '', gameFails: 0 };
     this.checking = null;
     this.installing = null;
+    this.installingVersion = '';
     this.progress = 0;
     this.error = '';
   }
@@ -326,6 +336,8 @@ class EngineManager {
       lastCheck: this.state.lastCheck || 0,
       checking: Boolean(this.checking),
       installing: Boolean(this.installing),
+      installingVersion: this.installingVersion,
+      autoUpdate: this.autoUpdate(),
       progress: this.progress,
       error: this.error,
       custom: this.customExe() || '',
@@ -417,8 +429,15 @@ class EngineManager {
   // The release to install: the newest one, unless it is newer than the one
   // this Havi Hub was tested with; then that one (see TESTED_VERSION).
   async releaseToInstall(newest) {
-    if (!this.testedVersion || compareVersions(newest.version, this.testedVersion) <= 0) return newest;
-    const tag = this.testedVersion;
+    if (this.isTested(newest.version)) return newest;
+    return this.releaseByTag(this.testedVersion);
+  }
+
+  isTested(version) {
+    return !this.testedVersion || compareVersions(version, this.testedVersion) <= 0;
+  }
+
+  async releaseByTag(tag) {
     try {
       return releaseInfo(await http.getJson(`${API_RELEASES}/tags/${encodeURIComponent(tag)}`, { headers: GH_HEADERS, timeout: 20000, retries: 1 }));
     } catch {
@@ -427,9 +446,18 @@ class EngineManager {
     }
   }
 
-  // Look for a newer Prism Launcher and install it in the background.
-  check({ force = false } = {}) {
+  // "Buscar actualización": with automatic updates off it only looks, and
+  // installing what it finds is the person's next step (setVersion).
+  search() {
+    return this.check({ force: true, asked: true, install: this.autoUpdate() });
+  }
+
+  // Look for a newer Prism Launcher and install it in the background. On its
+  // own (asked: false) it does nothing, not even a request, while automatic
+  // updates are off.
+  check({ force = false, asked = false, install = true } = {}) {
     if (this.customExe() || !this.supported()) return Promise.resolve(this.status());
+    if (!asked && !this.autoUpdate()) return Promise.resolve(this.status());
     if (this.checking) return this.checking;
     if (!force && this.state.version && Date.now() - (this.state.lastCheck || 0) < RECHECK_MS) return Promise.resolve(this.status());
     this.checking = (async () => {
@@ -451,8 +479,11 @@ class EngineManager {
         // an update waits until its SHA-256 can be checked (GitHub's API gives
         // it; the fallbacks without the API do not): only a first install goes
         // ahead without it
-        const verifiable = (rel.assets || []).some((a) => /^sha256:[0-9a-f]{64}$/i.test(a.digest || ''));
-        if (!skip && (!installed || (compareVersions(rel.version, current) > 0 && verifiable))) await this.install(rel);
+        if (install && !skip && (!installed || (compareVersions(rel.version, current) > 0 && verifiable(rel)))) {
+          // a version the person chose, whose files are gone, comes back as it was
+          const chosen = !installed && !this.autoUpdate() && this.state.chosen;
+          await this.install(chosen && this.isTested(chosen) ? await this.releaseByTag(chosen) : rel);
+        }
       } catch (e) {
         this.error = engineErrorText(e);
       } finally {
@@ -464,10 +495,76 @@ class EngineManager {
     return this.checking;
   }
 
+  // Is this version whole on this computer (the current one, or the one before it)?
+  async onDisk(v) {
+    return (await this.checkVersion(v, { probe: false })).ok;
+  }
+
+  // The versions to choose from: the stable ones up to the tested one, with a
+  // SHA-256 to check the download against (GitHub gives it since 10.0.0). The
+  // ones already on this computer are there without internet too.
+  async versions() {
+    const found = new Map();
+    for (const ent of await listDir(path.join(this.dir, 'versions'))) {
+      if (STABLE_TAG.test(ent.name) && (await this.onDisk(ent.name))) found.set(ent.name, { version: ent.name, date: '', installed: true });
+    }
+    let error = '';
+    try {
+      const list = await http.getJson(`${API_RELEASES}?per_page=50`, { headers: GH_HEADERS, timeout: 20000, retries: 1 });
+      for (const r of list) {
+        const rel = releaseInfo(r);
+        if (r.draft || r.prerelease || !STABLE_TAG.test(rel.tag) || !this.isTested(rel.version) || !verifiable(rel)) continue;
+        found.set(rel.version, { version: rel.version, date: rel.date, installed: found.has(rel.version) });
+      }
+    } catch (e) {
+      error = engineErrorText(e);
+    }
+    return { items: [...found.values()].sort((a, b) => compareVersions(b.version, a.version)), error };
+  }
+
+  // Use this version, older or newer: at once when it is on this computer
+  // (no internet needed), downloaded otherwise. With a game open it waits for
+  // it to close, like an update.
+  async setVersion(version) {
+    const v = String(version || '');
+    if (this.customExe()) throw new UserError('Estás usando un motor personalizado (Ajustes → Avanzado).');
+    if (!STABLE_TAG.test(v) || !this.isTested(v)) throw new UserError('Esa versión del motor no se puede usar con esta versión de Havi Hub.');
+    if (this.checking) await this.checking;
+    if (this.installing) throw new UserError('El motor ya se está descargando. Espera a que termine.');
+    if (await this.onDisk(v)) {
+      if (v === this.state.version) this.state.pending = '';
+      else if (this.isRunning() && this.state.version) this.state.pending = v;
+      else {
+        await this.snapshot();
+        this.state.version = v;
+        this.state.pending = '';
+      }
+    } else {
+      let rel;
+      try {
+        rel = await this.releaseByTag(v);
+        if (verifiable(rel)) await this.install(rel);
+      } catch (e) {
+        throw e instanceof UserError || e.code === 'CANCELLED' ? e : new UserError(engineErrorText(e));
+      }
+      if (!verifiable(rel)) throw new UserError('No se pudo comprobar esa versión en GitHub. Revisa tu conexión a internet e inténtalo de nuevo.');
+    }
+    this.state.chosen = v;
+    this.state.skipVersion = '';
+    this.state.gameFails = 0;
+    this.error = '';
+    await this.save();
+    await this.cleanup();
+    this.emitStatus();
+    return this.status();
+  }
+
   install(rel) {
     if (this.installing) return this.installing;
+    this.installingVersion = rel.version;
     this.installing = this.doInstall(rel).finally(() => {
       this.installing = null;
+      this.installingVersion = '';
       this.progress = 0;
       this.emitStatus();
     });
@@ -650,6 +747,8 @@ class EngineManager {
   async rollback(failed, res) {
     const snap = await readJson(path.join(this.snapshotDir(), 'snapshot.json'), null);
     const prev = (snap && snap.version) || this.state.previous;
+    // a chosen version that doesn't work is not chosen any more; a damaged one is installed again
+    if (this.state.chosen === failed && ['start', 'game'].includes(res.reason)) this.state.chosen = '';
     const usable = prev && prev !== failed && (await this.checkVersion(prev, { probe: false })).ok;
     const why = res.reason === 'game' ? 'no logra iniciar el juego' : res.reason === 'start' ? 'no arranca' : res.reason === 'corrupt' ? 'tiene archivos dañados' : 'no está completo';
     if (usable) {
@@ -660,6 +759,7 @@ class EngineManager {
         await fsp.copyFile(copy, f.from).catch(() => {});
       }
       this.state.version = prev;
+      this.state.chosen = '';
       this.state.pending = '';
       this.state.previous = '';
       this.state.verified = prev;
@@ -689,7 +789,11 @@ class EngineManager {
     let exe = await this.exe();
     if (exe) return exe;
     if (this.customExe()) throw Object.assign(new UserError('No se encontró el motor personalizado configurado en Ajustes → Avanzado.'), { code: 'NO_ENGINE' });
-    await this.check({ force: true });
+    // a search going on may be one that only looks
+    if (this.checking) await this.checking;
+    exe = await this.exe();
+    if (exe) return exe;
+    await this.check({ force: true, asked: true });
     if (this.installing) await this.installing.catch(() => {});
     exe = await this.exe();
     if (!exe) throw Object.assign(new Error(this.error ? `No se pudo descargar el motor: ${this.error}` : 'No se pudo preparar el motor de Havi Hub.'), { code: 'NO_ENGINE' });

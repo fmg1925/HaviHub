@@ -96,11 +96,12 @@ test('the engine gets Havi Hub\'s CurseForge key, and a key the person set there
   assert.equal((await IniFile.load(path.join(empty, 'prismlauncher.cfg'))).has('FlameKeyOverride'), false);
 });
 
-// A tiny stand-in for a Prism Launcher portable build
-function fakeRelease(version) {
+// A tiny stand-in for a Prism Launcher portable build (whole: as big as the
+// start check wants a program to be)
+function fakeRelease(version, { whole = false } = {}) {
   const src = path.join(tmp, `build-${version}`);
   fs.mkdirSync(path.join(src, 'PrismLauncher', 'bin'), { recursive: true });
-  fs.writeFileSync(path.join(src, 'PrismLauncher', 'PrismLauncher'), `#!/bin/sh\necho engine ${version}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(src, 'PrismLauncher', 'PrismLauncher'), `#!/bin/sh\necho engine ${version}\n${whole ? '#'.repeat(2048) : ''}`, { mode: 0o755 });
   fs.writeFileSync(path.join(src, 'PrismLauncher', 'bin', 'prismlauncher_updater'), 'updater', { mode: 0o755 });
   fs.writeFileSync(path.join(src, 'PrismLauncher', 'portable.txt'), 'portable');
   const file = path.join(tmp, `PrismLauncher-Linux-Qt6-Portable-${version}.tar.gz`);
@@ -590,4 +591,120 @@ test('engine: an update whose SHA-256 is unknown waits', { skip: process.platfor
   await eng.check({ force: true });
   assert.equal(await eng.exe(), path.join(dir, 'versions', '11.1.0', 'PrismLauncher'));
   assert.equal(fs.existsSync(path.join(dir, 'versions', '11.1.1')), false);
+});
+
+// Prism Launcher's releases, as GitHub gives them, for the tests below: each
+// version's archive with its SHA-256 (noDigest: the ones published without it).
+// offline(): from then on nothing answers.
+function fakeGitHub(versions, { noDigest = [] } = {}) {
+  const crypto = require('node:crypto');
+  const archives = Object.fromEntries(versions.map((v) => [v, fakeRelease(v, { whole: true })]));
+  const rel = (v) => {
+    const name = `PrismLauncher-Linux-Qt6-Portable-${v}.tar.gz`;
+    const digest = noDigest.includes(v) ? null : `sha256:${crypto.createHash('sha256').update(fs.readFileSync(archives[v])).digest('hex')}`;
+    return { tag_name: v, prerelease: v.includes('-'), published_at: '2026-09-28T22:55:19Z', assets: [{ name, size: 1, digest, browser_download_url: `https://github.com/PrismLauncher/PrismLauncher/releases/download/${v}/${name}` }] };
+  };
+  const asked = [];
+  let down = false;
+  http.setFetch(async (url) => {
+    const u = new URL(url);
+    asked.push(u.pathname);
+    if (down) throw new TypeError('fetch failed');
+    const json = (x) => new Response(JSON.stringify(x), { status: 200 });
+    if (u.host === 'api.github.com') {
+      if (u.pathname.endsWith('/releases/latest')) return json(rel(versions[0]));
+      if (u.pathname.endsWith('/releases')) return json(versions.map(rel));
+      const v = u.pathname.split('/').pop();
+      if (archives[v]) return json(rel(v));
+    }
+    if (u.host === 'github.com' && archives[u.pathname.split('/')[5]]) {
+      const buf = fs.readFileSync(archives[u.pathname.split('/')[5]]);
+      return new Response(buf, { status: 200, headers: { 'content-length': String(buf.length) } });
+    }
+    return new Response('no', { status: 404 });
+  });
+  return { asked, offline: () => (down = true) };
+}
+const linuxOnly = { skip: process.platform !== 'linux' || process.arch !== 'x64' };
+const newEngine = (name, opts = {}) => new EngineManager({ dir: path.join(tmp, name), tasks: new TaskManager(() => {}), testedVersion: '12.0.0', ...opts }).load();
+
+// Ajustes → Launcher: automatic updates off
+test('engine: with automatic updates off nothing is asked on its own, and searching only tells', linuxOnly, async () => {
+  let auto = true;
+  const first = fakeGitHub(['11.1.0']);
+  const eng = await newEngine('engine-manual', { autoUpdate: () => auto });
+  await eng.ensure();
+  assert.ok(first.asked.length);
+  auto = false;
+  const net = fakeGitHub(['11.1.1', '11.1.0']);
+  // the check at start, the one every 6 hours, and a game
+  await eng.check({ force: true });
+  await eng.check();
+  await eng.ensure();
+  assert.deepEqual(net.asked, [], 'no request at all');
+  // "Buscar actualización": says there is one, without installing it
+  const st = await eng.search();
+  assert.equal(st.latest, '11.1.1');
+  assert.equal(st.version, '11.1.0');
+  assert.equal(st.autoUpdate, false);
+  assert.ok(!net.asked.some((p) => p.includes('/download/')));
+  // and installing it is one more step
+  await eng.setVersion('11.1.1');
+  assert.equal(eng.status().version, '11.1.1');
+  // with them on, searching installs, as always
+  auto = true;
+  fakeGitHub(['12.0.0', '11.1.1']);
+  assert.equal((await eng.search()).version, '12.0.0');
+});
+
+test('engine: an older version can be chosen, and going back to the one before needs no internet', linuxOnly, async () => {
+  let auto = true;
+  let running = false;
+  const net = fakeGitHub(['13.0.0', '12.0.0', '12.0.0-pre1', '11.1.1', '9.4'], { noDigest: ['9.4'] });
+  const eng = await newEngine('engine-downgrade', { autoUpdate: () => auto, isRunning: () => running });
+  await eng.ensure();
+  assert.equal(eng.status().version, '12.0.0');
+  // stable, tested with this Havi Hub, and with a SHA-256 to check them against
+  const { items } = await eng.versions();
+  assert.deepEqual(items.map((v) => [v.version, v.installed]), [['12.0.0', true], ['11.1.1', false]]);
+  for (const bad of ['13.0.0', '9.4', '../x', '', '12.0.0-pre1']) await assert.rejects(eng.setVersion(bad), undefined, `${bad} is refused`);
+  assert.equal(eng.status().version, '12.0.0');
+  auto = false;
+  await eng.setVersion('11.1.1');
+  assert.equal(await eng.exe(), path.join(tmp, 'engine-downgrade', 'versions', '11.1.1', 'PrismLauncher'));
+  await eng.check({ force: true });
+  assert.equal(eng.status().version, '11.1.1', 'it stays');
+  // offline: the list has what is on this computer, and either one can be used
+  net.offline();
+  const off = await eng.versions();
+  assert.deepEqual(off.items.map((v) => v.version), ['12.0.0', '11.1.1']);
+  assert.ok(off.error);
+  await eng.setVersion('12.0.0');
+  assert.equal(eng.status().version, '12.0.0');
+  // while a game is open the change waits for it to close, and can be undone
+  running = true;
+  await eng.setVersion('11.1.1');
+  assert.deepEqual([eng.status().version, eng.status().pending], ['12.0.0', '11.1.1']);
+  await eng.setVersion('12.0.0');
+  assert.equal(eng.status().pending, '');
+  await eng.setVersion('11.1.1');
+  running = false;
+  assert.equal(await eng.exe(), path.join(tmp, 'engine-downgrade', 'versions', '11.1.1', 'PrismLauncher'));
+});
+
+test('engine: a chosen version whose files are lost is the one installed again', linuxOnly, async () => {
+  fakeGitHub(['12.0.0', '11.1.1']);
+  const eng = await newEngine('engine-chosen', { autoUpdate: () => false });
+  await eng.setVersion('11.1.1');
+  fs.rmSync(path.join(tmp, 'engine-chosen', 'versions'), { recursive: true });
+  assert.equal(await eng.ensure(), path.join(tmp, 'engine-chosen', 'versions', '11.1.1', 'PrismLauncher'));
+});
+
+// a search that only looks, still going when a game is started without an engine
+test('engine: a game waits for its engine even while a search is going', linuxOnly, async () => {
+  fakeGitHub(['12.0.0']);
+  const eng = await newEngine('engine-searching', { autoUpdate: () => false });
+  const looking = eng.search();
+  assert.equal(await eng.ensure(), path.join(tmp, 'engine-searching', 'versions', '12.0.0', 'PrismLauncher'));
+  await looking;
 });

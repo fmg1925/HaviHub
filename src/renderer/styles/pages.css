@@ -5827,6 +5827,9 @@ span.season-preset-state:not(.btn) {
 .engine-card .icon {
   color: var(--accent);
 }
+.engine-card .btn-primary .icon {
+  color: inherit;
+}
 .engine-main {
   flex: 1;
   min-width: 0;
@@ -5843,6 +5846,9 @@ span.season-preset-state:not(.btn) {
 }
 .engine-progress {
   margin-top: 6px;
+}
+.engine-version .select {
+  min-width: 290px;
 }
 
 .version-item:has(.version-env) {

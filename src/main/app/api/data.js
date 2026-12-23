@@ -3,6 +3,7 @@
 // engine's own settings (prismlauncher.cfg).
 const { shell, dialog } = require('electron');
 const { findJavas } = require('../../java');
+const { compareVersions } = require('../../engine');
 const { cleanEnv } = require('../../../shared/envvars');
 const { UserError } = require('../../../shared/usertext');
 const { LIMITS } = require('../../../shared/limits.js');
@@ -49,9 +50,27 @@ const handlers = {
     return r;
   },
 
-  // ---- engine (Prism Launcher, updated automatically) ----
+  // ---- engine (Prism Launcher, updated automatically unless turned off) ----
   'engine.status': async () => state.engine.status(),
-  'engine.check': async () => state.engine.check({ force: true }),
+  'engine.check': async () => state.engine.search(),
+  'engine.versions': async () => state.engine.versions(),
+  // an older version stays only without automatic updates: they are turned off
+  'engine.setVersion': async (version) => {
+    const st = await state.engine.setVersion(String(version || ''));
+    if (st.autoUpdate && st.tested && compareVersions(st.pending || st.version, st.tested) < 0) {
+      await state.config.update({ engineAutoUpdate: false });
+      emit('config:changed', state.config.get());
+    }
+    return state.engine.status();
+  },
+  'engine.setAutoUpdate': async (on) => {
+    await state.config.update({ engineAutoUpdate: on === true });
+    emit('config:changed', state.config.get());
+    // on again: looked for now, as at every start
+    if (on === true) state.engine.check({ force: true }).catch((e) => console.error('engine check', e));
+    else state.engine.emitStatus();
+    return state.engine.status();
+  },
 
   // ---- import from Prism Launcher ----
   'import.detect': async () => need('importer').detect(),

@@ -110,6 +110,7 @@ async function initPrism() {
       emit: events.emit,
       isRunning: () => Boolean(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()),
       customExe: () => config.get().engineExe || process.env.HAVIHUB_PRISM_EXE || '',
+      autoUpdate: () => config.get().engineAutoUpdate !== false,
       iconBitmap: appIconBitmap,
       // (the accounts as they are: plain, or encrypted, prism/accountvault.js)
       configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json'), accountVault.sealedOf(path.join(dataDir, 'accounts.json'))],
