@@ -36,11 +36,16 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: Interface (end-to-end)
+    name: Interface (end-to-end, ${{ matrix.part }} of 6)
     # the real app, driven with Playwright on fixture data and the offline
-    # API stand-in, in a virtual screen (scripts/e2e-all.mjs)
+    # API stand-in, in a virtual screen (scripts/e2e-all.mjs); half an hour in
+    # one machine, so six share it
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -54,7 +59,7 @@ jobs:
           sudo locale-gen es_CL.UTF-8
       - run: npm ci
       - run: npm run build
-      - run: npm run e2e
+      - run: npm run e2e -- --part=${{ matrix.part }}/6
 
   sandbox:
     name: Game sandbox (${{ matrix.os }})
@@ -83,6 +88,14 @@ jobs:
         if: runner.os == 'Windows'
         with:
           python-version: "3.12"
+      # Zig builds Windows' libraries the first time, which takes minutes: kept
+      # between runs, for these checks only (a release builds everything anew)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: runner.os == 'Windows'
+        with:
+          path: ~/AppData/Local/zig
+          key: zig-${{ runner.os }}-${{ hashFiles('build/helper/**', 'scripts/build-helper.mjs') }}
+          restore-keys: zig-${{ runner.os }}-
       - name: Build the sandbox helper
         if: runner.os == 'Windows'
         run: |
