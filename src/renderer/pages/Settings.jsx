@@ -503,12 +503,20 @@ export default function Settings() {
                 </button>
               </Section>
               {/* Havikun's channels: loading them is on by default; turned off, they
-                  stay on the Home page and load only when one is opened */}
+                  stay on the Home page and load only when one is opened. Hidden, they
+                  leave the Home page, and nothing connects to them */}
               <Section title={t('Redes de Havikun en Inicio')} desc={t('Apenas abres Havi Hub, muestran los últimos videos de Havikun en YouTube, si está en vivo en Twitch y sus links de Linktree. Es una forma de apoyarlo sin pagar nada.')}>
-                <Field label={t('Cargarlas automáticamente')} hint={t('Para mostrarlas se conecta a YouTube, Twitch y Linktree (y a X, Instagram y TikTok cuando abres esas), que reciben tu dirección IP como cualquier página que visitas.')}>
-                  <Toggle checked={config.privacy.socialAutoload !== false} onChange={(v) => cset({ privacy: { socialAutoload: v, socialAsked: true } })} />
+                <Field label={t('Ocultarlas de Inicio')} hint={t('No se muestran más, ni se conectan a nada, hasta que lo desactives. También se oculta la tarjeta para apoyar en Ko-fi, que sigue en Ayuda.')}>
+                  <Toggle checked={Boolean(config.privacy.socialHidden)} onChange={(v) => cset({ privacy: { socialHidden: v } })} />
                 </Field>
-                <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
+                {config.privacy.socialHidden ? null : (
+                  <>
+                    <Field label={t('Cargarlas automáticamente')} hint={t('Para mostrarlas se conecta a YouTube, Twitch y Linktree (y a X, Instagram y TikTok cuando abres esas), que reciben tu dirección IP como cualquier página que visitas.')}>
+                      <Toggle checked={config.privacy.socialAutoload !== false} onChange={(v) => cset({ privacy: { socialAutoload: v, socialAsked: true } })} />
+                    </Field>
+                    <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
+                  </>
+                )}
               </Section>
               <SandboxSection app={app} config={config} cset={cset} />
               {/* what mods do, in every profile (activity.js): each profile can

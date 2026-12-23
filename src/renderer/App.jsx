@@ -146,7 +146,7 @@ function FirstRun() {
     // decided once per start, like the welcome: a welcome shown now sets it
     // itself, even once its layout makes it look no longer due
     if (needsWelcome(app.config)) return;
-    if (app.config.privacy && app.config.privacy.socialAsked) return;
+    if (app.config.privacy && (app.config.privacy.socialAsked || app.config.privacy.socialHidden)) return;
     (async () => {
       const auto = await app.openDialog(SocialsDialog, {});
       await app.updateConfig({ privacy: { socialAutoload: auto !== false, socialAsked: true } });

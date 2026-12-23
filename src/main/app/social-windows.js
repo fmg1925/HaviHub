@@ -11,10 +11,11 @@ const events = require('./events');
 // Havikun's channels on the Home page load on their own only once the person
 // said so in Ajustes → Privacidad (a new installation gets "only when opened"
 // from the welcome; someone updating from a version that never asked gets a
-// dialog, App.jsx). Until then, nothing connects to them.
+// dialog, App.jsx). Until then, or while they are hidden, nothing connects to
+// them.
 function socialAutoload() {
   const p = state.config && state.config.get().privacy;
-  return Boolean(p && p.socialAsked === true && p.socialAutoload !== false);
+  return Boolean(p && !p.socialHidden && p.socialAsked === true && p.socialAutoload !== false);
 }
 
 // Signing in to a network (X shows its posts only to people signed in): its own
