@@ -94,6 +94,8 @@ const DEFAULTS = {
     // asks someone updating); until then nothing loads on its own.
     socialAutoload: true,
     socialAsked: false,
+    // not shown on the Home page at all (Ajustes → Privacidad): nothing loads them
+    socialHidden: false,
     // what mods do (activity.js), recorded in every profile: each can still be
     // turned off on its own (Seguridad). The welcome turns it on without asking
     activityAll: false,

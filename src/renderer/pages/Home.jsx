@@ -17,9 +17,11 @@ export default function Home() {
     .sort((a, b) => b.lastLaunch - a.lastLaunch);
   const hero = recent[0];
   const totalPlay = app.instances.reduce((s, i) => s + (i.totalPlayed || 0), 0);
+  // hidden in Ajustes → Privacidad: the page takes their column too
+  const socialHidden = Boolean(app.config && app.config.privacy && app.config.privacy.socialHidden);
   return (
     <div className="page home">
-      <div className="home-cols">
+      <div className={`home-cols ${socialHidden ? "alone" : ""}`}>
         <div className="home-main">
           <div className="home-head">
             <h1>
@@ -176,7 +178,7 @@ export default function Home() {
             </button>
           </div>
         </div>
-        <Socials variant="curseforge" />
+        {socialHidden ? null : <Socials variant="curseforge" />}
       </div>
       {ctx.menu}
     </div>
