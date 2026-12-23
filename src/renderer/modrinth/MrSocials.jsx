@@ -373,7 +373,7 @@ function EmbedBody({ s }) {
       <div className="mr-social-limited">
         <p>
           {t(
-            "{name} no está mostrando las publicaciones aquí ahora: limita a quienes no han iniciado sesión.",
+            "{name} no muestra las publicaciones sin iniciar sesión.",
             { name: s.name },
           )}
         </p>
@@ -392,7 +392,7 @@ function EmbedBody({ s }) {
         </div>
         <small>
           {t(
-            "Con tu sesión iniciada (solo en esta ventana de Havi Hub), las publicaciones se ven siempre.",
+            "Inicia sesión y las verás siempre.",
           )}
         </small>
       </div>
@@ -425,7 +425,7 @@ function EmbedBody({ s }) {
           className="mr-social-signin"
           onClick={() => call("social.signIn", s.id).catch(() => {})}
           data-tip={t(
-            "Con tu sesión iniciada (solo en esta ventana de Havi Hub), las publicaciones se ven siempre.",
+            "Inicia sesión y las verás siempre.",
           )}
         >
           {t("Iniciar sesión en {name}", { name: s.name })}
@@ -564,7 +564,7 @@ export default function Socials({ variant = "modrinth" }) {
 }
 
 // Under the channels: a way to support the work. It says plainly what Havi Hub
-// is (free, no ads) and what a tip does; one clear button, nothing that nags.
+// is (free, no ads); one clear button, nothing that nags.
 function SupportCard() {
   return (
     <div className="mr-support">
@@ -574,16 +574,14 @@ function SupportCard() {
         </span>
         <div>
           <strong>{t("¿Te gusta Havi Hub?")}</strong>
-          <span>{t("Es gratis y no tiene anuncios.")}</span>
+          <span>{t("Es gratis, sin anuncios y lo hago en mi tiempo libre.")}</span>
         </div>
       </div>
-      <p>{t("Lo hago en mi tiempo libre. Si te sirve, invítame un café: cada aporte, por pequeño que sea, me ayuda a seguir mejorándolo.")}</p>
       <button className="mr-support-btn" onClick={() => open(SUPPORT.url)}>
         <Icon name="heart" size={17} />
         {t("Apoyar en Ko-fi")}
         <Icon name="external" size={15} />
       </button>
-      <small>{t("Se abre {site} en tu navegador. ¡Gracias!", { site: SUPPORT.handle })}</small>
     </div>
   );
 }

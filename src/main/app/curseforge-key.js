@@ -44,7 +44,7 @@ function install() {
     },
     explain: (status, url) =>
       (status === 401 || status === 403) && isForgeCdn(url)
-        ? Object.assign(new UserError('CurseForge no aceptó la descarga: falta su API key o no es válida. Revísala en Ajustes → Addons.'), { code: 'CF_KEY' })
+        ? Object.assign(new UserError('CurseForge no aceptó la descarga. Revisa tu API key en Ajustes → Addons.'), { code: 'CF_KEY' })
         : null,
   });
 }

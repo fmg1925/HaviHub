@@ -218,7 +218,7 @@ export function ServerReviewList() {
     act(`copy:${s.key}`, async () => {
       await call('app.copyText', await call('serverreview.entry', s.key));
       for (const n of s.notes) await call('serverreview.setStatus', s.key, n.id, 'copied');
-      app.toast(t('Copiado. Pégalo donde quieras compartirlo y añade un enlace que lo pruebe.'), { type: 'success' });
+      app.toast(t('Copiado. Al compartirlo, agrega un enlace que lo pruebe.'), { type: 'success' });
     });
   const propose = (s) =>
     act(`gh:${s.key}`, async () => {

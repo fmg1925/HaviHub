@@ -106,8 +106,8 @@ export default function BlockedFilesDialog({ entries, onResolve }) {
       <div className="stack">
         <p className="muted">
           {mode === 'window'
-            ? t('Sus autores solo permiten descargarlos desde CurseForge. Se abre su página en una ventana: la descarga empieza sola y queda instalada en el perfil. Si la página te pide algo (como confirmar que no eres un robot), hazlo ahí.')
-            : t('Se abre la página de cada archivo en tu navegador. Descárgalo ahí: se encuentra en tu carpeta de Descargas y se instala solo.')}
+            ? t('Sus autores solo permiten bajarlos desde CurseForge. Se abre su página y se instalan solos. Si te pide algo (como el captcha), hazlo ahí.')
+            : t('Descárgalos en tu navegador: se instalan solos desde tu carpeta Descargas.')}
         </p>
         <div className="blocked-list">
           {items.map((it) => (

@@ -8,13 +8,12 @@ import { Popover, useMenu } from '../components/Menu.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
+import { InviteButton } from '../components/PlayTogether.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import WorldsTab from '../pages/instance/WorldsTab.jsx';
 import LogsTab from '../pages/instance/LogsTab.jsx';
 import ScreenshotsTab from '../pages/instance/ScreenshotsTab.jsx';
-import BenchTab from '../pages/instance/BenchTab.jsx';
-import HistoryTab from '../pages/instance/HistoryTab.jsx';
-import SafetyTab from '../pages/instance/SafetyTab.jsx';
+import AdvancedTab, { ADVANCED } from '../pages/instance/AdvancedTab.jsx';
 import { InstanceKebab, ProfileNotes } from '../pages/Instance.jsx';
 import MrContent from './MrContent.jsx';
 import { loaderText } from './MrHome.jsx';
@@ -42,7 +41,7 @@ export default function MrInstance() {
   const app = useApp();
   const { route, instances, instancesLoaded } = app;
   const instance = instances.find((i) => i.id === route.id);
-  const tab = ['content', 'worlds', 'console', 'logs', 'screenshots', 'bench', 'history', 'safety'].includes(route.tab) ? route.tab : 'content';
+  const tab = ['content', 'worlds', 'console', 'logs', 'screenshots', ...ADVANCED].includes(route.tab) ? route.tab : 'content';
   const [worlds, setWorlds] = useState(null);
   const [servers, setServers] = useState(null);
   const kebab = useMenu();
@@ -115,6 +114,7 @@ export default function MrInstance() {
         </div>
         <span className="spacer" />
         <div className="mr-inst-actions">
+          <InviteButton instance={instance} layout="modrinth" />
           <PackUpdateButton instance={instance} layout="modrinth" />
           <div className="mr-play-group">
             <button className={`mr-btn lg ${running ? 'danger' : 'brand'}`} onClick={() => (running ? call('instances.stop', instance.id) : app.launch(instance.id))}>
@@ -140,16 +140,14 @@ export default function MrInstance() {
       <PackBackupNotice instance={instance} layout="modrinth" />
       <MrTabs
         tour="instance-tabs"
-        value={tab === 'logs' ? 'console' : tab}
-        onChange={(v) => app.patchRoute({ tab: v })}
+        value={tab === 'logs' ? 'console' : ADVANCED.includes(tab) ? 'advanced' : tab}
+        onChange={(v) => app.patchRoute({ tab: v === 'advanced' ? 'bench' : v })}
         tabs={[
           { value: 'content', label: t('Contenido'), icon: 'puzzle' },
           { value: 'worlds', label: t('Mundos'), icon: 'globe', count: worlds ? worlds.length : undefined },
           { value: 'screenshots', label: t('Capturas'), icon: 'image' },
           { value: 'console', label: t('Consola'), icon: 'terminal' },
-          { value: 'bench', label: t('Rendimiento'), icon: 'timer' },
-          { value: 'history', label: t('Historial'), icon: 'history' },
-          { value: 'safety', label: t('Seguridad'), icon: 'shield' },
+          { value: 'advanced', label: t('Avanzado'), icon: 'sliders' },
         ]}
       />
       <div className="mr-inst-body">
@@ -158,9 +156,7 @@ export default function MrInstance() {
         {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
         {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
         {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
-        {tab === 'bench' ? <BenchTab instance={instance} lab={route.lab} /> : null}
-        {tab === 'history' ? <HistoryTab instance={instance} /> : null}
-        {tab === 'safety' ? <SafetyTab instance={instance} /> : null}
+        {ADVANCED.includes(tab) ? <AdvancedTab instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} layout="modrinth" /> : null}
       </div>
     </div>
   );

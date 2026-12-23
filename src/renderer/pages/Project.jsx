@@ -53,7 +53,7 @@ export default function Project() {
     if (!typeAllowed(instance, p.type)) {
       return setCompat({
         ok: false,
-        reason: p.type === 'mod' ? t('Este perfil es vanilla: para usar mods, cambia su versión a una con Fabric, Forge, NeoForge o Quilt.') : t('Este perfil es vanilla: los shaders necesitan Iris u OptiFine, que funcionan con un cargador de mods.'),
+        reason: p.type === 'mod' ? t('Este perfil es vanilla: para usar mods, ponle Fabric, Forge, NeoForge o Quilt.') : t('Este perfil es vanilla: los shaders necesitan un cargador de mods con Iris u OptiFine.'),
       });
     }
     if (p.type === 'resourcepack' || p.type === 'shader') return setCompat({ ok: true, reason: '' });
@@ -443,8 +443,8 @@ function InModpacks({ p }) {
         <Spinner />
       </div>
     );
-  if (!r.searched) return <Empty icon="layers" title={t('Solo está en CurseForge')} text={t('Para saber qué modpacks lo traen se usa Modrinth, que dice qué lleva cada modpack.')} />;
-  if (!r.packs.length) return <Empty icon="layers" title={t('Ningún modpack popular lo trae')} text={t('Se revisaron los {n} modpacks más descargados y seguidos de Modrinth.', { n: r.checked })} />;
+  if (!r.searched) return <Empty icon="layers" title={t('Solo está en CurseForge')} text={t('Solo se sabe qué modpacks lo traen si está en Modrinth.')} />;
+  if (!r.packs.length) return <Empty icon="layers" title={t('Ningún modpack popular lo trae')} text={t('Se revisaron los {n} más populares de Modrinth.', { n: r.checked })} />;
   return (
     <div className="in-packs">
       <p className="in-packs-note">

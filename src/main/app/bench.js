@@ -85,11 +85,11 @@ function publicStatus() {
 async function start(id, opts, deps) {
   if (active) throw new UserError('Ya hay una medición en curso.');
   if (!available()) throw new UserError('Esta versión no trae el medidor de rendimiento.');
-  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
+  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir.');
   if (!state.ctx) throw new UserError('La carpeta de datos no está disponible.');
   const o = bench.runOptions(opts);
   const inst = await deps.instances.get(id);
-  if (o.scenario === 'standard' && !benchworld.supported(inst.mcVersion)) throw new UserError('La prueba estándar necesita Minecraft 1.14 o más nuevo; usa el modo libre.');
+  if (o.scenario === 'standard' && !benchworld.supported(inst.mcVersion)) throw new UserError('La prueba estándar necesita Minecraft 1.14 o más nuevo: usa la libre.');
   const repeat = o.repeat > 1 ? { id: null, index: 1, total: o.repeat } : null;
   return begin(id, inst, o, repeat, deps);
 }
@@ -105,7 +105,7 @@ async function runOnce(id, opts, deps) {
   if (!available()) throw new UserError('Esta versión no trae el medidor de rendimiento.');
   // (the previous test's game may still be closing)
   for (let until = Date.now() + 30000; deps.launcher.anyEngineRunning() && Date.now() < until; ) await new Promise((r) => setTimeout(r, 500));
-  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
+  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir.');
   if (!state.ctx) throw new UserError('La carpeta de datos no está disponible.');
   const inst = await deps.instances.get(id);
   const scenario = opts.scenario === 'standard' && benchworld.supported(inst.mcVersion) ? 'standard' : 'free';
@@ -128,7 +128,7 @@ async function runOnce(id, opts, deps) {
 // One run (of a series, when it repeats)
 async function begin(id, inst, o, repeat, deps, resolve) {
   // (the game of the run before may not have closed)
-  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
+  if (deps.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de medir.');
   const gameDir = inst.gameDir;
   const jar = await installAgent(state.ctx.dataDir);
   const run = bench.newRunId();
@@ -166,7 +166,7 @@ async function begin(id, inst, o, repeat, deps, resolve) {
     if (o.scenario === 'standard') active.world = await benchworld.writeWorld(gameDir, run, inst.mcVersion);
     const r = await deps.launch(id, { extraEnv: { JDK_JAVA_OPTIONS: bench.toolOptions(jar, run, process.env.JDK_JAVA_OPTIONS) }, world: active.world || undefined });
     // an engine that was already open took the start: without the agent
-    if (r && r.already) throw new UserError('Cierra los juegos abiertos antes de medir: la medición necesita empezar el juego desde cero.');
+    if (r && r.already) throw new UserError('Cierra los juegos abiertos antes de medir.');
   } catch (e) {
     const a = active;
     active = null;

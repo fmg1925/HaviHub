@@ -309,8 +309,8 @@ export default function AddContent({ instance }) {
       <div className="ac-chips">
         {usesLoader && effLoader ? <Chip label={loaderName(effLoader)} help={isDefault('loader') ? lockTip : undefined} onRemove={() => setLoader('')} /> : null}
         {version ? <Chip label={version} help={isDefault('version') ? lockTip : undefined} onRemove={() => setVersion('')} /> : null}
-        {type === 'world' && instance.mcVersion && olderMaps ? <Chip label={t('{v} o anterior', { v: instance.mcVersion })} help={t('Los mapas abren en su versión o en una más nueva: el juego los actualiza al entrar')} onRemove={() => setOlderMaps(false)} /> : null}
-        {type === 'shader' ? <Chip label={t('Iris u OptiFine')} help={t('Los shaders necesitan Iris (Fabric, Quilt, NeoForge), Oculus u OptiFine (Forge) en el perfil')} /> : null}
+        {type === 'world' && instance.mcVersion && olderMaps ? <Chip label={t('{v} o anterior', { v: instance.mcVersion })} help={t('Los mapas abren en su versión o en una más nueva')} onRemove={() => setOlderMaps(false)} /> : null}
+        {type === 'shader' ? <Chip label={t('Iris u OptiFine')} help={t('Los shaders necesitan Iris (Fabric, Quilt, NeoForge) u Oculus / OptiFine (Forge)')} /> : null}
         {type !== 'world' && source !== 'both' ? <Chip label={source === 'curseforge' ? 'CurseForge' : 'Modrinth'} onRemove={() => setSource('both')} /> : null}
         {categories.map((c) => (
           <Chip key={c} label={catName.get(String(c)) || c} onRemove={() => toggleCat(c, false)} />
@@ -416,7 +416,7 @@ export default function AddContent({ instance }) {
           <Spinner />
         </div>
       ) : results.length === 0 && favOnly ? (
-        <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Haz clic derecho en un proyecto y elige "Agregar a favoritos": lo vas a encontrar aquí desde cualquier perfil.')}>
+        <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Clic derecho en un proyecto → "Agregar a favoritos" y lo tendrás aquí en todos tus perfiles.')}>
           <Button variant="secondary" onClick={() => setFavOnly(false)}>
             {t('Ver todo')}
           </Button>

@@ -77,7 +77,7 @@ async function run(layout) {
     await menuOn('Soft Shadows', 'Poner en todos los perfiles');
     await page.waitForSelector('.confirm-message');
     const msg = await page.locator('.confirm-message').textContent();
-    check(`${layout}: the question says how many profiles and that it takes no space`, new RegExp(`tus otros ${others.length} perfiles`).test(msg) && /sin ocupar espacio extra/.test(msg), msg);
+    check(`${layout}: the question says how many profiles and that it takes no space`, new RegExp(`tus otros ${others.length} perfiles`).test(msg) && /sin ocupar más espacio/.test(msg), msg);
     check(`${layout}: the button says what it does`, (await page.locator('.modal .btn-primary').textContent()).trim() === 'Poner en todos');
     await page.screenshot({ path: path.join(out, `${layout}-ask.png`) });
     for (const w of [820]) {

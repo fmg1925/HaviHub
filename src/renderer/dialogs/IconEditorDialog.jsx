@@ -1,16 +1,25 @@
 // Icon editor: build an instance icon from a background color and a symbol.
 // Left: the preview at three sizes, "Aleatorio" and the recent icons.
 // Right: the backgrounds (one scrolling row) and the symbols (blocks, objects
-// and items, one grid each). Resolves { recipe } or null.
-import { Fragment, useEffect, useRef, useState } from 'react';
+// items and creatures, one kind at a time, or the ones searched for by name).
+// Resolves { recipe } or null.
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
-import { Button } from '../components/ui.jsx';
+import { Button, Pills, SearchInput } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { GeneratedIcon } from '../components/InstanceImage.jsx';
 import { BACKGROUNDS, SYMBOL_GROUPS, symbolList, symbolUrl, symbolName, parseRecipe, randomRecipe, recipeKey, pushRecent } from '../lib/instance-icons.js';
 import { useMcTextures } from '../lib/mc-textures.js';
 import { t, getLanguage } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
+
+const GROUP_NAME = { blocks: () => t('Bloques'), objects: () => t('Objetos'), items: () => t('Equipo y tesoros'), mobs: () => t('Criaturas') };
+const plain = (s) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 
 function Check() {
   return (
@@ -28,6 +37,13 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
   const lang = getLanguage();
   useMcTextures();
   const symbols = symbolList();
+  const groups = SYMBOL_GROUPS.filter((g) => symbols.some((s) => s.group === g));
+  const [group, setGroup] = useState(null);
+  const [query, setQuery] = useState('');
+  // the kind of the symbol chosen first
+  const shown = groups.includes(group) ? group : (symbols.find((s) => s.id === recipe.symbol) || symbols[0]).group;
+  const q = plain(query);
+  const list = q ? symbols.filter((s) => plain(`${s.es} ${s.en}`).includes(q)) : symbols.filter((s) => s.group === shown);
 
   // the selected background scrolls into view when the dialog opens
   useEffect(() => {
@@ -44,7 +60,7 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
     <Modal
       title={t('Editor de ícono')}
       onClose={() => onResolve(null)}
-      width={732}
+      width={820}
       className="icon-editor"
       footer={
         <>
@@ -53,10 +69,6 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
               {t('Usar una imagen propia…')}
             </Button>
           ) : null}
-          <span className="ie-tip">
-            <Icon name="info" size={18} />
-            {allowUpload ? t('Combina un fondo y un símbolo, o usa una imagen tuya.') : t('Combina un fondo y un símbolo para crear tu ícono.')}
-          </span>
           <Button variant="secondary" icon="x" onClick={() => onResolve(null)}>
             {t('Cancelar')}
           </Button>
@@ -113,24 +125,23 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
             })}
           </div>
           <hr className="ie-sep" />
-          <h3 className="ie-h">{t('Símbolo')}</h3>
-          {SYMBOL_GROUPS.map((g, i) => (
-            <Fragment key={g}>
-              {i ? <hr className="ie-sep ie-sep-in" /> : null}
-              <div className="ie-symbols">
-                {symbols.filter((s) => s.group === g).map((s) => {
-                  const on = s.id === recipe.symbol;
-                  const name = lang === 'en' ? s.en : s.es;
-                  return (
-                    <button key={s.id} className={`ie-sym ${on ? 'on' : ''}`} aria-pressed={on} aria-label={name} title={name} onClick={() => setRecipe((r) => ({ ...r, symbol: s.id }))}>
-                      <img loading="lazy" decoding="async" src={symbolUrl(s.id)} alt="" draggable={false} />
-                      {on ? <Check /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </Fragment>
-          ))}
+          <div className="ie-pick">
+            <Pills value={q ? null : shown} onChange={(g) => (setQuery(''), setGroup(g))} options={groups.map((g) => ({ value: g, label: GROUP_NAME[g]() }))} />
+            <SearchInput value={query} onChange={setQuery} placeholder={t('Buscar')} />
+          </div>
+          {list.length ? null : <p className="muted">{t('No hay ningún ícono con ese nombre.')}</p>}
+          <div className="ie-symbols">
+            {list.map((s) => {
+              const on = s.id === recipe.symbol;
+              const name = lang === 'en' ? s.en : s.es;
+              return (
+                <button key={s.id} className={`ie-sym ${on ? 'on' : ''}`} aria-pressed={on} aria-label={name} title={name} onClick={() => setRecipe((r) => ({ ...r, symbol: s.id }))}>
+                  <img loading="lazy" decoding="async" src={symbolUrl(s.id)} alt="" draggable={false} />
+                  {on ? <Check /> : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </Modal>

@@ -73,7 +73,7 @@ function Suggestion({ s, onLink, busy }) {
         </div>
       ))}
       <div className="sync-card-foot">
-        <span className="muted small">{t('Se juntan en una sola carpeta. Lo que no quepa se guarda en una copia de respaldo.')}</span>
+        <span className="muted small">{t('Se juntan en una sola carpeta. Lo que choque queda en una copia.')}</span>
         <Button variant="primary" icon="link" loading={busy} disabled={chosen.size < 2 || !chosen.has(main)} onClick={() => onLink(main, [...chosen].filter((d) => d !== main))}>
           {t('Sincronizar')}
         </Button>
@@ -95,7 +95,7 @@ function PrismShare({ app }) {
     }
     const ok = await app.confirm({
       title: t('Dejar de compartir los perfiles'),
-      message: t('Vuelve a usarse la carpeta de perfiles propia. Los compartidos siguen en Prism Launcher; los que dejaste guardados aquí vuelven a aparecer.'),
+      message: t('Vuelves a la carpeta de Havi Hub y a los perfiles que guardaste aquí. Los compartidos quedan en Prism Launcher.'),
       confirmLabel: t('Dejar de compartir'),
     });
     if (!ok) return;
@@ -119,7 +119,7 @@ function PrismShare({ app }) {
         <span className="sync-member-text">
           <strong>{on ? t('Todos los perfiles están compartidos') : t('Compartir todos los perfiles')}</strong>
           <span className="muted">
-            {on && st ? (st.missing ? t('No se encuentra la carpeta de Prism Launcher ({dir}); mientras tanto se usa la propia.', { dir: st.prismDir }) : t('Carpeta compartida: {dir}', { dir: st.instancesDir })) : t('Havi Hub y Prism Launcher usan la misma carpeta de perfiles.')}
+            {on && st ? (st.missing ? t('No encuentro la carpeta de Prism Launcher ({dir}). Por ahora se usa la de Havi Hub.', { dir: st.prismDir }) : t('Carpeta compartida: {dir}', { dir: st.instancesDir })) : t('Havi Hub y Prism Launcher usan la misma carpeta de perfiles.')}
           </span>
         </span>
         {on && st && !st.missing ? (
@@ -168,7 +168,7 @@ export default function SyncProfilesDialog({ onResolve }) {
     const main = s.profiles.find((p) => p.dir === mainDir);
     const ok = await app.confirm({
       title: t('Sincronizar {name}', { name: s.name }),
-      message: t('Los perfiles elegidos usarán una sola carpeta, con un enlace en cada launcher. Se quedan los mods y ajustes de {launcher}; los mundos, capturas y paquetes de recursos se juntan. Nada se borra: lo que no quepa queda en una copia.', { launcher: main.label }),
+      message: t('Se quedan los mods y ajustes de {launcher}. Los mundos, capturas y texturas se juntan. Nada se borra: lo que choque queda en una copia.', { launcher: main.label }),
       confirmLabel: t('Sincronizar'),
     });
     if (!ok) return;
@@ -180,7 +180,7 @@ export default function SyncProfilesDialog({ onResolve }) {
   const detach = async (g, m) => {
     const ok = await app.confirm({
       title: t('Dejar de sincronizar'),
-      message: t('{launcher} volverá a tener su propia copia de "{name}" (se copia la carpeta compartida tal como está ahora). Los demás siguen sincronizados.', { launcher: m.label || LAUNCHER_LABEL[m.launcher], name: g.name }),
+      message: t('{launcher} tendrá su propia copia de "{name}", tal como está ahora. Los demás siguen sincronizados.', { launcher: m.label || LAUNCHER_LABEL[m.launcher], name: g.name }),
       confirmLabel: t('Dejar de sincronizar'),
     });
     if (!ok) return;
@@ -204,11 +204,11 @@ export default function SyncProfilesDialog({ onResolve }) {
         </Button>
       }
     >
-      <p className="sync-intro">{t('Un perfil sincronizado usa una sola carpeta en todos los launchers: mismos mundos, mods y ajustes en Prism Launcher, CurseForge, Modrinth o Havi Hub. Cada launcher conserva sus cuentas y su configuración.')}</p>
+      <p className="sync-intro">{t('Un perfil sincronizado tiene los mismos mundos, mods y ajustes en todos tus launchers.')}</p>
       {open.length ? (
         <div className="banner warn">
           <Icon name="alert" size={20} />
-          <span>{t('Cierra {apps} antes de sincronizar: sus perfiles no se pueden mover mientras está abierto.', { apps: open.map((l) => LAUNCHER_LABEL[l]).join(' y ') })}</span>
+          <span>{t('Cierra {apps} antes de sincronizar.', { apps: open.map((l) => LAUNCHER_LABEL[l]).join(' y ') })}</span>
           <Button size="sm" variant="secondary" icon="refresh" onClick={load}>
             {t('Revisar de nuevo')}
           </Button>
@@ -293,7 +293,7 @@ export default function SyncProfilesDialog({ onResolve }) {
             )}
           </section>
           <p className="muted small sync-note">
-            {t('Para que un perfil de Havi Hub aparezca en CurseForge o Modrinth, crea ahí un perfil con la misma versión y cargador, y vuelve aquí para sincronizarlos.')}
+            {t('Para usar un perfil en CurseForge o Modrinth, crea uno ahí con la misma versión y cargador, y sincronízalos aquí.')}
           </p>
         </div>
       ) : null}

@@ -45,7 +45,7 @@ function SharedHere({ app, id, running }) {
   }, [on, id]);
   if (!on || !st) return null;
   const restore = async () => {
-    const ok = await app.confirm({ title: t('Volver a los ajustes que tenía'), message: t('Este perfil recupera las opciones, teclas y servidores que tenía antes de compartirlos, y desde ahora usa los suyos.'), confirmLabel: t('Recuperar') });
+    const ok = await app.confirm({ title: t('Volver a los ajustes que tenía'), message: t('Recupera las opciones, teclas y servidores que tenía antes de compartirlos.'), confirmLabel: t('Recuperar') });
     if (!ok) return;
     try {
       await call('sharedSettings.restoreOwn', id);
@@ -57,7 +57,7 @@ function SharedHere({ app, id, running }) {
   };
   return (
     <div className="shared-here">
-      <Field label={t('Usar los mismos ajustes que los demás perfiles')} hint={st.own ? t('Este perfil usa los suyos: no recibe ni comparte cambios.') : t('Lo que cambies aquí o en el juego pasa a los demás perfiles.')}>
+      <Field label={t('Usar los mismos ajustes que los demás perfiles')} hint={st.own ? t('Este perfil usa los suyos: no recibe ni comparte cambios.') : t('Lo que cambies pasa a tus otros perfiles.')}>
         <Toggle checked={!st.own} onChange={async (v) => setSt(await call('sharedSettings.setOwn', id, !v).catch((e) => (app.showError(e), st)))} />
       </Field>
       {st.canRestore ? (
@@ -115,7 +115,7 @@ function ProfileSandbox({ app, id, name }) {
       <div className="override-head">
         <div>
           <h4>{t('Aislar el juego del resto del equipo')}</h4>
-          <p className="muted small">{isolated ? t('Los mods de este perfil solo ven su propia carpeta y lo que permitas en Ajustes → Privacidad.') : t('Este perfil se abre sin aislamiento: sus mods tienen acceso a todo tu PC. Úsalo solo si un mod no funciona aislado y confías en él.')}</p>
+          <p className="muted small">{isolated ? t('Sus mods solo ven esta carpeta y lo que permitas en Ajustes → Privacidad.') : t('Sin aislamiento, los mods de este perfil tienen acceso a todo tu PC. Úsalo solo si confías en todos.')}</p>
         </div>
         <Toggle
           checked={isolated}
@@ -128,7 +128,7 @@ function ProfileSandbox({ app, id, name }) {
       {isolated ? (
         <div className="override-body sandbox-perms">
           <ProfileNetwork app={app} id={id} sb={sb} />
-          <p className="muted small">{t('Bloqueado para este perfil. Activa solo lo que un mod de confianza necesite: cada permiso te muestra antes sus riesgos.')}</p>
+          <p className="muted small">{t('Activa solo lo que un mod de confianza necesite. Antes verás los riesgos.')}</p>
           {!ordered ? (
             <div className="center-spinner">
               <Spinner />
@@ -454,7 +454,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   <div className="override-head">
                     <div>
                       <h4>{t('Data packs globales')}</h4>
-                      <p className="muted small">{t('Carpeta de data packs que se aplica a todos los mundos (requiere un mod como Global Packs o Paxi)')}</p>
+                      <p className="muted small">{t('Data packs para todos los mundos. Necesita un mod como Global Packs o Paxi.')}</p>
                     </div>
                     <Toggle checked={bool('GlobalDataPacksEnabled')} onChange={(v) => set('GlobalDataPacksEnabled', v)} />
                   </div>

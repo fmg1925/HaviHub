@@ -62,10 +62,10 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false }
               <>
                 <div className="add-account-wait">
                   <Spinner />
-                  <p>{t('Se abrió la ventana de inicio de sesión. Inicia sesión con tu cuenta de Microsoft ahí; esta ventana se cierra sola cuando termines.')}</p>
+                  <p>{t('Inicia sesión en la ventana que se abrió. Esta se cierra sola al terminar.')}</p>
                 </div>
                 <small className="muted">{t('Si no la ves, revisa la barra de tareas.')}</small>
-                <small className="muted add-account-other">{t('¿Otro navegador o el celular? No copies la dirección de la página de Microsoft: solo sirve en el navegador donde empezó. Abre microsoft.com/link y escribe el código que muestra la ventana de inicio de sesión.')}</small>
+                <small className="muted add-account-other">{t('¿Otro navegador o el celular? Entra a microsoft.com/link y escribe el código de la ventana de inicio de sesión.')}</small>
               </>
             )}
             <div className="row end">
@@ -77,9 +77,9 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false }
           </>
         ) : (
           <>
-            {relogin && expired ? <p>{t('Microsoft ya no renueva la sesión de {name} (por ejemplo, si cambiaste la contraseña o pasaron meses), así que tiene que entrar una vez más. Usa la misma cuenta: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
-            {relogin && !expired ? <p>{t('El inicio de sesión ahora usa una aplicación propia de Microsoft, así que {name} tiene que entrar una vez más. Usa la misma cuenta: tus mundos, skins y compras no cambian.', { name: relogin })}</p> : null}
-            <p>{t('Microsoft solo permite iniciar sesión en Minecraft desde aplicaciones aprobadas, así que se usa el motor del juego: verás un momento su ventana de inicio de sesión.')}</p>
+            {relogin && expired ? <p>{t('La sesión de {name} expiró: tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: relogin })}</p> : null}
+            {relogin && !expired ? <p>{t('Cambió el inicio de sesión: {name} tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: relogin })}</p> : null}
+            <p>{t('Se abre la ventana de inicio de sesión del motor del juego, aprobada por Microsoft.')}</p>
             {error ? <div className="form-error">{error}</div> : null}
             <div className="row end">
               <Button variant="ghost" onClick={cancel}>
@@ -168,7 +168,7 @@ export function OfflineAccountDialog({ onResolve }) {
         <label className="label">{t('Nombre de jugador')}</label>
         <Input value={name} autoFocus maxLength={16} counter placeholder="Steve" onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && save()} />
         <p className="muted small">{t('De 3 a 16 caracteres: letras, números y guion bajo.')}</p>
-        <p className="muted">{t('Sirve para jugar sin internet, en LAN o en servidores en modo offline. No entra a servidores que verifican la cuenta y no puede cambiar su skin online.')}</p>
+        <p className="muted">{t('Para jugar sin internet, en LAN o en servidores offline. No entra a servidores premium ni cambia de skin.')}</p>
       </div>
     </Modal>
   );

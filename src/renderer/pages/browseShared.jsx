@@ -39,7 +39,7 @@ export const BROWSE_SORTS = () => [
 ];
 
 export const SOURCE_OPTIONS = () => [
-  { value: 'both', label: t('Ambos'), title: t('Busca en CurseForge y Modrinth; si un proyecto está en los dos, muestra el más actualizado') },
+  { value: 'both', label: t('Ambos'), title: t('Busca en los dos; si algo está en ambos, muestra el más actualizado') },
   { value: 'modrinth', label: 'Modrinth', logo: 'modrinth' },
   { value: 'curseforge', label: 'CurseForge', logo: 'curseforge' },
 ];
@@ -331,7 +331,7 @@ export function useInstaller() {
 
 export function cfKeyMissingBanner(app) {
   return {
-    text: t('Para ver resultados de CurseForge necesitas tu propia API key gratuita de CurseForge.'),
+    text: t('Para ver CurseForge necesitas una API key gratis.'),
     action: () => app.navigate({ page: 'settings', section: 'addons' }),
   };
 }
@@ -424,7 +424,7 @@ export function ServiceDownNote({ errors, className = '' }) {
   return (
     <p className={`service-note ${className}`} role="status">
       <Icon name="alert" size={16} />
-      <span>{down.length > 1 ? t('CurseForge y Modrinth no responden ahora mismo. Inténtalo de nuevo en unos minutos.') : t('{s} no responde ahora mismo: se muestran los resultados disponibles.', { s: down[0] })}</span>
+      <span>{down.length > 1 ? t('CurseForge y Modrinth no responden. Prueba en unos minutos.') : t('{s} no responde: faltan sus resultados.', { s: down[0] })}</span>
     </p>
   );
 }

@@ -194,7 +194,7 @@ class Lab {
 
   async start(kind, id, opts = {}) {
     if (session && !session.finished) throw new UserError('Ya hay una prueba en curso en un perfil. Espera a que termine o detenla.');
-    if (this.d.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes: cada prueba empieza el juego desde cero.');
+    if (this.d.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de probar.');
     if (!['bisect', 'fpsCost', 'javaTune'].includes(kind)) throw new Error('unknown test');
     const inst = await this.d.instances.get(id);
     session = { kind, id, name: inst.name, startedAt: Date.now(), status: { phase: 'preparing' }, log: [], result: null, cancelled: false, finished: false };
@@ -294,7 +294,7 @@ class Lab {
     const total = wanted.length + 1;
     this.step({ phase: 'testing', step: 1, total, current: '' });
     const base = statsOf(await this.test(id, { scenario: 'standard', warmup: 10, length: 40 }));
-    if (!base) throw new UserError('El juego no llegó a medirse con todos sus mods. Prueba primero una medición normal en la pestaña Rendimiento.');
+    if (!base) throw new UserError('No se pudo medir el juego con todos sus mods. Prueba primero una medición normal.');
     const out = [];
     for (let i = 0; i < wanted.length; i++) {
       const f = wanted[i];
@@ -313,7 +313,7 @@ class Lab {
     const settings = await this.d.instances.getSettings(id);
     const own = String(settings.OverrideJavaArgs) === 'true' ? settings.JvmArgs || '' : '';
     const variants = javaVariants(await this.d.findJavas(), await this.d.accepted(id), own);
-    if (variants.length < 2) throw new UserError('No hay otras versiones de Java que este Minecraft acepte. Instala otra (por ejemplo GraalVM o una Java más nueva) y vuelve a probar.');
+    if (variants.length < 2) throw new UserError('No tienes otra Java compatible con este Minecraft. Instala una (por ejemplo GraalVM) y prueba otra vez.');
     const out = [];
     for (let i = 0; i < variants.length; i++) {
       const v = variants[i];

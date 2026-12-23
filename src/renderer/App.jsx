@@ -167,7 +167,7 @@ function LaunchRequests() {
     if (!id) return;
     const inst = a.instances.find((i) => i.id === id);
     if (!inst) {
-      a.toast(t('No encontré el perfil de ese acceso directo ({id}). Puede que lo hayas borrado.', { id }), { type: 'error', duration: 9000 });
+      a.toast(t('El perfil de ese acceso directo ({id}) ya no existe.', { id }), { type: 'error', duration: 9000 });
       return;
     }
     a.navigate({ page: 'instance', id });

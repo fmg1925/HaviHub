@@ -308,7 +308,7 @@ function installSystemMenuEntry({ appImage, iconFile }) {
       if (!err) return resolve({ file: `/usr/share/applications/${APP_DESKTOP}`, exe: target });
       const msg = String(stderr || err.message || '');
       if (err.code === 126 || /dismissed|Not authorized|cancel/i.test(msg)) return reject(Object.assign(new UserError('Se canceló la contraseña de administrador.'), { code: 'CANCELLED' }));
-      if (err.code === 'ENOENT') return reject(new UserError('Falta pkexec (polkit). Instala Havi Hub con el paquete .deb para que aparezca para todos los usuarios.'));
+      if (err.code === 'ENOENT') return reject(new UserError('Falta pkexec (polkit). Instala Havi Hub con el paquete .deb.'));
       return reject(new Error(msg.trim() || 'No se pudo instalar para todos los usuarios'));
     });
   });

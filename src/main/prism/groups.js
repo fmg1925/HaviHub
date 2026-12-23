@@ -29,7 +29,7 @@ async function loadGroups(ctx) {
       try {
         data = parseLenientJson(text);
       } catch {
-        const e = new UserError('No se pudo leer instgroups.json (¿Prism lo está guardando?). Intenta de nuevo en unos segundos.');
+        const e = new UserError('No se pudieron leer los grupos (instgroups.json). Prueba en unos segundos.');
         e.code = 'GROUPS_UNREADABLE';
         throw e;
       }

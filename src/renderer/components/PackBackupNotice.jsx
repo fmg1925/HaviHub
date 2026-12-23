@@ -24,7 +24,7 @@ export default function PackBackupNotice({ instance, layout }) {
         if (!alive) return;
         setState(r);
         if (r && r.undone) {
-          app.toast(t('Una actualización del modpack no terminó: el perfil volvió a como estaba.'), { type: 'success' });
+          app.toast(t('La actualización del modpack falló: el perfil quedó como estaba.'), { type: 'success' });
           app.bumpContent();
           app.refreshInstances();
         }
@@ -55,7 +55,7 @@ export default function PackBackupNotice({ instance, layout }) {
       <Icon name="alert" size={22} />
       <div className="pack-backup-text">
         <strong>{t('Faltan archivos de este perfil')}</strong>
-        <span>{t('Una actualización del modpack no terminó y dejó {n} archivos guardados aparte (mods, configuración…). Puedes devolverlos a su lugar.', { n: state.leftovers })}</span>
+        <span>{t('Una actualización del modpack quedó a medias y apartó {n} archivos. Puedes devolverlos a su lugar.', { n: state.leftovers })}</span>
       </div>
       {layout === 'modrinth' ? (
         <button className="mr-btn brand" onClick={restore} disabled={busy}>

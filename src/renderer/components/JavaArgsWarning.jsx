@@ -17,7 +17,7 @@ export default function JavaArgsWarning({ args }) {
   return (
     <div className="banner warn">
       <Icon name="alert" size={20} />
-      <span>{t('{options} carga en Java código que no es un mod, o ejecuta comandos. Con el aislamiento activado, el juego no se inicia así.', { options: found.join(', ') })}</span>
+      <span>{t('{options} carga código que no es un mod o ejecuta comandos: con el aislamiento activado, el juego no abre.', { options: found.join(', ') })}</span>
     </div>
   );
 }

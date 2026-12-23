@@ -69,9 +69,9 @@ const TEXT = {
     whyForgeFiles: 'Forge tenía que preparar sus archivos la primera vez, y dentro del aislamiento no puede (la carpeta de librerías es de solo lectura). Havi Hub ya los preparó: vuelve a iniciar el juego.',
     javaKept: 'Se usa la Java que elegiste ({java}, Java {have}), aunque el motor solo da por buena Java {list} para esta versión: este perfil ya no hace esa comprobación. Si el juego no abre, elige Java {list} en Opciones del perfil.',
     javaRefused:
-      'La comprobación de Java del motor no acepta la Java elegida ({java}, Java {have}) para esta versión: se usa Java {now}, instalada por Havi Hub. Para usar la tuya, activa "Ignorar comprobación de compatibilidad de Java" en Opciones del perfil.',
+      'La comprobación de Java del motor no acepta la Java elegida ({java}, Java {have}) para esta versión: se usa Java {now}, instalada por Havi Hub. Para usar la tuya, activa "Usar Java aunque no sea compatible" en Opciones del perfil.',
     whyIncompatible:
-      'El motor no aceptó Java {have} ({java}): esta versión solo se inicia con Java {list}. Elige otra Java en Opciones del perfil, o activa "Ignorar comprobación de compatibilidad de Java".',
+      'El motor no aceptó Java {have} ({java}): esta versión solo se inicia con Java {list}. Elige otra Java en Opciones del perfil, o activa "Usar Java aunque no sea compatible".',
     whyMissing: 'La Java elegida no está: {java}. Elige otra en Opciones del perfil.',
     whyVmOption:
       'Java {have} ({java}) no arranca con la opción {option} de {where}: es de otra versión de Java. Quítala de ahí, o pon en este perfil sus propios argumentos sin ella (Opciones del perfil → Java y memoria → Argumentos de la JVM → Personalizado).',

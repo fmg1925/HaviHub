@@ -297,7 +297,7 @@ async function receive(key, code) {
         }
         if (res.statusCode === 503) {
           res.resume();
-          return reject(new UserError('Ese equipo está enviando el perfil a otros. Prueba de nuevo en un momento.'));
+          return reject(new UserError('Ese PC está enviando el perfil a otros. Prueba en un momento.'));
         }
         if (res.statusCode !== 200) {
           res.resume();
@@ -324,7 +324,7 @@ async function receive(key, code) {
         out.on('finish', () => (total && got !== total ? reject(new UserError('La descarga se cortó. Prueba de nuevo.')) : resolve()));
         res.pipe(out);
       });
-      req.on('timeout', () => req.destroy(new UserError('El otro equipo no responde. Comprueba que ambos estén en la misma red.')));
+      req.on('timeout', () => req.destroy(new UserError('El otro PC no responde. ¿Están en la misma red?')));
       req.on('error', reject);
     });
   } catch (e) {

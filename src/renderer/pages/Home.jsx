@@ -140,19 +140,15 @@ export default function Home() {
               className="quick"
               onClick={() => app.navigate({ page: "discover" })}
             >
-              <Icon name="compass" size={28} />
+              <Icon name="compass" size={24} />
               <strong>{t("Descubrir modpacks")}</strong>
-              <span className="muted">
-                {t("CurseForge y Modrinth en un solo lugar")}
-              </span>
             </button>
             <button
               className="quick"
               onClick={() => app.navigate({ page: "skins" })}
             >
-              <Icon name="shirt" size={28} />
+              <Icon name="shirt" size={24} />
               <strong>{t("Cambiar skin")}</strong>
-              <span className="muted">{t("Con capas y élitros")}</span>
             </button>
             <button
               className="quick"
@@ -160,21 +156,15 @@ export default function Home() {
                 app.navigate({ page: "settings", section: "themes" })
               }
             >
-              <Icon name="palette" size={28} />
+              <Icon name="palette" size={24} />
               <strong>{t("Personalizar colores")}</strong>
-              <span className="muted">
-                {t("Cambia toda la paleta de la app")}
-              </span>
             </button>
             <button
               className="quick"
               onClick={() => app.openDialog(ImportLaunchersDialog, {})}
             >
-              <Icon name="import" size={28} />
+              <Icon name="import" size={24} />
               <strong>{t("Importar desde otro launcher")}</strong>
-              <span className="muted">
-                {t("CurseForge, Modrinth o Prism Launcher en un clic")}
-              </span>
             </button>
           </div>
         </div>

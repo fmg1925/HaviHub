@@ -136,7 +136,7 @@ async function launch(userData, log) {
     await page.locator('.settings-item', { hasText: 'Privacidad' }).click();
     const field = page.locator('.field', { hasText: 'Cargarlas automáticamente' });
     await field.waitFor();
-    check('F: the setting shows off, with what turning it off does', (await field.locator('[role="switch"]').getAttribute('aria-checked')) === 'false' && (await page.locator('.set-section', { hasText: 'Redes de Havikun en Inicio' }).locator('p', { hasText: 'solo dejan de cargarse solas' }).count()) === 1);
+    check('F: the setting shows off', (await field.locator('[role="switch"]').getAttribute('aria-checked')) === 'false');
     await page.waitForTimeout(300);
     await shot('F3-settings');
     await field.locator('[role="switch"]').click();

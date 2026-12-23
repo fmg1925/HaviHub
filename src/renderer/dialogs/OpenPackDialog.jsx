@@ -55,7 +55,7 @@ export default function OpenPackDialog({ info, onResolve }) {
         <p className="muted small open-pack-file" title={info.path}>
           {info.file}
         </p>
-        <p className="muted small">{t('Se creará un perfil nuevo con este modpack. Importa solo modpacks de fuentes en las que confíes.')}</p>
+        <p className="muted small">{t('Se crea un perfil nuevo. Importa solo modpacks en los que confíes.')}</p>
       </div>
     </Modal>
   );

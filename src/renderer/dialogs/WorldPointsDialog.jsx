@@ -65,7 +65,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
     const when = formatDateTime(p.at);
     const ok = await app.confirm({
       title: t('Volver a este punto'),
-      message: t('"{world}" queda como estaba el {when}. Lo que tiene ahora se guarda antes como otro punto, así que puedes deshacerlo.', { world: world.levelName, when }),
+      message: t('"{world}" queda como estaba el {when}. Lo de ahora se guarda como otro punto.', { world: world.levelName, when }),
       confirmLabel: t('Volver a este punto'),
     });
     if (!ok) return;
@@ -137,7 +137,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
           <Spinner />
         </div>
       ) : points.length === 0 ? (
-        <Empty icon="history" title={t('Todavía no hay puntos')} text={auto ? t('Se guarda uno cada vez que cierras el juego después de jugar este mundo.') : t('Guarda uno antes de algo arriesgado.')} />
+        <Empty icon="history" title={t('Todavía no hay puntos')} text={auto ? t('Se guarda uno cada vez que juegas este mundo.') : t('Guarda uno antes de algo arriesgado.')} />
       ) : (
         <div className="wp-list">
           {points.map((p) => {

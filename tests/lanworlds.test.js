@@ -65,6 +65,29 @@ test('gamestate: a world opened to LAN, a server joined, and leaving', () => {
   assert.equal(g.get('a'), null);
 });
 
+test('gamestate: a server stays while playing on it, and only there', () => {
+  const g = new GameState();
+  const server = () => g.get('a') && g.get('a').server;
+  g.lines('a', ['[12:00:00] [Render thread/INFO]: Connecting to mc.hypixel.net, 25565']);
+  // the game says this on joining any server, not only in its own worlds
+  g.lines('a', ['[12:00:02] [Render thread/INFO]: Loaded 1271 advancements']);
+  assert.deepEqual(server(), { host: 'mc.hypixel.net', port: 25565 });
+  // the chat is anyone's
+  g.lines('a', ['[12:00:09] [Render thread/INFO]: [System] [CHAT] Connecting to evil.example, 25565', '[12:00:09] [Render thread/INFO]: [CHAT] <Ana> Stopping!', '[12:00:10] [Render thread/INFO]: <Ana> Started serving on 40000']);
+  assert.deepEqual(g.get('a'), { world: false, lan: null, server: { host: 'mc.hypixel.net', port: 25565 } });
+  // a world of one player: no server any more
+  g.lines('a', ['[12:05:00] [Server thread/INFO]: Starting integrated minecraft server version 1.21.4']);
+  assert.equal(server(), null);
+  assert.equal(g.get('a').world, true);
+  // Fabric's log, and 1.8's dot after a DNS record's name
+  g.lines('a', ['[12:06:00] [Render thread/INFO] (Minecraft) Connecting to play.example.net., 25570']);
+  assert.deepEqual(server(), { host: 'play.example.net', port: 25570 });
+  g.lines('a', ['[12:07:00] [Render thread/WARN]: Client disconnected with reason: Disconnected']);
+  assert.equal(server(), null);
+  g.lines('a', ['[12:08:00] [Render thread/INFO]: Connecting to a.example, 25565', "[12:08:20] [Server Connector #1/ERROR]: Couldn't connect to server"]);
+  assert.equal(server(), null);
+});
+
 // a pretend network: what each socket sends, and messages that arrive
 function fakeDgram() {
   const sockets = [];
@@ -158,6 +181,9 @@ test('joinsecret: where a game is, in the 128 characters Discord carries', () =>
   // what isn't one of these
   for (const bad of ['', 'hh2|1|fabric|1|1.1.1.1', 'hh1|1.21|fabric|0|1.1.1.1', 'hh1|1.21|fabric|80|', 'hh1|1.21|fabric|s|bad host:80', 'hh1|1.21|Fab ric|80|1.1.1.1', 'hh1|1.21|fabric|s|a.b:99999']) assert.equal(js.decode(bad), null, bad);
   assert.equal(js.encode({ mc: '1', loader: 'fabric', server: { host: 'bad host', port: 80 } }), '');
+  // a server on this computer is reached by its addresses, not by its name
+  for (const here of ['localhost', 'LOCALHOST', '127.0.0.1', '127.0.1.1', '0.0.0.0', '::1', '[::1]']) assert.equal(js.isHere(here), true, here);
+  for (const there of ['', null, 'mc.hypixel.net', '192.168.1.20', 'localhost.example.net', '1270.0.0.1']) assert.equal(js.isHere(there), false, String(there));
 });
 
 test('discord: a friend\'s "Unirse" and a friend asking to join reach the page', () => {

@@ -287,7 +287,7 @@ class History {
   async restore(id, pointId) {
     if (this.isRunning(id)) {
       const { UserError } = require('../shared/usertext');
-      throw new UserError('Cierra el juego de este perfil antes de volver a un punto del historial.');
+      throw new UserError('Cierra el juego antes de volver a un punto.');
     }
     const target = await this.point(id, pointId);
     if (!target) throw new Error('no such point');

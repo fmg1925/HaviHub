@@ -237,6 +237,6 @@ module.exports = {
   'game.where': async (id) => {
     const svc = state.services && state.services.gamestate;
     const where = svc ? svc.get(str(id)) : null;
-    return { where, reach: where && where.lan ? require('../lanworlds').reachAt(where.lan.port) : [] };
+    return { where, reach: require('../lanworlds').reachOf(where) };
   },
 };

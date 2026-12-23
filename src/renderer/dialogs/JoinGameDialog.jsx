@@ -70,7 +70,7 @@ export default function JoinGameDialog({ to, onResolve }) {
       }
     >
       <p className="sid-note">
-        {wanted ? t('La partida es de Minecraft {v}. Elige un perfil igual para entrar sin problemas.', { v: wanted }) : t('Elige el perfil con el que entras. Tiene que ser de la misma versión de Minecraft y con los mismos mods.')}
+        {wanted ? t('Tu amigo juega en Minecraft {v}. Elige un perfil igual.', { v: wanted }) : t('Elige un perfil con la misma versión y los mismos mods.')}
       </p>
       <div className="sid-list" role="radiogroup">
         {fits.map((i) => row(i, false))}

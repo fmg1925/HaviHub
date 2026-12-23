@@ -1824,6 +1824,13 @@ html[data-layout='modrinth'] .modal {
   border: 1px solid var(--surface2);
   font-size: 0.875rem;
 }
+/* the cards of Avanzado, round like the rest of the page */
+html[data-layout='modrinth'] .bench-card {
+  border-radius: var(--mr-r-lg);
+}
+html[data-layout='modrinth'] .lab-option {
+  border-radius: var(--mr-r-md);
+}
 html[data-layout='modrinth'] .modal-head {
   padding: 1.1rem 1.25rem 0.75rem;
 }

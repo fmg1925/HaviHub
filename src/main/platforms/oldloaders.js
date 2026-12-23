@@ -115,7 +115,7 @@ class OldLoaders {
     if (!plain(mcVersion)) throw new Error('Versión de Minecraft no válida');
     if (!(await this.legacyFabricGames()).includes(mcVersion)) throw new UserError('Legacy Fabric no funciona en Minecraft {mc}.', { mc: mcVersion });
     const profile = await http.getJson(`${LF_META}versions/loader/${encodeURIComponent(mcVersion)}/${encodeURIComponent(version)}/profile/json`, { timeout: 30000 });
-    if (!profile || typeof profile.mainClass !== 'string' || !Array.isArray(profile.libraries)) throw new UserError('Legacy Fabric no respondió bien. Inténtalo de nuevo en un rato.');
+    if (!profile || typeof profile.mainClass !== 'string' || !Array.isArray(profile.libraries)) throw new UserError('Legacy Fabric no respondió bien. Prueba en un rato.');
     // the engine keeps its own LWJGL (with the natives of each system)
     const libraries = profile.libraries
       .filter((l) => l && typeof l.name === 'string' && !/^org\.lwjgl/.test(l.name))
@@ -124,7 +124,7 @@ class OldLoaders {
         if (typeof l.url === 'string' && /^https:\/\//.test(l.url)) lib.url = l.url;
         return lib;
       });
-    if (!libraries.some((l) => /^net\.fabricmc:fabric-loader:/.test(l.name))) throw new UserError('Legacy Fabric no respondió bien. Inténtalo de nuevo en un rato.');
+    if (!libraries.some((l) => /^net\.fabricmc:fabric-loader:/.test(l.name))) throw new UserError('Legacy Fabric no respondió bien. Prueba en un rato.');
     const patch = {
       formatVersion: 1,
       uid: LF_UID,
@@ -148,9 +148,9 @@ class OldLoaders {
       await fsp.writeFile(file, await http.getBuffer(CR_ZIP(version), { timeout: 60000 }));
       const pack = JSON.parse((await zip.readEntry(file, 'mmc-pack.json', { maxSize: 64 * 1024 })) || 'null');
       const forge = JSON.parse((await zip.readEntry(file, 'patches/net.minecraftforge.json', { maxSize: 1024 * 1024 })) || 'null');
-      if (!pack || !Array.isArray(pack.components) || !forge || forge.uid !== CR_UID || !/cleanroom/i.test(String(forge.name || ''))) throw new UserError('La descarga de Cleanroom no es la esperada. Inténtalo de nuevo en un rato.');
+      if (!pack || !Array.isArray(pack.components) || !forge || forge.uid !== CR_UID || !/cleanroom/i.test(String(forge.name || ''))) throw new UserError('La descarga de Cleanroom llegó dañada. Prueba en un rato.');
       const comps = pack.components.filter((c) => c && (c.uid === 'org.lwjgl' || c.uid === CR_UID) && plain(c.version)).map((c) => ({ uid: c.uid, version: c.version }));
-      if (!comps.some((c) => c.uid === CR_UID)) throw new UserError('La descarga de Cleanroom no es la esperada. Inténtalo de nuevo en un rato.');
+      if (!comps.some((c) => c.uid === CR_UID)) throw new UserError('La descarga de Cleanroom llegó dañada. Prueba en un rato.');
       await fsp.mkdir(path.join(root, 'patches'), { recursive: true });
       await zip.extractPrefix(file, 'patches/', path.join(root, 'patches'), { accept: (rel) => CR_PATCHES.includes(rel) });
       await zip.extractPrefix(file, 'libraries/', path.join(root, 'libraries'), { accept: (rel) => CR_EMPTY.test(rel) });

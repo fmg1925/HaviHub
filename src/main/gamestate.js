@@ -6,14 +6,27 @@
 
 // each version of the game says it its own way
 const LAN_OPEN = [
-  /Started serving on (\d{2,5})\b/, // 1.17 and later
-  /Local game hosted on port (\d{2,5})\b/,
-  /\bStarted on (\d{2,5})\b/, // 1.12 and before
-  /Publish(?:ed|ing) (?:to|on) LAN.*?\bport (\d{2,5})\b/i,
+  /^Started serving on (\d{2,5})\b/, // 1.13 and later
+  /^Local game hosted on port (\d{2,5})\b/,
+  /^Started on (\d{2,5})\b/, // 1.12 and before
+  /^Publish(?:ed|ing) (?:to|on) LAN.*?\bport (\d{2,5})\b/i,
 ];
-const JOINING = /Connecting to ([A-Za-z0-9.\-[\]:]{1,253}), (\d{1,5})\b/;
-const LEFT = [/Stopping (?:singleplayer )?server\b/, /Stopping!/];
-const IN_WORLD = [/Loaded \d+ advancements/, /Preparing spawn area/, /Changing view distance to/];
+const JOINING = /^Connecting to ([A-Za-z0-9.\-[\]:]{1,253}), (\d{1,5})\b/;
+const LEFT_SERVER = [/^Client disconnected with reason/, /^Couldn't connect to server/, /^Stopping!/];
+const LEFT_WORLD = [/^Stopping (?:singleplayer )?server\b/, /^Stopping!/];
+// only the game's own server says these: a world of one player ("Loaded N
+// advancements" doesn't count, the game says it on joining a server too)
+const IN_WORLD = [/^Starting integrated minecraft server/, /^Preparing spawn area/, /^Changing view distance to/];
+
+// what a log line says, without its time, thread and logger; '' for the chat
+// (anyone can write "Connecting to …" there)
+//   [12:00:01] [Render thread/INFO]: Connecting to a.b, 25565
+//   [12:00:01] [Render thread/INFO] (Minecraft) Connecting to a.b, 25565     (Fabric)
+const HEAD = /^\s*(?:\d{4}-\d\d-\d\d [\d:]{5,8} )?(?:\[[^\]]*\] ?)+(?::|\([^)]*\))? ?/;
+function said(line) {
+  if (line.includes('[CHAT]')) return '';
+  return line.replace(HEAD, '');
+}
 
 class GameState {
   constructor(onChange = () => {}) {
@@ -41,18 +54,23 @@ class GameState {
     }
     const before = JSON.stringify(g);
     for (const raw of list || []) {
-      const line = String(raw).slice(0, 2000);
+      const line = said(String(raw).slice(0, 2000));
+      if (!line) continue;
       let m;
       for (const re of LAN_OPEN) {
         if ((m = re.exec(line))) {
           const port = Number(m[1]);
-          if (port > 0 && port < 65536) g.lan = { port };
+          if (port > 0 && port < 65536) {
+            g.lan = { port };
+            g.server = null;
+          }
           break;
         }
       }
       if ((m = JOINING.exec(line))) {
         const port = Number(m[2]);
-        g.server = port > 0 && port < 65536 ? { host: m[1], port } : null;
+        // 1.8 writes a server found through its DNS record with a dot at the end
+        g.server = port > 0 && port < 65536 ? { host: m[1].replace(/\.$/, ''), port } : null;
         g.lan = null;
         g.world = false;
       }
@@ -60,7 +78,8 @@ class GameState {
         g.world = true;
         g.server = null;
       }
-      if (LEFT.some((re) => re.test(line))) {
+      if (LEFT_SERVER.some((re) => re.test(line))) g.server = null;
+      if (LEFT_WORLD.some((re) => re.test(line))) {
         g.lan = null;
         g.world = false;
       }

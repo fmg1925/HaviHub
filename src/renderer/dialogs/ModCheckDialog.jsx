@@ -30,7 +30,7 @@ export default function ModCheckDialog({ name, found, onResolve }) {
         {changed.length ? (
           <section>
             <h4>{t('Cambiaron después de instalarlos')}</h4>
-            <p className="muted">{t('Ya no son el archivo que se descargó, como pasa con algunos virus. Si no los cambiaste tú, vuelve atrás en el historial o reinstálalos.')}</p>
+            <p className="muted">{t('Alguien o algo cambió estos archivos. Si no fuiste tú, puede ser un virus: vuelve atrás en el historial o reinstálalos.')}</p>
             <ul>
               {changed.map((m) => (
                 <li key={m.file}>
@@ -56,7 +56,7 @@ export default function ModCheckDialog({ name, found, onResolve }) {
         {suspicious.length ? (
           <section>
             <h4>{t('Con señales de malware')}</h4>
-            <p className="muted">{t('No están en Modrinth ni en CurseForge y su código hace cosas de malware. Si no sabes de dónde salieron, no juegues.')}</p>
+            <p className="muted">{t('No están en Modrinth ni en CurseForge y su código parece malware. Si no sabes de dónde salieron, no juegues.')}</p>
             <ul>
               {suspicious.map((m) => (
                 <li key={m.file}>

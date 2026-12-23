@@ -355,7 +355,7 @@ export default function MrHome() {
           <div className="mr-empty">
             <Icon name="cube" size={40} />
             <strong>{t('Todavía no tienes perfiles')}</strong>
-            <span>{t('Crea uno, importa tus perfiles de otro launcher o instala un modpack.')}</span>
+            <span>{t('Crea uno, tráelos de otro launcher o instala un modpack.')}</span>
             <div className="row">
               <button className="mr-btn brand" onClick={openCreate}>
                 <Icon name="plus" size={18} />

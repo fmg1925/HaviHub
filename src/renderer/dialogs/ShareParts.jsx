@@ -16,11 +16,11 @@ export const SHARE_LAUNCHERS = [
   {
     id: 'technic',
     ext: '.zip',
-    how: () => t('Technic no abre archivos: sube el .zip a la nube (Drive, Dropbox…) y publícalo en technicpack.net con Crear modpack. Tus amigos lo buscan en Technic por su nombre.'),
+    how: () => t('Sube el .zip a la nube (Drive, Dropbox…) y publícalo en technicpack.net con Crear modpack. Tus amigos lo buscan por su nombre.'),
     fields: [],
     noDisabled: true,
   },
-  { id: 'minecraft', ext: '.zip', how: () => t('Sin otro launcher, solo con el de Minecraft: descomprime el .zip y abre instalar-windows.bat (en Linux o macOS: sh instalar.sh). El perfil aparece en Instalaciones.'), fields: ['name'], noDisabled: true },
+  { id: 'minecraft', ext: '.zip', how: () => t('En el launcher de Minecraft: descomprime el .zip y abre instalar-windows.bat (en Linux o macOS: sh instalar.sh). El perfil aparece en Instalaciones.'), fields: ['name'], noDisabled: true },
 ];
 
 // the texts of the .zip for the Minecraft Launcher (its scripts and its
@@ -182,7 +182,7 @@ export function ShareChoice({ contents, choice, onChange, launcher, personal, sh
       {fileKind('shaderpacks', 'sun', t('Shaders'))}
       {contents.options ? <Part icon="sliders" label={t('Ajustes del juego')} hint={t('Controles, gráficos, sonido e idioma')} on={choice.options} onToggle={(v) => set({ options: v })} /> : null}
       {contents.other ? <Part icon="settings" label={t('Configuración de los mods')} hint={t('La carpeta config y los demás archivos del perfil')} on={choice.other} onToggle={(v) => set({ other: v })} /> : null}
-      {contents.servers ? <Part icon="server" label={t('Servidores guardados')} hint={t('La lista de Multijugador')} on={choice.servers} onToggle={(v) => set({ servers: v })} /> : null}
+      {contents.servers ? <Part icon="server" label={t('Servidores guardados')} on={choice.servers} onToggle={(v) => set({ servers: v })} /> : null}
       {worlds.length ? (
         <Part
           icon="globe"
@@ -205,7 +205,7 @@ export function ShareChoice({ contents, choice, onChange, launcher, personal, sh
         </Part>
       ) : null}
       {spec.personal && personal.length ? (
-        <Part icon="terminal" label={t('Mis comandos y variables de entorno')} hint={t('Son de tu PC y pueden tener datos tuyos, como contraseñas o carpetas: {list}', { list: personal.join(', ') })} on={sharePersonal} onToggle={onSharePersonal} />
+        <Part icon="terminal" label={t('Mis comandos y variables de entorno')} hint={t('Pueden llevar datos tuyos, como contraseñas o carpetas: {list}', { list: personal.join(', ') })} on={sharePersonal} onToggle={onSharePersonal} />
       ) : null}
     </div>
   );

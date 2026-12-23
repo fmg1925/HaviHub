@@ -59,7 +59,7 @@ try {
   const dialog = page.locator('.modal', { hasText: '¿Desactivar el aislamiento del juego?' });
   await dialog.waitFor();
   const text = await dialog.innerText();
-  check('B: turning it off asks first', /Robar tus cuentas de Minecraft/.test(text) && /contraseñas, cookies/.test(text) && /fractureiser/.test(text));
+  check('B: turning it off asks first', /Robar tus cuentas de Minecraft/.test(text) && /contraseñas y sesiones/.test(text) && /fractureiser/.test(text));
   await shot('b-warning');
   await dialog.locator('button', { hasText: 'Mantenerlo activado' }).click();
   await dialog.waitFor({ state: 'detached' });
@@ -88,7 +88,7 @@ try {
   await row.locator('.override-head [role="switch"]').click();
   const pd = page.locator('.modal', { hasText: '¿Abrir este perfil sin aislamiento?' });
   await pd.waitFor();
-  check('D: a profile left out asks first too', /tendrán el mismo acceso que tú/.test(await pd.innerText()));
+  check('D: a profile left out asks first too', /tendrán acceso a todo tu PC/.test(await pd.innerText()));
   await shot('d-profile-warning');
   await pd.locator('button', { hasText: 'Mantenerlo activado' }).click();
   await pd.waitFor({ state: 'detached' });

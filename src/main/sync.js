@@ -258,8 +258,8 @@ class SyncManager {
       const names = open.map((l) => LAUNCHERS[l]);
       const e =
         names.length > 1
-          ? new UserError('Cierra {a} y {b} antes de sincronizar: sus perfiles no se pueden mover mientras están abiertos.', { a: names.slice(0, -1).join(', '), b: names[names.length - 1] })
-          : new UserError('Cierra {a} antes de sincronizar: sus perfiles no se pueden mover mientras está abierto.', { a: names[0] });
+          ? new UserError('Cierra {a} y {b} antes de sincronizar.', { a: names.slice(0, -1).join(', '), b: names[names.length - 1] })
+          : new UserError('Cierra {a} antes de sincronizar.', { a: names[0] });
       e.code = 'LAUNCHER_OPEN';
       throw e;
     }
@@ -276,7 +276,7 @@ class SyncManager {
     if (new Set(launchers).size !== launchers.length) throw new UserError('Elige un solo perfil de cada launcher.');
     for (const p of rest) {
       if (p.mcVersion !== m.mcVersion || (p.loader ? p.loader.id : '') !== (m.loader ? m.loader.id : '')) {
-        throw new UserError('"{name}" ({label}) usa otra versión o cargador que "{other}": no se pueden sincronizar.', { name: p.name, label: p.label, other: m.name });
+        throw new UserError('"{name}" ({label}) y "{other}" usan otra versión o cargador: no se pueden sincronizar.', { name: p.name, label: p.label, other: m.name });
       }
     }
     for (const p of all) {

@@ -80,12 +80,12 @@ export const LAYOUTS = () => [
   {
     id: 'curseforge',
     name: t('Estilo CurseForge'),
-    text: t('Pestañas arriba (Mis modpacks, Descubrir, Explorar…) y la barra de juegos a la izquierda, como en la app de CurseForge.'),
+    text: t('Pestañas arriba, como en la app de CurseForge.'),
   },
   {
     id: 'modrinth',
     name: t('Estilo Modrinth'),
-    text: t('Una barra de íconos a la izquierda con tus perfiles recientes, la página en un panel redondeado y una columna a la derecha con tu cuenta y novedades.'),
+    text: t('Barra de íconos a la izquierda, como en la app de Modrinth.'),
   },
 ];
 

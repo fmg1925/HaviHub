@@ -31,8 +31,8 @@ export default function DeleteProfilesDialog({ instances, onResolve }) {
       <div className="stack delete-profiles-body">
         <p className="confirm-message">
           {one
-            ? t('Se va a borrar "{name}" de tu PC para siempre, con sus mundos, mods, capturas y ajustes. No va a la papelera: no se puede recuperar.', { name: instances[0].name })
-            : t('Se van a borrar estos {n} perfiles de tu PC para siempre, con sus mundos, mods, capturas y ajustes. No van a la papelera: no se pueden recuperar.', { n: instances.length })}
+            ? t('"{name}" se borra para siempre, con sus mundos, mods y capturas. No va a la papelera.', { name: instances[0].name })
+            : t('Estos {n} perfiles se borran para siempre, con sus mundos, mods y capturas. No van a la papelera.', { n: instances.length })}
         </p>
         {!one ? (
           <ul className="delete-profiles-list">
@@ -44,7 +44,7 @@ export default function DeleteProfilesDialog({ instances, onResolve }) {
         ) : null}
         <p className="muted delete-profiles-hint">
           <Icon name="info" size={16} />
-          {t('Si quieres guardar un mundo, haz una copia antes desde la pestaña Mundos.')}
+          {t('¿Quieres guardar un mundo? Haz una copia antes en la pestaña Mundos.')}
         </p>
       </div>
     </Modal>

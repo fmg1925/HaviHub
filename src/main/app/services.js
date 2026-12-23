@@ -239,7 +239,7 @@ async function initPrism() {
   // where each open game is (a world opened to LAN, a server): for the
   // "open in your network" notice and Discord's "Unirse" (gamestate.js)
   services.gamestate = new (require('../gamestate').GameState)((id, where) => {
-    events.emit('game:where', { id, where, reach: where && where.lan ? require('./lanworlds').reachAt(where.lan.port) : [] });
+    events.emit('game:where', { id, where, reach: require('./lanworlds').reachOf(where) });
     require('./discord-presence').onWhere(id, where);
   });
   // the same game settings in every profile (Ajustes → Minecraft)
@@ -417,7 +417,7 @@ async function closeHung(grace) {
     const inst = await Promise.resolve()
       .then(() => need('instances').get(c.id))
       .catch(() => null);
-    events.emit('toast', { message: 'Se cerró «{name}»: el juego seguía abierto después de salir de él.', vars: { name: (inst && inst.name) || c.id }, type: 'info' });
+    events.emit('toast', { message: '«{name}» se quedó pegado al salir, así que lo cerré.', vars: { name: (inst && inst.name) || c.id }, type: 'info' });
   }
   return closed;
 }
@@ -563,7 +563,7 @@ async function setupWatchers() {
 // A service, or the error the page shows when the data folder is not available
 function need(name) {
   if (!state.services || !state.services[name]) {
-    const e = new UserError('La carpeta de datos no está disponible. Revisa Ajustes → Avanzado.');
+    const e = new UserError('No encuentro la carpeta de datos. Revisa Ajustes → Avanzado.');
     e.code = 'NO_DATA';
     throw e;
   }

@@ -109,14 +109,14 @@ export default function HistoryTab({ instance }) {
   const restore = async (p) => {
     const ok = await app.confirm({
       title: t('¿Volver a este punto?'),
-      message: t('{name} quedará como estaba el {date}. Lo de ahora se guarda antes, así que puedes deshacerlo. Los mundos no cambian.', { name: instance.name, date: formatDateTime(p.at) }),
+      message: t('{name} queda como estaba el {date}. Puedes deshacerlo. Los mundos no cambian.', { name: instance.name, date: formatDateTime(p.at) }),
       confirmLabel: t('Volver aquí'),
     });
     if (!ok) return;
     setBusy(true);
     try {
       const r = await call('history.restore', instance.id, p.id);
-      if (r.missing && r.missing.length) app.toast(t('Listo, pero faltaban {n} archivos que ya no se pueden recuperar.', { n: r.missing.length }), { type: 'warning', duration: 9000 });
+      if (r.missing && r.missing.length) app.toast(t('Listo, pero {n} archivos ya no se pueden recuperar.', { n: r.missing.length }), { type: 'warning', duration: 9000 });
       else app.toast(t('El perfil volvió a ese punto.'), { type: 'success' });
       setOpen(null);
     } catch (e) {
@@ -134,7 +134,7 @@ export default function HistoryTab({ instance }) {
   };
 
   const clear = async () => {
-    if (!(await app.confirm({ title: t('Vaciar el historial'), message: t('Se borran todos los puntos de {name} y las copias que solo usaban ellos. El perfil no cambia.', { name: instance.name }), confirmLabel: t('Vaciar'), danger: true }))) return;
+    if (!(await app.confirm({ title: t('Vaciar el historial'), message: t('Se borran todos los puntos de {name}. El perfil no cambia.', { name: instance.name }), confirmLabel: t('Vaciar'), danger: true }))) return;
     await call('history.clear', instance.id).catch(app.showError);
   };
 
@@ -147,16 +147,15 @@ export default function HistoryTab({ instance }) {
     <div className="bench-tab history-tab">
       <section className="bench-card">
         <div className="bench-head">
-          <h3>
-            <Icon name="history" size={20} /> {t('Historial del perfil')}
-            <Help text={size ? `${t('Guarda mods, resource packs, shaders y ajustes; los mundos no.')} ${t('El de todos tus perfiles ocupa {size}.', { size: formatSize(size.bytes) })}` : t('Guarda mods, resource packs, shaders y ajustes; los mundos no.')} />
-          </h3>
+          <p className="bench-text history-lead">
+            {t('Si algo falla, vuelve a como estaba el perfil antes de una partida o actualización.')}{' '}
+            <Help text={size ? `${t('Guarda los mods, texturas, shaders y ajustes, no los mundos.')} ${t('El de todos tus perfiles ocupa {size}.', { size: formatSize(size.bytes) })}` : t('Guarda los mods, texturas, shaders y ajustes, no los mundos.')} />
+          </p>
           <Button icon="plus" loading={busy} disabled={busy} onClick={save}>
             {t('Guardar un punto')}
           </Button>
           {list && list.length ? <IconButton icon="trash" title={t('Vaciar el historial de este perfil')} onClick={clear} /> : null}
         </div>
-        <p className="bench-text">{t('Cómo estaba el perfil antes de cada partida, actualización o prueba. Si algo falla, vuelve a un punto anterior.')}</p>
         {running ? <p className="bench-note bench-warn">{t('Cierra el juego para volver a un punto.')}</p> : null}
         {list === null ? (
           <Spinner />

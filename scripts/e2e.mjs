@@ -364,8 +364,9 @@ try {
     await page.waitForSelector('.icon-editor .ie-sym');
     await shot('28b-icon-editor');
     await page.locator('.ie-bg[aria-label="Morado"]').click();
-    await page.locator('.ie-sym[aria-label="Casa"]').click();
-    await page.locator('.ie-sym[aria-label="Casa"]').hover();
+    await page.locator('.icon-editor .search input').fill('puerta de roble');
+    await page.locator('.ie-sym[aria-label="Puerta de roble"]').click();
+    await page.locator('.ie-sym[aria-label="Puerta de roble"]').hover();
     await cap('28c-icon-editor-picked', 600);
     await page.locator('.ie-main').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await shot('28d-icon-editor-items');
@@ -384,7 +385,7 @@ try {
     const w = png.readUInt32BE(16);
     const h = png.readUInt32BE(20);
     console.log('icon', key, recipe && recipe[1], `${w}x${h}`, png.length, 'bytes');
-    if (!recipe || recipe[1].trim() !== 'purple/house' || w !== 512 || h !== 512) throw new Error('generated icon was not saved as expected');
+    if (!recipe || recipe[1].trim() !== 'purple/mc-oak-door' || w !== 512 || h !== 512) throw new Error('generated icon was not saved as expected');
     await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
     await page.waitForTimeout(600);
     await shot('28f-library-icons');
@@ -394,14 +395,14 @@ try {
     await page.waitForSelector('.icon-editor .ie-sym.on');
     const sel = await page.locator('.ie-sym.on').getAttribute('aria-label');
     const selBg = await page.locator('.ie-bg.on').getAttribute('aria-label');
-    if (sel !== 'Casa' || selBg !== 'Morado') throw new Error(`editor opened with ${selBg}/${sel}`);
+    if (sel !== 'Puerta de roble' || selBg !== 'Morado') throw new Error(`editor opened with ${selBg}/${sel}`);
     await page.locator('.ie-bg[aria-label="Celeste"]').click();
-    await page.locator('.ie-sym[aria-label="Cohete"]').click();
+    await page.locator('.ie-sym[aria-label="Cohete de fuegos artificiales"]').click();
     await shot('28g-icon-editor-recents');
     await page.locator('.icon-editor .btn', { hasText: 'Guardar ícono' }).click();
     await page.waitForTimeout(1200);
     const cfg2 = fs.readFileSync(path.join(instDir, id, 'instance.cfg'), 'utf8');
-    if (!/HaviHubIcon=sky\/rocket/.test(cfg2)) throw new Error('edited icon was not saved');
+    if (!/HaviHubIcon=sky\/mc-firework-rocket/.test(cfg2)) throw new Error('edited icon was not saved');
     await shot('28h-library-icon-edited');
   }
 

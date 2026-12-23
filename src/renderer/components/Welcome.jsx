@@ -115,12 +115,12 @@ function PrepareStep({ onDone }) {
   return (
     <>
       <h1 id="welcome-title">{t('Preparando Minecraft')}</h1>
-      <p className="welcome-lead">{t('Los archivos del juego se descargan una sola vez desde Mojang para mostrar sus imágenes, como su título y sus bloques.')}</p>
+      <p className="welcome-lead">{t('Se descargan una sola vez desde Mojang, para mostrar sus bloques e imágenes.')}</p>
       <div className="welcome-download">
         {failed ? (
           <>
             <p className="welcome-error">
-              <Icon name="alert" size={18} /> {t('No se pudieron descargar los archivos de Minecraft. Revisa tu conexión a internet.')}
+              <Icon name="alert" size={18} /> {t('No se pudo descargar Minecraft. Revisa tu internet.')}
             </p>
             <Go icon="refresh" onClick={retry}>
               {t('Reintentar')}
@@ -172,7 +172,7 @@ function Welcome({ onDone, only = null }) {
       <>
         <Logo size={92} />
         <h1 id="welcome-title">{t('Te damos la bienvenida a Havi Hub')}</h1>
-        <p className="welcome-lead">{t('Un launcher para Minecraft Java Edition, con mods y modpacks de CurseForge y Modrinth. Antes de empezar, solo falta elegir cómo organizarlo.')}</p>
+        <p className="welcome-lead">{t('Minecraft Java con los mods y modpacks de CurseForge y Modrinth.')}</p>
         <Go onClick={() => setStep('layout')}>{t('Empezar')}</Go>
       </>
     );
@@ -180,7 +180,7 @@ function Welcome({ onDone, only = null }) {
     body = (
       <>
         <h1 id="welcome-title">{t('¿Cómo quieres organizar Havi Hub?')}</h1>
-        <p className="welcome-lead">{t('Las dos formas tienen todas las funciones; cambia dónde está cada cosa. Puedes cambiarla cuando quieras en Ajustes → Temas.')}</p>
+        <p className="welcome-lead">{t('Las dos hacen lo mismo. Puedes cambiarlo en Ajustes → Temas.')}</p>
         <LayoutChoice value={layout} onChange={setLayout} />
         <Go
           loading={busy}

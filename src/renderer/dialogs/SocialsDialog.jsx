@@ -20,17 +20,17 @@ export default function SocialsDialog({ onResolve }) {
       className="close-behavior socials-ask"
       footer={
         <>
-          <span className="muted small cb-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Privacidad.')}</span>
+          <span className="muted small cb-note">{t('Puedes cambiarlo en Ajustes → Privacidad.')}</span>
           <Button variant="primary" onClick={() => onResolve(choice)}>
             {t('Guardar')}
           </Button>
         </>
       }
     >
-      <p className="socials-ask-lead">{t('Havikun es quien hace Havi Hub. En Inicio vas a ver sus últimos videos de YouTube, si está en vivo en Twitch y sus links. Es una forma de apoyarlo sin pagar nada.')}</p>
+      <p className="socials-ask-lead">{t('Havikun hace Havi Hub. En Inicio verás sus últimos videos, si está en vivo y sus links. Así lo apoyas gratis.')}</p>
       <SocialChoice value={choice} onChange={setChoice} />
       <p className="muted small socials-ask-note">
-        {t('Para mostrarlas se conecta a YouTube, Twitch y Linktree, que reciben tu dirección IP como cualquier página que visitas.')}{' '}
+        {t('Se conecta a YouTube, Twitch y Linktree, que ven tu IP como cualquier página web.')}{' '}
         <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
           {t('Ver la política de privacidad')}
         </button>

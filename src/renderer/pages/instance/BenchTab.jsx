@@ -14,10 +14,10 @@ import { LaunchSettingsCard } from '../../components/LaunchSettings.jsx';
 const PHASES = {
   starting: () => t('Abriendo el juego…'),
   'waiting-game': () => t('Esperando a que cargue Minecraft…'),
-  'waiting-world': (s) => (!s.world ? t('Entra en un mundo de un jugador para empezar a medir.') : s.world.quickPlay ? t('Minecraft abre el mundo de prueba por sí solo. No toques nada.') : t('Abre el mundo «{name}» en Un jugador; la prueba empieza sola.', { name: s.world.name })),
+  'waiting-world': (s) => (!s.world ? t('Entra en un mundo de un jugador para empezar a medir.') : s.world.quickPlay ? t('Minecraft abre el mundo de prueba solo. No toques nada.') : t('Abre el mundo «{name}» en Un jugador y la prueba empieza.', { name: s.world.name })),
   'waiting-start': () => t('Pulsa «Empezar ahora» cuando estés listo.'),
   warmup: () => t('Calentando: el juego se asienta antes de medir.'),
-  measuring: () => t('Midiendo… No toques nada o haz siempre lo mismo para poder comparar.'),
+  measuring: () => t('Midiendo… No toques nada.'),
   done: () => t('Guardando los resultados…'),
   closing: () => t('Cerrando el juego y borrando el mundo de prueba…'),
   error: () => t('La medición falló.'),
@@ -109,9 +109,9 @@ export default function BenchTab({ instance, lab }) {
       if (s && s.phase === 'finished') {
         setStatus(null);
         if (s.reason === 'repeat-failed') app.toast(t('La siguiente prueba de la serie no pudo empezar: {error}', { error: s.error || '?' }), { type: 'error' });
-        else if (s.saved && s.reason === 'crashed') app.toast(t('El juego se cerró por un error. La medición se guardó con el error.'), { type: 'error' });
+        else if (s.saved && s.reason === 'crashed') app.toast(t('El juego se cerró por un error. Se guardó lo medido.'), { type: 'error' });
         else if (s.saved) app.toast(s.repeat && s.repeat.total > 1 ? t('Serie guardada.') : t('Medición guardada.'), { type: 'success' });
-        else if (s.reason !== 'cancelled') app.toast(s.agent ? t('La medición terminó sin datos: el juego se cerró o saliste del mundo antes de empezar a medir.') : t('El juego se cerró antes de que el medidor arrancara. Si había otro juego abierto, ciérralo y vuelve a intentarlo. El medidor necesita Java 9 o más nuevo.'), { type: 'error' });
+        else if (s.reason !== 'cancelled') app.toast(s.agent ? t('No se midió nada: el juego se cerró o saliste del mundo antes de tiempo.') : t('El juego se cerró antes de medir. Cierra otros juegos y prueba otra vez. Necesita Java 9 o más nueva.'), { type: 'error' });
       } else setStatus(s);
     });
     const off2 = on('bench:changed', load);
@@ -162,7 +162,7 @@ export default function BenchTab({ instance, lab }) {
         <section className="bench-card">
           <h3>
             <Icon name="zap" size={20} /> {t('Medir rendimiento')}
-            <Help text={t('Mide segundo a segundo y guarda también la Java, los mods, los ajustes de video y los datos de este equipo. Todo queda en tu PC.')} />
+            <Help text={t('También guarda la Java, los mods, el video y los datos de tu PC para comparar. Nada sale de tu PC.')} />
           </h3>
           <p className="bench-text">{t('FPS, TPS, memoria y CPU, para comparar perfiles, Javas o equipos.')}</p>
           <Field label={t('Prueba')}>
@@ -178,16 +178,16 @@ export default function BenchTab({ instance, lab }) {
           {scenario === 'standard' ? (
             <>
               <p className="bench-text">
-                {t('Un mundo de prueba, siempre igual: la cámara vuela 60 s por la misma ruta y luego se borra.')}{' '}
-                <Help text={t('Misma semilla, de día y sin lluvia. La cámara vuela hacia el este en modo espectador generando terreno nuevo, y un corral con 150 animales da al servidor el mismo trabajo. Calienta 10 s y mide 60 s. Los mods que cambian la generación del mundo cambian también el terreno.')} />
+                {t('La cámara vuela 60 s por un mundo de prueba, siempre igual, que luego se borra.')}{' '}
+                <Help text={t('Misma semilla, de día, sin lluvia y con 150 animales. Calienta 10 s y mide 60 s generando terreno nuevo.')} />
               </p>
               <p className="bench-note">{t('No toques el mouse ni el teclado ni cambies de ventana.')}</p>
               <Checkbox checked={repeat} onChange={setRepeat} label={t('Repetir 3 veces y dar la media (unos 5 minutos)')} />
             </>
           ) : (
             <>
-              <p className="bench-note">{t('Mide lo que hagas tú en el juego. Solo sirve para comparar si haces siempre lo mismo.')}</p>
-              <Field label={t('Empezar')} hint={t('Automático: empieza al entrar en un mundo de un jugador y para si sales. Manual: tú decides cuándo; sirve también en servidores (solo FPS).')}>
+              <p className="bench-note">{t('Mide mientras juegas. Para comparar, haz siempre lo mismo.')}</p>
+              <Field label={t('Empezar')} hint={t('En servidores usa "Cuando yo diga": ahí solo se miden los FPS.')}>
                 <Pills
                   value={mode}
                   onChange={setMode}
@@ -197,7 +197,7 @@ export default function BenchTab({ instance, lab }) {
                   ]}
                 />
               </Field>
-              <Field label={t('Calentamiento')} hint={t('Segundos sin medir antes de empezar: el mundo termina de cargar y Java de optimizar.')}>
+              <Field label={t('Calentamiento')} hint={t('Tiempo para que el mundo termine de cargar antes de medir.')}>
                 <Pills value={warmup} onChange={setWarmup} options={[0, 10, 30].map((v) => ({ value: v, label: `${v} s` }))} />
               </Field>
               <Field label={t('Duración')}>
@@ -206,9 +206,9 @@ export default function BenchTab({ instance, lab }) {
             </>
           )}
           <p className="bench-note">
-            {t('Mientras mide, el juego va sin límite de FPS; luego todo vuelve como estaba.')} <Help text={t('Sin VSync ni límite de FPS, y con los mods que bajan los FPS en segundo plano (Dynamic FPS, FPS Reducer) en pausa.')} />
+            {t('Mide sin límite de FPS y luego deja todo como estaba.')} <Help text={t('Sin VSync, y con Dynamic FPS y FPS Reducer en pausa.')} />
           </p>
-          <Field label={t('Nombre')} hint={t('Para reconocerla al comparar, por ejemplo «GraalVM 25» o «sin Sodium».')}>
+          <Field label={t('Nombre')} hint={t('Para reconocerla, por ejemplo «sin Sodium».')}>
             <Input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder={t('Opcional')} />
           </Field>
           <div className="bench-actions">
@@ -242,7 +242,7 @@ export default function BenchTab({ instance, lab }) {
         {results === null ? (
           <Spinner />
         ) : !shown.length ? (
-          <Empty icon="zap" title={t('Sin mediciones')} text={t('Las mediciones de rendimiento aparecen aquí.')} />
+          <Empty icon="zap" title={t('Sin mediciones')} />
         ) : (
           <table className="bench-table">
             <thead>
@@ -294,8 +294,8 @@ function RunPanel({ status }) {
         {s.repeat ? <span className="bench-tag">{t('Prueba {i} de {n}', { i: s.repeat.index, n: s.repeat.total })}</span> : null}
       </h3>
       <p className="bench-text">{phase}</p>
-      {s.note === 'no-game' ? <p className="bench-note bench-warn">{t('El medidor arrancó pero no encuentra el juego. Si Minecraft ya está abierto, el medidor no sabe leer esta versión: cancela la prueba.')}</p> : null}
-      {s.note === 'no-agent' ? <p className="bench-note bench-warn">{t('El medidor todavía no arrancó. Necesita Java 9 o más nuevo: si este perfil usa Java 8, elige otra Java en sus ajustes.')}</p> : null}
+      {s.note === 'no-game' ? <p className="bench-note bench-warn">{t('El medidor no encuentra el juego. Si Minecraft ya abrió, esta versión no se puede medir: cancela la prueba.')}</p> : null}
+      {s.note === 'no-agent' ? <p className="bench-note bench-warn">{t('El medidor no arranca. Necesita Java 9 o más nueva: si este perfil usa Java 8, elige otra.')}</p> : null}
       <Progress value={value} indeterminate={!['warmup', 'measuring'].includes(s.phase)} />
       <div className="bench-live">
         <Stat label="FPS" value={s.fps === null || s.fps === undefined || s.fps < 0 ? '—' : s.fps} />
@@ -549,7 +549,7 @@ function Compare({ runs, onClear }) {
           {t('Quitar selección')}
         </Button>
       </div>
-      {scenarios.size > 1 ? <p className="bench-note bench-warn">{t('Estas mediciones se hicieron con pruebas distintas: sus números no son comparables.')}</p> : scenarios.has('free') ? <p className="bench-note">{t('Mediciones libres: solo son comparables si hiciste lo mismo en cada una.')}</p> : null}
+      {scenarios.size > 1 ? <p className="bench-note bench-warn">{t('Son pruebas distintas: sus números no se pueden comparar.')}</p> : scenarios.has('free') ? <p className="bench-note">{t('Pruebas libres: compáralas solo si hiciste lo mismo en todas.')}</p> : null}
       {full.some(Boolean) ? <Chart runs={full} /> : null}
       <table className="bench-table bench-compare">
         <thead>

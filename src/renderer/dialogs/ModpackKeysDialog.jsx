@@ -26,9 +26,9 @@ export default function ModpackKeysDialog({ name, onResolve }) {
       }
     >
       <div className="stack">
-        <p>{t('Este modpack trae sus propias teclas, elegidas por su autor para que sus mods no choquen entre sí.')}</p>
-        <p>{t('Mis teclas: se usan las que cambiaste en Ajustes → Minecraft → Teclas, y las demás quedan como las dejó el autor.')}</p>
-        <p className="muted">{t('Puedes cambiarlo después con "Aplicar las teclas a todos los perfiles", en Ajustes → Minecraft → Teclas.')}</p>
+        <p>{t('Este modpack trae sus propias teclas, para que sus mods no choquen.')}</p>
+        <p>{t('Mis teclas: las que cambiaste en Ajustes, y el resto como las dejó el autor.')}</p>
+        <p className="muted">{t('Puedes cambiarlo en Ajustes → Minecraft → Teclas.')}</p>
       </div>
     </Modal>
   );

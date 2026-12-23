@@ -85,7 +85,7 @@ function MicrosoftAppSection() {
   return (
     <Section
       title={t('Inicio de sesión de Microsoft')}
-      desc={t('El inicio de sesión usa una aplicación de Microsoft propia, aprobada por Mojang. Si registraste una tuya y Mojang la aprobó, pega aquí su ID (la guía explica los pasos). Vacío: se usa la incluida.')}
+      desc={t('Solo si registraste tu propia aplicación en Microsoft y Mojang la aprobó. Vacío: se usa la de Havi Hub.')}
     >
       <div className="row">
         <Input className="grow" value={value} onChange={setValue} maxLength={36} placeholder="00000000-0000-0000-0000-000000000000" />
@@ -149,7 +149,7 @@ function LicensesDialog({ onResolve }) {
       <div className="stack">
         <div className="own-license">
           <strong>Havi Hub © 2026 Havikun</strong>
-          <p>{t('Havi Hub es software libre: puedes usarlo, estudiarlo, compartirlo y modificarlo según la Licencia Pública General de GNU, versión 3 (GPL-3.0). Se entrega sin ninguna garantía; los detalles están en la licencia.')}</p>
+          <p>{t('Havi Hub es software libre: puedes usarlo, compartirlo y modificarlo según la licencia GNU GPL 3.0. Viene sin ninguna garantía.')}</p>
           <div>
             <Button variant="secondary" size="sm" icon="file" onClick={() => show('havi')}>
               {shown && shown.which === 'havi' ? t('Ocultar la licencia') : t('Ver la licencia de Havi Hub')}
@@ -157,7 +157,7 @@ function LicensesDialog({ onResolve }) {
           </div>
           {shown && shown.which === 'havi' ? <pre className="license-texts">{shown.text}</pre> : null}
         </div>
-        <p className="muted">{t('Hecho con estos programas de código abierto. Sus licencias piden nombrar a sus autores, así que aquí están.')}</p>
+        <p className="muted">{t('Hecho con estos programas de código abierto.')}</p>
         <div className="licenses">
           {rows.map(([name, license, version]) => (
             <div key={name} className="license-row">
@@ -183,7 +183,7 @@ function LicensesDialog({ onResolve }) {
           {'. '}
           {t('Havi Hub no es Prism Launcher ni está respaldado por ese proyecto.')}
         </p>
-        <p className="muted">{t('Los logos de CurseForge, Modrinth y de las redes sociales son marcas de sus dueños. Minecraft es una marca de Mojang AB. Havi Hub no está afiliado a ninguno de ellos.')}</p>
+        <p className="muted">{t('Los logos de CurseForge, Modrinth y las redes son marcas de sus dueños. Minecraft es una marca de Mojang AB. Havi Hub no está afiliado a ninguno.')}</p>
         <p className="muted">{t('NO ES UN PRODUCTO OFICIAL DE MINECRAFT. NO ESTÁ APROBADO POR MOJANG NI MICROSOFT, NI ASOCIADO CON ELLOS.')}</p>
       </div>
     </Modal>
@@ -207,7 +207,7 @@ function EnvOverrides() {
   if (!list || !list.length) return null;
   return (
     <div className="env-overrides">
-      <p className="muted">{t('Estos perfiles usan variables propias, así que las de arriba no se les aplican:')}</p>
+      <p className="muted">{t('Estos perfiles usan sus propias variables, no las de arriba:')}</p>
       {list.map((p) => (
         <div key={p.id} className="env-override">
           <Icon name="cube" size={18} />
@@ -314,9 +314,9 @@ function LaunchBehavior({ config, cset, canMinimize = true }) {
   const mode = config.closeOnLaunch ? 'close' : config.trayOnLaunch ? 'tray' : config.minimizeOnLaunch ? 'minimize' : 'none';
   const hint =
     mode === 'tray'
-      ? t('Se esconde junto al reloj de Windows, fuera de Alt+Tab y de la barra de tareas. Vuelve solo al cerrar el juego, o con un clic en su ícono.')
+      ? t('Se esconde junto al reloj y vuelve al cerrar el juego, o con un clic en su ícono.')
       : mode === 'minimize' && !canMinimize
-        ? t('Este escritorio no minimiza ventanas, así que sigue abierto. Para quitarlo de la vista, elige esconderlo en la bandeja.')
+        ? t('Tu escritorio no minimiza ventanas: para quitarlo de la vista, escóndelo en la bandeja.')
         : undefined;
   return (
     <Field label={t('Havi Hub')} hint={hint}>
@@ -415,7 +415,7 @@ export default function Settings() {
           {section === 'addons' ? (
             <>
               <h1>{t('Addons')}</h1>
-              <Section title={t('Dónde buscar')} desc={t('Fuente por defecto para Descubrir y Explorar.')}>
+              <Section title={t('Dónde buscar')}>
                 <Pills
                   value={config.discoverSource}
                   onChange={(v) => cset({ discoverSource: v })}
@@ -430,8 +430,8 @@ export default function Settings() {
                 title={t('API key de CurseForge')}
                 desc={
                   appState.cfBuiltin
-                    ? t('Ya viene con una API key de CurseForge. Si tienes una tuya, pégala aquí y se usará en su lugar.')
-                    : t('CurseForge exige una API key propia para que otras apps puedan buscar y descargar. Es gratis: entra a console.curseforge.com con tu cuenta, crea una organización y genera una key. Pégala aquí.')
+                    ? t('Ya trae una key de CurseForge. Si pegas la tuya, se usa esa.')
+                    : t('CurseForge pide una API key para buscar y descargar. Es gratis: créala en console.curseforge.com y pégala aquí.')
                 }
               >
                 <ApiKeyInput value={config.curseforgeApiKey} onSave={(v) => cset({ curseforgeApiKey: v.trim() })} />
@@ -446,11 +446,11 @@ export default function Settings() {
                     </span>
                   ) : (
                     <span className="warn-text">
-                      <Icon name="alert" size={18} /> {config.curseforgeMirror !== false ? t('Sin key: CurseForge se busca a través del mirror, pero sus archivos no se pueden descargar') : t('Sin key: solo se usará Modrinth')}
+                      <Icon name="alert" size={18} /> {config.curseforgeMirror !== false ? t('Sin key: puedes buscar en CurseForge, pero no descargar') : t('Sin key: solo se usará Modrinth')}
                     </span>
                   )}
                 </div>
-                <Field label={t('Sin key, usar un mirror de CurseForge')} hint={t('Para buscar y ver lo de CurseForge sin key, Havi Hub pregunta a MCIM (mod.mcimirror.top), un mirror de la comunidad que no es de CurseForge. Con una key no se usa.')}>
+                <Field label={t('Sin key, usar un mirror de CurseForge')} hint={t('Sin key, busca en CurseForge a través de MCIM (mod.mcimirror.top), un mirror de la comunidad que no es de CurseForge.')}>
                   <Toggle checked={config.curseforgeMirror !== false} onChange={(v) => cset({ curseforgeMirror: v })} />
                 </Field>
               </Section>
@@ -498,7 +498,7 @@ export default function Settings() {
           {section === 'privacy' ? (
             <>
               <h1>{t('Privacidad')}</h1>
-              <Section desc={t('Havi Hub no envía estadísticas ni datos de uso, y no tiene servidores propios: tus cuentas, perfiles y ajustes quedan en tu PC. Se conecta solo a: Microsoft y Mojang (cuentas, skins y archivos del juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (versiones del motor y, una vez al día, la lista de avisos sobre mods), los servidores de Minecraft que agregas o abres, y las redes de Havikun que se muestran en Inicio.')}>
+              <Section desc={t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (el motor y, una vez al día, los avisos sobre mods), los servidores que agregas y las redes de Havikun en Inicio.')}>
                 <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
                   {t('Ver la política de privacidad')}
                 </button>
@@ -506,16 +506,15 @@ export default function Settings() {
               {/* Havikun's channels: loading them is on by default; turned off, they
                   stay on the Home page and load only when one is opened. Hidden, they
                   leave the Home page, and nothing connects to them */}
-              <Section title={t('Redes de Havikun en Inicio')} desc={t('Apenas abres Havi Hub, muestran los últimos videos de Havikun en YouTube, si está en vivo en Twitch y sus links de Linktree. Es una forma de apoyarlo sin pagar nada.')}>
-                <Field label={t('Ocultarlas de Inicio')} hint={t('No se muestran más, ni se conectan a nada, hasta que lo desactives. También se oculta la tarjeta para apoyar en Ko-fi, que sigue en Ayuda.')}>
+              <Section title={t('Redes de Havikun en Inicio')} desc={t('En Inicio ves los últimos videos de Havikun, si está en vivo y sus links. Así lo apoyas gratis.')}>
+                <Field label={t('Ocultarlas de Inicio')} hint={t('No se muestran ni se conectan a nada. El botón de Ko-fi sigue en Ayuda.')}>
                   <Toggle checked={Boolean(config.privacy.socialHidden)} onChange={(v) => cset({ privacy: { socialHidden: v } })} />
                 </Field>
                 {config.privacy.socialHidden ? null : (
                   <>
-                    <Field label={t('Cargarlas automáticamente')} hint={t('Para mostrarlas se conecta a YouTube, Twitch y Linktree (y a X, Instagram y TikTok cuando abres esas), que reciben tu dirección IP como cualquier página que visitas.')}>
+                    <Field label={t('Cargarlas automáticamente')} hint={t('Se conecta a YouTube, Twitch y Linktree (y a X, Instagram y TikTok si las abres), que ven tu IP como cualquier página web.')}>
                       <Toggle checked={config.privacy.socialAutoload !== false} onChange={(v) => cset({ privacy: { socialAutoload: v, socialAsked: true } })} />
                     </Field>
-                    <p className="muted small">{t('Si lo desactivas, solo dejan de cargarse solas: siguen en Inicio y se cargan cuando abres una.')}</p>
                   </>
                 )}
               </Section>
@@ -523,20 +522,20 @@ export default function Settings() {
               {/* what mods do, in every profile (activity.js): each profile can
                   still turn it off in its Seguridad tab */}
               <Section title={t('Vigilar lo que hacen los mods')} desc={ACTIVITY_TEXT()}>
-                <Field label={t('En todos los perfiles')} hint={`${t('Cada perfil puede apagarlo en su pestaña Seguridad.')} ${ACTIVITY_NEEDS()}`}>
+                <Field label={t('En todos los perfiles')} hint={`${t('Cada perfil puede apagarlo en Avanzado → Seguridad.')} ${ACTIVITY_NEEDS()}`}>
                   <Toggle checked={Boolean(config.privacy.activityAll)} onChange={(v) => cset({ privacy: { activityAll: v, activityAsked: true } })} />
                 </Field>
               </Section>
               {/* the accounts' sessions, encrypted while no game is open (prism/accountvault.js) */}
-              <Section title={t('Cuentas')} desc={t('Tus sesiones quedan cifradas mientras no juegas: una copia de la carpeta o un respaldo no las lleva.')}>
-                <Field label={t('Cifrar las sesiones')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Este equipo no tiene un llavero del sistema (en Linux, GNOME Keyring o KWallet): se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('Solo en la carpeta de datos propia: la que usas ahora puede ser de otro launcher, que las lee sin cifrar.') : t('Al jugar se descifran y al cerrar el juego se vuelven a cifrar.')}>
+              <Section title={t('Cuentas')} desc={t('Tus sesiones quedan cifradas mientras no juegas. Si alguien copia la carpeta, no le sirven.')}>
+                <Field label={t('Cifrar las sesiones')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Tu PC no tiene un llavero del sistema (GNOME Keyring o KWallet), así que se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('No se puede en la carpeta que usas ahora: puede ser de otro launcher, que las lee sin cifrar.') : undefined}>
                   <Toggle checked={config.privacy.sealAccounts !== false} onChange={(v) => cset({ privacy: { sealAccounts: v } })} />
                 </Field>
               </Section>
               <ModReviewSection />
               <DiscordSection app={app} config={config} cset={cset} />
               <Section title={t('Modo streamer')}>
-                <Field label={t('Ocultar las direcciones IP de los servidores')} hint={t('En el menú Jugar se muestra 2*.***.**.151 en vez de la IP completa')}>
+                <Field label={t('Ocultar las direcciones IP de los servidores')} hint={t('En el menú Jugar verás 2*.***.**.151 en vez de la IP')}>
                   <Toggle checked={config.privacy.maskServerIps !== false} onChange={(v) => cset({ privacy: { maskServerIps: v } })} />
                 </Field>
                 <Field label={t('Ocultar el nombre de la cuenta')}>
@@ -551,7 +550,6 @@ export default function Settings() {
                   <Toggle checked={pbool('ShowGameTime', true)} onChange={(v) => pset('ShowGameTime', v)} />
                 </Field>
               </Section>
-              <Section title={t('Servicio para subir logs')} desc={t('Los logs se suben a mclo.gs. Solo se sube cuando presionas el botón.')} />
             </>
           ) : null}
 
@@ -560,8 +558,8 @@ export default function Settings() {
           {section === 'minecraft' ? (
             <>
               <h1>Minecraft</h1>
-              <Section title={t('Ajustes del juego por defecto')} desc={t('Se aplican a tus perfiles al jugar. Lo que cambies dentro del juego se mantiene mientras no cambies ese ajuste aquí.')}>
-                <Field label={t('Personalizar los ajustes del juego')} hint={t('Si está desactivado, no se tocan los ajustes del juego')}>
+              <Section title={t('Ajustes del juego por defecto')} desc={t('Van a todos tus perfiles al jugar. Lo que cambies dentro del juego se respeta.')}>
+                <Field label={t('Personalizar los ajustes del juego')}>
                   <Toggle checked={igd.enabled} onChange={(v) => setIgd({ enabled: v })} />
                 </Field>
                 <div className={igd.enabled ? '' : 'disabled-block'}>
@@ -569,7 +567,7 @@ export default function Settings() {
                   <Field label={t('Pantalla completa')}>
                     <Toggle checked={igd.fullscreen || igd.forceFullscreen} disabled={igd.forceFullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
                   </Field>
-                  <Field label={t('Siempre en pantalla completa')} hint={t('Cada vez que inicias un juego, aunque la hayas quitado dentro del juego. Útil en Wayland y escritorios en mosaico (Hyprland, Sway…), que si no le dan a la ventana solo una parte de la pantalla.')}>
+                  <Field label={t('Siempre en pantalla completa')} hint={t('El juego siempre abre en pantalla completa. Útil en Hyprland, Sway y otros escritorios en mosaico.')}>
                     <Toggle checked={Boolean(igd.forceFullscreen)} onChange={(v) => setIgd(v ? { forceFullscreen: true, fullscreen: true } : { forceFullscreen: false })} />
                   </Field>
                   <Field label={t('Movimiento de cámara al caminar')}>
@@ -623,14 +621,14 @@ export default function Settings() {
                     </Field>
                   ))}
                   <h4 className="set-sub">{t('Teclas')}</h4>
-                  <p className="muted small keys-intro">{t('Haz clic en una tecla y presiona la nueva (también sirven los botones del mouse; Esc la deja sin asignar). Solo se guardan las que cambies; las demás quedan como en Minecraft.')}</p>
+                  <p className="muted small keys-intro">{t('Haz clic en una tecla y presiona la nueva, o un botón del mouse. Esc la deja sin asignar.')}</p>
                   <KeyBindings keys={igd.keys || {}} onSet={(id, v) => setIgd({ keys: { [id]: v } })} />
                   <div className="row keys-apply">
                     <Button
                       variant="secondary"
                       icon="update"
                       onClick={async () => {
-                        const ok = await app.confirm({ title: t('Aplicar las teclas a todos los perfiles'), message: t('Se cambiarán las teclas que personalizaste en el options.txt de todos tus perfiles (el resto de sus ajustes no se toca). Cierra el juego antes.'), confirmLabel: t('Aplicar') });
+                        const ok = await app.confirm({ title: t('Aplicar las teclas a todos los perfiles'), message: t('Tus teclas personalizadas pasan a todos tus perfiles. Cierra el juego antes.'), confirmLabel: t('Aplicar') });
                         if (!ok) return;
                         try {
                           const r = await call('instances.applyKeys');
@@ -675,7 +673,7 @@ export default function Settings() {
                 </div>
               </Section>
               <Section title={t('Consola del juego')}>
-                <Field label={t('Abrir la consola al iniciar el juego')} hint={t('Ventana del motor con el log en vivo, para ver errores mientras juegas')}>
+                <Field label={t('Abrir la consola al iniciar el juego')}>
                   <Toggle checked={pbool('ShowConsole')} onChange={(v) => pset('ShowConsole', v)} />
                 </Field>
                 <Field label={t('Cerrar la consola al terminar de jugar')}>
@@ -688,7 +686,7 @@ export default function Settings() {
           {section === 'java' ? (
             <>
               <h1>{t('Java y memoria')}</h1>
-              <Section title={t('Memoria asignada')} desc={t('Memoria por defecto para todos los perfiles (cada perfil puede cambiarla en Opciones del perfil).')}>
+              <Section title={t('Memoria asignada')} desc={t('Para todos los perfiles. Cada uno puede tener la suya en sus opciones.')}>
                 <MemoryFields
                   max={Number(pget('MaxMemAlloc', 4096))}
                   min={Number(pget('MinMemAlloc', 512))}
@@ -698,7 +696,7 @@ export default function Settings() {
                 />
                 {Number(pget('MaxMemAlloc', 4096)) > maxMem * 0.75 ? (
                   <p className="warn-text">
-                    <Icon name="alert" size={16} /> {t('Asignar casi toda la RAM del equipo puede hacer que Windows y el juego vayan lentos.')}
+                    <Icon name="alert" size={16} /> {t('Es casi toda la RAM de tu PC: el juego y el sistema pueden ir lentos.')}
                   </p>
                 ) : null}
                 <Field label={t('Avisar si la memoria es muy baja')}>
@@ -706,13 +704,13 @@ export default function Settings() {
                 </Field>
               </Section>
               <Section title={t('Versiones de Java')}>
-                <Field label={t('Cambiar de Java automáticamente según la versión de Minecraft')} hint={t('Recomendado: cada versión del juego necesita una versión distinta de Java')}>
+                <Field label={t('Cambiar de Java automáticamente según la versión de Minecraft')} hint={t('Recomendado')}>
                   <Toggle checked={pbool('AutomaticJavaSwitch', true)} onChange={(v) => pset('AutomaticJavaSwitch', v)} />
                 </Field>
-                <Field label={t('Descargar Java automáticamente si falta')} hint={t('Eclipse Temurin (Adoptium), la versión que necesita cada perfil: 8, 17 o 21')}>
+                <Field label={t('Descargar Java automáticamente si falta')} hint={t('Eclipse Temurin (Adoptium), la versión que necesite cada perfil')}>
                   <Toggle checked={config.autoJava !== false && pbool('AutomaticJavaDownload', true)} onChange={(v) => (cset({ autoJava: v }), pset('AutomaticJavaDownload', v))} />
                 </Field>
-                <Field label={t('Ignorar comprobación de compatibilidad de Java')}>
+                <Field label={t('Usar Java aunque no sea compatible')}>
                   <Toggle checked={pbool('IgnoreJavaCompatibility')} onChange={(v) => pset('IgnoreJavaCompatibility', v)} />
                 </Field>
                 <span className="label">{t('Java por defecto')}</span>
@@ -732,7 +730,7 @@ export default function Settings() {
                 </div>
                 {javas ? (
                   <div className="java-list">
-                    {javas.length === 0 ? <p className="muted">{t('No se encontraron instalaciones de Java. Se pueden descargar automáticamente.')}</p> : null}
+                    {javas.length === 0 ? <p className="muted">{t('No tienes Java instalada. Se puede descargar sola.')}</p> : null}
                     {javas.map((j) => (
                       <button key={j.path} className={`java-item ${pget('JavaPath') === j.path ? 'active' : ''}`} onClick={() => pset('JavaPath', j.path)}>
                         <span className="java-major">Java {j.major || '?'}</span>
@@ -758,7 +756,7 @@ export default function Settings() {
                 <span className="label">{t('Después de cerrar')}</span>
                 <CommitInput mono value={pget('PostExitCommand')} onCommit={(v) => pset('PostExitCommand', v)} />
               </Section>
-              <Section title={t('Variables de entorno')} desc={t('Se pasan al juego en todos los perfiles. Cada perfil puede tener las suyas en sus opciones.')}>
+              <Section title={t('Variables de entorno')} desc={t('Van a todos los perfiles. Cada uno puede tener las suyas en sus opciones.')}>
                 <EnvVarsEditor lazy value={pget('Env', '{}')} onChange={(text) => pset('Env', text)} />
                 <EnvOverrides />
               </Section>
@@ -773,7 +771,7 @@ export default function Settings() {
                 <LibraryPath label={t('Ruta de OpenAL')} value={pget('CustomOpenALPath', '')} disabled={!pbool('UseNativeOpenAL')} onChange={(v) => pset('CustomOpenALPath', v)} />
               </Section>
               <Section title={t('Versiones antiguas')}>
-                <Field label={t('Arreglos para versiones antiguas (skins y sonidos en versiones viejas)')}>
+                <Field label={t('Arreglar skins y sonidos')}>
                   <Toggle checked={pbool('OnlineFixes')} onChange={(v) => pset('OnlineFixes', v)} />
                 </Field>
               </Section>
@@ -815,7 +813,7 @@ function SharedGameSettings({ app, config, cset }) {
   }, [sgs.enabled]);
   const set = (patch) => cset({ sharedGameSettings: patch });
   return (
-    <Section title={t('Mismos ajustes en todos los perfiles')} desc={t('Lo que cambies dentro del juego en un perfil (video, controles, sonido, chat…) pasa a los demás la próxima vez que los abras. Cada perfil guarda una copia de los ajustes que tenía, para volver a ellos.')}>
+    <Section title={t('Mismos ajustes en todos los perfiles')} desc={t('Lo que cambies en el juego (video, controles, sonido…) pasa a todos tus perfiles.')}>
       <Field label={t('Llevar los ajustes del juego a todos los perfiles')}>
         <Toggle checked={Boolean(sgs.enabled)} onChange={(v) => set({ enabled: v })} />
       </Field>
@@ -828,10 +826,10 @@ function SharedGameSettings({ app, config, cset }) {
         </Field>
         {sgs.enabled && sum ? (
           <p className="muted shared-sum">
-            {sum.profiles > 1 ? t('Compartiendo entre {n} perfiles: {o} ajustes y {s} servidores.', { n: sum.profiles, o: sum.options, s: sum.servers }) : sum.profiles ? t('Listo en un perfil: {o} ajustes y {s} servidores. Pasan a los demás cuando los abras.', { o: sum.options, s: sum.servers }) : t('Empieza la próxima vez que juegues.')}
+            {sum.profiles > 1 ? t('{n} perfiles comparten {o} ajustes y {s} servidores.', { n: sum.profiles, o: sum.options, s: sum.servers }) : sum.profiles ? t('Listo: {o} ajustes y {s} servidores. Pasan a tus otros perfiles al abrirlos.', { o: sum.options, s: sum.servers }) : t('Empieza la próxima vez que juegues.')}
           </p>
         ) : null}
-        <p className="muted">{t('Si un perfil necesita los suyos, cámbialo en Opciones del perfil → Opciones del juego.')}</p>
+        <p className="muted">{t('Un perfil puede usar los suyos en Opciones del perfil → Opciones del juego.')}</p>
       </div>
     </Section>
   );
@@ -900,7 +898,7 @@ function EngineStatus({ app }) {
   else if (st.installing) line = t('Descargando el motor de juego {v}…', { v: st.installingVersion || st.latest || '' });
   else if (st.pending) line = t('El motor {v} se activará cuando cierres el juego', { v: st.pending });
   else if (st.version) line = st.latest && st.latest !== st.version ? t('Motor {v} (hay una versión nueva: {n})', { v: st.version, n: st.latest }) : t('Motor {v} · al día', { v: st.version });
-  else line = st.supported === false ? t('Este sistema no tiene un motor descargable; elige uno en Avanzado.') : t('Se descargará la primera vez que juegues.');
+  else line = st.supported === false ? t('No hay un motor descargable para tu sistema: elige uno en Avanzado.') : t('Se descargará la primera vez que juegues.');
   return (
     <>
       <div className="engine-card">
@@ -909,8 +907,7 @@ function EngineStatus({ app }) {
           <strong>{t('Motor de juego')}</strong>
           <span>{line}</span>
           <small>
-            {st.lastCheck ? t('Última revisión: {when}', { when: timeAgo(st.lastCheck) }) : auto ? t('Al abrirse, revisa si hay una versión nueva.') : t('No busca versiones nuevas por su cuenta.')}
-            {st.error ? ` · ${t(st.error)}` : ''}
+            {[st.lastCheck ? t('Última revisión: {when}', { when: timeAgo(st.lastCheck) }) : '', st.error ? t(st.error) : ''].filter(Boolean).join(' · ')}
           </small>
           {st.installing ? <Progress value={st.progress} indeterminate={!st.progress} className="engine-progress" /> : null}
         </div>
@@ -927,7 +924,7 @@ function EngineStatus({ app }) {
       </div>
       {!st.custom && st.supported !== false ? (
         <>
-          <Field label={t('Actualizar el motor automáticamente')} hint={t('Al abrir Havi Hub y cada 6 horas. Si lo desactivas, no se conecta para buscar versiones: las buscas tú, y juegas con el motor que ya tienes aunque no haya internet.')}>
+          <Field label={t('Actualizar el motor automáticamente')} hint={t('Al abrir Havi Hub y cada 6 horas. Apagado, lo actualizas tú.')}>
             <Toggle checked={auto} onChange={(v) => call('engine.setAutoUpdate', v).catch(app.showError)} />
           </Field>
           <EngineVersion st={st} working={working} onUse={use} />
@@ -953,7 +950,7 @@ function EngineVersion({ st, working, onUse }) {
   const options = ((list && list.items) || []).map((v) => ({ value: v.version, label: [v.version, v.date ? formatDate(v.date) : '', v.version === current ? t('en uso') : v.installed ? t('en este equipo') : ''].filter(Boolean).join(' · ') }));
   return (
     <>
-      <Field label={t('Versión del motor')} hint={t('Puedes volver a una versión anterior de Prism Launcher. Al elegir una, se desactivan las actualizaciones automáticas para que se quede. La que usabas antes se guarda y no necesita internet.')}>
+      <Field label={t('Versión del motor')} hint={t('Al elegir una versión, se apagan las actualizaciones automáticas para que se quede.')}>
         {list ? (
           <div className="row engine-version">
             <Select value={picked || current} options={options} onChange={setPicked} disabled={working} />
@@ -967,7 +964,7 @@ function EngineVersion({ st, working, onUse }) {
           </Button>
         )}
       </Field>
-      {list && list.error ? <p className="muted small">{t('{error} Solo se muestran las versiones que ya están en este equipo.', { error: t(list.error) })}</p> : null}
+      {list && list.error ? <p className="muted small">{t('{error} Solo ves las versiones que ya tienes descargadas.', { error: t(list.error) })}</p> : null}
     </>
   );
 }
@@ -985,7 +982,7 @@ function SyncSummary({ app }) {
             <div className={`sync-summary-row ${share.missing ? 'warn' : ''}`}>
               <Icon name={share.missing ? 'alert' : 'link'} size={18} />
               <strong>{t('Todos los perfiles')}</strong>
-              <span className="muted">{share.missing ? t('No se encuentra la carpeta de Prism Launcher ({dir}); mientras tanto se usa la propia.', { dir: share.prismDir }) : 'Prism Launcher'}</span>
+              <span className="muted">{share.missing ? t('No encuentro la carpeta de Prism Launcher ({dir}). Por ahora se usa la de Havi Hub.', { dir: share.prismDir }) : 'Prism Launcher'}</span>
             </div>
           ) : null}
           {groups.map((g) => (
@@ -1026,15 +1023,15 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
           </Button>
         </div>
       </Section>
-      <Section title={t('Sincronizar perfiles')} desc={t('Usa los mismos perfiles en Havi Hub, Prism Launcher, CurseForge y la app de Modrinth: los mundos, mods y ajustes son los mismos donde juegues. Cada launcher conserva sus cuentas y su configuración.')}>
+      <Section title={t('Sincronizar perfiles')} desc={t('Los mismos mundos, mods y ajustes en Havi Hub, Prism Launcher, CurseForge y Modrinth. Cada launcher conserva sus cuentas.')}>
         <SyncSummary app={app} />
       </Section>
       <Section title={t('Comportamiento')}>
         <h4 className="set-sub">{t('Al cerrar la ventana')}</h4>
-        <Field label={t('Al cerrar con la X, dejar Havi Hub en la bandeja')} hint={t('La ventana se esconde junto al reloj de Windows y sigue abierta. Para salir del todo: clic derecho en su ícono → Salir de Havi Hub.')}>
+        <Field label={t('Al cerrar con la X, dejar Havi Hub en la bandeja')} hint={t('Queda abierto junto al reloj. Para salir del todo: clic derecho en su ícono → Salir de Havi Hub.')}>
           <Toggle checked={config.closeToTray === true} onChange={(v) => cset({ closeToTray: v })} />
         </Field>
-        <Field label={t('Liberar memoria mientras está en la bandeja')} hint={t('Tras un minuto en la bandeja, la ventana se libera y su memoria queda para el juego. Al volver abre en la misma página; las descargas y el juego siguen igual.')}>
+        <Field label={t('Liberar memoria mientras está en la bandeja')} hint={t('Tras un minuto en la bandeja, libera su memoria para el juego. Las descargas siguen.')}>
           <Toggle checked={config.sleepInTray !== false} onChange={(v) => cset({ sleepInTray: v })} />
         </Field>
         <h4 className="set-sub">{t('Al iniciar el juego')}</h4>
@@ -1066,7 +1063,7 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
       <h1>{t('Descargas')}</h1>
       <DownloadsSection config={config} cset={cset} />
       <Section title={t('Al instalar y actualizar')}>
-        <Field label={t('Versión preferida')} hint={t('Qué tipo de versiones instalar y sugerir como actualización')}>
+        <Field label={t('Versión preferida')}>
           <Select
             value={config.preferredRelease}
             onChange={(v) => cset({ preferredRelease: v })}
@@ -1086,21 +1083,21 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
         <Field label={t('Buscar actualizaciones al abrir un perfil')}>
           <Toggle checked={config.checkUpdatesOnOpen} onChange={(v) => cset({ checkUpdatesOnOpen: v })} />
         </Field>
-        <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Al actualizar un mod, paquete o shader se abre una ventana con la versión nueva y sus cambios. Desactivado, se actualiza directo.')}>
+        <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Al actualizar, primero ves la versión nueva y sus cambios. Apagado, se actualiza directo.')}>
           <Toggle checked={config.reviewUpdates !== false} onChange={(v) => cset({ reviewUpdates: v })} />
         </Field>
-        <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Comprime saves/ y guarda las 3 últimas copias en la carpeta backups del perfil.')}>
+        <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Guarda las 3 últimas copias de tus mundos en la carpeta backups del perfil.')}>
           <Toggle checked={Boolean(config.backupWorldsBeforeUpdate)} onChange={(v) => cset({ backupWorldsBeforeUpdate: v })} />
         </Field>
       </Section>
-      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Algunos autores no permiten que otros launchers bajen sus mods: se buscan en Modrinth o se bajan desde el navegador.')}>
+      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Algunos mods solo se pueden bajar desde su página. Se buscan en Modrinth o se abre tu navegador.')}>
         <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
           <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
         </Field>
         <Field label={t('Mover mods descargados manualmente desde la carpeta Descargas')}>
           <Toggle checked={pbool('MoveModsFromDownloadsDir')} onChange={(v) => pset('MoveModsFromDownloadsDir', v)} />
         </Field>
-        <Field label={t('Carpeta de descargas (mods bloqueados)')} hint={t('Donde tu navegador guarda los archivos. Vacía, se usa la carpeta Descargas de tu usuario.')}>
+        <Field label={t('Carpeta de descargas (mods bloqueados)')} hint={t('Donde tu navegador guarda los archivos. Vacía: tu carpeta Descargas.')}>
           <CommitInput value={pget('DownloadsDir', '')} onCommit={(v) => pset('DownloadsDir', v)} />
         </Field>
       </Section>
@@ -1122,7 +1119,7 @@ function DownloadsSection({ config, cset }) {
   };
   const is = (c, w, s) => saved.concurrent === c && saved.writes === w && saved.stallSeconds === s;
   return (
-    <Section title={t('Velocidad')} desc={t('Si tu conexión es lenta o se corta seguido, baja las descargas simultáneas: cada archivo llega antes y fallan menos.')}>
+    <Section title={t('Velocidad')}>
       <div className="row dl-presets">
         <Button size="sm" variant={is(2, 2, 90) ? 'primary' : 'outline'} onClick={() => preset(2, 2, 90)}>
           {t('Conexión lenta')}
@@ -1134,13 +1131,13 @@ function DownloadsSection({ config, cset }) {
           {t('Conexión rápida')}
         </Button>
       </div>
-      <Field label={t('Descargas simultáneas')} hint={t('Cuántos archivos se bajan a la vez al instalar modpacks, mods y versiones.')}>
+      <Field label={t('Descargas simultáneas')}>
         <Slider value={d.concurrent} min={1} max={16} onChange={(v) => setD({ ...d, concurrent: v })} onCommit={(v) => commit({ concurrent: v })} />
       </Field>
-      <Field label={t('Escrituras simultáneas')} hint={t('Cuántos archivos se guardan en el disco a la vez. Bájalo si usas un disco duro lento o una memoria USB.')}>
+      <Field label={t('Escrituras simultáneas')} hint={t('Bájalo si tu disco es lento.')}>
         <Slider value={d.writes} min={1} max={16} onChange={(v) => setD({ ...d, writes: v })} onCommit={(v) => commit({ writes: v })} />
       </Field>
-      <Field label={t('Reintentar una descarga detenida tras')} hint={t('Si un archivo deja de recibir datos durante este tiempo, se vuelve a pedir.')}>
+      <Field label={t('Reintentar una descarga detenida tras')} hint={t('Si una descarga se queda parada este tiempo, empieza de nuevo.')}>
         <Slider value={d.stallSeconds} min={10} max={120} step={5} format={(v) => t('{n} s', { n: v })} onChange={(v) => setD({ ...d, stallSeconds: v })} onCommit={(v) => commit({ stallSeconds: v })} />
       </Field>
     </Section>
@@ -1183,8 +1180,8 @@ function StoreSection({ app, config, cset }) {
     });
   const limitLabel = (mb) => (mb ? formatSize(mb * 1024 * 1024) : t('No guardar'));
   return (
-    <Section title={t('Archivos compartidos entre perfiles')} desc={t('Un mod que tienen varios perfiles se guarda una sola vez en el disco, y si otro perfil ya lo tiene, instalarlo no lo vuelve a descargar.')}>
-      <Field label={t('Compartir archivos entre perfiles')} hint={t('Funciona si tus perfiles están en el mismo disco. Si no se puede (otro disco, una memoria USB), cada perfil guarda su copia, como siempre.')}>
+    <Section title={t('Archivos compartidos entre perfiles')} desc={t('Un mod que está en varios perfiles ocupa espacio una sola vez y no se vuelve a descargar.')}>
+      <Field label={t('Compartir archivos entre perfiles')} hint={t('Solo entre perfiles del mismo disco.')}>
         <Toggle checked={c.enabled} onChange={(v) => cset({ contentStore: { ...c, enabled: v } })} />
       </Field>
       {st && c.enabled ? (
@@ -1203,7 +1200,7 @@ function StoreSection({ app, config, cset }) {
           </div>
         </div>
       ) : null}
-      <Field label={t('Caché de archivos sin usar')} hint={t('Lo que quitaste de tus perfiles se guarda hasta este tamaño, por si lo vuelves a instalar.')}>
+      <Field label={t('Caché de archivos sin usar')} hint={t('Guarda lo que quitas de tus perfiles hasta este tamaño, por si lo reinstalas.')}>
         <Select value={String(c.cacheLimitMB)} disabled={!c.enabled} onChange={(v) => cset({ contentStore: { ...c, cacheLimitMB: Number(v) } })} options={CACHE_LIMITS.map((mb) => ({ value: String(mb), label: limitLabel(mb) }))} />
       </Field>
       <div className="row">
@@ -1243,7 +1240,7 @@ function LinuxMenuSection({ app }) {
       <Field label={t('Mostrar Havi Hub en mi menú de aplicaciones')} hint={st.userFile}>
         <Toggle checked={st.user} disabled={Boolean(busy)} onChange={(v) => run('user', v ? 'linux.menuInstall' : 'linux.menuRemove')} />
       </Field>
-      <Field label={t('Para todos los usuarios del equipo')} hint={st.system ? t('Instalado en {p}', { p: st.systemFile }) : t('Copia Havi Hub a /opt/havihub y lo agrega a /usr/share/applications. Pide la contraseña de administrador.')}>
+      <Field label={t('Para todos los usuarios del equipo')} hint={st.system ? t('Instalado en {p}', { p: st.systemFile }) : t('Copia Havi Hub a /opt/havihub. Pide la contraseña de administrador.')}>
         {st.system ? (
           <span className="muted">{t('Listo')}</span>
         ) : (
@@ -1263,7 +1260,7 @@ function HiddenProjectsSection({ app, config }) {
   const kinds = { modpack: t('Modpack'), mod: t('Mod'), resourcepack: t('Resource pack'), shader: t('Shader'), datapack: t('Data pack'), world: t('Mundo') };
   const unhide = (key) => call('projects.unhide', key).then(() => app.refreshState()).catch(app.showError);
   return (
-    <Section title={t('Proyectos ocultos')} desc={t('Los que elegiste no ver más: no salen en Descubrir, Explorar ni al agregar contenido. Se ocultan con clic derecho sobre el proyecto → "No mostrar más", o desde su página.')}>
+    <Section title={t('Proyectos ocultos')} desc={t('No salen en Descubrir ni en Explorar. Para ocultar uno: clic derecho → "No mostrar más".')}>
       {list.length ? (
         <div className="hidden-projects">
           {list.map((h) => (
@@ -1322,7 +1319,6 @@ function SeasonThemeChoice({ app, config, cset }) {
       <SeasonIcon season={season} size={44} />
       <span className="season-preset-text">
         <span className="preset-name">{t('Tema de {name}', { name })}</span>
-        <span className="muted">{t('Los colores de la temporada, hasta que termine.')}</span>
       </span>
       {shown ? (
         <span className="season-preset-state">
@@ -1353,7 +1349,7 @@ function ThemeSection({ app, config, cset }) {
   return (
     <>
       <h1>{t('Temas')}</h1>
-      <Section title={t('Diseño')} desc={t('Cómo se ordena la app. Los dos tienen las mismas funciones; al cambiar, se usa el tema original de ese diseño (después puedes elegir otro).')}>
+      <Section title={t('Diseño')} desc={t('Los dos hacen lo mismo. Al cambiar, se pone el tema original de ese diseño.')}>
         <div data-tour="layout">
           <LayoutChoice value={config.layout || 'curseforge'} onChange={(v) => v !== (config.layout || 'curseforge') && app.setLayout(v)} />
         </div>
@@ -1441,10 +1437,10 @@ function ThemeSection({ app, config, cset }) {
         ))}
       </Section>
       <Section title={t('Interfaz')}>
-        <Field label={t('Tamaño de la interfaz')} hint={t('100 % = el mismo tamaño que CurseForge')}>
+        <Field label={t('Tamaño de la interfaz')}>
           <ScaleSlider value={config.uiScale} onCommit={(v) => cset({ uiScale: v })} />
         </Field>
-        <Field label={t('Ajustar el tamaño al de la ventana')} hint={t('Con la ventana más chica, todo se dibuja un poco más chico para que quepa más, sin bajar de un tamaño cómodo de leer.')}>
+        <Field label={t('Ajustar el tamaño al de la ventana')} hint={t('Con la ventana chica, todo se achica un poco para que quepa más.')}>
           <Toggle checked={config.autoScale !== false} onChange={(v) => cset({ autoScale: v })} />
         </Field>
         <Field label={t('Reducir animaciones')}>
@@ -1471,7 +1467,7 @@ function SeasonsSection({ app, config, cset }) {
   const set = (patch) => cset({ seasons: patch });
   return (
     <div ref={ref}>
-      <Section title={t('Temas de temporada')} desc={t('Cada uno se pone solo en sus fechas y después vuelve tu tema.')}>
+      <Section title={t('Temas de temporada')}>
         <div className="season-list">
           {rows.map((r) => {
             const on = seasons[r.id] !== false;
@@ -1498,7 +1494,7 @@ function SeasonsSection({ app, config, cset }) {
                   <div className="season-sub">
                     <div className="season-text">
                       <strong>{t('Sustos ocultos')}</strong>
-                      <span className="muted">{t('Muy de vez en cuando, al abrir Havi Hub o al hacer clic, algo aparece. Solo durante Halloween y nunca con “Reducir animaciones”.')}</span>
+                      <span className="muted">{t('Muy de vez en cuando aparece algo. Solo en Halloween y nunca con “Reducir animaciones”.')}</span>
                     </div>
                     <Button size="sm" variant="secondary" onClick={triggerScare}>
                       {t('Probar')}
@@ -1510,7 +1506,6 @@ function SeasonsSection({ app, config, cset }) {
                   <div className="season-sub season-switch">
                     <div className="season-text">
                       <strong>{t('Colores de la temporada')}</strong>
-                      <span className="muted">{t('Cubren tu tema mientras dura. Si eliges un tema o cambias un color, se ve el tuyo hasta que termine; la decoración se queda.')}</span>
                     </div>
                     <Toggle checked={Boolean(app.seasonColors)} disabled={!on} onChange={(v) => cset({ seasonColorsOff: { [r.id]: v ? '' : String(seasonYear(now(), r.id)) } })} />
                   </div>
@@ -1525,7 +1520,7 @@ function SeasonsSection({ app, config, cset }) {
           <div className="season-row season-general">
             <SeasonOpacity
               title={t('Opacidad del fondo de abajo')}
-              desc={t('Las calabazas de Halloween, los pinos nevados de Navidad y el pueblo de Año Nuevo. Vale para los tres.')}
+              desc={t('Las calabazas de Halloween, los pinos de Navidad y el pueblo de Año Nuevo.')}
               value={config.seasonBackdropOpacity}
               usual={40}
               cssVar="--backdrop-opacity"
@@ -1596,7 +1591,7 @@ function SandboxSection({ app, config, cset }) {
   return (
     <Section
       title={t('Aislamiento del juego')}
-      desc={t('El juego y sus mods solo ven la carpeta de su perfil y lo que permitas aquí: un mod malicioso no puede leer tus cuentas, navegadores, Discord ni otros launchers. Es una capa más, no una garantía.')}
+      desc={t('Los mods solo ven la carpeta de su perfil y lo que permitas aquí, no tus cuentas, navegadores ni Discord. Ayuda mucho, pero no es una garantía.')}
     >
       {!supported ? <p className="muted small">{t('Disponible en Windows y Linux.')}</p> : null}
       {supported && st && !st.available ? (
@@ -1606,35 +1601,35 @@ function SandboxSection({ app, config, cset }) {
             {st.platform === 'win32'
               ? t('Falta el programa que aísla el juego (havihub-sandbox.exe). Reinstala Havi Hub.')
               : st.reason === 'missing'
-                ? t('Para aislar el juego en Linux hace falta bubblewrap, y sin él los perfiles no se abren. Instálalo con: {cmd} y vuelve a abrir esta página.', { cmd: st.install || 'sudo apt install bubblewrap' })
-                : t('Este sistema no permite que bubblewrap aísle el juego: {detail}', { detail: st.detail || '?' })}
+                ? t('Falta bubblewrap, y sin él los perfiles no se abren. Instálalo con: {cmd} y vuelve a esta página.', { cmd: st.install || 'sudo apt install bubblewrap' })
+                : t('Tu sistema no deja aislar el juego con bubblewrap: {detail}', { detail: st.detail || '?' })}
           </span>
         </div>
       ) : null}
-      <Field label={t('Aislar el juego del resto del equipo')} hint={on ? t('Activado: recomendado. Se aplica la próxima vez que abras un perfil.') : t('Desactivado: los mods tienen acceso a todo tu PC.')}>
+      <Field label={t('Aislar el juego del resto del equipo')} hint={on ? t('Recomendado. Se aplica la próxima vez que juegues.') : t('Desactivado: los mods tienen acceso a todo tu PC.')}>
         <Toggle checked={on} disabled={!supported} onChange={toggle} />
       </Field>
       {on ? (
         <>
-          <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya en sus opciones (⋮ → Opciones del perfil → Sandbox).')}`}>
+          <Field label={t('Red')} hint={`${NET_HINTS[netMode] ? NET_HINTS[netMode]() : ''} ${t('Cada perfil puede tener la suya.')}`}>
             <Select
               value={netMode}
               onChange={async (v) => {
                 await set({ networkMode: v, network: v !== 'none' });
                 // Windows: the firewall's rules for every profile at once, instead of one question per profile
-                if (v === 'games' && platform === 'win32' && (await app.confirm({ title: t('Preparar el Firewall de Windows'), message: t('Para dejar a los juegos sin páginas web, Windows agrega unas reglas a su firewall por perfil. ¿Las preparo ahora para todos? Pedirá permiso de administrador una vez; si no, lo pedirá cada perfil al jugarlo.'), confirmLabel: t('Preparar ahora'), cancelLabel: t('Después') }))) {
+                if (v === 'games' && platform === 'win32' && (await app.confirm({ title: t('Preparar el Firewall de Windows'), message: t('Windows tiene que agregar reglas a su firewall. ¿Las preparo ahora para todos tus perfiles? Pide permiso de administrador una vez; si no, lo pide cada perfil al jugar.'), confirmLabel: t('Preparar ahora'), cancelLabel: t('Después') }))) {
                   const ok = await call('sandbox.setupFirewall', null).catch((e) => (app.showError(e), null));
                   if (ok) app.toast(t('Listo: tus perfiles quedan sin páginas web.'), { type: 'success' });
-                  else if (ok === false) app.toast(t('Las reglas del firewall no quedaron hechas (¿se canceló el permiso de administrador?). Cada perfil lo pedirá al jugarlo.'), { type: 'warning', duration: 10000 });
+                  else if (ok === false) app.toast(t('No se crearon las reglas del firewall: faltó el permiso de administrador. Cada perfil lo pedirá al jugar.'), { type: 'warning', duration: 10000 });
                 }
               }}
               options={['all', ...(platform === 'linux' || platform === 'win32' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
             />
           </Field>
-          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Un mod que falla o un minero de criptomonedas no puede dejar sin memoria ni procesador al resto del equipo: el juego usa como mucho la memoria de Java y la mitad más, más 2 GB, y todo el procesador menos un núcleo.')}>
+          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('El juego no puede acaparar tu PC: usa como mucho su memoria de Java y la mitad más, más 2 GB, y deja libre un núcleo del procesador.')}>
             <Toggle checked={sb.limits !== false} onChange={(v) => set({ limits: v })} />
           </Field>
-          <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, paquetes de recursos o schematics desde ahí.')}>
+          <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, texturas o schematics desde ahí.')}>
             <Toggle checked={sb.downloads === true} onChange={(v) => set({ downloads: v })} />
           </Field>
           <span className="label">{t('Otras carpetas permitidas')}</span>
@@ -1651,7 +1646,7 @@ function SandboxSection({ app, config, cset }) {
               ))}
             </div>
           ) : (
-            <p className="muted small">{t('Ninguna. Agrega una si un mod necesita leer archivos fuera de su perfil.')}</p>
+            <p className="muted small">{t('Solo si un mod necesita archivos fuera de su perfil.')}</p>
           )}
           <div className="row wrap">
             <Button variant="outline" onClick={() => add(false)}>
@@ -1661,12 +1656,11 @@ function SandboxSection({ app, config, cset }) {
               {t('Agregar carpeta (lectura y escritura)')}
             </Button>
           </div>
-          <p className="muted small">{t('El juego aislado no usa micrófono, cámara, USB ni tus discos. Cada perfil puede permitir uno en Opciones del perfil → Sandbox. Los chats de voz verificados (Simple Voice Chat, Plasmo Voice) usan el micrófono solos.')}</p>
-          <p className="muted small">{t('Si un mod no funciona aislado, puedes abrir ese perfil sin aislamiento en Opciones del perfil → Sandbox.')}</p>
+          <p className="muted small">{t('El micrófono, la cámara y el USB se permiten en Opciones del perfil → Sandbox. Simple Voice Chat y Plasmo Voice ya pueden usar el micrófono.')}</p>
           <p className="muted small">
             {platform === 'win32'
-              ? t('Limitaciones: un juego aislado no entra a servidores de este mismo PC (localhost) ni muestra tu actividad en Discord, y ve los nombres de las carpetas que llevan a su perfil (no su contenido).')
-              : t('Limitaciones: en escritorios con X11 (no con Wayland), un programa con acceso a la pantalla puede ver lo que escribes en otras ventanas, también desde el aislamiento.')}
+              ? t('Un juego aislado no puede entrar a servidores de este mismo PC (localhost).')
+              : t('En escritorios X11 (no en Wayland), un mod todavía podría ver lo que escribes en otras ventanas.')}
           </p>
         </>
       ) : null}
@@ -1684,18 +1678,18 @@ function DiscordSection({ app, config, cset }) {
   useEffect(() => setId(d.appId || ''), [d.appId]);
   const set = (patch) => cset({ discord: { ...d, ...patch } });
   return (
-    <Section title={t('Discord Rich Presence')} desc={t('Mientras juegas, tu perfil de Discord muestra qué estás jugando en Havi Hub. Usa la app de Discord de este equipo: si no está abierta, no pasa nada.')}>
-      <Field label={t('Mostrar en Discord lo que juegas')} hint={t('Desactívalo para que Discord no muestre nada de Havi Hub.')}>
+    <Section title={t('Discord Rich Presence')} desc={t('Tu perfil de Discord muestra a qué juegas. Necesita la app de Discord abierta.')}>
+      <Field label={t('Mostrar en Discord lo que juegas')}>
         <Toggle checked={d.enabled} onChange={(v) => set({ enabled: v })} />
       </Field>
       <Field label={t('Mostrar el nombre del perfil y la versión')} hint={t('Si lo desactivas, solo se ve "Minecraft en Havi Hub".')}>
         <Toggle checked={d.showProfile} disabled={!d.enabled} onChange={(v) => set({ showProfile: v })} />
       </Field>
-      <Field label={t('Tus amigos pueden pedir unirse')} hint={t('Con tu mundo abierto a LAN o en un servidor, Discord muestra «Pedir unirse». Tú aceptas o rechazas cada pedido, y quien entra necesita Havi Hub abierto.')}>
+      <Field label={t('Tus amigos pueden pedir unirse')} hint={t('En un servidor o con tu mundo en LAN, invita desde el + de cualquier chat de Discord. Tu amigo necesita Havi Hub abierto.')}>
         <Toggle checked={d.joinable !== false} disabled={!d.enabled} onChange={(v) => set({ joinable: v })} />
       </Field>
       {!builtin ? (
-        <Field label={t('ID de la aplicación de Discord')} hint={t('Esta versión no trae uno. Crea una aplicación en el portal de desarrolladores de Discord y pega aquí su Application ID.')}>
+        <Field label={t('ID de la aplicación de Discord')} hint={t('Crea una aplicación en el portal de desarrolladores de Discord y pega aquí su Application ID.')}>
           <Input
             value={id}
             maxLength={24}
@@ -1715,7 +1709,7 @@ function DiagnosticsSection({ app }) {
   return (
     <Section
       title={t('Información de diagnóstico')}
-      desc={t('Guarda en un ZIP los logs del launcher, del motor y de tus últimas partidas, con datos de tu PC, para adjuntarlo a un reporte. Contraseñas, cuentas, correos e IPs van tapados.')}
+      desc={t('Un ZIP con tus logs y datos de tu PC para adjuntar a un reporte. Contraseñas, cuentas, correos e IPs van tapados.')}
     >
       <div className="row wrap">
         <Button
@@ -1747,7 +1741,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
   return (
     <>
       <h1>{t('Avanzado')}</h1>
-      <Section title={t('Carpeta de datos de Havi Hub')} desc={t('Dónde se guardan tus perfiles, cuentas y skins. Cambiarla no mueve los archivos: solo se empieza a usar la carpeta elegida.')}>
+      <Section title={t('Carpeta de datos de Havi Hub')} desc={t('Tus perfiles, cuentas y skins. Cambiarla no mueve tus archivos.')}>
         <div className="row">
           <Input className="grow" value={app.appState.prism.dataDir || ''} readOnly />
           <Button
@@ -1782,7 +1776,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
           ) : null}
         </div>
       </Section>
-      <Section title={t('Motor personalizado')} desc={t('Para usuarios avanzados: usar otro motor compatible en vez del que se descarga y actualiza solo.')}>
+      <Section title={t('Motor personalizado')} desc={t('Usa otro motor compatible en vez del que se actualiza solo.')}>
         <div className="row">
           <Input className="grow" value={(app.config && app.config.engineExe) || ''} readOnly placeholder={t('Automático (recomendado)')} />
           <Button
@@ -1815,7 +1809,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
       </Section>
       <DiagnosticsSection app={app} />
       <MicrosoftAppSection />
-      <Section title={t('Carpetas')} desc={t('Rutas relativas a la carpeta de datos de Havi Hub, o absolutas. Cambiarlas no mueve tus archivos.')}>
+      <Section title={t('Carpetas')} desc={t('Rutas completas, o relativas a la carpeta de datos. Cambiarlas no mueve tus archivos.')}>
         {dirs
           ? [
               ['InstanceDir', t('Perfiles (instancias)')],
@@ -1882,7 +1876,7 @@ function AccountsSection({ app }) {
   return (
     <>
       <h1>{t('Cuentas')}</h1>
-      <Section desc={t('Para agregar una cuenta de Microsoft se abre un momento la ventana de inicio de sesión de Havi Hub. Las cuentas que traigas de Prism Launcher tienen que iniciar sesión una vez en Havi Hub.')}>
+      <Section desc={t('Las cuentas que traes de Prism Launcher tienen que iniciar sesión una vez en Havi Hub.')}>
         <div className="account-list">
           {accounts.length === 0 ? <p className="muted">{t('Todavía no hay cuentas.')}</p> : null}
           {accounts.map((a) => (

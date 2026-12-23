@@ -19,7 +19,7 @@ const same = (a, b) => Boolean(a && b) && path.resolve(a).toLowerCase() === path
 // Prism Launcher's own instances and icons folders
 async function prismFolders(prismDir) {
   if (!(await isPrismDataDir(prismDir))) {
-    const e = new UserError('Esa carpeta no parece ser de Prism Launcher (no tiene prismlauncher.cfg ni la carpeta instances).');
+    const e = new UserError('Esa carpeta no es de Prism Launcher: no tiene prismlauncher.cfg ni instances.');
     e.code = 'BAD_SOURCE';
     throw e;
   }

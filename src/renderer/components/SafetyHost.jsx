@@ -38,7 +38,7 @@ export default function SafetyHost() {
           <b>{q.host}</b>
           {q.port !== 443 && q.port !== 80 ? <span className="muted">:{q.port}</span> : null}
         </p>
-        <p className="muted">{t('Este perfil solo puede conectarse a servidores, a la red local y a Mojang y Microsoft. Un servidor o un mod pide ahora esta página web: por ejemplo, el paquete de recursos de un servidor o la skin de otro jugador.')}</p>
+        <p className="muted">{t('El juego quiere abrir esta página web. Puede ser el paquete de texturas de un servidor o la skin de un jugador.')}</p>
         <p className="muted">{t('Permítelo solo si conoces el sitio. Si no respondes en un minuto, se bloquea.')}</p>
         <div className="row-end">
           <Button variant="ghost" onClick={() => answer('deny')}>

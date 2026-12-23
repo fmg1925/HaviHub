@@ -83,7 +83,7 @@ async function readPack(input, { curseforge, onProgress } = {}) {
   const head = await readHead(packUrl(input));
   if (!head.mcVersion) throw new UserError('El pack.toml no dice para qué versión de Minecraft es');
   const { buf, data } = await fetchToml(head.index.url, 'index.toml');
-  if (head.index.hash && HASHES.has(head.index.format) && hashOf(buf, head.index.format) !== head.index.hash) throw new UserError('El index.toml del modpack no coincide con su pack.toml: puede estar a medio publicar. Inténtalo en un rato.');
+  if (head.index.hash && HASHES.has(head.index.format) && hashOf(buf, head.index.format) !== head.index.hash) throw new UserError('El index.toml del modpack no coincide con su pack.toml. Quizá lo están publicando: prueba en un rato.');
   const defAlgo = String(data['hash-format'] || head.index.format || 'sha256').toLowerCase();
   const list = Array.isArray(data.files) ? data.files : [];
   const mods = [];

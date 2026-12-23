@@ -120,7 +120,7 @@ export default function SwitchVersionDialog({ instance, kind, world, item, icon,
           <>
             <span className="sv-warning">
               <Icon name="alert" size={18} />
-              {t('Cambiar de versión puede romper el perfil. Revisa las notas de cambios y haz una copia antes.')}
+              {t('Cambiar de versión puede romper el perfil. Haz una copia antes.')}
             </span>
             <Button variant="ghost" icon="x" onClick={() => onResolve(false)}>
               {t('Cancelar')}

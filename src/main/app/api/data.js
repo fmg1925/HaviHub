@@ -185,7 +185,7 @@ const handlers = {
     id = String(id || '');
     const sb = require('../../sandbox');
     if (!id || (mode !== null && !sb.NET_MODES.includes(mode))) throw new UserError('Opción de red desconocida');
-    if (mode === 'games' && process.platform !== 'linux' && process.platform !== 'win32') throw new UserError('Dejar al juego sin páginas web (solo servidores y LAN) solo funciona en Linux y Windows.');
+    if (mode === 'games' && process.platform !== 'linux' && process.platform !== 'win32') throw new UserError('"Solo servidores y LAN" funciona en Linux y Windows.');
     const cur = state.config.get().sandbox || {};
     const now = { ...(cur.netProfile && typeof cur.netProfile === 'object' ? cur.netProfile : {}) };
     if (mode === null) delete now[id];

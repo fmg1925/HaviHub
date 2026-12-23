@@ -25,22 +25,22 @@ function topics(app) {
       items: [
         {
           q: t('¿Qué es Havi Hub?'),
-          a: t('Havi Hub es un launcher de Minecraft que desarrollé para jugar sin anuncios y con todo a mano. Puedes usarlo con el diseño de CurseForge o con el de Modrinth, y cambiar entre ellos cuando quieras desde Ajustes → Launcher → Diseño. Incluye su propio motor de juego, por lo que no necesitas instalar nada más.'),
+          a: t('Un launcher de Minecraft que hice para jugar sin anuncios y con todo a mano. Tiene el diseño de CurseForge y el de Modrinth, y no necesitas instalar nada más.'),
           go: { label: t('Elegir el diseño'), icon: 'palette', run: settings('launcher') },
         },
         {
           q: t('¿Cómo traigo mis perfiles de otro launcher?'),
-          a: t('Puedes importarlos desde CurseForge, Modrinth o Prism Launcher. Cada perfil se copia con sus mundos, mods e imágenes, así que puedes seguir jugando donde lo dejaste.'),
+          a: t('Sí, con sus mundos y mods, desde CurseForge, Modrinth, Prism Launcher y otros.'),
           go: { label: t('Importar desde otro launcher'), icon: 'import', run: () => app.openDialog(ImportLaunchersDialog, {}) },
         },
         {
           q: t('¿Cómo agrego mi cuenta de Microsoft?'),
-          a: t('Abre el menú de la cuenta y elige «Agregar cuenta». Iniciarás sesión en la página oficial de Microsoft y, al terminar, tu cuenta aparecerá en Havi Hub automáticamente.'),
+          a: t('Abre el menú de la cuenta, elige «Agregar cuenta» e inicia sesión en la página de Microsoft.'),
           go: { label: t('Ir a Cuentas'), icon: 'users', run: settings('accounts') },
         },
         {
           q: t('¿Cómo se actualiza Havi Hub?'),
-          a: t('El motor de juego se actualiza solo cada vez que abres Havi Hub. Cuando publique una versión nueva del launcher, basta con instalar su Setup encima de la actual: tus perfiles, cuentas y ajustes se conservan.'),
+          a: t('El motor se actualiza solo. Para actualizar el launcher, instala la versión nueva encima: no pierdes nada.'),
         },
       ],
     },
@@ -51,24 +51,24 @@ function topics(app) {
       items: [
         {
           q: t('¿Por qué no puedo instalar un mod en mi perfil?'),
-          a: t('Cada perfil acepta solo el contenido compatible con su versión de Minecraft y su cargador de mods. Cuando algo no encaja, el botón muestra «No compatible» y explica el motivo. Ten en cuenta que un perfil vanilla no admite mods ni shaders.'),
+          a: t('El mod tiene que ser para la misma versión de Minecraft y el mismo cargador que tu perfil. Un perfil vanilla no admite mods ni shaders.'),
         },
         {
           q: t('Un mod de CurseForge no se descarga'),
-          a: t('Algunos autores solo permiten descargar sus mods desde CurseForge. En esos casos se abre su página en una ventana y la instalación se completa sola. También puedes descargarlo desde tu navegador.'),
+          a: t('Algunos autores solo permiten bajar sus mods desde CurseForge. Se abre su página y la instalación termina sola.'),
         },
         {
           q: t('¿Por qué CurseForge pide una API key?'),
-          a: t('CurseForge exige una API key a las aplicaciones que usan su catálogo. Es gratuita: puedes crearla en console.curseforge.com y pegarla en Ajustes → Addons. Sin ella, todo sigue funcionando con Modrinth.'),
+          a: t('CurseForge pide una API key. Es gratis: créala en console.curseforge.com y pégala en Ajustes → Addons. Sin ella puedes usar Modrinth.'),
           go: { label: t('Ir a Addons'), icon: 'puzzle', run: settings('addons') },
         },
         {
           q: t('¿Cómo cambio el ícono de un perfil?'),
-          a: t('Haz clic derecho en el perfil y elige «Cambiar ícono». Puedes combinar un fondo con un bloque u objeto de Minecraft, o usar una imagen propia.'),
+          a: t('Clic derecho en el perfil → «Cambiar ícono». Elige un bloque, objeto o criatura de Minecraft, o una imagen tuya.'),
         },
         {
           q: t('¿Cómo configuro variables de entorno?'),
-          a: t('Para un solo perfil, entra a Opciones del perfil → Avanzado → Variables de entorno → Personalizado. Para aplicarlas a todos los perfiles, ve a Ajustes → Minecraft → Variables de entorno.'),
+          a: t('Un perfil: Opciones del perfil → Avanzado. Todos: Ajustes → Minecraft → Variables de entorno.'),
           go: { label: t('Ir a Ajustes de Minecraft'), icon: 'cube', run: settings('minecraft') },
         },
       ],
@@ -80,21 +80,21 @@ function topics(app) {
       items: [
         {
           q: t('No puedo aplicar mi skin'),
-          a: t('El permiso de Microsoft para cambiar la skin dura 24 horas. Si ya expiró, juega una partida o renueva la sesión de tu cuenta y vuelve a intentarlo.'),
+          a: t('El permiso de Microsoft dura 24 horas. Juega una partida o renueva la sesión de tu cuenta y prueba otra vez.'),
         },
         {
           q: t('¿Dónde veo mis capturas?'),
-          a: t('En Capturas reuní las de todos tus perfiles. Al abrir una puedes copiarla, verla en su carpeta o eliminarla.'),
+          a: t('En Capturas están las de todos tus perfiles.'),
           go: { label: t('Ver mis capturas'), icon: 'image', run: () => app.navigate({ page: 'screenshots' }) },
         },
         {
           q: t('¿Cómo entro a un servidor conocido?'),
-          a: t('En Servidores → Descubrir encontrarás Hypixel, CubeCraft, UniversoCraft, LibreCraft y otros, con su estado medido desde tu PC. Con «Agregar» lo guardas en el perfil que elijas.'),
+          a: t('En Servidores → Descubrir. Con «Agregar» lo guardas en el perfil que quieras.'),
           go: { label: t('Ir a Servidores'), icon: 'server', run: () => app.navigate({ page: 'servers' }) },
         },
         {
           q: t('¿De dónde salen las texturas y los sonidos de Minecraft?'),
-          a: t('No incluye archivos del juego: usa los del Minecraft instalado en tu PC. Si no tienes ninguno, se descargan una sola vez desde Mojang.'),
+          a: t('Del Minecraft instalado en tu PC. Si no tienes ninguno, se descargan una vez desde Mojang.'),
         },
       ],
     },
@@ -105,17 +105,17 @@ function topics(app) {
       items: [
         {
           q: t('¿Qué pasa al cerrar con la X o al jugar?'),
-          a: t('Puede quedarse en la bandeja del sistema, junto al reloj. Tras un minuto ahí libera su memoria para el juego, y vuelve con un clic. Se elige en Ajustes → Launcher.'),
+          a: t('Puede esconderse junto al reloj y libera su memoria para el juego. Se elige en Ajustes → Launcher.'),
           go: { label: t('Ir a Ajustes del launcher'), icon: 'settings', run: settings('launcher') },
         },
         {
           q: t('¿Qué son los temas festivos?'),
-          a: t('En Halloween, Navidad y Año Nuevo se decora solo con bloques y sonidos de Minecraft. Se desactiva en Ajustes → Temas.'),
+          a: t('Se decora en Halloween, Navidad y Año Nuevo. Se apaga en Ajustes → Temas.'),
           go: { label: t('Ir a Temas'), icon: 'palette', run: settings('themes') },
         },
         {
           q: t('¿Cómo quito los sustos de Halloween?'),
-          a: t('Durante la semana de Halloween puede aparecer un susto con sonido fuerte. Se desactiva en Ajustes → Temas → Sustos ocultos.'),
+          a: t('En Halloween puede salir un susto con sonido fuerte. Se apaga en Ajustes → Temas → Sustos ocultos.'),
         },
       ],
     },
@@ -126,16 +126,16 @@ function topics(app) {
       items: [
         {
           q: t('¿Cómo reporto un error?'),
-          a: t('Presiona el botón rojo de la barra lateral, describe qué pasó y, si fue con un perfil, adjunta su log. Puedes enviarlo como issue en GitHub o, si no tienes cuenta, copiarlo y pegarlo en el canal {channel} de mi Discord. Reviso cada reporte.', { channel: DISCORD_CHANNEL }),
+          a: t('Con el botón rojo de la barra lateral. Lo envías por GitHub o lo pegas en {channel}, en mi Discord. Los reviso todos.', { channel: DISCORD_CHANNEL }),
           go: { label: t('Reportar un error'), icon: 'bug', run: () => app.openDialog(ReportBugDialog), danger: true },
         },
         {
           q: t('¿Dónde encuentro tus redes?'),
-          a: t('Están en Inicio con el diseño de CurseForge, y en la columna derecha con el diseño de Modrinth. Cada red se despliega para mostrar lo último que publiqué.'),
+          a: t('En Inicio, o en la columna derecha con el diseño de Modrinth. Haz clic en una red para ver lo último.'),
         },
         {
           q: t('¿Cómo puedo apoyar el proyecto?'),
-          a: t('Havi Hub es gratuito y no tiene anuncios; lo desarrollo en mi tiempo libre. Si te resulta útil, puedes invitarme un café en {site}. Cada aporte me ayuda a seguir mejorándolo.', { site: SUPPORT.handle }),
+          a: t('Havi Hub es gratis y sin anuncios. Si te gusta, puedes invitarme un café en {site}.', { site: SUPPORT.handle }),
           go: { label: t('Apoyar en {name}', { name: SUPPORT.name }), icon: 'heart', run: () => call('app.openExternal', SUPPORT.url) },
         },
       ],
@@ -203,7 +203,7 @@ export function Help() {
       <header className="help-hero">
         <div className="help-hero-text">
           <h1>{t('Ayuda')}</h1>
-          <p className="help-intro">{t('Reuní aquí las respuestas a las preguntas que más me hacen sobre Havi Hub. Si no encuentras lo que buscas o algo no funciona como debería, avísame y lo revisaré.')}</p>
+          <p className="help-intro">{t('Lo que más me preguntan. Si no está aquí o algo falla, avísame.')}</p>
           <div className="help-sign">
             <Logo size={18} />
             <span>Havikun</span>
@@ -266,7 +266,7 @@ export function Help() {
       ) : (
         <div className="help-empty">
           <Icon name="search" size={30} />
-          <p>{t('No encontré nada sobre «{q}». Prueba con otras palabras o cuéntame qué pasa con un reporte.', { q: query.trim() })}</p>
+          <p>{t('No encontré nada sobre «{q}». Prueba con otras palabras o envíame un reporte.', { q: query.trim() })}</p>
           <Button icon="bug" className="report-bug-btn" onClick={report}>
             {t('Reportar un error')}
           </Button>

@@ -42,8 +42,8 @@ function DirectPicture() {
 
 export function ReviewChoice({ value, onChange }) {
   const options = [
-    { value: true, title: t('Revisar antes de actualizar'), text: t('Se abre una ventana con la versión nueva y sus cambios. Eliges qué actualizar.'), Picture: ReviewPicture },
-    { value: false, title: t('Actualizar directo'), text: t('Se instala la versión nueva de inmediato, sin abrir ninguna ventana.'), Picture: DirectPicture },
+    { value: true, title: t('Revisar antes de actualizar'), text: t('Ves los cambios y eliges qué actualizar.'), Picture: ReviewPicture },
+    { value: false, title: t('Actualizar directo'), text: t('Se instala la versión nueva sin preguntar.'), Picture: DirectPicture },
   ];
   return (
     <div className="cb-options" role="radiogroup">
@@ -69,7 +69,7 @@ export default function UpdateReviewDialog({ onResolve }) {
       className="close-behavior update-review"
       footer={
         <>
-          <span className="muted small cb-note">{t('Puedes cambiarlo cuando quieras en Ajustes → Descargas.')}</span>
+          <span className="muted small cb-note">{t('Puedes cambiarlo en Ajustes → Descargas.')}</span>
           <Button variant="primary" disabled={choice === null} onClick={() => onResolve(choice)}>
             {t('Continuar')}
           </Button>

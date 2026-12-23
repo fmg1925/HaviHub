@@ -46,7 +46,7 @@ function explain(e, mirror) {
     // a mirror that fails is not the person's key: say what it is (a request
     // it found wrong, or a project it does not have, stays as it is)
     if (!e || !e.status || e.status === 400 || e.status === 404) return e;
-    const err = new UserError('El mirror de CurseForge no está disponible ahora. Con una API key de CurseForge (Ajustes → Addons) no hace falta.');
+    const err = new UserError('No se puede buscar en CurseForge ahora. Con una API key (Ajustes → Addons) funciona siempre.');
     err.code = 'CF_MIRROR';
     err.status = e.status;
     return err;

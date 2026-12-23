@@ -8,7 +8,6 @@ import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
 import { skinFace, defaultSkinUrl } from '../lib/skin.js';
 import AddAccountDialog, { OfflineAccountDialog } from '../dialogs/AddAccountDialog.jsx';
-import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
 import { BRAND_MARK } from '../lib/brand-mark.js';
 import { TopTabsDecor } from './Seasonal.jsx';
@@ -236,7 +235,7 @@ export function AccountMenuContent({ onClose }) {
         onClick={async () => {
           onClose();
           if (!activeAccount) return;
-          const ok = await confirm({ title: t('Cerrar sesión'), message: t('¿Quitar la cuenta {name} de Havi Hub? Tendrás que volver a iniciar sesión para jugar online.', { name: activeAccount.name }), confirmLabel: t('Cerrar sesión'), danger: true });
+          const ok = await confirm({ title: t('Cerrar sesión'), message: t('¿Quitar la cuenta {name}? Para usarla otra vez tendrás que iniciar sesión.', { name: activeAccount.name }), confirmLabel: t('Cerrar sesión'), danger: true });
           if (!ok) return;
           try {
             await call('accounts.remove', activeAccount.id);
@@ -251,7 +250,7 @@ export function AccountMenuContent({ onClose }) {
 }
 
 export function GameHeader() {
-  const { activeAccount, navigate, route, config, openDialog } = useApp();
+  const { activeAccount, navigate, route, config } = useApp();
   const [q, setQ] = useState(route.page === 'browse' ? route.query || '' : '');
   const acc = useMenu();
   const more = useMenu();
@@ -288,7 +287,6 @@ export function GameHeader() {
       </Popover>
       <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu">
         <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir'))} />
-        <MenuItem icon="import" label={t('Importar desde otro launcher…')} onClick={() => (more.close(), openDialog(ImportLaunchersDialog, {}))} />
         <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), navigate({ page: 'settings', section: 'minecraft' }))} />
       </Popover>
     </div>

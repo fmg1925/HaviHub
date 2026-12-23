@@ -62,7 +62,7 @@ export function useLanShare(instance, onClose) {
 
   const body = !status ? (
     <>
-      <p>{t('Pásalo con sus mods y ajustes a otro PC de tu red, con un código de 6 cifras.')}</p>
+      <p>{t('Pásalo a otro PC de tu red con un código de 6 cifras.')}</p>
       <p className="muted">{t('Va sin cifrar y sin tus datos (Java, comandos): úsalo solo en redes de confianza.')}</p>
       <Checkbox checked={worlds} onChange={setWorlds} label={t('Incluir los mundos')} />
     </>
@@ -83,7 +83,7 @@ export function useLanShare(instance, onClose) {
       <p className="muted">
         {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
       </p>
-      {status.wrong ? <p className="bench-note bench-warn">{t('Alguien escribió un código incorrecto {n} veces. Con 10, se deja de compartir.', { n: status.wrong })}</p> : null}
+      {status.wrong ? <p className="bench-note bench-warn">{t('{n} códigos incorrectos. Con 10, se deja de compartir.', { n: status.wrong })}</p> : null}
     </div>
   );
 
@@ -161,7 +161,7 @@ export function LanReceiveDialog({ onResolve }) {
         {found === null ? (
           <Spinner />
         ) : !found.length ? (
-          <Empty icon="share" title={t('Buscando…')} text={t('En el otro equipo: ⋮ en el perfil → «Compartir perfil» → «Red local». Si no aparece, revisa que ambos estén en la misma red y el cortafuegos.')} />
+          <Empty icon="share" title={t('Buscando…')} text={t('En el otro PC: ⋮ en el perfil → «Compartir perfil» → «Red local». ¿No aparece? Revisa la red y el firewall.')} />
         ) : (
           <ul className="lan-list">
             {found.map((f) => (
@@ -172,7 +172,7 @@ export function LanReceiveDialog({ onResolve }) {
                   <small className="muted">
                     {[f.mc, f.loader].filter(Boolean).join(' · ')} · {formatSize(f.size)} · {t('desde {pc}', { pc: f.from && f.from !== f.address ? `${f.from} (${f.address})` : f.address })}
                   </small>
-                  {f.twin ? <small className="lan-twin">{t('Hay otro igual en tu red: elige el de la dirección que muestra el equipo que lo comparte.')}</small> : null}
+                  {f.twin ? <small className="lan-twin">{t('Hay dos iguales: elige el de la dirección que muestra el otro PC.')}</small> : null}
                 </div>
               </li>
             ))}

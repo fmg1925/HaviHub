@@ -137,7 +137,7 @@ async function run(layout) {
     fs.writeFileSync(region, 'hoyo de creeper');
     await dlg.locator('.wp-row', { hasText: 'Antes del castillo' }).locator('.btn', { hasText: 'Volver a este punto' }).click();
     const confirmMsg = (await page.locator('.confirm-message').textContent()).trim();
-    check(`${layout}: the question says it can be undone`, /así que puedes deshacerlo/.test(confirmMsg), confirmMsg);
+    check(`${layout}: the question says it can be undone`, /se guarda como otro punto/.test(confirmMsg), confirmMsg);
     await page.locator('.modal-backdrop').last().locator('.btn-primary').click();
     const toast = page.locator('.toast', { hasText: 'volvió al' }).last();
     await toast.waitFor();

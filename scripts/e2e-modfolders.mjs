@@ -84,7 +84,7 @@ async function run(layout) {
     check(`${layout}: its tip says which mod needs it`, /La necesita: Sodium Extra/.test((await fabTag.getAttribute('data-tip')) || ''), await fabTag.getAttribute('data-tip').catch(() => ''));
     const clothTag = row('Cloth Config').locator('.dep-tag.unused');
     check(`${layout}: one installed for another that nothing needs is "Sin usar"`, (await clothTag.count()) === 1 && (await clothTag.textContent()).trim() === 'Sin usar');
-    check(`${layout}: its tip says why it came`, /Se instaló sola para Capes/.test((await clothTag.getAttribute('data-tip')) || ''));
+    check(`${layout}: its tip says why it came`, /Se instaló para Capes/.test((await clothTag.getAttribute('data-tip')) || ''));
     const gap = await row('Fabric API').locator('.dep-tag').evaluate((e) => {
       const prev = e.previousElementSibling.getBoundingClientRect();
       return Math.round(e.getBoundingClientRect().left - prev.right);
@@ -238,7 +238,7 @@ async function run(layout) {
     await page.locator('.modal .btn-danger').click();
     await page.waitForSelector('.modal-title:has-text("¿Quitar también Fabric API?"), .modal h2:has-text("¿Quitar también Fabric API?")', { timeout: 10000 }).catch(() => {});
     const askText = (await page.locator('.modal').allTextContents()).join(' ');
-    check(`${layout}: then it offers to remove the dependency nothing needs now`, /¿Quitar también Fabric API\?/.test(askText) && /ya ningún mod la necesita/.test(askText), askText.slice(0, 200));
+    check(`${layout}: then it offers to remove the dependency nothing needs now`, /¿Quitar también Fabric API\?/.test(askText) && /Ya ningún mod la necesita/.test(askText), askText.slice(0, 200));
     await page.screenshot({ path: path.join(out, `${layout}-orphan.png`) });
     await page.locator('.modal .btn-primary', { hasText: 'Quitar' }).click();
     await page.waitForTimeout(1000);

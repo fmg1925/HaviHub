@@ -208,7 +208,7 @@ function Explore() {
               <Spinner />
             </div>
           ) : results.length === 0 && favOnly ? (
-            <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Haz clic derecho en un proyecto y elige "Agregar a favoritos": lo vas a encontrar aquí desde cualquier perfil.')}>
+            <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Clic derecho en un proyecto → "Agregar a favoritos" y lo tendrás aquí en todos tus perfiles.')}>
               <Button variant="secondary" onClick={() => setFavOnly(false)}>
                 {t('Ver todo')}
               </Button>

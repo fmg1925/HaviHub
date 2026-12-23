@@ -92,7 +92,7 @@ async function hideAndShow(layout) {
   const openPrivacy = async (page) => {
     await page.locator('[aria-label="Ajustes"]').first().click();
     await page.locator('.settings-item', { hasText: 'Privacidad' }).click();
-    const section = page.locator('.set-section', { hasText: 'Redes de Havikun en Inicio' });
+    const section = page.locator('.set-section', { has: page.locator('h3', { hasText: 'Redes de Havikun en Inicio' }) });
     await section.waitFor();
     return section;
   };
