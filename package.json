@@ -12,7 +12,7 @@
     "watch": "node scripts/build.mjs --watch",
     "start": "npm run build && electron .",
     "fixtures": "node scripts/make-fixtures.mjs",
-    "test": "node --test tests/*.test.js",
+    "test": "node --test --test-timeout=120000 tests/*.test.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

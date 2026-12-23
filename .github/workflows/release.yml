@@ -4,7 +4,8 @@ name: Release
 # starts this workflow by hand because its pushes start no other; or a pull
 # request merged on GitHub, which starts it by itself) is built, and published
 # as a release named after the commit's version (node scripts/version.cjs),
-# with the installers attached. A tag such as v1.7.2 pushed by hand does the
+# with the installers attached, once every check of ci.yml (the tests, the
+# interface end to end and the game sandbox) has passed. A tag such as v1.7.2 pushed by hand does the
 # same, and must be its commit's version. A release that already exists is
 # never built again. Started by hand on any other branch, or in a fork, it
 # only builds the installers, as artifacts.
@@ -52,7 +53,7 @@ jobs:
           fi
           build=true
           if [ "$publish" = true ]; then
-            # without the key, CurseForge would ask every user for one of their own
+            # without the key, everyone's CurseForge searches would go through a mirror run by others
             test -n "$HAVIHUB_CF_KEY" || { echo "::error::The CURSEFORGE_API_KEY secret is not set."; exit 1; }
             if gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
               echo "::notice::v$v is already released: nothing to build."
@@ -63,6 +64,12 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "version $v, publish $publish, build $build"
+
+  # the same checks a pull request goes through, on what will be published
+  checks:
+    name: Checks
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
 
   windows:
     name: Windows
@@ -148,7 +155,7 @@ jobs:
   publish:
     name: Release
     if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.build == 'true'
-    needs: [plan, windows, linux]
+    needs: [plan, checks, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
