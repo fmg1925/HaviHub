@@ -222,11 +222,40 @@ function splitArgs(s) {
   return out;
 }
 
+// Windows: the folders on the way to the game's (the person's own, C:/Users/name,
+// is one) let it see names. Only their own permissions change, not those of all
+// that is inside: going through it took minutes. Shown by a file moved in, which
+// keeps the permissions it came with unless something goes through the folder.
+const sddl = (f) => execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Acl -LiteralPath $env:HH_FILE).Sddl'], { env: { ...process.env, HH_FILE: f, PSModulePath: '' }, encoding: 'utf8' }).trim();
+const bystander = path.join(work, 'ajeno.txt');
+const onTheWay = [work, path.dirname(work)];
+let before = null;
+if (win) {
+  execFileSync('icacls', ['.', '/inheritance:d'], { cwd: work, stdio: 'ignore' }); // as C:/Users/name is: it inherits nothing from above
+  const from = path.join(work, 'de otro lado');
+  fs.mkdirSync(from);
+  execFileSync('icacls', [from, '/grant', '*S-1-5-32-546:(OI)(CI)R'], { stdio: 'ignore' }); // Guests: nobody here uses it
+  write(path.join(from, 'ajeno.txt'), 'x');
+  fs.renameSync(path.join(from, 'ajeno.txt'), bystander);
+  before = { file: sddl(bystander), folders: onTheWay.map(sddl) };
+}
+
 try {
   // another profile is played first: what it was given must not reach this one
+  const began = Date.now();
   const o = await run({ network: true, downloadsOn: true, profile: them });
+  console.log(`(the first start took ${((Date.now() - began) / 1000).toFixed(1)} s)`);
   expect(o.code === 7 && o.res.options === 'denied', `another profile starts in the sandbox too (${o.code})`);
   if (o.code !== 7) console.log('--- stdout\n' + o.out + '\n--- stderr\n' + o.err);
+  if (win) {
+    expect(sddl(bystander) === before.file, 'what else is in the folders on the way keeps its permissions');
+    onTheWay.forEach((f, i) => {
+      const now = sddl(f);
+      const own = now.replace(/\(A;;[^;]*;;;S-1-15-3-[\d-]+\)/, '');
+      expect(now !== own && own === before.folders[i], `and folder ${i + 1} on the way its own, with one more`);
+      if (own !== before.folders[i]) console.log(`${before.folders[i]}\n${now}`);
+    });
+  }
   // (that game could write in its own folder: start clean)
   fs.rmSync(path.join(other, 'mods'), { recursive: true, force: true });
   fs.rmSync(path.join(other, 'screenshots'), { recursive: true, force: true });
