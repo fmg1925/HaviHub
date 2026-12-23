@@ -1,9 +1,12 @@
 // Runs the end-to-end tests (scripts/e2e*.mjs: the real app, driven with
-// Playwright, on fixture data and the offline API stand-in) one after
-// another, and says which passed. Needs `npm run build` first.
+// Playwright, on fixture data and the offline API stand-in) and says which
+// passed. Needs `npm run build` first. Several run at once where there are
+// processors for it: one for every four, six at most.
 //
 //   npm run e2e                      every one
 //   npm run e2e -- modrinth lock     only e2e-modrinth.mjs and e2e-lock.mjs
+//   npm run e2e -- --jobs=1          one after another
+//   npm run e2e -- --part=2/6        the second of six parts (CI: a machine each)
 //
 // On Linux each runs in its own virtual screen (xvfb-run), never on the
 // person's desktop: the Wayland session's variables are left out, or
@@ -26,7 +29,22 @@ const all = fs
   .readdirSync(dir)
   .filter((f) => /^e2e-[a-z0-9-]+\.mjs$/.test(f) && f !== 'e2e-all.mjs')
   .sort();
-const list = wanted.length ? all.filter((f) => wanted.some((w) => f === `e2e-${w}.mjs` || f === w)) : all;
+const option = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || '';
+// the longest first (a minute or more each), so none is left for the end nor
+// two of them for the same part; a new test needs no place here
+const LONGEST = ['steady', 'lanworlds', 'updates', 'modrinth', 'seasons', 'tour', 'welcome', 'tourbutton', 'modfolders', 'versions', 'socials', 'favorites'].map((n) => `e2e-${n}.mjs`);
+const place = (f) => (LONGEST.includes(f) ? LONGEST.indexOf(f) : LONGEST.length);
+let list = (wanted.length ? all.filter((f) => wanted.some((w) => f === `e2e-${w}.mjs` || f === w)) : all).sort((a, b) => place(a) - place(b));
+if (option('part')) {
+  const [part, parts] = option('part').split('/').map(Number);
+  if (!(part >= 1 && part <= parts)) {
+    console.error(`Not a part: ${option('part')} (the first of six is 1/6)`);
+    process.exit(2);
+  }
+  // dealt to and fro (1 2 3 3 2 1 1 2…): the part with the longest gets the shortest of the next round
+  list = list.filter((f, i) => (Math.floor(i / parts) % 2 ? parts - 1 - (i % parts) : i % parts) === part - 1);
+}
+const jobs = Math.min(list.length, Number(option('jobs')) || Math.max(1, Math.min(6, Math.floor(os.cpus().length / 4))));
 if (!list.length) {
   console.error(`No e2e test matches: ${wanted.join(' ')}`);
   process.exit(2);
@@ -49,10 +67,11 @@ if (process.platform === 'linux' && !xvfb && !env.DISPLAY) {
   process.exit(2);
 }
 
-function run(file) {
+function run(file, lane) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `havihub-${file.replace(/\.mjs$/, '')}-`));
   const args = [path.join(dir, file)];
-  const [cmd, argv] = xvfb ? ['xvfb-run', ['-a', '-s', '-screen 0 1920x1080x24', process.execPath, ...args]] : [process.execPath, args];
+  // (-n before -a: a free screen is looked for from this lane's own number on)
+  const [cmd, argv] = xvfb ? ['xvfb-run', ['-n', String(100 + lane * 20), '-a', '-s', '-screen 0 1920x1080x24', process.execPath, ...args]] : [process.execPath, args];
   return new Promise((resolve) => {
     const t0 = Date.now();
     const child = spawn(cmd, argv, { cwd: root, env: { ...env, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -77,11 +96,18 @@ function run(file) {
 }
 
 const results = [];
-for (const file of list) {
-  process.stdout.write(`${file} … `);
-  const r = await run(file);
-  results.push(r);
-  console.log(`${r.ok ? 'ok' : 'FAILED'} (${r.secs} s)`);
+const t0 = Date.now();
+if (jobs > 1) console.log(`${list.length} tests, ${jobs} at once`);
+const waiting = [...list];
+async function work(lane) {
+  while (waiting.length) {
+    const r = await run(waiting.shift(), lane);
+    results.push(r);
+    report(r);
+  }
+}
+function report(r) {
+  console.log(`${r.file} … ${r.ok ? 'ok' : 'FAILED'} (${r.secs} s)`);
   if (!r.ok) {
     // its last lines, and before them any check that failed earlier
     const lines = r.out.split('\n');
@@ -89,6 +115,7 @@ for (const file of list) {
     console.log(shown.map((l) => `    ${l}`).join('\n'));
   }
 }
-const failed = results.filter((r) => !r.ok);
-console.log(`\n${results.length - failed.length} of ${results.length} passed${failed.length ? `; failed: ${failed.map((r) => r.file).join(', ')}` : ''}`);
+await Promise.all(Array.from({ length: jobs }, (_, lane) => work(lane)));
+const failed = results.filter((r) => !r.ok).sort((a, b) => a.file.localeCompare(b.file));
+console.log(`\n${results.length - failed.length} of ${results.length} passed${failed.length ? `; failed: ${failed.map((r) => r.file).join(', ')}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
 process.exit(failed.length ? 1 : 0);
