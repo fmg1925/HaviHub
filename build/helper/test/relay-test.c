@@ -1,5 +1,6 @@
 // Unit test for the launch lines relay of havihub-sandbox.c (a game without
-// web pages gets Havi Hub's proxy): runs under Wine or Windows
+// web pages gets Havi Hub's proxy) and for the paths a game asks to open:
+// runs under Wine or Windows
 #define wmain hh_real_wmain
 #include "../havihub-sandbox.c"
 #undef wmain
@@ -35,6 +36,14 @@ static void check(const char *in, size_t step, const char *expect, const char *w
   CloseHandle(outRd);
 }
 
+// the folder or file a game asks to open, as a Windows path (NULL: refused)
+static void checkPath(const wchar_t *uri, const wchar_t *expect, const char *what) {
+  wchar_t got[MAX_PATH * 4] = L"";
+  BOOL ok = uriToPath(uri, got, MAX_PATH * 4) ? expect && !wcscmp(got, expect) : !expect;
+  if (!ok) fails++;
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+}
+
 int main(void) {
   const char *proxy = "param --proxyHost\nparam 127.0.0.1\nparam --proxyPort\nparam 51234\n";
   char want[1024];
@@ -45,5 +54,20 @@ int main(void) {
   check("launcher legacy\nlaunch\n", 1000, "launcher legacy\nlaunch\n", "an old game gets its lines as they are");
   snprintf(want, sizeof(want), "%slaunch\nlaunch\nabort", proxy);
   check("launch\nlaunch\nabort", 1000, want, "only once, and a last line without its end goes too");
+  checkPath(L"file:///C:/packs/a%20b.png", L"C:\\packs\\a b.png", "an address with %20 is a path with a space");
+  checkPath(L"file:///C:/p\u00e9/\xd83d\xde00/x.png", L"C:\\p\u00e9\\\xd83d\xde00\\x.png", "an emoji in a folder's name stays whole");
+  checkPath(L"C:\\p\\\xd83dx", L"C:\\p\\\xfffdx", "half an emoji is not a character");
+  checkPath(L"file://server/share/x.png", NULL, "nor is another computer's folder one of this one");
+  static wchar_t big[6000];
+  wcscpy(big, L"file:///C:/");
+  for (int k = 11; k < 5000; k += 2) {
+    big[k] = 0xd83d;
+    big[k + 1] = 0xde00;
+  }
+  wchar_t got[MAX_PATH * 4] = L"";
+  uriToPath(big, got, MAX_PATH * 4);
+  BOOL ok = wcslen(got) < MAX_PATH * 4;
+  if (!ok) fails++;
+  printf("%s a very long one stays in its room\n", ok ? "ok  " : "FAIL");
   return fails ? 1 : 0;
 }
