@@ -31,6 +31,7 @@ test('only a game that quit, went quiet and is idle is closed', async (t) => {
     saving: ['[Render thread/INFO]: Stopping!\nSaving chunks\n', 30, 2400],
     'just quit': ['[Render thread/INFO]: Stopping!\n', 0.1, 10],
     'old log': ['[Render thread/INFO]: Stopping!\n', 120, 10],
+    'said in the chat': ['[12:00:00] [Render thread/INFO]: [System] [CHAT] <x> Stopping!\n[12:00:01] [Render thread/INFO]: <x> Stopping!\n[12:00:02] [Render thread/INFO]: Disconnected: full\nStopping!\n', 30, 10],
     skipped: ['[Render thread/INFO]: Stopping!\n', 30, 10],
   };
   const games = Object.keys(cases).map((id, i) => ({ id, pid: 100 + i, started }));

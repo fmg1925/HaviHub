@@ -12,6 +12,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const gamefs = require('../util/gamefs');
+const { sysExe } = require('../util/winsys');
+const { quitIn } = require('../gamestate');
 
 // how long after its last log line a quit game may take to end
 const GRACE_WATCH = 60 * 1000; // looked for every so often
@@ -94,7 +96,7 @@ function windowsQuery() {
   const ps =
     "Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='javaw.exe'\" | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToString('o'), ($_.KernelModeTime + $_.UserModeTime), $_.CommandLine }";
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => resolve(err ? '' : String(out)));
+    execFile(sysExe('powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => resolve(err ? '' : String(out)));
   });
 }
 
@@ -123,7 +125,7 @@ const system = {
   cpu: (pid) => (process.platform === 'win32' ? windowsCpu(pid) : Promise.resolve(linuxCpu(pid))),
   // (it already ran its shutdown and is stuck in it: asking again does nothing)
   kill: (pid) => {
-    if (process.platform === 'win32') execFile('taskkill', ['/pid', String(pid), '/F'], { windowsHide: true }, () => {});
+    if (process.platform === 'win32') execFile(sysExe('taskkill.exe'), ['/pid', String(pid), '/F'], { windowsHide: true }, () => {});
     else process.kill(pid, 'SIGKILL');
   },
   wait: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -143,7 +145,7 @@ async function quitAt(gameDir, started) {
     const len = Math.min(size, 64 * 1024);
     const buf = Buffer.alloc(len);
     const { bytesRead } = await o.fh.read(buf, 0, len, size - len);
-    return /\bStopping!/.test(buf.toString('utf8', 0, bytesRead)) ? mtimeMs : null;
+    return quitIn(buf.toString('utf8', 0, bytesRead)) ? mtimeMs : null;
   } catch {
     return null;
   } finally {
@@ -194,4 +196,7 @@ async function openGames({ instancesDir, gameDir, sys = system } = {}) {
   return out;
 }
 
-module.exports = { closeHungGames, openGames, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };
+// every game's Java in a profiles' folder: [{ id, pid, started }]
+const gamesIn = (instancesDir) => system.games(instancesDir);
+
+module.exports = { closeHungGames, openGames, gamesIn, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };

@@ -16,7 +16,7 @@ async function fixture() {
   await fsp.mkdir(path.join(game, 'logs'), { recursive: true });
   await fsp.mkdir(path.join(game, 'mods'), { recursive: true });
   await fsp.mkdir(path.join(data, 'logs'), { recursive: true });
-  await fsp.writeFile(path.join(root, 'instance.cfg'), '[General]\nname=Mi pack\nOverrideMemory=true\nMaxMemAlloc=6144\nMinMemAlloc=512\nOverrideJavaArgs=true\nJvmArgs=-XX:+UseG1GC\n');
+  await fsp.writeFile(path.join(root, 'instance.cfg'), '[General]\nname=Mi pack\nOverrideMemory=true\nMaxMemAlloc=6144\nMinMemAlloc=512\nOverrideJavaArgs=true\nJvmArgs=-XX:+UseG1GC -Dmod.key=hunter2\n');
   await fsp.writeFile(path.join(data, 'prismlauncher.cfg'), '[General]\nMaxMemAlloc=4096\nJvmArgs=-Dglobal=1\n');
   await fsp.writeFile(path.join(game, 'mods', 'sodium.jar'), '');
   await fsp.writeFile(path.join(game, 'mods', 'old.jar.disabled'), '');
@@ -46,12 +46,13 @@ test('a start: header, engine errors and the game log as they come, and the end'
     // in Havi Hub's folder, not in the game's
     assert.ok(file.startsWith(path.join(base, 'consoles')));
     assert.ok(!fs.existsSync(path.join(game, 'logs', 'havihub-console.log')));
+    if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600, 'only for this person');
     const head = fs.readFileSync(file, 'utf8');
     assert.match(head, /\[Havi Hub\/INFO\]: Havi Hub 1\.2\.3 · motor 12\.0\.0/);
     assert.match(head, /Perfil: Mi pack \(pack\)/);
     assert.match(head, /Minecraft 1\.21\.1 · Fabric 0\.16\.9/);
     assert.match(head, /Memoria: mín\. 512 MB · máx\. 6144 MB/);
-    assert.match(head, /Argumentos de Java: -XX:\+UseG1GC/);
+    assert.match(head, /Argumentos de Java: -XX:\+UseG1GC -Dmod\.key=\{HIDDEN\}$/m, 'no value of a Java option');
     assert.match(head, /Entrar al servidor: play\.example\.net/);
     assert.match(head, /Mods \(1, 1 desactivados\):\n.* {2}sodium\.jar/);
     assert.doesNotMatch(head, /an older game|before the start/);
@@ -175,6 +176,61 @@ test("the engine's log out of reach doesn't hide what the game says", async () =
     assert.deepStrictEqual(got, ['[10:00:01] [Render thread/INFO]: Connecting to a.b, 25565']);
     await gc.end('pack', { kind: 'closed', code: 0 });
   } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
+test('a line with no end in the log is not kept whole, and the next one arrives', async () => {
+  const { base, game, gc } = await fixture();
+  try {
+    const log = path.join(game, 'logs', 'latest.log');
+    const src = await gc.mark(log, game);
+    const seen = [];
+    const read = async () => {
+      for (;;) {
+        const at = src.offset;
+        for (const l of await gc.fresh(src)) seen.push(l);
+        assert.ok(src.rest.length <= 64 * 1024, `${src.rest.length} kept`);
+        if (src.offset === at) return;
+      }
+    };
+    const mb = Buffer.alloc(1024 * 1024, 'x');
+    for (let i = 0; i < 12; i++) {
+      fs.appendFileSync(log, mb);
+      await read();
+    }
+    fs.appendFileSync(log, 'end\n[10:00:01] [main/INFO]: the next one\nhalf');
+    await read();
+    assert.deepEqual(seen.map((l) => l.length > 1000 ? l.length : l), [64 * 1024, '[10:00:01] [main/INFO]: the next one']);
+    fs.appendFileSync(log, ' a line\n');
+    await read();
+    assert.equal(seen.at(-1), 'half a line');
+  } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
+test("a profile's log followed twice at once is read once, and not after it is left", async () => {
+  const { Logs } = require('../src/main/prism/logs');
+  const { base, game } = await fixture();
+  const said = [];
+  const logs = new Logs({ locate: async () => path.dirname(game) }, (channel, p) => said.push(p.text));
+  try {
+    const log = path.join(game, 'logs', 'latest.log');
+    await Promise.all([logs.watch('pack', 'logs/latest.log'), logs.watch('pack', 'logs/latest.log')]);
+    fs.appendFileSync(log, 'one\n');
+    await wait(2500);
+    assert.deepEqual(said, ['one\n']);
+    // left while it was still opening the file
+    const opening = logs.watch('pack', 'logs/latest.log');
+    logs.unwatch('pack');
+    await opening;
+    assert.equal(logs.watchers.size, 0);
+    fs.appendFileSync(log, 'two\n');
+    await wait(1500);
+    assert.deepEqual(said, ['one\n']);
+  } finally {
+    logs.unwatch('pack');
     await fsp.rm(base, { recursive: true, force: true });
   }
 });

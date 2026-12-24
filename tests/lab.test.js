@@ -2,7 +2,7 @@
 // mod that crashes the game, the mods worth measuring, and the Javas tried
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Bisect, fpsCandidates, javaVariants, outcomeOf, statsOf, GC_FLAG } = require('../src/main/app/lab');
+const { Lab, Bisect, fpsCandidates, javaVariants, outcomeOf, statsOf, GC_FLAG } = require('../src/main/app/lab');
 
 // runs the search against a game that crashes when `bad` (a set of files
 // that must all be on) is on; returns what it found and how many tests it took
@@ -88,10 +88,38 @@ test('the Javas tried: the profile as it is first, only Javas the game accepts, 
     assert.ok(args.filter((a) => /^-XX:\+Use\w+GC$/.test(a)).length <= 1, x.cfg.JvmArgs);
     assert.ok(!args.includes('-XX:MaxGCPauseMillis=50'));
   }
+  // what lets the profile's own options work isn't one of the collector's
+  const own = '-XX:+UnlockExperimentalVMOptions -XX:+UseJVMCICompiler -XX:+UseG1GC';
+  for (const x of javaVariants(javas, [21], own, 20).slice(1)) assert.ok(x.cfg.JvmArgs.startsWith('-XX:+UnlockExperimentalVMOptions -XX:+UseJVMCICompiler'), x.cfg.JvmArgs);
   // generational ZGC: its own flag on 21, the default from 23
   assert.ok(v.find((x) => x.key.startsWith('21-') && x.gc === 'zgc').cfg.JvmArgs.includes('-XX:+ZGenerational'));
   assert.ok(!v.find((x) => x.key.startsWith('25-') && x.gc === 'zgc').cfg.JvmArgs.includes('ZGenerational'));
   assert.ok(GC_FLAG.test('-XX:+UseG1GC') && !GC_FLAG.test('-Xmx4G'));
+});
+
+test('the best Java is looked for with the arguments the game gets: the general ones when it has none of its own', async () => {
+  const variants = [];
+  const settings = { OverrideJavaArgs: 'false', JvmArgs: '-Dold=1' };
+  const lab = new Lab({
+    launcher: { anyEngineRunning: () => false, isRunning: () => false },
+    instances: { get: async () => ({ name: 'P' }), getSettings: async () => settings, setSettings: async (id, p) => Object.assign(settings, p) },
+    findJavas: async () => [{ path: process.execPath, major: 21, vendor: 'X', version: '21' }],
+    accepted: async () => [21],
+    globalJvmArgs: async () => '-Dgeneral=1',
+    runTest: async (id, o) => (variants.push(o.variant), { reason: 'timeout' }),
+    emit: () => {},
+  });
+  await lab.start('javaTune', 'P');
+  for (let i = 0; i < 100 && !lab.status().result; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(variants.length > 2);
+  assert.equal(variants[0], null);
+  for (const v of variants.slice(1)) assert.match(v.cfg.JvmArgs, /^-Dgeneral=1 ?/);
+  // and what is applied is never cut
+  const long = `-Da=${'x'.repeat(5000)}`;
+  assert.equal(await lab.applyJava('P', { JavaPath: process.execPath, JvmArgs: long }), true);
+  assert.equal(settings.JvmArgs, long);
+  assert.equal(await lab.applyJava('P', { JavaPath: process.execPath, JvmArgs: 'x'.repeat(1e6) }), false);
+  assert.equal(settings.JvmArgs, long);
 });
 
 test('how a test went, and its numbers', () => {
@@ -101,4 +129,19 @@ test('how a test went, and its numbers', () => {
   assert.equal(outcomeOf({ reason: 'stopped' }), 'error');
   assert.deepEqual(statsOf({ reason: 'complete', result: { stats: { fps: { avg: 100, low1: 40, low5: 60, median: 98 } } } }), { avg: 100, p1: 40, p5: 60, median: 98 });
   assert.equal(statsOf({ reason: 'crashed', result: { stats: { fps: { avg: 1 } } } }), null);
+});
+
+test('a test the meter was never heard from says nothing of the game; with Java 8 none starts', async () => {
+  assert.equal(outcomeOf({ reason: 'timeout', heard: false }), 'error');
+  assert.equal(outcomeOf({ reason: 'timeout', heard: true }), 'failed');
+  let major = 8;
+  const lab = new Lab({ emit() {}, launcher: { anyEngineRunning: () => false }, instances: { get: async () => ({ name: 'A' }) }, javaMajor: async () => major });
+  const before = lab.status();
+  await assert.rejects(lab.start('bisect', 'a'), /Java 9/);
+  assert.deepEqual(lab.status(), before);
+  // a Java that isn't known doesn't stop it
+  major = 0;
+  lab.bisect = async () => ({});
+  await lab.start('bisect', 'a');
+  await new Promise((r) => setTimeout(r, 10));
 });
