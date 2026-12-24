@@ -14,7 +14,9 @@
 // fixed key, which protects nothing.
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
-const { parseLenientJson } = require('../util/fsx');
+const { parseLenientJson, isMissing } = require('../util/fsx');
+const { renameOver } = require('../util/gamefs');
+const { UserError } = require('../../shared/usertext');
 
 const SUFFIX = '.sealed';
 const MAGIC = Buffer.from('havihub-accounts/1\n');
@@ -42,25 +44,82 @@ function serial(fn) {
 }
 const sealing = (file) => Boolean(crypt) && Boolean(shouldSeal(file));
 
+// (one that can't be looked at now is an error, not a missing file: taken for
+// missing, the change would go to the other one)
 async function exists(p) {
-  return Boolean(await fsp.lstat(p).catch(() => null));
+  try {
+    await fsp.lstat(p);
+    return true;
+  } catch (e) {
+    if (isMissing(e)) return false;
+    throw e;
+  }
 }
 
 async function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    await fsp.writeFile(tmp, data, { mode: 0o600, flag: 'wx' });
-    await fsp.rename(tmp, file);
+    // on the disk before it takes the other's place (a power cut would leave it empty)
+    const fh = await fsp.open(tmp, 'wx', 0o600);
+    try {
+      await fh.writeFile(data);
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    await renameOver(tmp, file); // (Windows: again when it is open a moment)
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
     throw e;
   }
 }
 
+// (reason: for the log)
+const sealedError = (reason) => new UserError('Este equipo no puede abrir ahora tus cuentas cifradas. Inicia sesión de nuevo.', null, { code: 'SEALED', reason });
+
+// (another key: Electron throws an error with no code of its own, or on Linux,
+// whose encryption has no check of the whole, now and then hands back garbage)
+const looksRight = (text) => /^\uFEFF?\s*\{/.test(text);
+
+// the accounts of a text, or null when it isn't a list of them (empty, cut half way…)
+function parsed(text) {
+  try {
+    const data = parseLenientJson(text);
+    return data && Array.isArray(data.accounts) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 function open(buf) {
-  if (!crypt) throw Object.assign(new Error('the accounts are encrypted and this computer cannot open them now'), { code: 'SEALED' });
-  if (buf.length < MAGIC.length || !buf.subarray(0, MAGIC.length).equals(MAGIC)) throw Object.assign(new Error('not an encrypted accounts file'), { code: 'SEALED' });
-  return crypt.decrypt(buf.subarray(MAGIC.length));
+  if (!crypt) throw sealedError('the accounts are encrypted and this computer cannot open them now');
+  if (buf.length < MAGIC.length || !buf.subarray(0, MAGIC.length).equals(MAGIC)) throw sealedError('not an encrypted accounts file');
+  let text;
+  try {
+    text = crypt.decrypt(buf.subarray(MAGIC.length));
+  } catch {
+    throw sealedError('the accounts were encrypted with another key');
+  }
+  if (!looksRight(text)) throw sealedError('the accounts were encrypted with another key');
+  return text;
+}
+
+// An encrypted file that can't be opened now is never written over nor
+// deleted: it is put aside (the keyring may come back)
+async function putAside(file) {
+  await renameOver(sealedOf(file), `${sealedOf(file)}.unreadable-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`);
+}
+async function asideIfUnreadable(file) {
+  const buf = await fsp.readFile(sealedOf(file)).catch((e) => {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  });
+  if (!buf) return;
+  try {
+    open(buf);
+  } catch {
+    await putAside(file);
+  }
 }
 
 const close = (text) => Buffer.concat([MAGIC, crypt.encrypt(text)]);
@@ -73,7 +132,12 @@ async function readText(file) {
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
   }
-  return open(await fsp.readFile(sealedOf(file)));
+  const box = await fsp.readFile(sealedOf(file)).catch((e) => {
+    if (e.code !== 'ENOENT') throw e;
+    return null;
+  });
+  // (none: it may have gone back to plain between the two looks)
+  return box ? open(box) : fsp.readFile(file, 'utf8');
 }
 
 async function readJson(file, fallback) {
@@ -87,14 +151,40 @@ async function readJson(file, fallback) {
 
 // Written where it is read from: the plain file while it is there (an
 // engine may be using it), else encrypted when this file is kept so
-function writeText(file, text) {
+const writeText = (file, text) => serial(() => writeNow(file, text));
+
+async function writeNow(file, text) {
+  if (!(await exists(file)) && sealing(file)) {
+    await asideIfUnreadable(file);
+    await writeAtomic(sealedOf(file), close(text));
+    return;
+  }
+  await writeAtomic(file, text);
+  // (a plain file is the newer one: an encrypted copy left would be older)
+}
+
+// Every change to the accounts: read, changed and written in the same turn of
+// the queue, so none works on what another one is about to replace. fn(data)
+// changes it; with false nothing is written. create: a missing file is an empty
+// list. aside: so is an encrypted one that can't be opened, which is kept aside.
+// (fn must not call anything that waits for the queue)
+function edit(file, fn, { create = false, aside = false } = {}) {
   return serial(async () => {
-    if (!(await exists(file)) && sealing(file)) {
-      await writeAtomic(sealedOf(file), close(text));
-      return;
+    let data = { formatVersion: 3, accounts: [] };
+    let text = null;
+    try {
+      text = await readText(file);
+    } catch (e) {
+      if (e.code === 'SEALED' && aside) await putAside(file);
+      else if (e.code !== 'ENOENT' || !create) throw e;
     }
-    await writeAtomic(file, text);
-    // (a plain file is the newer one: an encrypted copy left would be older)
+    if (text !== null) {
+      data = parsed(text);
+      if (!data) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
+    }
+    const out = fn(data);
+    if (out !== false) await writeNow(file, `${JSON.stringify(data, null, 4)}\n`);
+    return out;
   });
 }
 
@@ -115,21 +205,53 @@ async function unsealNow(file) {
 // When no engine is open: the plain file encrypted, checked, and removed.
 // When this file isn't kept encrypted (the setting off, no protection, not
 // Havi Hub's folder), the encrypted one goes back to plain instead.
-const seal = (file) => serial(() => sealNow(file));
+// when(): asked in its turn of the queue: whether it may still be done (no
+// engine started while it waited)
+const seal = (file, { when = () => true } = {}) => serial(() => sealNow(file, when));
 
-async function sealNow(file) {
+async function sealNow(file, when) {
+  if (!when()) return false;
   if (!sealing(file)) {
     if (crypt) await unsealNow(file).catch(() => {});
-    if ((await exists(file)) && (await exists(sealedOf(file)))) await fsp.rm(sealedOf(file), { force: true });
+    if ((await exists(sealedOf(file))) && (await exists(file)) && parsed(await fsp.readFile(file, 'utf8'))) {
+      await asideIfUnreadable(file);
+      await fsp.rm(sealedOf(file), { force: true });
+    }
     return false;
   }
   if (!(await exists(file))) return false;
   const text = await fsp.readFile(file, 'utf8');
+  if (!parsed(text)) return false; // (a damaged file: left as it is, and the older encrypted one too)
   const box = close(text);
   // (never removed unless the encrypted copy opens to the same text)
   if (open(box) !== text) throw new Error('the encrypted accounts did not read back');
+  await asideIfUnreadable(file);
   await writeAtomic(sealedOf(file), box);
+  if (open(await fsp.readFile(sealedOf(file))) !== text) throw new Error('the encrypted accounts did not read back');
+  // (an engine started or wrote its file meanwhile: that one is the good one)
+  if (!when() || (await fsp.readFile(file, 'utf8')) !== text) return false;
   await fsp.rm(file, { force: true });
+  return true;
+}
+
+// The accounts' copy in the engine's update snapshot: encrypted when the
+// accounts are. save: made now; sealCopy: one that an earlier version left plain
+async function saveCopy(file, dest) {
+  let data;
+  try {
+    const text = await readText(file);
+    data = sealing(file) ? close(text) : text;
+  } catch (e) {
+    if (e.code !== 'SEALED') throw e;
+    data = await fsp.readFile(sealedOf(file)); // (as it is)
+  }
+  await writeAtomic(dest, data);
+}
+async function sealCopy(file, copy) {
+  if (!sealing(file)) return false;
+  const buf = await fsp.readFile(copy).catch(() => null);
+  if (!buf || buf.subarray(0, MAGIC.length).equals(MAGIC)) return false;
+  await writeAtomic(copy, close(buf.toString('utf8')));
   return true;
 }
 
@@ -143,4 +265,4 @@ async function has(file) {
   return (await exists(file)) || (await exists(sealedOf(file)));
 }
 
-module.exports = { configure, readText, readJson, readCopy, writeText, writeJson, unseal, seal, has, sealedOf, forTests: { MAGIC } };
+module.exports = { configure, edit, saveCopy, sealCopy, readText, readJson, readCopy, writeText, writeJson, unseal, seal, has, sealedOf, forTests: { MAGIC } };

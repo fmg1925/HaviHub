@@ -9,17 +9,69 @@ function uniq(a) {
   return [...new Set(a.filter(Boolean))];
 }
 
+// What Fabric and Quilt say of a mod they refuse, one line each:
+//   Mod 'Sodium Extra' (sodium-extra) 0.9.4 requires any version of fabric-api, which is missing!
+//   Mod 'X' (x) 1.0 requires version 0.90.0 or later of mod 'Fabric API' (fabric-api), which is missing!
+//   Mod 'X' (x) 1.0 requires version 21 or later of 'Java HotSpot(TM) 64-Bit Server VM' (java), but only the wrong version is present: 17!
+//   Mod 'X' (x) 1.0 is incompatible with any version of mod 'Y' (y), but a matching version is present: 2.0!
+// → [{ kind: 'missing' | 'wrong' | 'clash', id, name, depId, depName, want, have }]
+// The log is the game's, and a mod can write any line in it: each line is
+// looked at once and in short pieces, so that no text takes long. (Names can
+// have quotes and parentheses in them.)
+function refusedMods(text) {
+  const out = [];
+  for (const [line] of String(text || '').matchAll(/Mod '[^\r\n]{1,1000}/g)) {
+    if (out.length >= 200) break;
+    const m = /^Mod '(.+?)' \(([\w.-]+)\) /.exec(line);
+    if (!m) continue;
+    const rest = line.slice(m[0].length);
+    const at = rest.search(/(?:^| )(?:requires|is incompatible with) /);
+    if (at < 0) continue;
+    const clash = /^ ?is incompatible with /.exec(rest.slice(at));
+    const said = rest.slice(at).replace(/^ ?(?:requires|is incompatible with) /, '');
+    let kind = 'clash';
+    let have = '';
+    let end = -1;
+    if (clash) {
+      end = said.indexOf(', but ');
+      if (end < 0) end = said.length;
+    } else if ((end = said.indexOf(', which is missing')) >= 0) kind = 'missing';
+    else if ((end = said.indexOf(', but only the wrong version is present: ')) >= 0) {
+      kind = 'wrong';
+      have = (/^[^!\s]+/.exec(said.slice(end + ', but only the wrong version is present: '.length)) || [''])[0];
+    } else continue;
+    const what = said.slice(0, end);
+    let depId;
+    let depName = '';
+    let want;
+    const named = /'? \(([\w.-]+)\)$/.exec(what);
+    const open = what.indexOf("'");
+    if (named && open >= 0 && open < named.index) {
+      depId = named[1];
+      depName = what.slice(open + 1, named.index);
+      want = what.slice(0, open).replace(/ ?of (?:mod )?$/, '');
+    } else {
+      const of = what.lastIndexOf(' of ');
+      want = of < 0 ? '' : what.slice(0, of);
+      depId = (of < 0 ? what : what.slice(of + 4)).replace(/^mod /, '').replace(/^'|'$/g, '');
+      if (!/^[\w.-]+$/.test(depId)) continue;
+    }
+    out.push({ kind, id: m[2], name: m[1], depId, depName, want: want.replace(/^version /i, ''), have });
+  }
+  return out;
+}
+
 function missingDependencies(text) {
   const out = [];
   // Fabric / Quilt: "Mod 'Sodium Extra' (sodium-extra) 0.5 requires any version of 'sodium', which is missing!"
-  for (const m of text.matchAll(/Mod '([^']+)' \(([^)]+)\)[^\n]*?requires [^\n]*?(?:of|mod) '?([\w.-]+)'?[^\n]*?which is missing/gi)) out.push(`${m[3]} (${m[1]})`);
+  for (const m of refusedMods(text)) if (m.kind === 'missing' && !['java', 'minecraft'].includes(m.depId.toLowerCase())) out.push(`${m.depId} (${m.name})`);
   // Fabric (newer): "- Install fabric-api, any version."
-  for (const m of text.matchAll(/^\s*- Install ([\w.-]+), (?:any version|version [^\n.]+)\.?$/gim)) out.push(m[1]);
-  // Forge / NeoForge: "Mod ID: 'jei', Requested by: 'emi', Expected range: …"
-  for (const m of text.matchAll(/Mod ID: '([\w.-]+)', Requested by: '([\w.-]+)'/g)) out.push(`${m[1]} (${m[2]})`);
+  for (const m of text.matchAll(/^[ \t]*- Install ([\w.-]{1,100}), (?:any version|version [^\n.]{1,200})\.?$/gim)) out.push(m[1]);
+  // Forge / NeoForge: "Mod ID: 'jei', Requested by: 'emi', Expected range: …, Actual version: '[MISSING]'"
+  for (const m of text.matchAll(/Mod ID: '([\w.-]{1,100})', Requested by: '([\w.-]{1,100})'(?:, Expected range: '[^'\n]{0,200}', Actual version: '([^'\n]{0,200})')?/g)) if (!m[3] || /MISSING/i.test(m[3])) out.push(`${m[1]} (${m[2]})`);
   // Forge (older): "Missing Mods: … modid : [1.0,)"
   if (/Missing or unsupported mandatory dependencies|Missing Mods:/i.test(text)) {
-    for (const m of text.matchAll(/^\s*(?:Mod ID|modid)?:?\s*'?([\w.-]+)'?\s*:\s*\[[^\]]*\]/gim)) out.push(m[1]);
+    for (const m of text.matchAll(/^[ \t]*(?:(?:Mod ID|modid)[ \t]*:?[ \t]*)?'?([\w.-]{1,100})'?[ \t]*:[ \t]*\[[^\]\n]{0,200}[\])]/gim)) out.push(m[1]);
     if (!out.length) out.push('?');
   }
   return uniq(out).slice(0, 6);
@@ -86,4 +138,4 @@ function diagnoseLog(text) {
   return out;
 }
 
-module.exports = { diagnoseLog, missingDependencies, javaProblem, memoryProblem };
+module.exports = { diagnoseLog, refusedMods, missingDependencies, javaProblem, memoryProblem };

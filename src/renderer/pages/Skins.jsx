@@ -10,6 +10,7 @@ import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu, useContextMenu }
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { shownName } from '../lib/format.js';
 import { defaultSkinUrl, defaultCapeUrl, detectSlim, readPicture, dataUrlToBytes } from '../lib/skin.js';
 import { SkyScene, FESTIVE_SCENES } from '../lib/skyscene.js';
 import { SkySound } from '../lib/skysound.js';
@@ -25,7 +26,7 @@ const frontCache = new Map();
 async function renewSession(app, account) {
   const ok = account ? await call('accounts.renew', account.id).catch(() => false) : false;
   await app.refreshAccounts();
-  if (ok) app.toast(t('Sesión renovada: {name}', { name: account.name }), { type: 'success' });
+  if (ok) app.toast(t('Sesión renovada: {name}', { name: shownName(account, app.config) }), { type: 'success' });
   else app.openDialog(AddAccountDialog, account ? { relogin: account.name, expired: !account.needsLogin } : {});
 }
 
@@ -419,11 +420,11 @@ export default function Skins() {
     }
     const own = shownKey && (skins || []).find((x) => x.name === shownKey);
     if (own) return own;
-    if (activeAccount && activeAccount.skin.data) return { name: activeAccount.name, url: activeAccount.skin.data, model: activeAccount.skin.variant, isAccount: true };
+    if (activeAccount && activeAccount.skin.data) return { name: shownName(activeAccount, app.config), url: activeAccount.skin.data, model: activeAccount.skin.variant, isAccount: true };
     const steve = (defaults || [])[0];
     if (steve) return { name: steve.name, url: steve.url, model: steve.model, isDefault: true };
     return { name: t('Skin por defecto'), url: defaultSkinUrl(), model: 'CLASSIC' };
-  }, [shownKey, skins, defaults, model, activeAccount]);
+  }, [shownKey, skins, defaults, model, activeAccount, app.config]);
 
   // The 3D view: one kept from the last visit is shown at once; a new one is
   // made right after this page is on screen, so the page never waits for it
@@ -781,7 +782,7 @@ export default function Skins() {
         ) : activeAccount && !activeAccount.tokenValid ? (
           <div className="banner info">
             <Icon name="info" size={20} />
-            <span>{t('La sesión de {name} expiró. Juega una partida o renuévala para cambiar tu skin.', { name: activeAccount.name })}</span>
+            <span>{t('La sesión de {name} expiró. Juega una partida o renuévala para cambiar tu skin.', { name: shownName(activeAccount, app.config) })}</span>
             <Button size="sm" variant="secondary" onClick={() => renewSession(app, activeAccount)}>
               {t('Renovar sesión')}
             </Button>

@@ -1,17 +1,19 @@
 // API: a profile's logs (read, follow live, zip, upload) and screenshots.
 const { app, shell, screen } = require('electron');
 const path = require('node:path');
+const fsp = require('node:fs/promises');
 const os = require('node:os');
 const state = require('../state');
 const env = require('../env');
 const sandbox = require('../sandbox');
 const applog = require('../../applog');
-const { writeDiagnostics, launcherLogs, readLauncherLog } = require('../../diagnostics');
+const { writeDiagnostics, launcherLogs, readLauncherLog, redactorFor } = require('../../diagnostics');
 const { consoleFile } = require('../../prism/gameconsole');
 const { ownDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { CF_BUILD_KEY } = require('../curseforge-key');
 const { need } = require('../services');
 const { trash, saveDialog } = require('../helpers');
+const { UPLOAD_MAX } = require('../../prism/logs');
 
 // where Havi Hub's and the engine's logs are, and what to cover in them
 function launcherSources() {
@@ -20,7 +22,7 @@ function launcherSources() {
     appLogDir: applog.logDir() || path.join(app.getPath('userData'), 'logs'),
     engineLogDir: state.ctx ? path.join(state.ctx.dataDir, 'logs') : '',
     accountsFile: state.ctx ? state.ctx.accountsFile() : '',
-    secrets: [{ value: cfg.curseforgeApiKey, label: '{CURSEFORGE_KEY}' }, { value: CF_BUILD_KEY, label: '{CURSEFORGE_KEY}' }, { value: cfg.msaClientId, label: '{MSA_CLIENT_ID}' }],
+    secrets: [{ value: cfg.curseforgeApiKey, label: '{CURSEFORGE_KEY}' }, { value: CF_BUILD_KEY, label: '{CURSEFORGE_KEY}' }, { value: cfg.msaClientId, label: '{MSA_CLIENT_ID}' }, { value: state.prismCfgKey, label: '{CURSEFORGE_KEY}' }, { value: state.prismModrinthToken, label: '{TOKEN}' }],
   };
 }
 
@@ -95,13 +97,22 @@ const handlers = {
     shell.showItemInFolder(dest);
     return dest;
   },
-  'logs.upload': async (text) => need('logs').upload(text),
+  // (anyone with the link reads it: covered as in the ZIP, after the cut, prism/logs.js)
+  'logs.upload': async (text) => {
+    const redact = await redactorFor(launcherSources());
+    return need('logs').upload(redact(String(text).slice(-UPLOAD_MAX)));
+  },
   // Havi Hub's log and the engine's (to see why a game did not even start):
   // no argument lists them, 'app' or 'engine' reads one
   'logs.launcher': async (which) => (which === 'app' || which === 'engine' ? readLauncherLog(which, launcherSources()) : launcherLogs(launcherSources())),
   'screenshots.list': async (id) => need('screenshots').list(id),
   'screenshots.all': async () => need('screenshots').listAll(),
-  'screenshots.remove': async (id, name) => need('screenshots').remove(id, name, trash),
+  'screenshots.remove': async (id, name, opts) => {
+    const file = path.join(await need('screenshots').dir(id), path.basename(name));
+    const st = await fsp.stat(file).catch(() => null);
+    await need('screenshots').remove(id, name, trash, { forever: Boolean(opts && opts.forever === true) });
+    if (st) await require('../protocol').previews().forget(file, st);
+  },
 };
 
 module.exports = handlers;

@@ -10,6 +10,7 @@ import { Button, Progress, Spinner, Input } from '../components/ui.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
+import { shownName } from '../lib/format.js';
 
 const BUY_PAGE = 'https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc';
 
@@ -30,7 +31,8 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false, 
       const r = await call('accounts.addMicrosoft');
       if (r && r.added) {
         await app.refreshAccounts();
-        app.toast(relogin ? t('Sesión iniciada: {name}', { name: r.added.join(', ') }) : t('Cuenta agregada: {name}', { name: r.added.join(', ') }), { type: 'success' });
+        const names = r.added.map((name) => shownName({ name }, app.config)).join(', ');
+        app.toast(relogin ? t('Sesión iniciada: {name}', { name: names }) : t('Cuenta agregada: {name}', { name: names }), { type: 'success' });
         onResolve(true);
         return;
       }
@@ -80,8 +82,8 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false, 
           </>
         ) : (
           <>
-            {relogin && expired ? <p>{t('La sesión de {name} expiró: tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: relogin })}</p> : null}
-            {relogin && !expired ? <p>{t('Cambió el inicio de sesión: {name} tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: relogin })}</p> : null}
+            {relogin && expired ? <p>{t('La sesión de {name} expiró: tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: shownName({ name: relogin }, app.config) })}</p> : null}
+            {relogin && !expired ? <p>{t('Cambió el inicio de sesión: {name} tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: shownName({ name: relogin }, app.config) })}</p> : null}
             {relogin ? null : (
               <p>
                 {t('Usa la cuenta de Microsoft con la que compraste Minecraft Java Edition.')}{' '}

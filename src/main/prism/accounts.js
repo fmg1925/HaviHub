@@ -38,7 +38,9 @@ class Accounts {
     // ('signin': only signing in again helps; 'network': tried again later)
     this.renewFailed = new Map();
     this.renewing = new Map(); // profile id -> the renewal under way
-    this.editing = Promise.resolve(); // the change to the accounts file under way
+    // changes made while an engine is open, done again when it closes (settle)
+    this.engineOpen = opts.engineOpen || (() => false);
+    this.meanwhile = { removed: new Set(), added: new Map() };
     this.offlineSkins = new Map(); // offline accounts whose skin was asked for since the app opened: profile id -> whether there is one
   }
 
@@ -93,18 +95,45 @@ class Accounts {
 
   // Changes the accounts file: one change at a time, each on what the one before
   // left. fn(data) changes it; with false, nothing is written.
-  edit(fn, { create = false } = {}) {
-    const job = this.editing.then(async () => {
-      const data = await this.rawStrict().catch((e) => {
-        if (!create || e.code !== 'ENOENT') throw e;
-        return { formatVersion: 3, accounts: [] };
-      });
-      const out = fn(data);
-      if (out !== false) await vault.writeJson(this.ctx.accountsFile(), data, 4);
-      return out;
+  // (the queue is the vault's: the sign-in and the import use the same one)
+  edit(fn, opts) {
+    return vault.edit(this.ctx.accountsFile(), fn, opts);
+  }
+
+  // An open engine has the accounts in memory and writes them all again when it
+  // renews a session: what was signed out of comes back, what was added goes.
+  // Once it closed (before they are encrypted), those changes are made again.
+  async settle() {
+    const { removed, added } = this.meanwhile;
+    if (!removed.size && !added.size) return false;
+    const changed = await this.edit((data) => {
+      const before = data.accounts.length;
+      data.accounts = data.accounts.filter((a) => !(a.profile && removed.has(a.profile.id)));
+      let n = before - data.accounts.length;
+      for (const [id, acc] of added) {
+        if (data.accounts.some((a) => a.profile && a.profile.id === id)) continue;
+        const copy = { ...acc };
+        if (data.accounts.some((a) => a.active)) delete copy.active;
+        data.accounts.push(copy);
+        n++;
+      }
+      if (!n) return false;
+      keepOneActive(data);
+      return true;
     });
-    this.editing = job.catch(() => {});
-    return job;
+    // (another game started meanwhile: its engine may have read the list from before)
+    if (!this.engineOpen()) {
+      removed.clear();
+      added.clear();
+    }
+    return changed;
+  }
+
+  // accounts just added (by the sign-in or an import): kept if an engine is open
+  async noteAdded(ids) {
+    for (const id of ids) this.meanwhile.removed.delete(id);
+    if (!this.engineOpen()) return;
+    for (const a of (await this.rawStrict()).accounts) if (a.profile && ids.includes(a.profile.id)) this.meanwhile.added.set(a.profile.id, a);
   }
 
   async findRaw(profileId) {
@@ -116,10 +145,12 @@ class Accounts {
 
   async setActive(profileId) {
     await this.edit((data) => {
+      if (!data.accounts.some((a) => a.profile && a.profile.id === profileId)) return false;
       for (const a of data.accounts) {
         if (a.profile && a.profile.id === profileId) a.active = true;
         else delete a.active;
       }
+      return true;
     });
   }
 
@@ -144,6 +175,8 @@ class Accounts {
       },
       { create: true },
     );
+    this.meanwhile.removed.delete(account.profile.id);
+    if (this.engineOpen()) this.meanwhile.added.set(account.profile.id, account);
     return { id: account.profile.id, name };
   }
 
@@ -191,7 +224,10 @@ class Accounts {
   async remove(profileId) {
     await this.edit((data) => {
       data.accounts = data.accounts.filter((a) => !(a.profile && a.profile.id === profileId));
+      keepOneActive(data);
     });
+    this.meanwhile.added.delete(profileId);
+    if (this.engineOpen()) this.meanwhile.removed.add(profileId);
   }
 
   // Microsoft refused to renew this account (with the refresh token it has now)
@@ -214,7 +250,16 @@ class Accounts {
       } catch (e) {
         // (with the refresh token refused: signing in again gives another one,
         // and then this no longer counts)
-        this.renewFailed.set(profileId, { kind: e.kind || 'network', message: String(e.message || e), at: Date.now(), refresh: acc.msa.refresh_token });
+        // (Microsoft may have handed a new refresh token before a later step failed: that one is kept)
+        const kept =
+          e.msa &&
+          (await this.edit((data) => {
+            const now = data.accounts.find((a) => a.profile && a.profile.id === profileId);
+            if (!now || !now.msa || now.msa.refresh_token !== acc.msa.refresh_token) return false;
+            now.msa = e.msa;
+            return true;
+          }).catch(() => false));
+        this.renewFailed.set(profileId, { kind: e.kind || 'network', message: String(e.message || e), at: Date.now(), refresh: kept ? e.msa.refresh_token : acc.msa.refresh_token });
         throw e;
       }
       // read again just before writing: anything else changed meanwhile
@@ -291,14 +336,14 @@ class Accounts {
     if (res.status === 401) throw tokenError();
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      let msg = `Error ${res.status} del servidor de Minecraft`;
+      let err = new UserError('Error {status} del servidor de Minecraft', { status: res.status });
       try {
         const j = JSON.parse(body);
-        msg = j.errorMessage || j.error || msg;
+        if (j.errorMessage || j.error) err = new Error(j.errorMessage || j.error);
       } catch {
-        /* keep msg */
+        /* the status says it */
       }
-      throw new Error(msg);
+      throw err;
     }
     const txt = await res.text();
     return txt ? JSON.parse(txt) : null;
@@ -334,30 +379,59 @@ class Accounts {
   // Write the new skin/cape state back to accounts.json so Prism sees it too.
   async syncProfile(profileId, profile, skinPng) {
     if (!profile || !profile.id) return this.list();
-    const { data, acc } = await this.findRaw(profileId);
-    const p = acc.profile || (acc.profile = { id: profile.id, name: profile.name });
     const active = (profile.skins || []).find((s) => s.state === 'ACTIVE');
+    let skinData;
     if (active) {
-      let skinData = skinPng ? Buffer.from(skinPng).toString('base64') : p.skin && p.skin.url === active.url ? p.skin.data : undefined;
+      const { skin } = (await this.findRaw(profileId)).acc.profile;
+      skinData = skinPng ? Buffer.from(skinPng).toString('base64') : skin && skin.url === active.url ? skin.data : undefined;
       if (!skinData) {
         try {
-          skinData = (await http.getBuffer(active.url.replace('http://', 'https://'))).toString('base64');
+          skinData = readSkin(await http.getBuffer(active.url.replace('http://', 'https://'), { max: MAX_SKIN })).toString('base64');
         } catch {
           /* leave without data */
         }
       }
-      p.skin = { id: active.id, url: active.url, variant: active.variant || 'CLASSIC', ...(skinData ? { data: skinData } : {}) };
     }
-    if (Array.isArray(profile.capes)) {
-      const old = new Map((p.capes || []).map((c) => [c.id, c]));
-      p.capes = profile.capes.map((c) => ({ id: c.id, url: c.url, alias: c.alias, ...(old.get(c.id) && old.get(c.id).data ? { data: old.get(c.id).data } : {}) }));
-      const activeCape = profile.capes.find((c) => c.state === 'ACTIVE');
-      if (activeCape) p.cape = activeCape.id;
-      else delete p.cape;
-    }
-    await vault.writeJson(this.ctx.accountsFile(), data, 4);
+    // (with the picture here: on the accounts as they are now)
+    await this.edit((data) => {
+      const now = data.accounts.find((a) => a.profile && a.profile.id === profileId);
+      if (!now) return false;
+      const p = now.profile;
+      if (active) p.skin = { id: active.id, url: active.url, variant: active.variant || 'CLASSIC', ...(skinData ? { data: skinData } : {}) };
+      if (Array.isArray(profile.capes)) {
+        const old = new Map((p.capes || []).map((c) => [c.id, c]));
+        p.capes = profile.capes.map((c) => ({ id: c.id, url: c.url, alias: c.alias, ...(old.get(c.id) && old.get(c.id).data ? { data: old.get(c.id).data } : {}) }));
+        const activeCape = profile.capes.find((c) => c.state === 'ACTIVE');
+        if (activeCape) p.cape = activeCape.id;
+        else delete p.cape;
+      }
+      return true;
+    });
     return this.list();
   }
+}
+
+// The account a game starts with, and what the engine is told (--profile: it
+// takes the first one with that name). The active account whose name another
+// one has too (a Microsoft one and an offline one) goes with no name: the
+// engine then takes its default account, which is the active one.
+// profile: the name asked for; ownId: the account of the profile's own settings
+function profileFor(accounts, { profile, ownAccount = false, ownId = '' } = {}) {
+  const list = accounts || [];
+  if (ownAccount) return { profile, using: list.find((a) => a.id === ownId) };
+  if (profile) return { profile, using: list.find((a) => a.name === profile) };
+  const using = list.find((a) => a.active);
+  if (!using) return { profile: undefined, using };
+  const twin = list.some((a) => a !== using && a.name.toLowerCase() === using.name.toLowerCase());
+  return { profile: twin ? undefined : using.name, using };
+}
+
+const MAX_SKIN = 1024 * 1024;
+
+// One account is the active one: a Microsoft account before an offline one
+function keepOneActive(data) {
+  if (!data.accounts.length || data.accounts.some((a) => a.active)) return;
+  (data.accounts.find((a) => (a.type || 'MSA') !== 'Offline') || data.accounts[0]).active = true;
 }
 
 // Fetch any player's current skin (public Mojang API)
@@ -370,8 +444,8 @@ async function fetchPlayerSkin(username) {
   const tex = JSON.parse(Buffer.from(prop.value, 'base64').toString('utf8'));
   const skin = tex.textures && tex.textures.SKIN;
   if (!skin) throw new UserError('Este jugador usa la skin por defecto');
-  const png = await http.getBuffer(skin.url.replace('http://', 'https://'));
+  const png = await http.getBuffer(skin.url.replace('http://', 'https://'), { max: MAX_SKIN });
   return { name: prof.name, url: skin.url, png, model: skin.metadata && skin.metadata.model === 'slim' ? 'SLIM' : 'CLASSIC' };
 }
 
-module.exports = { Accounts, fetchPlayerSkin, fsp, offlineUuid };
+module.exports = { Accounts, profileFor, fetchPlayerSkin, fsp, offlineUuid };
