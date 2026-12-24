@@ -720,3 +720,20 @@ test('of /dev/input, the controllers only: never a keyboard or a mouse', () => {
   // written in words of 32 bits
   assert.deepEqual(sb.controllers({ readdir: () => ['event2'], readFile: (p) => (p.endsWith('key') ? '7cdb0000 0 0 0 0 0 0 0 0 0' : '3003f'), wordBits: 32 }), ['/dev/input/event2']);
 });
+
+test('a Downloads folder that is the home itself (or holds it) is not given to the game', () => {
+  const settings = sb.settingsOf({ sandbox: { downloads: true } });
+  const given = (dir) => sb.allowedPaths({ dataDir: '', engineExe: '', downloadsDir: dir, settings }).ro;
+  const home = os.homedir();
+  assert.deepEqual(given(home), []);
+  assert.deepEqual(given(home + path.sep), []);
+  assert.deepEqual(given(path.dirname(home)), []);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-home-'));
+  try {
+    fs.symlinkSync(home, path.join(tmp, 'link'), 'junction');
+    assert.deepEqual(given(path.join(tmp, 'link')), [], 'nor through a link');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  assert.deepEqual(given(path.join(home, 'Descargas')), [path.join(home, 'Descargas')]);
+});

@@ -153,13 +153,28 @@ test('a game\'s record: each thing done, by the mod whose code did it', async ()
 test('recording what mods do in every profile: each one can still say no', async () => {
   const settings = {};
   let all = false;
+  const gameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'activity-all-'));
+  const mods = path.join(gameDir, 'mods');
+  const put = (rel) => {
+    fs.mkdirSync(path.dirname(path.join(mods, rel)), { recursive: true });
+    fs.writeFileSync(path.join(mods, rel), '');
+  };
   const act = new Activity({
     dir: '/nonexistent',
-    instances: { getSettings: async () => settings, setSettings: async (id, p) => Object.assign(settings, p) },
+    instances: { locate: async () => ({ gameDir }), getSettings: async () => settings, setSettings: async (id, p) => Object.assign(settings, p) },
     allProfiles: () => all,
   });
   assert.equal(await act.enabled('p'), false);
   all = true;
+  // only where there are mods to watch
+  assert.equal(await act.enabled('p'), false, 'no mods folder');
+  put('off.jar.disabled');
+  put('notes.txt');
+  assert.equal(await act.enabled('p'), false, 'no mod turned on');
+  put('1.12.2/inside.jar');
+  assert.equal(await act.enabled('p'), true, 'a mod in a folder of its own');
+  fs.rmSync(path.join(mods, '1.12.2'), { recursive: true });
+  put('a.jar');
   assert.equal(await act.enabled('p'), true, 'on for all, and the profile said nothing');
   await act.setEnabled('p', false);
   assert.equal(settings.HaviHubActivity, 'false');
@@ -171,4 +186,7 @@ test('recording what mods do in every profile: each one can still say no', async
   await act.setEnabled('p', false);
   assert.equal(settings.HaviHubActivity, undefined, 'off, as everyone is');
   assert.equal(await act.enabled('p'), false);
+  await act.setEnabled('p', true);
+  fs.rmSync(gameDir, { recursive: true, force: true });
+  assert.equal(await act.enabled('p'), true, 'asked for in this profile: with no mods too');
 });

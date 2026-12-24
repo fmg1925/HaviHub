@@ -124,7 +124,8 @@ class PrismContext {
       skinsDir: this.resolve(cfg.get('SkinsDir') || 'skins'),
       javaDir: this.resolve(cfg.get('JavaDir') || 'java'),
       templateDir: this.resolve(cfg.get('TemplateDir') || 'instance-template'),
-      downloadsDir: cfg.get('DownloadsDir') || path.join(home(), 'Downloads'),
+      // '' = the system's own, whatever its name (Descargas…): Electron knows it
+      downloadsDir: cfg.get('DownloadsDir') || '',
     };
   }
 

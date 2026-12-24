@@ -125,9 +125,10 @@ class BlockedDownloads {
   // openExternal(url)                     the person's own browser
   // downloadsDir()                        the folder their browser downloads to
   // complete(entry)                       finishes installing an entry whose file is now on this computer
+  // installed(file)                       a file taken from the Downloads folder is in its profile now
   // emit(channel, payload)
-  constructor({ openBrowser, openExternal, downloadsDir, complete, emit, pollMs = 1500 }) {
-    Object.assign(this, { openBrowser, openExternal, downloadsDir, complete, emit, pollMs });
+  constructor({ openBrowser, openExternal, downloadsDir, complete, installed = async () => {}, emit, pollMs = 1500 }) {
+    Object.assign(this, { openBrowser, openExternal, downloadsDir, complete, installed, emit, pollMs });
     this.active = null;
   }
 
@@ -240,6 +241,8 @@ class BlockedDownloads {
           await this.complete(entry);
           st.state = 'done';
           done.push(entry);
+          // (what Havi Hub's own window downloaded is in `tmp`, deleted below)
+          if (path.dirname(file) !== tmp) await this.installed(file).catch((e) => console.error('downloads', e.message));
         } catch (e) {
           st.state = 'failed';
           st.reason = textOf(e);

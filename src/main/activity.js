@@ -48,11 +48,13 @@ function placeOf(target, { gameDir, javaHome, home, shared = [] }) {
   return 'other';
 }
 
+const MOD_FILE = /\.(jar|zip|litemod)$/i; // (turned off: .jar.disabled)
+
 class Activity {
   // dir: <userData>/activity; content, instances (locate/getSettings), cache: jarinfo cache
   constructor({ dir, content, instances, cache, agent, dataDir = () => '', allProfiles = () => false }) {
     this.dir = dir;
-    // whether every profile records unless it says no (Ajustes → Privacidad)
+    // whether every profile with mods records unless it says no (Ajustes → Privacidad)
     this.allProfiles = allProfiles;
     // Havi Hub's data folder (the engine's: libraries, assets, Java…)
     this.dataDir = dataDir;
@@ -65,12 +67,30 @@ class Activity {
   }
 
   // On for this profile: its own choice (true or false), else the one for all
-  // profiles (Ajustes → Privacidad)
+  // profiles (Ajustes → Privacidad), where there are mods to watch
   async enabled(id) {
     const s = await this.instances.getSettings(id).catch(() => ({}));
     const own = String(s.HaviHubActivity);
     if (own === 'true' || own === 'false') return own === 'true';
-    return Boolean(this.allProfiles());
+    return Boolean(this.allProfiles()) && this.hasMods(id);
+  }
+
+  // whether the profile has a mod turned on, in its mods folder or in one
+  // inside it (some loaders read those too); one that can't be told: yes
+  async hasMods(id) {
+    try {
+      const { gameDir } = await this.instances.locate(id);
+      const look = async (dir, deeper) => {
+        for (const name of await fsp.readdir(dir)) {
+          if (MOD_FILE.test(name)) return true;
+          if (deeper && (await fsp.stat(path.join(dir, name)).catch(() => null))?.isDirectory() && (await look(path.join(dir, name), false))) return true;
+        }
+        return false;
+      };
+      return await look(path.join(gameDir, 'mods'), true);
+    } catch (e) {
+      return e.code !== 'ENOENT';
+    }
   }
 
   async setEnabled(id, on) {

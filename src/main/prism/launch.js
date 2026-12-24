@@ -9,10 +9,17 @@ const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { killTree } = require('../engine');
 const { quitIn } = require('../gamestate');
+const enginewatch = require('./enginewatch');
 const { UserError, textOf } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, restoring, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, restoring, hideEngine, onDownload, watching, console: gameConsole } = {}) {
+    // whether the engine opens this profile without showing its own windows
+    // (services.js), and what is told of the files it downloads meanwhile
+    this.hideEngine = hideEngine || (async () => false);
+    this.onDownload = onDownload || (() => {});
+    // (sample: enginewatch.js; the times, shorter in the tests)
+    this.watching = { sample: enginewatch.sample, every: 1000, waiting: 8000, forwarded: 20000, over: 20000, ...watching };
     // the process (Java) of a profile's open game, or 0 (hunggames.js)
     this.gamePid = gamePid || (async () => 0);
     // the accounts the engine reads, out of their encryption before it
@@ -141,6 +148,11 @@ class Launcher {
       if (!this.anyEngineRunning()) Promise.resolve().then(() => this.engineIdle()).catch(() => {});
       throw e;
     }
+    const hidden = await Promise.resolve().then(() => this.hideEngine(exe, id)).catch(() => false);
+    if (hidden && !this.engineOpen()) for (const pid of await enginewatch.leftWaiting(ctx.dataDir).catch(() => [])) killTree(pid);
+    // the engine that would take this start, if one is open (follow)
+    const host = [...this.running.values()].find((o) => o.hidden && o.child.exitCode === null);
+    const hostBefore = host ? await this.watching.sample(host.child.pid).catch(() => null) : null;
     // (the last moment to stop: from here on there is an engine. What was
     // opened for it is put away again.)
     if (this.unwanted.has(id)) {
@@ -152,30 +164,130 @@ class Launcher {
     else if (world) args.push('--world', world);
     if (offline) args.push('--offline', offlineName || 'Player');
     else if (profile) args.push('--profile', profile);
+    const startedAt = Date.now();
+    const entry = { child: null, startedAt, stopped: false, preparing: true, adopted: false, hidden, hostBefore };
     // detached: the game keeps running if Havi Hub is closed (on Windows a
     // non-detached child is killed together with its parent)
-    const child = spawn(exe, args, {
-      cwd: ctx.dataDir,
-      ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}),
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: false,
-    });
-    try {
-      this.onEngineStart(exe);
-    } catch {
-      /* only cosmetic */
-    }
-    const startedAt = Date.now();
-    const entry = { child, startedAt, stopped: false, preparing: true, adopted: false };
+    entry.open = () => {
+      const child = spawn(exe, entry.hidden ? [...args, ...enginewatch.HIDDEN_ARGS] : args, {
+        cwd: ctx.dataDir,
+        ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      entry.child = child;
+      try {
+        this.onEngineStart(exe);
+      } catch {
+        /* only cosmetic */
+      }
+    };
+    entry.open();
     over();
     this.running.set(id, entry);
     // "Starting…" until the game itself writes its log
     this.emit('instance:running', { id, running: true, preparing: true, startedAt });
     this.watchGameStart(id, entry);
     this.follow(id, entry);
-    child.unref();
-    return { pid: child.pid };
+    if (hidden) this.watchHidden(id, entry);
+    entry.child.unref();
+    return { pid: entry.child.pid, hidden };
+  }
+
+  // The hidden engine, second by second: the files it downloads are told, and
+  // when it waits for an answer nobody can give it is opened with its windows
+  watchHidden(id, entry) {
+    const { child } = entry;
+    const w = this.watching;
+    const mine = () => this.running.get(id) === entry && entry.child === child;
+    let prev = null;
+    let since = Date.now(); // doing nothing since
+    let first = null;
+    let java = 0; // its game's Java there since
+    const look = async () => {
+      if (!mine() || child.exitCode !== null) return;
+      const now = await w.sample(child.pid).catch(() => null);
+      const at = Date.now();
+      if (!mine()) return;
+      if (now) {
+        first = first || now;
+        if (!prev || now.children.length || !enginewatch.idle(prev, now, (at - prev.at) / 1000)) since = at;
+        prev = { ...now, at };
+        java = now.children.some((c) => c.comm === 'java') ? java || at : 0;
+        if (entry.preparing) {
+          this.onDownload(id, now.written - first.written);
+          // (a very old Minecraft writes no log to tell by)
+          if (java && at - java > 20000) this.heard(id);
+          if (at - since >= w.waiting) {
+            await this.showEngine(id, entry);
+            return;
+          }
+        } else if (at - since >= w.over) killTree(child.pid); // the game ended, and the engine has something to say about it
+      }
+      // (with the game open there is little to look at)
+      setTimeout(look, entry.preparing ? w.every : w.every * 5).unref();
+    };
+    setTimeout(look, w.every).unref();
+  }
+
+  // Closes the hidden engine and opens it again for the same game, seen
+  async showEngine(id, entry) {
+    const old = entry.child;
+    // (other games in it would end with it: theirs goes on, and this one is over)
+    if ([...this.running.values()].some((o) => o !== entry && o.child === old)) return this.giveUp(id, entry);
+    entry.retired = old;
+    if (old.exitCode === null && old.signalCode === null) {
+      killTree(old.pid);
+      for (let i = 0; i < 50 && old.exitCode === null && old.signalCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+    }
+    if (this.running.get(id) !== entry) return undefined;
+    if (entry.stopped) {
+      this.running.delete(id);
+      if (!this.anyEngineRunning()) Promise.resolve().then(() => this.engineIdle()).catch(() => {});
+      this.emit('instance:running', { id, running: false, code: 0 });
+      this.closeConsole(id, { kind: 'stopped' });
+      return undefined;
+    }
+    entry.hidden = false;
+    entry.startedAt = Date.now();
+    entry.open();
+    this.follow(id, entry);
+    entry.child.unref();
+    return undefined;
+  }
+
+  // A start that went to an engine open with another game, and waits there for
+  // an answer: it can't be shown without ending that game
+  giveUp(id, entry) {
+    if (this.running.get(id) !== entry) return;
+    const err = new UserError('El motor de juego necesita preguntarte algo y no puede con otro juego abierto. Cierra el otro juego y vuelve a intentarlo.');
+    this.running.delete(id);
+    this.emit('instance:running', { id, running: false, error: textOf(err) });
+    this.closeConsole(id, { kind: 'failed', error: err.message });
+  }
+
+  // its game's Java never comes, and the engine does nothing for it
+  watchForwarded(id, entry, before) {
+    const { child } = entry;
+    const w = this.watching;
+    const known = new Set((before ? before.children : []).map((c) => c.pid));
+    let prev = null;
+    let since = Date.now();
+    const look = async () => {
+      if (this.running.get(id) !== entry || entry.child !== child || !entry.preparing) return;
+      const now = await w.sample(child.pid).catch(() => null);
+      const at = Date.now();
+      if (now) {
+        // (the other game's messages go through the engine too)
+        if (!prev || now.children.some((c) => !known.has(c.pid)) || !enginewatch.idle(prev, now, (at - prev.at) / 1000, 16384)) since = at;
+        prev = { ...now, at };
+        if (at - since >= w.forwarded) return this.giveUp(id, entry);
+      }
+      setTimeout(look, w.every).unref();
+      return undefined;
+    };
+    setTimeout(look, w.every).unref();
   }
 
   // A game left open by an earlier run of Havi Hub (it goes on when Havi Hub
@@ -214,15 +326,22 @@ class Launcher {
       if (!this.anyEngineRunning()) Promise.resolve().then(() => this.engineIdle()).catch(() => {});
     };
     child.on('error', (err) => {
+      if (entry.retired === child) return; // (closed to be opened again, showEngine)
       if (this.running.get(id) !== entry) return idle();
       this.running.delete(id);
       idle();
       this.emit('instance:running', { id, running: false, error: textOf(err) });
       this.closeConsole(id, { kind: 'failed', error: String(err.message || err) });
     });
-    child.on('exit', (code) => {
+    child.on('exit', (code, signal) => {
+      if (entry.retired === child) return;
       // (stopped by itself before its engine ended, stopOnly)
       if (this.running.get(id) !== entry) return idle();
+      // (an engine that can't work without a screen says so by falling over)
+      if (entry.hidden && entry.preparing && !entry.stopped && (signal === 'SIGABRT' || code === 134)) {
+        this.showEngine(id, entry).catch((e) => console.error('engine', e.message));
+        return;
+      }
       const quick = !entry.adopted && Date.now() - startedAt < 5000;
       // A quick exit with code 0: the request went to an engine that was
       // already running another game; follow that process instead.
@@ -230,6 +349,7 @@ class Launcher {
         const other = [...this.running.entries()].find(([oid, r]) => oid !== id && r.child && r.child.exitCode === null);
         if (other) {
           entry.child = other[1].child;
+          if (other[1].hidden) this.watchForwarded(id, entry, entry.hostBefore);
           other[1].child.once('exit', () => {
             if (this.running.get(id) !== entry) return idle();
             this.running.delete(id);

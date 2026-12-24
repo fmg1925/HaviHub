@@ -118,6 +118,11 @@ test('instances: create, rename, group, image, version, clone, remove', async ()
   assert.equal(got.name, 'Mi: Instancia/Nueva');
   assert.equal(got.loader.id, 'neoforge');
   assert.equal(got.group, 'Pruebas');
+  // Minecraft's own settings: it writes its options.txt itself
+  assert.equal(fs.existsSync(path.join(got.gameDir, 'options.txt')), false);
+  // and with settings of Havi Hub's (Ajustes → Minecraft), those
+  await instances.appConfig.update({ inGameDefaults: { fov: 90, sound: { music: 0 } } });
+  await instances.writeDefaultOptions(got.gameDir);
   const opts = await fsp.readFile(path.join(got.gameDir, 'options.txt'), 'utf8');
   assert.match(opts, /fov:0.5/);
   assert.match(opts, /soundCategory_music:0.0/);

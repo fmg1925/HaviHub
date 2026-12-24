@@ -398,9 +398,10 @@ const MOD_FILE = /^[^/\\]+\.jar$/i;
 async function applyRunSettings(gameDir, mcVersion, before = async () => {}) {
   const file = path.join(gameDir, 'options.txt');
   const st = await fsp.lstat(file).catch(() => null);
-  if (!st || !st.isFile()) return null;
-  const text = await gamefs.readText(gameDir, file, { max: 4 * 1024 * 1024 });
-  if (!text) return null;
+  if (st && !st.isFile()) return null;
+  // (a profile never opened has none yet: Minecraft adds the rest to it)
+  const text = st ? await gamefs.readText(gameDir, file, { max: 4 * 1024 * 1024 }) : '';
+  if (st && !text) return null;
   const { text: next, changed } = bench.applyRunOptions(text, mcVersion);
   if (!Object.keys(changed).length) return null;
   await before(changed);

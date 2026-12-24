@@ -26,7 +26,8 @@ const { Modpacks } = require('../platforms/modpacks');
 const { ServerPack } = require('../platforms/serverpack');
 const { Meta } = require('../platforms/meta');
 const { repairImportedEnv } = require('../prism/envrepair');
-const { IniFile } = require('../util/ini');
+const { IniFile, qtBool } = require('../util/ini');
+const enginewatch = require('../prism/enginewatch');
 const { sysExe } = require('../util/winsys');
 const { JavaInstaller } = require('../javainstall');
 const { SyncManager } = require('../sync');
@@ -226,6 +227,8 @@ async function initPrism() {
           },
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
           onEngineStart: watchEngineWindows,
+          hideEngine,
+          onDownload: (id, bytes) => require('./launchtask').onDownload(id, bytes),
           console: new GameConsole({
             dir: consolesDir,
             instances: { locate: (id) => need('instances').locate(id), get: (id) => need('instances').get(id) },
@@ -412,6 +415,17 @@ function configureAccountVault() {
     // which reads its accounts.json itself), and the setting on
     shouldSeal: (file) => ((state.config && state.config.get().privacy) || {}).sealAccounts !== false && path.resolve(path.dirname(file)) === path.resolve(defaultDataDir()),
   });
+}
+
+// Whether a game opens without the engine's own windows (Linux; on Windows
+// app/system.js hides them): Havi Hub's own engine only, and not when the
+// person asked for its console, which is one of those windows
+async function hideEngine(exe, id) {
+  const rel = path.relative(path.join(engineDir(), 'versions'), exe);
+  if (!enginewatch.supported() || !rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  const inst = await IniFile.load(path.join(await need('instances').locate(id), 'instance.cfg'));
+  const cfg = qtBool(inst.get('OverrideConsole', '')) ? inst : await state.ctx.loadCfg();
+  return !qtBool(cfg.get('ShowConsole', ''));
 }
 
 // An engine open on this data folder (a game started before Havi Hub was,

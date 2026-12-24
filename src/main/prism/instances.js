@@ -14,7 +14,7 @@ const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/
 const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
 const { readImage } = require('../util/image');
-const { DEFAULTS: APP_DEFAULTS } = require('../appconfig');
+const { baseOf } = require('../../shared/gamedefaults.js');
 const oldLoaders = require('../platforms/oldloaders');
 const { isCleanroom } = oldLoaders;
 
@@ -509,10 +509,23 @@ class Instances {
     const mc = mcVersion || (await readPack(path.dirname(gameDir)).catch(() => ({}))).mcVersion || '';
     const lines = await readOptions(file);
     const mine = defaultOptionLines(d, mc);
-    for (const [k, v] of mine) lines.set(k, v);
-    setKeyLines(lines, d.keys, mc);
-    await writeOptions(file, lines);
+    // Minecraft's own values are left for the game to write: some change from
+    // one version to another, and a modpack brings the ones it was made with
+    const base = this.optionsBase(mc);
+    let n = 0;
+    for (const [k, v] of mine) {
+      if (this.appConfig.get().inGameBase === 'minecraft' && base[k] === v) continue;
+      lines.set(k, v);
+      n++;
+    }
+    n += setKeyLines(lines, d.keys, mc);
+    if (n) await writeOptions(file, lines);
     await this.rememberSettings(path.dirname(gameDir), mine).catch(() => {});
+  }
+
+  // what a profile with nothing noted yet is compared with
+  optionsBase(mcVersion) {
+    return Object.fromEntries(defaultOptionLines(baseOf(this.appConfig.get().inGameBase), mcVersion));
   }
 
   async rememberSettings(root, lines) {
@@ -529,7 +542,7 @@ class Instances {
   // Before a profile starts: the game settings changed in Havi Hub since they
   // were last written into its options.txt get written now (a profile from
   // before, or a modpack that brings its own options.txt, gets the ones that
-  // differ from Havi Hub's own defaults). What was changed in the game itself
+  // differ from the ones it started with). What was changed in the game itself
   // and not in Havi Hub stays as it is.
   async syncGameSettings(id) {
     const d = this.appConfig.get().inGameDefaults;
@@ -548,7 +561,7 @@ class Instances {
     } catch {
       before = null;
     }
-    if (!before || typeof before !== 'object') before = Object.fromEntries(defaultOptionLines(APP_DEFAULTS.inGameDefaults, inst.mcVersion));
+    if (!before || typeof before !== 'object') before = this.optionsBase(inst.mcVersion);
     const mine = defaultOptionLines(d, inst.mcVersion);
     const lines = await readOptions(file);
     let changed = false;

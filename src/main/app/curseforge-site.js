@@ -5,6 +5,7 @@ const { app, BrowserWindow, session, shell } = require('electron');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { BlockedDownloads } = require('../platforms/blocked');
+const { asBool } = require('../util/ini');
 const { UserError, textOf } = require('../../shared/usertext');
 const state = require('./state');
 const env = require('./env');
@@ -92,6 +93,10 @@ function getBlockedDownloads() {
     // (with the test network nothing outside the app is opened)
     openExternal: (url) => curseSiteAllowed(url) && !process.env.HAVIHUB_MOCK_NET && shell.openExternal(url),
     downloadsDir: () => process.env.HAVIHUB_DOWNLOADS_DIR || downloadsFolder || app.getPath('downloads'),
+    // "Mover mods descargados": to the system's trash, so it can be taken back
+    installed: async (file) => {
+      if (state.ctx && asBool((await state.ctx.loadCfg()).get('MoveModsFromDownloadsDir'))) await shell.trashItem(file);
+    },
     emit: events.emit,
     // the file is on this computer now: the install that was waiting for it finishes
     complete: async (entry) => {
