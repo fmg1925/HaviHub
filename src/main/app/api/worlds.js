@@ -9,10 +9,21 @@ const { pingServer } = require('../ping');
 const { trash, pickFiles } = require('../helpers');
 const { UserError } = require('../../../shared/usertext');
 
+const closed = (id) => {
+  if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes');
+};
+
 const handlers = {
   // ---- worlds & servers ----
-  'worlds.list': async (id) => need('worlds').list(id),
-  'worlds.remove': async (id, folder) => need('worlds').remove(id, folder, trash),
+  'worlds.list': async (id) => {
+    if (!need('launcher').isRunning(id)) await need('worlds').tidy(id).catch((e) => console.error('worlds', e.message));
+    return need('worlds').list(id);
+  },
+  // forever: the page asked again, after NO_TRASH (util/trash.js)
+  'worlds.remove': async (id, folder, opts) => {
+    closed(id);
+    return need('worlds').remove(id, folder, trash, { forever: Boolean(opts && opts.forever === true) });
+  },
   'worlds.duplicate': async (id, folder) => need('worlds').duplicate(id, folder),
   'worlds.backupAll': async (id) => need('worlds').backupAll(id, { keep: 3 }),
   'worlds.backup': async (id, folder) => {
@@ -32,12 +43,12 @@ const handlers = {
   'worlds.pointCounts': async (id) => need('worldpoints').counts(id),
   'worlds.savePoint': async (id, folder, name) => need('worldpoints').save(id, folder, { kind: 'mine', name: cleanText(name, 60) }),
   'worlds.restorePoint': async (id, folder, pointId) => {
-    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes');
+    closed(id);
     return need('worldpoints').restore(id, folder, pointId, trash);
   },
   'worlds.openPoint': async (id, folder, pointId, label) => need('worldpoints').openAsCopy(id, folder, pointId, cleanText(label, 40)),
   'worlds.renamePoint': async (id, folder, pointId, name) => need('worldpoints').rename(id, folder, pointId, cleanText(name, 60)),
-  'worlds.removePoint': async (id, folder, pointId) => need('worldpoints').remove(id, folder, pointId, trash),
+  'worlds.removePoint': async (id, folder, pointId, opts) => need('worldpoints').remove(id, folder, pointId, trash, { forever: Boolean(opts && opts.forever === true) }),
   'servers.list': async (id) => need('worlds').listServers(id),
   // the server directory (Modrinth) and pings from this computer
   'servers.discover': async (opts) => serverDirectory.search(opts || {}),
@@ -47,8 +58,8 @@ const handlers = {
     emit('instances:changed', {});
   },
   'servers.add': async (id, s) => need('worlds').addServer(id, { name: s && s.name, ip: s && (s.ip || s.address) }),
-  'servers.edit': async (id, index, s) => need('worlds').editServer(id, index, s),
-  'servers.remove': async (id, index) => need('worlds').removeServer(id, index),
+  'servers.edit': async (id, index, s, was) => need('worlds').editServer(id, index, s, was),
+  'servers.remove': async (id, index, was) => need('worlds').removeServer(id, index, was),
 };
 
 module.exports = handlers;

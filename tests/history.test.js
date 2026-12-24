@@ -120,7 +120,7 @@ test('old automatic points go, named ones stay; unused copies are cleaned up', a
       await h.snapshot('p', { reason: 'launch' });
     }
     const list = await h.list('p');
-    assert.equal(list.length, 40);
+    assert.equal(list.length, 41, 'the 40 automatic ones, and the named one');
     assert.ok(list.some((p) => p.id === named.id));
     const before = await h.size();
     const { removed } = await h.gc();
@@ -134,4 +134,61 @@ test('old automatic points go, named ones stay; unused copies are cleaned up', a
 test('diff by name: a mod turned off is not a removed one', () => {
   const d = diff({ 'mods/a.jar': ['1', 1] }, { 'mods/a.jar.disabled': ['1', 1] });
   assert.deepEqual([d.removed, d.added, d.disabled], [[], [], ['mods/a.jar']]);
+});
+
+test('going back can always be undone: many named points, the clock back, a file nobody could read', async (t) => {
+  const { base, gameDir, h } = setup();
+  const jar = path.join(gameDir, 'mods', 'a.jar');
+  try {
+    let first;
+    for (let i = 0; i < 42; i++) {
+      w(jar, `v${i}`);
+      const { point } = await h.snapshot('p', { label: `n${i}` });
+      first = first || point;
+    }
+    w(jar, 'today');
+    t.mock.method(Date, 'now', () => 1.6e12);
+    const r = await h.restore('p', first.id);
+    t.mock.restoreAll();
+    assert.deepEqual([r.missing, r.kept], [[], []]);
+    assert.equal(fs.readFileSync(jar, 'utf8'), 'v0');
+    const last = (await h.list('p'))[0];
+    assert.equal(last.reason, 'restore');
+    await h.restore('p', last.id);
+    assert.equal(fs.readFileSync(jar, 'utf8'), 'today');
+
+    // a file of the point that is there now, but was not seen when keeping
+    const walk = h.walk;
+    h.walk = async (g) => (await walk.call(h, g)).filter((f) => f.rel !== 'mods/a.jar');
+    const again = await h.restore('p', first.id);
+    assert.deepEqual(again.kept, ['mods/a.jar']);
+    assert.equal(fs.readFileSync(jar, 'utf8'), 'today');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('cleaning up removes nothing when the points could not all be read', async (t) => {
+  const { base, gameDir, h } = setup();
+  const fsp = fs.promises;
+  try {
+    w(path.join(gameDir, 'mods', 'a.jar'), 'a');
+    const { point } = await h.snapshot('p', {});
+    const before = await h.size();
+    for (const [method, match] of [['readdir', (f) => f.endsWith('profiles')], ['readdir', (f) => path.basename(f) === 'p'], ['readFile', (f) => f.endsWith(`${point.id}.json`)]]) {
+      const real = fsp[method];
+      const m = t.mock.method(fsp, method, (f, ...a) => (match(String(f)) ? Promise.reject(Object.assign(new Error('EMFILE'), { code: 'EMFILE' })) : real(f, ...a)));
+      await assert.rejects(h.gc(), { code: 'EMFILE' });
+      m.mock.restore();
+      assert.deepEqual(await h.size(), before);
+    }
+    // a copy cut short is made again
+    const obj = h.objectPath(point.files['mods/a.jar'][0]);
+    fs.rmSync(obj);
+    fs.writeFileSync(obj, '');
+    await h.snapshot('p', { force: true });
+    assert.equal(fs.readFileSync(obj, 'utf8'), 'a');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
