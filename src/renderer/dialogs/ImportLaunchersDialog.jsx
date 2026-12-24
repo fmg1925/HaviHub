@@ -12,6 +12,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm, getLanguage } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
+import LaunchSettingsDialog from './LaunchSettingsDialog.jsx';
 import BrandLogo, { BRAND_NAMES } from '../components/BrandLogo.jsx';
 
 const KINDS = [
@@ -84,7 +85,7 @@ function SourceCard({ s, on, onToggle, onPick, compact = false }) {
       </span>
       {usable ? (
         <span className="src-card-check" onClick={(e) => e.stopPropagation()}>
-          <Checkbox checked={on} onChange={onToggle} />
+          <Checkbox name={s.label || kind.name} checked={on} onChange={onToggle} />
         </span>
       ) : (
         <Button
@@ -204,6 +205,12 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
       });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per dialog: what the person ticked stays
 
+  // how much each profile takes, asked apart: it can take a while
+  const sizesFor = (s, d) =>
+    call('import.sizesFrom', s.source, s.dir, d.instances.map((i) => i.id))
+      .catch(() => ({}))
+      .then((z) => setSizes((m) => ({ ...m, [keyOf(s)]: z || {} })));
+
   const pickFolder = async (source) => {
     const p = await call('app.pickFolder', { title: FOLDER_TITLE[source]() });
     if (!p) return;
@@ -215,6 +222,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
       if (isMore(source)) setOthersOpen(true);
       setLists((m) => ({ ...m, [keyOf(s)]: d }));
       setSelected((m) => ({ ...m, [keyOf(s)]: new Set(d.instances.filter((i) => !i.exists).map((i) => i.id)) }));
+      sizesFor(s, d);
       setError('');
     } catch (e) {
       setError(e.message);
@@ -232,9 +240,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
         .then((d) => {
           setLists((m) => ({ ...m, [k]: d }));
           setSelected((m) => ({ ...m, [k]: new Set(d.instances.filter((i) => !i.exists).map((i) => i.id)) }));
-          call('import.sizesFrom', s.source, s.dir, d.instances.map((i) => i.id))
-            .then((z) => setSizes((m) => ({ ...m, [k]: z })))
-            .catch(() => {});
+          sizesFor(s, d);
         })
         .catch((e) => setLists((m) => ({ ...m, [k]: { error: e.message, instances: [] } })));
     }
@@ -271,13 +277,24 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
         if (!ids.length) continue;
         // an option that wasn't shown brings nothing
         const d = lists[keyOf(s)] || {};
-        const r = await call('import.runFrom', { source: s.source, srcDir: s.dir, ids, ...opts, accounts: opts.accounts && Boolean((d.accounts || []).length), skins: opts.skins && Boolean(d.skins), globals: opts.globals && Boolean((d.settings || []).length), move: s.source === 'prism' && opts.move });
+        const what = { source: s.source, srcDir: s.dir, ids, ...opts, accounts: opts.accounts && Boolean((d.accounts || []).length), skins: opts.skins && Boolean(d.skins), globals: opts.globals && Boolean((d.settings || []).length), move: s.source === 'prism' && opts.move };
+        let r = await call('import.runFrom', what);
+        // its own commands and the like: the person sees them and chooses
+        if (r && r.confirm === 'launchSettings') {
+          const choice = await app.openDialog(LaunchSettingsDialog, { file: s.label, settings: r.settings });
+          if (!choice) continue;
+          r = await call('import.runFrom', { ...what, launchSettings: choice });
+        }
         done.push(...r.imported);
         failed.push(...(r.failed || []));
       }
+      if (!done.length && !failed.length) return setRunning(false); // (the person said no: back to the list)
       await Promise.all([app.refreshInstances(), app.refreshAccounts()]);
-      if (failed.length) app.toast(t('{n} perfiles no se pudieron importar: {list}', { n: failed.length, list: failed.map((f) => f.id).join(', ') }), { type: 'error', duration: 12000 });
-      app.toast(t('Listo: {n} perfiles importados', { n: done.length }), { type: 'success' });
+      if (failed.length) {
+        const list = failed.map((f) => (f.error ? `${f.id}: ${tm(f.error)}` : f.id)).join(', ');
+        app.toast(failed.length === 1 ? t('1 perfil no se pudo importar: {list}', { list }) : t('{n} perfiles no se pudieron importar: {list}', { n: failed.length, list }), { type: 'error', duration: 12000 });
+      }
+      if (done.length) app.toast(done.length === 1 ? t('Listo: 1 perfil importado') : t('Listo: {n} perfiles importados', { n: done.length }), { type: 'success' });
       onResolve({ imported: done, failed });
     } catch (e) {
       app.showError(e);
@@ -390,7 +407,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
                   ) : (
                     d.instances.map((i) => (
                       <div key={i.id} className={`import-row ${sel.has(i.id) ? 'on' : ''}`} onClick={() => setOne(k, i.id, !sel.has(i.id))}>
-                        <Checkbox checked={sel.has(i.id)} onChange={(v) => setOne(k, i.id, v)} />
+                        <Checkbox name={i.name} checked={sel.has(i.id)} onChange={(v) => setOne(k, i.id, v)} />
                         <InstanceImage instance={i} size={40} />
                         <span className="import-row-main">
                           <strong>{i.name}</strong>
@@ -401,7 +418,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
                             {i.exists ? ` · ${t('ya tienes uno con ese nombre: se importará como copia')}` : ''}
                           </small>
                         </span>
-                        <span className="muted import-size">{(sizes[k] || {})[i.id] != null ? formatSize(sizes[k][i.id]) : <Spinner size={14} />}</span>
+                        <span className="muted import-size">{!sizes[k] ? <Spinner size={14} /> : sizes[k][i.id] != null ? formatSize(sizes[k][i.id]) : '—'}</span>
                       </div>
                     ))
                   )}

@@ -30,7 +30,7 @@ const PRESETS = {
     colors: {
       accent: '#eb622b', accentText: '#ffffff', bg: '#0d0d0d', titlebar: '#1f1e1f', sidebar: '#202020', sidebarActive: '#404040',
       surface: '#202020', surface2: '#303030', surface3: '#404040', border: '#333333', text: '#ffffff', text2: '#cacaca', textMuted: '#999999',
-      success: '#3fb950', warning: '#e3a33b', danger: '#e5484d', info: '#4ea1f3', logTime: '#5aa9f5', logWarn: '#f0a33b', logError: '#f25555',
+      success: '#3fb950', warning: '#e3a33b', danger: '#e75559', info: '#4ea1f3', logTime: '#5aa9f5', logWarn: '#f0a33b', logError: '#f25555',
     },
   },
   emerald: {
@@ -108,8 +108,8 @@ const PRESETS = {
     name: 'CurseForge claro',
     colors: {
       accent: '#e2571f', accentText: '#ffffff', bg: '#f2f2f4', titlebar: '#e6e6ea', sidebar: '#ffffff', sidebarActive: '#ececf0',
-      surface: '#ffffff', surface2: '#ececef', surface3: '#dedee3', border: '#d6d6dc', text: '#141417', text2: '#2e2e35', textMuted: '#6c6c76',
-      success: '#1f9d55', warning: '#b7791f', danger: '#d42f3a', info: '#2b7bd6', logTime: '#2b6cb0', logWarn: '#b7791f', logError: '#c53030',
+      surface: '#ffffff', surface2: '#ececef', surface3: '#dedee3', border: '#d6d6dc', text: '#141417', text2: '#2e2e35', textMuted: '#6a6a74',
+      success: '#197f45', warning: '#98641a', danger: '#d02e39', info: '#2a77d0', logTime: '#2b6cb0', logWarn: '#98641a', logError: '#c53030',
     },
   },
 };

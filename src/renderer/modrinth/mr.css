@@ -164,7 +164,16 @@ button.mr-crumb:hover {
   color: var(--text);
   font-weight: 600;
 }
+.mr-playing-open {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 100%;
+  font-weight: inherit;
+}
 .mr-playing-dot {
+  flex: none;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
@@ -177,6 +186,7 @@ button.mr-crumb:hover {
   white-space: nowrap;
 }
 .mr-playing-stop {
+  flex: none;
   display: grid;
   place-items: center;
   width: 1.625rem;
@@ -204,6 +214,21 @@ button.mr-crumb:hover {
 .mr-win-btn.close:hover {
   background: #e81123;
   color: #fff;
+}
+
+/* the smallest window: its buttons closer together, so the last one (the account) stays inside */
+@media (max-height: 800px) {
+  .mr-navbar.mr-navbar {
+    gap: 0.1rem;
+  }
+  .mr-navbar .mr-navbtn,
+  .mr-navbar .mr-quick {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+  .mr-navbar .mr-nav-spacer {
+    min-height: 0;
+  }
 }
 
 /* left bar */

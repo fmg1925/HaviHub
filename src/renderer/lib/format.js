@@ -45,25 +45,46 @@ export function formatSize(bytes) {
     v /= 1024;
     i++;
   }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  return `${number(v, i === 0 ? 0 : 1, 1)} ${units[i]}`;
 }
+
+// with the language's own decimal mark: 1,5 in Spanish, 1.5 in English
+const number = (v, max, min = 0) => v.toLocaleString(loc(), { maximumFractionDigits: max, minimumFractionDigits: Math.min(min, max), useGrouping: false });
 
 export function formatCount(n) {
   if (!n) return '0';
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
+  // in Spanish a "billón" is a million millions: from there on, still millions
+  if (n >= 1e9) return getLanguage() === 'es' ? `${number(n / 1e6, 0)}M` : `${number(n / 1e9, 1)}B`;
+  if (n >= 1e6) return `${number(n / 1e6, 1)}M`;
+  if (n >= 1e3) return `${number(n / 1e3, 1)}K`;
   return String(n);
 }
 
+const HIDDEN = '••••••';
+
+// The account's name where it is shown: nothing of it in streamer mode
+export function shownName(account, config) {
+  if (!account) return '';
+  return config && config.privacy && config.privacy.streamerMode ? HIDDEN : account.name;
+}
+
+// A server's address without what says whose it is: 2*.***.**.151 for an
+// IPv4, only the ending of a name (casa.example.org is ••••••.org), nothing of
+// an IPv6. The port stays.
 export function maskIp(ip) {
   if (!ip) return '';
-  const [host, port] = ip.split(':');
+  const s = String(ip).trim();
+  const v6 = /^\[.*\](?::(\d+))?$/.exec(s);
+  if (v6) return HIDDEN + (v6[1] ? `:${v6[1]}` : '');
+  if (s.split(':').length > 2) return HIDDEN;
+  const [host, port] = s.split(':');
+  const end = port ? `:${port}` : '';
   const parts = host.split('.');
   if (parts.length === 4 && parts.every((p) => /^\d+$/.test(p))) {
-    return `${parts[0][0]}${'*'.repeat(Math.max(0, parts[0].length - 1))}.${'*'.repeat(parts[1].length)}.${'*'.repeat(parts[2].length)}.${parts[3]}${port ? ':' + port : ''}`;
+    return `${parts[0][0]}${'*'.repeat(Math.max(0, parts[0].length - 1))}.${'*'.repeat(parts[1].length)}.${'*'.repeat(parts[2].length)}.${parts[3]}${end}`;
   }
-  return host.replace(/^([^.]{0,2})[^.]*/, (m, keep) => keep + '*'.repeat(Math.max(1, m.length - keep.length))) + (port ? ':' + port : '');
+  const named = parts.filter(Boolean); // a name may end in a dot of its own
+  return HIDDEN + (named.length > 1 ? `.${named[named.length - 1]}` : '') + end;
 }
 
 export function compareVersions(a, b) {
@@ -96,3 +117,11 @@ export function updatesFound(r) {
   if (r.updates) return r.updates === 1 ? t('1 actualización disponible') : t('{n} actualizaciones disponibles', { n: r.updates });
   return r.partial ? null : t('Todo está al día');
 }
+
+// a screenshot too big for a preview (thumbs.js) is shown from its own file
+export const wholePicture = (url) => (e) => {
+  const img = e.currentTarget;
+  if (img.dataset.whole) return;
+  img.dataset.whole = '1';
+  img.src = url;
+};

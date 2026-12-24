@@ -1,12 +1,13 @@
 // "Profile Options": every per-instance setting Prism Launcher supports
 // (instance.cfg), grouped like the settings page.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Input, TextArea, Toggle, Select, Spinner, Field } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { LoaderIcon } from '../components/InstanceImage.jsx';
 import { call, platform } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { shownName } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn, NET_HINTS, globalNetMode, profileNetMode } from '../lib/sandbox.js';
 import NetworkSelect from '../components/NetworkSelect.jsx';
@@ -118,6 +119,7 @@ function ProfileSandbox({ app, id, name }) {
           <p className="muted small">{isolated ? t('Sus mods solo ven esta carpeta y lo que permitas en Ajustes → Privacidad.') : t('Sin aislamiento, los mods de este perfil tienen acceso a todo tu PC. Úsalo solo si confías en todos.')}</p>
         </div>
         <Toggle
+          label={t('Aislar el juego del resto del equipo')}
           checked={isolated}
           onChange={async (v) => {
             if (!v && !(await confirmSandboxOff(app, name))) return;
@@ -151,7 +153,7 @@ function ProfileSandbox({ app, id, name }) {
                     {verified.length ? <p className="muted small">{t('Verificados (siempre lo tienen): {mods}', { mods: verified.map((m) => m.name).join(', ') })}</p> : null}
                     {others.length ? <p className={`small ${p.allowed ? 'muted' : 'warn-text'}`}>{p.allowed ? t('Lo usan: {mods}', { mods: others.map((m) => m.name).join(', ') }) : t('No funcionará hasta que lo permitas: {mods}', { mods: others.map((m) => m.name).join(', ') })}</p> : null}
                   </div>
-                  {busy === p.id ? <Spinner /> : <Toggle checked={Boolean(p.allowed)} onChange={(v) => setPerm(p, v)} />}
+                  {busy === p.id ? <Spinner /> : <Toggle label={info.label} checked={Boolean(p.allowed)} onChange={(v) => setPerm(p, v)} />}
                 </div>
               );
             })
@@ -188,6 +190,9 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const [loaderVersion, setLoaderVersion] = useState(instance.loader ? instance.loader.version : '');
   const [versions, setVersions] = useState([]);
   const [loaderVersions, setLoaderVersions] = useState([]);
+  const [loaderState, setLoaderState] = useState(''); // '', 'loading', 'failed' or 'none' (no version for this Minecraft)
+  const [again, setAgain] = useState(0);
+  const versionFor = useRef(`${loader}|${mc}`); // which loader and Minecraft loaderVersion was chosen for
   // Legacy Fabric and Cleanroom: only for the old versions they run on
   const [oldLoaders, setOldLoaders] = useState([]);
   // the game's own options (options.txt): read when first opened, written on Guardar
@@ -227,17 +232,35 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   }, [section, mc]);
 
   useEffect(() => {
-    if (section !== 'version' || loader === 'vanilla') return;
+    if (section !== 'version' || loader === 'vanilla') return undefined;
+    let alive = true;
+    const own = instance.loader && instance.loader.id === loader ? instance.loader.version : '';
+    // the profile as it is: its version stays, in the list or not, with internet or not
+    const same = Boolean(own) && mc === instance.mcVersion;
+    const chosen = versionFor.current === `${loader}|${mc}` ? loaderVersion : '';
+    versionFor.current = `${loader}|${mc}`;
+    setLoaderVersion(same ? chosen || own : '');
+    setLoaderVersions([]);
+    setLoaderState('loading');
     call('meta.loaderVersions', loader, mc)
       .then((list) => {
-        setLoaderVersions(list);
-        if (!list.some((v) => v.version === loaderVersion)) {
-          const rec = list.find((v) => v.recommended) || list[0];
-          setLoaderVersion(rec ? rec.version : '');
-        }
+        if (!alive) return;
+        const has = (v) => v && list.some((x) => x.version === v);
+        const rec = list.find((v) => v.recommended) || list.find((v) => v.type === 'release') || list[0];
+        const pick = has(chosen) ? chosen : has(own) || same ? own : rec ? rec.version : '';
+        setLoaderVersions(has(pick) || !pick ? list : [{ version: pick }, ...list]);
+        setLoaderVersion(pick);
+        setLoaderState(pick ? '' : 'none');
       })
-      .catch(() => setLoaderVersions([]));
-  }, [section, loader, mc]); // eslint-disable-line react-hooks/exhaustive-deps -- choosing a loader version must not ask for the list again
+      .catch(() => {
+        if (!alive) return;
+        if (same) setLoaderVersions([{ version: chosen || own }]);
+        setLoaderState('failed');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [section, loader, mc, again]); // eslint-disable-line react-hooks/exhaustive-deps -- choosing a loader version must not ask for the list again
 
   const helpers = settingsHelpers(orig, global, patch, setPatch);
   const { val, gval, set, bool } = helpers;
@@ -281,6 +304,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
       icon="listOptions"
       onClose={() => onResolve(false)}
       width={980}
+      closeOnBackdrop={false}
       className="profile-options"
       footer={
         <>
@@ -288,7 +312,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
           <Button variant="ghost" onClick={() => onResolve(false)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="primary" disabled={!dirty} loading={busy} onClick={save}>
+          <Button variant="primary" disabled={!dirty || (gameMoved && loader !== 'vanilla' && !loaderVersion)} loading={busy} onClick={save}>
             {t('Guardar')}
           </Button>
         </>
@@ -350,6 +374,16 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                     <Select value={loaderVersion} options={loaderVersions.slice(0, 200).map((v) => ({ value: v.version, label: v.version, hint: v.recommended ? t('Recomendada') : undefined }))} onChange={setLoaderVersion} />
                   </Field>
                 ) : null}
+                {loader !== 'vanilla' && loaderState === 'failed' ? (
+                  <div className="banner err">
+                    <Icon name="xCircle" size={20} />
+                    <span>{t('No se pudieron cargar las versiones del cargador.')}</span>
+                    <Button size="sm" variant="secondary" onClick={() => setAgain((n) => n + 1)}>
+                      {t('Reintentar')}
+                    </Button>
+                  </div>
+                ) : null}
+                {loader !== 'vanilla' && loaderState === 'none' ? <p className="field-error">{t('Este cargador no tiene una versión para Minecraft {mc}.', { mc })}</p> : null}
               </>
             ) : null}
 
@@ -400,7 +434,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 <div className="override on">
                   <div className="override-head">
                     <h4>{t('Entrar directo a un servidor')}</h4>
-                    <Toggle checked={bool('JoinServerOnLaunch')} onChange={(v) => set('JoinServerOnLaunch', v)} />
+                    <Toggle label={t('Entrar directo a un servidor')} checked={bool('JoinServerOnLaunch')} onChange={(v) => set('JoinServerOnLaunch', v)} />
                   </div>
                   <div className="override-body">
                     <Input value={val('JoinServerOnLaunchAddress')} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" disabled={!bool('JoinServerOnLaunch')} onChange={(e) => set('JoinServerOnLaunchAddress', e.target.value)} />
@@ -409,10 +443,10 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 <div className="override on">
                   <div className="override-head">
                     <h4>{t('Usar una cuenta específica para este perfil')}</h4>
-                    <Toggle checked={bool('UseAccountForInstance')} onChange={(v) => set('UseAccountForInstance', v)} />
+                    <Toggle label={t('Usar una cuenta específica para este perfil')} checked={bool('UseAccountForInstance')} onChange={(v) => set('UseAccountForInstance', v)} />
                   </div>
                   <div className="override-body">
-                    <Select value={val('InstanceAccountId')} disabled={!bool('UseAccountForInstance')} onChange={(v) => set('InstanceAccountId', v)} options={app.accounts.map((a) => ({ value: a.id, label: a.name }))} />
+                    <Select label={t('Usar una cuenta específica para este perfil')} value={val('InstanceAccountId')} disabled={!bool('UseAccountForInstance')} onChange={(v) => set('InstanceAccountId', v)} options={app.accounts.map((a) => ({ value: a.id, label: shownName(a, app.config) }))} />
                   </div>
                 </div>
                 <OverrideBlock title={t('Comandos personalizados')} enabled={bool('OverrideCommands')} onToggle={(v) => set('OverrideCommands', v)} hint={t('Variables: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
@@ -456,7 +490,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                       <h4>{t('Data packs globales')}</h4>
                       <p className="muted small">{t('Data packs para todos los mundos. Necesita un mod como Global Packs o Paxi.')}</p>
                     </div>
-                    <Toggle checked={bool('GlobalDataPacksEnabled')} onChange={(v) => set('GlobalDataPacksEnabled', v)} />
+                    <Toggle label={t('Data packs globales')} checked={bool('GlobalDataPacksEnabled')} onChange={(v) => set('GlobalDataPacksEnabled', v)} />
                   </div>
                   <div className="override-body">
                     <Input value={val('GlobalDataPacksPath')} placeholder="datapacks" disabled={!bool('GlobalDataPacksEnabled')} onChange={(e) => set('GlobalDataPacksPath', e.target.value)} />

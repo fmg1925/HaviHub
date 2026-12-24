@@ -33,7 +33,7 @@ export function OverrideBlock({ title, enabled, onToggle, children, hint }) {
         </div>
         <label className="override-toggle">
           <span>{enabled ? t('Personalizado') : t('Usar ajustes globales')}</span>
-          <Toggle checked={enabled} onChange={onToggle} />
+          <Toggle label={title} checked={enabled} onChange={onToggle} />
         </label>
       </div>
       <div className="override-body">{children}</div>
@@ -70,6 +70,8 @@ export function JavaFields({ s }) {
           </Button>
           <Button
             icon="folderOpen"
+            title={t('Elegir…')}
+            aria-label={t('Elegir…')}
             disabled={!bool('OverrideJavaLocation')}
             onClick={async () => {
               const f = await call('app.pickFiles', { filters: platform === 'win32' ? [{ name: 'Java', extensions: ['exe'] }] : undefined });
