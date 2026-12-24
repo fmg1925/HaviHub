@@ -14,7 +14,7 @@ const LAN_OPEN = [
 ];
 // 26.2 and later: closed to LAN, and the world goes on
 const LAN_CLOSED = /^Unpublishing integrated server\b/;
-const JOINING = /^Connecting to ([A-Za-z0-9.\-[\]:]{1,253}), (\d{1,5})\b/;
+const JOINING = /^Connecting to ([A-Za-z0-9._\-[\]:]{1,253}), (\d{1,5})\b/;
 const LEFT_SERVER = [/^Client disconnected with reason/, /^Couldn't connect to server/, /^Stopping!/];
 const LEFT_WORLD = [/^Stopping (?:singleplayer )?server\b/, /^Stopping!/];
 // only the game's own server says these: a world of one player ("Loaded N
@@ -31,6 +31,8 @@ function said(line) {
   return line.replace(HEAD, '');
 }
 
+const portOk = (p) => Number.isInteger(p) && p > 0 && p < 65536;
+
 class GameState {
   constructor(onChange = () => {}) {
     this.onChange = onChange;
@@ -41,10 +43,13 @@ class GameState {
     return this.games.get(id) || null;
   }
 
-  // a game started or ended
-  start(id) {
-    this.games.set(id, { lan: null, server: null, world: false });
+  // what get() said in an earlier run of Havi Hub, with the game still open
+  set(id, w) {
+    const g = { lan: w.lan && portOk(w.lan.port) ? { port: w.lan.port } : null, server: w.server && portOk(w.server.port) ? { host: String(w.server.host), port: w.server.port } : null, world: Boolean(w.world) };
+    this.games.set(id, g);
+    this.onChange(id, { ...g });
   }
+  // a game ended
   end(id) {
     if (this.games.delete(id)) this.onChange(id, null);
   }
@@ -63,7 +68,7 @@ class GameState {
       for (const re of LAN_OPEN) {
         if ((m = re.exec(line))) {
           const port = Number(m[1]);
-          if (port > 0 && port < 65536) {
+          if (portOk(port)) {
             g.lan = { port };
             g.server = null;
           }
@@ -74,7 +79,7 @@ class GameState {
       if ((m = JOINING.exec(line))) {
         const port = Number(m[2]);
         // 1.8 writes a server found through its DNS record with a dot at the end
-        g.server = port > 0 && port < 65536 ? { host: m[1].replace(/\.$/, ''), port } : null;
+        g.server = portOk(port) ? { host: m[1].replace(/\.$/, ''), port } : null;
         g.lan = null;
         g.world = false;
       }

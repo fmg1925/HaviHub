@@ -1685,7 +1685,7 @@ function DiscordSection({ app, config, cset }) {
       <Field label={t('Mostrar el nombre del perfil y la versión')} hint={t('Si lo desactivas, solo se ve "Minecraft en Havi Hub".')}>
         <Toggle checked={d.showProfile} disabled={!d.enabled} onChange={(v) => set({ showProfile: v })} />
       </Field>
-      <Field label={t('Tus amigos pueden pedir unirse')} hint={t('En un servidor o con tu mundo en LAN, invita desde el + de cualquier chat de Discord. Tu amigo necesita Havi Hub abierto.')}>
+      <Field label={t('Tus amigos pueden pedir unirse')} hint={t('En un servidor o con tu mundo en LAN, invita desde el + de cualquier chat de Discord. Tu amigo necesita tener Havi Hub.')}>
         <Toggle checked={d.joinable !== false} disabled={!d.enabled} onChange={(v) => set({ joinable: v })} />
       </Field>
       {!builtin ? (

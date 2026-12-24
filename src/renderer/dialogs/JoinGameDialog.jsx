@@ -1,12 +1,14 @@
 // Joining a friend's game (a world opened to LAN nearby, or one that came
 // through Discord's "Unirse"): which profile to play it with. The ones with
-// the same Minecraft and loader first.
+// the same Minecraft and loader first; with none like it, a new one.
 import { useMemo, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
 import InstanceImage, { LoaderIcon, loaderLabel } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
+import { profileLike } from '../lib/actions.js';
 import { t } from '../lib/i18n.js';
 
 const loaderId = (i) => (i.loader && i.loader.id) || 'vanilla';
@@ -16,10 +18,15 @@ const LOADER_NAMES = { fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforg
 export default function JoinGameDialog({ to, onResolve }) {
   const app = useApp();
   const usable = useMemo(() => app.instances.filter((i) => !i.broken), [app.instances]);
-  const fits = useMemo(() => usable.filter((i) => (!to.mc || i.mcVersion === to.mc) && (!to.loader || loaderId(i) === to.loader)), [usable, to.mc, to.loader]);
+  // in a server the version is what counts, unless it can be one with Forge's mods
+  const anyLoader = Boolean(to.server) && !['forge', 'neoforge'].includes(to.loader);
+  const fits = useMemo(() => {
+    const exact = (i) => !to.loader || loaderId(i) === to.loader;
+    return usable.filter((i) => (!to.mc || i.mcVersion === to.mc) && (anyLoader || exact(i))).sort((a, b) => Number(exact(b)) - Number(exact(a)) || (b.lastPlayed || 0) - (a.lastPlayed || 0));
+  }, [usable, to.mc, to.loader, anyLoader]);
   const others = usable.filter((i) => !fits.includes(i));
-  const last = [...fits].sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0))[0];
-  const [pick, setPick] = useState(last ? last.id : '');
+  const canMake = Boolean(to.mc) && !fits.length;
+  const [pick, setPick] = useState(fits.length ? fits[0].id : canMake ? '__new' : '');
   const [busy, setBusy] = useState(false);
   const join = async () => {
     setBusy(true);
@@ -31,7 +38,8 @@ export default function JoinGameDialog({ to, onResolve }) {
         const host = (await call('game.reachable', to.addresses, to.port).catch(() => '')) || to.addresses[0];
         address = `${host}:${to.port}`;
       }
-      onResolve({ id: pick, server: address });
+      const id = pick === '__new' ? await profileLike(app, to) : pick;
+      onResolve({ id, server: address, open: app.running.has(id) });
     } catch (e) {
       app.showError(e);
       setBusy(false);
@@ -70,12 +78,25 @@ export default function JoinGameDialog({ to, onResolve }) {
       }
     >
       <p className="sid-note">
-        {wanted ? t('Tu amigo juega en Minecraft {v}. Elige un perfil igual.', { v: wanted }) : t('Elige un perfil con la misma versión y los mismos mods.')}
+        {to.server ? `${t('Servidor: {server}', { server: `${to.server.host}${to.server.port === 25565 ? '' : `:${to.server.port}`}` })}. ` : ''}
+        {wanted ? t('Tu amigo juega en Minecraft {v}. Elige un perfil igual.', { v: anyLoader ? to.mc : wanted }) : t('Elige un perfil con la misma versión y los mismos mods.')}
       </p>
       <div className="sid-list" role="radiogroup">
         {fits.map((i) => row(i, false))}
-        {fits.length && others.length ? <div className="sid-sep">{t('Otros perfiles (puede que no sean compatibles)')}</div> : null}
-        {others.map((i) => row(i, Boolean(to.mc)))}
+        {canMake ? (
+          <button className={`sid-row ${pick === '__new' ? 'on' : ''}`} onClick={() => setPick('__new')} role="radio" aria-checked={pick === '__new'}>
+            <span className="radio-dot" />
+            <span className="sid-new">
+              <Icon name="plus" size={22} />
+            </span>
+            <span className="sid-text">
+              <strong>{t('Crear un perfil nuevo')}</strong>
+              <span className="muted">{to.loader && to.loader !== 'vanilla' ? wanted : `Vanilla ${to.mc}`}</span>
+            </span>
+          </button>
+        ) : null}
+        {(fits.length || canMake) && others.length ? <div className="sid-sep">{t('Otros perfiles (puede que no sean compatibles)')}</div> : null}
+        {others.map((i) => row(i, Boolean(to.mc) && i.mcVersion !== to.mc))}
       </div>
     </Modal>
   );

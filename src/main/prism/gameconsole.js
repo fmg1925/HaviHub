@@ -20,7 +20,6 @@ const { gameDirOf } = require('./instances');
 const { IniFile } = require('../util/ini');
 const crypto = require('node:crypto');
 const gamefs = require('../util/gamefs');
-const { statSafe } = require('../util/fsx');
 
 // the name the interface knows the console by (as if it were one of the game's logs)
 const FILE = 'havihub-console.log';
@@ -30,6 +29,8 @@ function consoleFile(dir, id) {
   const tag = crypto.createHash('sha1').update(String(id)).digest('hex').slice(0, 8);
   return path.join(dir, `${String(id).replace(/[^\w.-]/g, '_').slice(0, 80)}-${tag}.log`);
 }
+// …and what resume needs, beside it
+const noteFile = (file) => file.replace(/\.log$/, '.json');
 const POLL_MS = 700;
 const MAX_CHUNK = 2 * 1024 * 1024;
 
@@ -162,6 +163,11 @@ function engineLine(raw) {
 
 // the first bytes of a file, to know it from another made at the same path
 const HEAD = 64;
+async function headIn(fh) {
+  const buf = Buffer.alloc(HEAD);
+  const { bytesRead } = await fh.read(buf, 0, HEAD, 0);
+  return buf.toString('latin1', 0, bytesRead);
+}
 async function headOf(file, root = null) {
   let fh;
   try {
@@ -170,9 +176,7 @@ async function headOf(file, root = null) {
       if (!o) return '';
       fh = o.fh;
     } else fh = await fsp.open(file, 'r');
-    const buf = Buffer.alloc(HEAD);
-    const { bytesRead } = await fh.read(buf, 0, HEAD, 0);
-    return buf.subarray(0, bytesRead).toString('latin1');
+    return await headIn(fh);
   } catch {
     return '';
   } finally {
@@ -199,9 +203,12 @@ class GameConsole {
   // instances: prism/instances.js; dataDir(): the engine's data folder;
   // about(): { app, engine } versions; language(): 'es' | 'en'; sandboxed(id)
   // dir(): the folder of the consoles' files; onGameLines(id, lines): the
-  // game's log lines as they come (gamestate.js)
-  constructor({ instances, dataDir, about, language, sandboxed, dir, onGameLines } = {}) {
+  // game's log lines as they come (gamestate.js); where: { get(id), set(id, w) },
+  // what those lines said so far, kept for when Havi Hub is opened again
+  // with the game still open (resume)
+  constructor({ instances, dataDir, about, language, sandboxed, dir, onGameLines, where } = {}) {
     this.onGameLines = onGameLines || null;
+    this.where = where || null;
     this.instances = instances;
     this.dir = dir || (() => path.join(os.tmpdir(), 'havihub-consoles'));
     this.dataDir = dataDir || (() => null);
@@ -281,6 +288,7 @@ class GameConsole {
     const game = gameDirOf(root);
     const file = consoleFile(this.dir(), id);
     await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.rm(noteFile(file), { force: true });
     let head;
     try {
       head = await this.header(id, game, root, opts);
@@ -289,59 +297,98 @@ class GameConsole {
     }
     await fsp.writeFile(file, `${head.join('\n')}\n`);
     // where the game's log and the engine's are now: only what comes after counts
-    const latestFile = path.join(game, 'logs', 'latest.log');
-    const dataDir = this.dataDir();
-    const engineFile = dataDir ? path.join(dataDir, 'logs', 'PrismLauncher-0.log') : null;
-    // the game's log is the game's: read without following links (gamefs)
-    const mark = async (f, root = null) => {
-      const st = !f ? null : root ? await gamefs.stat(root, f) : await statSafe(f);
-      return { file: f, root, ino: st ? st.ino : null, offset: st ? st.size : 0, rest: '', head: st ? await headOf(f, root) : '' };
-    };
-    const s = { id, file, startedAt: Date.now(), latest: await mark(latestFile, game), engine: await mark(engineFile), busy: false };
+    this.watch({ id, file, latest: await this.mark(path.join(game, 'logs', 'latest.log'), game), engine: await this.mark(this.engineLog()) });
+  }
+
+  // A game that was open when Havi Hub was opened: its console goes on from
+  // where it was left (the note beside it), or from the start of its log.
+  // startedAt: when that game started (a note from before is another game's)
+  async resume(id, startedAt = 0) {
+    if (this.sessions.has(id)) return;
+    const root = await this.instances.locate(id);
+    const game = gameDirOf(root);
+    const file = consoleFile(this.dir(), id);
+    const latest = { file: path.join(game, 'logs', 'latest.log'), root: game, ino: null, offset: 0, rest: '', head: '' };
+    const note = await fsp
+      .readFile(noteFile(file), 'utf8')
+      .then(JSON.parse)
+      .catch(() => null);
+    if (note && note.at >= startedAt && Number.isSafeInteger(note.offset) && note.offset >= 0 && typeof note.head === 'string') {
+      Object.assign(latest, { ino: typeof note.ino === 'number' ? note.ino : null, offset: note.offset, head: note.head, rest: typeof note.rest === 'string' ? note.rest : '' });
+      if (this.where && note.where) this.where.set(id, note.where);
+    } else {
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      const head = await this.header(id, game, root).catch((e) => [line(String(e.message || e), 'WARN')]);
+      await fsp.writeFile(file, `${head.join('\n')}\n`);
+    }
+    this.watch({ id, file, latest, engine: await this.mark(this.engineLog()) });
+  }
+
+  watch(s) {
+    Object.assign(s, { startedAt: Date.now(), busy: false });
     s.timer = setInterval(() => this.poll(s).catch(() => {}), POLL_MS);
-    this.sessions.set(id, s);
+    this.sessions.set(s.id, s);
+  }
+
+  engineLog() {
+    const dataDir = this.dataDir();
+    return dataDir ? path.join(dataDir, 'logs', 'PrismLauncher-0.log') : null;
+  }
+
+  // where a log is now (the game's is the game's: read without following links, gamefs)
+  async mark(file, root = null) {
+    const src = { file, root, ino: null, offset: 0, rest: '', head: '' };
+    const o = await this.open(src).catch(() => null);
+    if (!o) return src;
+    try {
+      return { ...src, ino: o.st.ino, offset: o.st.size, head: await headIn(o.fh) };
+    } finally {
+      await o.fh.close().catch(() => {});
+    }
+  }
+
+  // The file, open, with its size as it is: asked of the open file and not of
+  // its name, which on Windows can give an old size while the game writes
+  async open(src) {
+    if (!src.file) return null;
+    if (src.root) return gamefs.openRead(src.root, src.file);
+    const fh = await fsp.open(src.file, 'r').catch(() => null);
+    return fh && { fh, st: await fh.stat() };
   }
 
   // the new lines of a file (a file made anew, as each start of the game does, is read from its start)
   async fresh(src) {
-    if (!src.file) return [];
-    const st = src.root ? await gamefs.stat(src.root, src.file) : await statSafe(src.file);
-    if (!st) return [];
-    // a file made anew can get the old one's inode back: its first bytes tell
-    const head = await headOf(src.file, src.root);
-    const renewed = (src.ino !== null && st.ino !== src.ino) || st.size < src.offset || (src.head && !sameStart(head, src.head));
-    if (renewed) {
-      src.offset = 0;
-      src.rest = '';
-    }
-    src.ino = st.ino;
-    if (!src.head || src.head.length < HEAD) src.head = head;
-    if (st.size <= src.offset) return [];
-    const len = Math.min(st.size - src.offset, MAX_CHUNK);
-    let fh;
-    if (src.root) {
-      const o = await gamefs.openRead(src.root, src.file);
-      if (!o) return [];
-      fh = o.fh;
-    } else fh = await fsp.open(src.file, 'r');
-    const buf = Buffer.alloc(len);
+    const o = await this.open(src);
+    if (!o) return [];
+    const { fh, st } = o;
     try {
-      await fh.read(buf, 0, len, src.offset);
+      // a file made anew can get the old one's inode back: its first bytes tell
+      const head = await headIn(fh);
+      const renewed = (src.ino !== null && st.ino !== src.ino) || st.size < src.offset || (src.head && !sameStart(head, src.head));
+      if (renewed) {
+        src.offset = 0;
+        src.rest = '';
+      }
+      src.ino = st.ino;
+      if (renewed || src.head.length < HEAD) src.head = head;
+      if (st.size <= src.offset) return [];
+      const buf = Buffer.alloc(Math.min(st.size - src.offset, MAX_CHUNK));
+      const { bytesRead } = await fh.read(buf, 0, buf.length, src.offset);
+      src.offset += bytesRead;
+      const parts = (src.rest + buf.toString('utf8', 0, bytesRead)).split(/\r?\n/);
+      src.rest = parts.pop();
+      return parts;
     } finally {
-      await fh.close();
+      await fh.close().catch(() => {});
     }
-    src.offset += len;
-    const text = src.rest + buf.toString('utf8');
-    const parts = text.split(/\r?\n/);
-    src.rest = parts.pop();
-    return parts;
   }
 
   async poll(s) {
     if (s.busy) return;
     s.busy = true;
     try {
-      const engine = (await this.fresh(s.engine)).map(engineLine).filter(Boolean);
+      // (the engine's log out of reach is no reason to miss the game's)
+      const engine = (await this.fresh(s.engine).catch(() => [])).map(engineLine).filter(Boolean);
       const game = await this.fresh(s.latest);
       if (game.length && this.onGameLines) {
         try {
@@ -352,9 +399,16 @@ class GameConsole {
       }
       const add = [...engine, ...game];
       if (add.length) await fsp.appendFile(s.file, `${add.join('\n')}\n`);
+      if (game.length) await this.leaveNote(s);
     } finally {
       s.busy = false;
     }
+  }
+
+  // up to where its log was read, and where the game is: for resume
+  async leaveNote(s) {
+    const { ino, offset, head, rest } = s.latest;
+    await fsp.writeFile(noteFile(s.file), JSON.stringify({ at: Date.now(), ino, offset, head, rest, where: this.where ? this.where.get(s.id) : null }));
   }
 
   // How it ended: { kind: 'closed' | 'stopped' | 'crash' | 'failed', code, file }
@@ -367,6 +421,7 @@ class GameConsole {
     // the last lines written before it ended
     for (let i = 0; i < 20 && s.busy; i++) await new Promise((r) => setTimeout(r, 50));
     await this.poll(s).catch(() => {});
+    await fsp.rm(noteFile(s.file), { force: true }).catch(() => {});
     for (const src of [s.latest]) if (src.rest) await fsp.appendFile(s.file, `${src.rest}\n`).catch(() => {});
     const T = this.text();
     const r = result || {};

@@ -16,9 +16,10 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
-const { closeHungGames, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
+const { closeHungGames, openGames, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { acceptedJavaMajors, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
+const applog = require('../applog');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
 const { Modpacks } = require('../platforms/modpacks');
@@ -196,7 +197,12 @@ async function initPrism() {
               return String(l && l !== 'auto' ? l : systemLocale() || '').startsWith('en') ? 'en' : 'es';
             },
             sandboxed: async () => Boolean(lastWrapper),
-            onGameLines: (id, lines) => state.services && state.services.gamestate && state.services.gamestate.lines(id, lines),
+            onGameLines: (id, lines) => {
+              if (!state.services) return;
+              if (state.services.launcher) state.services.launcher.heard(id);
+              if (state.services.gamestate) state.services.gamestate.lines(id, lines);
+            },
+            where: { get: (id) => state.services.gamestate.get(id), set: (id, w) => state.services.gamestate.set(id, w) },
           }),
           ensureJava: async (id) => {
             if (config.get().autoJava === false) return null;
@@ -331,6 +337,7 @@ async function initPrism() {
   startSessionRenewal();
   startHungWatch();
   sealAccounts();
+  adoptGames().catch((e) => console.error('open games', e.message));
 }
 
 // ------------------------------------------------------------ the accounts, encrypted
@@ -420,6 +427,21 @@ async function closeHung(grace) {
     events.emit('toast', { message: '«{name}» se quedó pegado al salir, así que lo cerré.', vars: { name: (inst && inst.name) || c.id }, type: 'info' });
   }
   return closed;
+}
+
+// Games an earlier run of Havi Hub started and left open (they go on when it
+// closes): followed again, so they show as being played and friends can be
+// invited to them. Once, when Havi Hub opens
+let adopted = false;
+async function adoptGames() {
+  if (adopted || !state.ctx) return;
+  adopted = true;
+  const { instanceDirs } = await state.ctx.dirs();
+  for (const dir of instanceDirs) {
+    for (const g of await openGames({ instancesDir: dir, gameDir: (id) => gameDirOf(path.join(dir, id)) })) {
+      if (await need('launcher').adopt(g.id, { pid: g.pid, startedAt: g.started })) applog.write('INFO', [`[game] already open: ${g.id} (pid ${g.pid})`]);
+    }
+  }
 }
 
 // every half minute (on Windows, where looking costs more, only while a

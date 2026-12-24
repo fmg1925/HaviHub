@@ -93,3 +93,19 @@ test('starting a profile first closes the games left open after quitting', async
   const l2 = new Launcher(() => ({ dataDir: os.tmpdir() }), () => {}, { closeHung: async () => { throw new Error('ps'); }, engine: { ensure: async () => { throw new Error('engine'); } } });
   await assert.rejects(l2.launch('y'), /engine/);
 });
+
+test('a game left open by an earlier run: playing until it ends', async () => {
+  const { spawn } = require('node:child_process');
+  const java = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const said = [];
+  const l = new Launcher(() => null, (channel, p) => said.push(p), { gameDir: async () => null });
+  assert.strictEqual(await l.adopt('pack', { pid: java.pid, startedAt: Date.now() - 1000 }), true);
+  assert.strictEqual(await l.adopt('pack', { pid: java.pid }), false);
+  assert.deepStrictEqual(l.runningIds(), ['pack']);
+  assert.deepStrictEqual([said[0].running, said[0].preparing], [true, false]);
+  java.kill('SIGKILL');
+  for (let i = 0; i < 50 && l.isRunning('pack'); i++) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.strictEqual(l.isRunning('pack'), false);
+  assert.deepStrictEqual([said.at(-1).running, said.at(-1).crashed], [false, false]);
+});

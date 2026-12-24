@@ -196,6 +196,8 @@
 !macro customUnInstall
   !insertmacro havihubStopHelper
   ${ifNot} ${isUpdated}
+    ; how Discord opens Havi Hub for a friend's invite (app/discord-register.js)
+    DeleteRegKey HKCU "Software\Classes\discord-1580438638322262099"
     !insertmacro havihubRemoveSandbox
     !insertmacro havihubRemoveEngine "$LOCALAPPDATA\havihub"
     !insertmacro havihubRemoveEngine "$LOCALAPPDATA\havi-hub"

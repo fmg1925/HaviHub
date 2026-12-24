@@ -12,6 +12,8 @@ import Icon from './Icon.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { enterWith } from '../lib/actions.js';
+import { needsWelcome } from '../lib/welcome.js';
 
 const netLabel = (r) => r.label || t('Tu red de casa');
 
@@ -117,25 +119,41 @@ export default function PlayTogether() {
           action: { label: t('Ver direcciones'), onClick: () => a.openDialog(WorldOpenDialog, { name, reach }) },
         });
       }),
-      on('discord:joinRequest', async ({ userId, name }) => {
-        const a = ref.current;
-        const yes = await a.confirm({
-          title: t('{name} quiere unirse a tu partida', { name: name || t('Alguien') }),
-          message: t('Si aceptas, Discord le pasa la dirección de tu partida.'),
-          confirmLabel: t('Aceptar'),
-          cancelLabel: t('Rechazar'),
-          icon: 'users',
-        });
-        call('discord.answerJoin', userId, Boolean(yes)).catch(() => {});
-      }),
-      on('discord:join', async (to) => {
-        const a = ref.current;
-        const { default: JoinGameDialog } = await import('../dialogs/JoinGameDialog.jsx');
-        const r = await a.openDialog(JoinGameDialog, { to: { ...to, title: t('Unirse a la partida de tu amigo') } });
-        if (r) a.launch(r.id, { server: r.server });
-      }),
+      on('discord:pending', () => readyRef.current && take()),
     ];
     return () => offs.forEach((off) => off());
   }, []);
+  // what came from Discord waits in the main process: the window can be put
+  // away in the tray, just opening, or still in the welcome
+  const ready = Boolean(app.appState && app.instancesLoaded && !needsWelcome(app.config));
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  const take = async () => {
+    const { join, asks } = await call('discord.takePending').catch(() => ({ join: null, asks: [] }));
+    for (const ask of asks) answer(ref.current, ask);
+    if (join) joinFriend(ref.current, join);
+  };
+  useEffect(() => {
+    if (ready) take();
+  }, [ready]);
   return null;
+}
+
+// a friend asks to join: yes or no
+async function answer(app, { userId, name }) {
+  const yes = await app.confirm({
+    title: t('{name} quiere unirse a tu partida', { name: name || t('Alguien') }),
+    message: t('Si aceptas, Discord le pasa la dirección de tu partida.'),
+    confirmLabel: t('Aceptar'),
+    cancelLabel: t('Rechazar'),
+    icon: 'users',
+  });
+  call('discord.answerJoin', userId, Boolean(yes)).catch(app.showError);
+}
+
+// a friend's "Unirse": the profile to join with, and in
+async function joinFriend(app, to) {
+  const { default: JoinGameDialog } = await import('../dialogs/JoinGameDialog.jsx');
+  const r = await app.openDialog(JoinGameDialog, { to: { ...to, title: t('Unirse a la partida de tu amigo') } });
+  if (r) enterWith(app, r);
 }

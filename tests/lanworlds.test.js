@@ -51,7 +51,7 @@ test('netkinds: each network by its name or its addresses, the virtual ones firs
 test('gamestate: a world opened to LAN, a server joined, and leaving', () => {
   const seen = [];
   const g = new GameState((id, s) => seen.push(s));
-  g.start('a');
+  g.lines('a', []);
   g.lines('a', ['[12:00:01] [Server thread/INFO]: Preparing spawn area: 0%']);
   assert.equal(g.get('a').world, true);
   g.lines('a', ['[12:00:30] [Server thread/INFO]: Started serving on 51234']);

@@ -74,8 +74,10 @@ class DiscordIpc {
       this.ready = false;
       this.buf = Buffer.alloc(0);
       sock.on('data', (d) => this.onData(d));
-      sock.on('close', () => this.dropped());
-      sock.on('error', () => this.dropped());
+      // (only this socket's end counts: an earlier one's can come late)
+      const over = () => this.sock === sock && this.dropped();
+      sock.on('close', over);
+      sock.on('error', over);
       const ok = await new Promise((resolve) => {
         this.readyWaiter = resolve;
         setTimeout(() => resolve(false), 4000);
@@ -166,8 +168,9 @@ class DiscordIpc {
     } catch {
       /* already gone */
     }
-    this.sock.destroy();
+    const { sock } = this;
     this.dropped();
+    sock.destroy();
   }
 }
 
