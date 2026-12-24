@@ -125,6 +125,8 @@ for (const layout of ['curseforge', 'modrinth']) {
       // B: the window, one project
       const dlg = page.locator('.update-projects');
       await dlg.waitFor();
+      // (it is saved behind the window: it reaches the disk a moment later)
+      for (let n = 0; n < 50 && configOf().reviewUpdates !== true; n++) await page.waitForTimeout(100);
       check(`${tag} A: the choice is saved`, configOf().reviewUpdates === true);
       check(`${tag} B: one project: its name in the title, no checkbox`, (await dlg.locator('.modal-head').innerText()).includes('Sodium') && (await dlg.locator('.up-table .checkbox').count()) === 0);
       check(`${tag} B: changes closed`, (await dlg.locator('.up-log').count()) === 0);
