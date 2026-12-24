@@ -399,6 +399,19 @@ test('an empty list, and one cut half way, are not taken for the accounts', asyn
   fs.rmSync(file);
   assert.deepEqual(await ids(file), ['a']);
 });
+test('a file that Windows holds a moment is read again, not taken for no accounts', async (t) => {
+  const { file } = folder(t);
+  on();
+  await vault.writeJson(file, list(msa('a')));
+  const real = fsp.readFile;
+  let held = 2;
+  t.mock.method(fsp, 'readFile', async (p, ...o) => {
+    if (held-- > 0) throw Object.assign(new Error('EPERM: operation not permitted, open'), { code: 'EPERM' });
+    return real(p, ...o);
+  });
+  assert.equal((await new Accounts({ accountsFile: () => file }).list()).length, 1);
+  assert.equal(held, -2);
+});
 test('reading while the accounts change place always finds them', async (t) => {
   const { file } = folder(t);
   on();

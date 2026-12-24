@@ -119,17 +119,26 @@ const withFile = (p, fn) => inTurn(`edit|${fileKey(p)}`, fn);
 const isMissing = (e) => Boolean(e) && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
 const PASSING = new Set(['EBUSY', 'EPERM', 'EACCES', 'EMFILE', 'ENFILE', 'EAGAIN']);
 
-// A file's text, or null when there is none. Anything else (locked by an
-// antivirus, no permission, a disk that fails) is tried again, then thrown.
-async function readTextOrNull(p) {
+// A file's contents. One that can't be read a moment (locked by an antivirus,
+// or on Windows being replaced or deleted right then) is tried again, then thrown.
+async function readPatiently(p, encoding) {
   for (let i = 0; ; i++) {
     try {
-      return stripBom(await fsp.readFile(p, 'utf8'));
+      return await fsp.readFile(p, encoding);
     } catch (e) {
-      if (isMissing(e)) return null;
       if (i >= 3 || !PASSING.has(e.code)) throw e;
       await new Promise((r) => setTimeout(r, 40 * (i + 1)));
     }
+  }
+}
+
+// A file's text, or null when there is none
+async function readTextOrNull(p) {
+  try {
+    return stripBom(await readPatiently(p, 'utf8'));
+  } catch (e) {
+    if (isMissing(e)) return null;
+    throw e;
   }
 }
 
@@ -367,6 +376,7 @@ module.exports = {
   inTurn,
   withFile,
   isMissing,
+  readPatiently,
   readTextOrNull,
   readJsonState,
   firstJson,

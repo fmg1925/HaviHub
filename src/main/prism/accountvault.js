@@ -14,7 +14,7 @@
 // fixed key, which protects nothing.
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
-const { parseLenientJson, isMissing } = require('../util/fsx');
+const { parseLenientJson, isMissing, readPatiently } = require('../util/fsx');
 const { renameOver } = require('../util/gamefs');
 const { UserError } = require('../../shared/usertext');
 
@@ -110,7 +110,7 @@ async function putAside(file) {
   await renameOver(sealedOf(file), `${sealedOf(file)}.unreadable-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`);
 }
 async function asideIfUnreadable(file) {
-  const buf = await fsp.readFile(sealedOf(file)).catch((e) => {
+  const buf = await readPatiently(sealedOf(file)).catch((e) => {
     if (e.code === 'ENOENT') return null;
     throw e;
   });
@@ -127,17 +127,20 @@ const close = (text) => Buffer.concat([MAGIC, crypt.encrypt(text)]);
 // The file's text: the plain one when it is there, else the encrypted one
 // (ENOENT when there are none)
 async function readText(file) {
-  try {
-    return await fsp.readFile(file, 'utf8');
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
+  for (let i = 0; ; i++) {
+    try {
+      return await readPatiently(file, 'utf8');
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+      // (none in either place: it may have changed place between the two looks)
+      const box = await readPatiently(sealedOf(file)).catch((e2) => {
+        if (e2.code !== 'ENOENT') throw e2;
+        return null;
+      });
+      if (box) return open(box);
+      if (i >= 2) throw e;
+    }
   }
-  const box = await fsp.readFile(sealedOf(file)).catch((e) => {
-    if (e.code !== 'ENOENT') throw e;
-    return null;
-  });
-  // (none: it may have gone back to plain between the two looks)
-  return box ? open(box) : fsp.readFile(file, 'utf8');
 }
 
 async function readJson(file, fallback) {
@@ -197,7 +200,7 @@ async function unsealNow(file) {
   if (await exists(file)) return false;
   const sealed = sealedOf(file);
   if (!(await exists(sealed))) return false;
-  const text = open(await fsp.readFile(sealed));
+  const text = open(await readPatiently(sealed));
   await writeAtomic(file, text);
   return true;
 }
@@ -213,23 +216,23 @@ async function sealNow(file, when) {
   if (!when()) return false;
   if (!sealing(file)) {
     if (crypt) await unsealNow(file).catch(() => {});
-    if ((await exists(sealedOf(file))) && (await exists(file)) && parsed(await fsp.readFile(file, 'utf8'))) {
+    if ((await exists(sealedOf(file))) && (await exists(file)) && parsed(await readPatiently(file, 'utf8'))) {
       await asideIfUnreadable(file);
       await fsp.rm(sealedOf(file), { force: true });
     }
     return false;
   }
   if (!(await exists(file))) return false;
-  const text = await fsp.readFile(file, 'utf8');
+  const text = await readPatiently(file, 'utf8');
   if (!parsed(text)) return false; // (a damaged file: left as it is, and the older encrypted one too)
   const box = close(text);
   // (never removed unless the encrypted copy opens to the same text)
   if (open(box) !== text) throw new Error('the encrypted accounts did not read back');
   await asideIfUnreadable(file);
   await writeAtomic(sealedOf(file), box);
-  if (open(await fsp.readFile(sealedOf(file))) !== text) throw new Error('the encrypted accounts did not read back');
+  if (open(await readPatiently(sealedOf(file))) !== text) throw new Error('the encrypted accounts did not read back');
   // (an engine started or wrote its file meanwhile: that one is the good one)
-  if (!when() || (await fsp.readFile(file, 'utf8')) !== text) return false;
+  if (!when() || (await readPatiently(file, 'utf8')) !== text) return false;
   await fsp.rm(file, { force: true });
   return true;
 }
@@ -243,13 +246,13 @@ async function saveCopy(file, dest) {
     data = sealing(file) ? close(text) : text;
   } catch (e) {
     if (e.code !== 'SEALED') throw e;
-    data = await fsp.readFile(sealedOf(file)); // (as it is)
+    data = await readPatiently(sealedOf(file)); // (as it is)
   }
   await writeAtomic(dest, data);
 }
 async function sealCopy(file, copy) {
   if (!sealing(file)) return false;
-  const buf = await fsp.readFile(copy).catch(() => null);
+  const buf = await readPatiently(copy).catch(() => null);
   if (!buf || buf.subarray(0, MAGIC.length).equals(MAGIC)) return false;
   await writeAtomic(copy, close(buf.toString('utf8')));
   return true;
@@ -257,7 +260,7 @@ async function sealCopy(file, copy) {
 
 // A copy of either (the engine's update snapshot, engine.js): its text
 async function readCopy(p) {
-  const buf = await fsp.readFile(p);
+  const buf = await readPatiently(p);
   return buf.subarray(0, MAGIC.length).equals(MAGIC) ? open(buf) : buf.toString('utf8');
 }
 
