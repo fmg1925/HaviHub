@@ -17,6 +17,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 // (tr(…).text: the plain template, listed for translation by scripts/i18n/gen.mjs)
 const { tr } = require('../shared/usertext');
+const { refusedMods } = require('../shared/logdiag');
 
 // well-known mod ids → the names people know them by
 const KNOWN = {
@@ -91,11 +92,14 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   // ---- the loader refused the mods (Fabric / Quilt) ----
   // "Mod 'Sodium Extra' (sodium-extra) 0.9.4 requires any version of fabric-api, which is missing!"
   // "Mod 'X' (x) 1.0 requires version 0.90.0 or later of mod 'Fabric API' (fabric-api), which is missing!"
-  const missingFab = [...text.matchAll(/Mod '([^\n]+?)' \(([\w.-]+)\) \S+ requires (?:.+? of )?(?:mod )?(?:'([^\n]+?)' \()?([\w.-]+)\)?, which is missing/g)];
+  // (read by refusedMods, in time that grows with the text and no more: a mod
+  // can write anything in its log)
+  const refused = refusedMods(text);
+  const missingFab = refused.filter((m) => m.kind === 'missing');
   if (missingFab.length) {
-    const deps = [...new Map(missingFab.map((m) => [m[4].toLowerCase(), { id: m[4], name: m[3] || prettyId(m[4]) }])).values()].filter((d) => !['minecraft', 'java', 'fabricloader'].includes(d.id.toLowerCase()));
+    const deps = [...new Map(missingFab.map((m) => [m.depId.toLowerCase(), { id: m.depId, name: m.depName || prettyId(m.depId) }])).values()].filter((d) => !['minecraft', 'java', 'fabricloader'].includes(d.id.toLowerCase()));
     if (deps.length) {
-      const needer = nameOf(missingFab[0][2], missingFab[0][1]);
+      const needer = nameOf(missingFab[0].id, missingFab[0].name);
       const dep = deps[0];
       return {
         kind: 'missing',
@@ -108,38 +112,45 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
     }
   }
   // "Mod 'X' (x) 1.0 requires version 1.20.1 of 'Minecraft' (minecraft), but only the wrong version is present: 1.21!"
-  const wrongFab = text.match(/Mod '([^\n]+?)' \(([\w.-]+)\) \S+ requires (.+?) of (?:mod )?'?([^(\n]+?)'? \(([\w.-]+)\), but only the wrong version is present: ([^!\s]+)/);
+  // (a mod for a newer Java first: with it wrong, nothing else can be told)
+  const java = refused.find((m) => m.kind !== 'clash' && m.depId.toLowerCase() === 'java');
+  if (java) {
+    const need = (/\d+/.exec(java.want) || [''])[0];
+    const have = (/\d+/.exec(java.have) || [String(javaMajor || '')])[0];
+    if (need) return { kind: 'java', title: tr('Este perfil necesita Java {need}').text, detail: tr('Algo del perfil pide Java {need} y se abrió con Java {have}.').text, vars: { need, have: have || '?' }, mods: [nameOf(java.id, java.name)], actions: [{ kind: 'java' }] };
+  }
+  const wrongFab = refused.find((m) => m.kind === 'wrong');
   if (wrongFab) {
-    const m = of(wrongFab[2]);
-    const name = nameOf(wrongFab[2], wrongFab[1]);
-    if (wrongFab[5].toLowerCase() === 'minecraft') {
+    const m = of(wrongFab.id);
+    const name = nameOf(wrongFab.id, wrongFab.name);
+    if (wrongFab.depId.toLowerCase() === 'minecraft') {
       return {
         kind: 'wrongGame',
         title: tr('{mod} es para otra versión de Minecraft').text,
         detail: tr('{mod} pide Minecraft {want} y este perfil usa {have}.').text,
-        vars: { mod: name, want: wrongFab[3].replace(/^version\s+/i, ''), have: wrongFab[6] },
+        vars: { mod: name, want: wrongFab.want, have: wrongFab.have },
         mods: [name],
         actions: [...versions(m), ...disable(m)],
       };
     }
-    const dep = of(wrongFab[5]);
-    const depName = nameOf(wrongFab[5], wrongFab[4]);
+    const dep = of(wrongFab.depId);
+    const depName = nameOf(wrongFab.depId, wrongFab.depName || undefined);
     return {
       kind: 'wrongDep',
       title: tr('{mod} necesita otra versión de {dep}').text,
       detail: tr('Pide {want} y tienes {have}.').text,
-      vars: { mod: name, dep: depName, want: wrongFab[3].replace(/^version\s+/i, ''), have: wrongFab[6] },
+      vars: { mod: name, dep: depName, want: wrongFab.want, have: wrongFab.have },
       mods: [name, depName],
       actions: [...versions(dep), ...disable(m)],
     };
   }
   // "Mod 'A' (a) 1.0 is incompatible with any version of mod 'B' (b), but a matching version is present: 2.0!"
-  const clash = text.match(/Mod '([^\n]+?)' \(([\w.-]+)\) \S+ is incompatible with .*?'([^\n]+?)' \(([\w.-]+)\)/);
+  const clash = refused.find((m) => m.kind === 'clash');
   if (clash) {
-    const a = of(clash[2]);
-    const b = of(clash[4]);
-    const an = nameOf(clash[2], clash[1]);
-    const bn = nameOf(clash[4], clash[3]);
+    const a = of(clash.id);
+    const b = of(clash.depId);
+    const an = nameOf(clash.id, clash.name);
+    const bn = nameOf(clash.depId, clash.depName || undefined);
     return { kind: 'clash', title: tr('{a} y {b} no funcionan juntos').text, detail: tr('Desactiva uno de los dos.').text, vars: { a: an, b: bn }, mods: [an, bn], actions: [...disable(a), ...disable(b)] };
   }
 
@@ -171,11 +182,11 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
 
   // ---- the same mod twice ----
   const dupForge = text.match(/Mod ID: '([\w.-]+)' from mod files: ([^\n]+)/);
-  const dupFabric = text.match(/[Dd]uplicate mods?[^\n]*\n?[^\n]*?'([^\n]+?)' \(([\w.-]+)\)/);
+  const dupFabric = duplicateIn(text);
   if (dupForge || dupFabric) {
-    const id = dupForge ? dupForge[1] : dupFabric[2];
+    const id = dupForge ? dupForge[1] : dupFabric.id;
     const copies = mods.filter((m) => String(m.modId || '').toLowerCase() === id.toLowerCase() && m.enabled !== false).sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
-    const name = nameOf(id, dupFabric ? dupFabric[1] : undefined);
+    const name = nameOf(id, dupFabric ? dupFabric.name : undefined);
     return {
       kind: 'duplicate',
       title: tr('{mod} está dos veces').text,
@@ -209,12 +220,12 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   if (/Pixel format not accelerated|GLFW error 65542|WGL: The driver does not appear to support OpenGL|GLFW error 65543/.test(text)) {
     return { kind: 'noDriver', title: tr('Falta el driver de tu tarjeta de video').text, detail: tr('Tu PC usa un driver básico que no sirve para Minecraft. Instala el de NVIDIA, AMD o Intel desde su página.').text, vars: {}, mods: [], actions: [] };
   }
-  if (/(?:atio6axx|atioglxx|atig6pxx|nvoglv(?:32|64)|ig[0-9a-z]*icd(?:32|64)|libnvidia-glcore|radeonsi_dri|iris_dri|amdxx64)\b/i.test(text) && /EXCEPTION_ACCESS_VIOLATION|SIGSEGV|A fatal error has been detected/.test(text)) {
+  if (/(?:atio6axx|atioglxx|atig6pxx|nvoglv(?:32|64)|ig[0-9a-z]{0,12}icd(?:32|64)|libnvidia-glcore|radeonsi_dri|iris_dri|amdxx64)\b/i.test(text) && /EXCEPTION_ACCESS_VIOLATION|SIGSEGV|A fatal error has been detected/.test(text)) {
     return { kind: 'driver', title: tr('Se cerró por el driver de tu tarjeta de video').text, detail: tr('Actualiza el driver desde la página de NVIDIA, AMD o Intel. Si usas shaders, prueba sin ellos.').text, vars: {}, mods: [], actions: [] };
   }
 
   // ---- a mod's change to the game (Mixin) did not fit ----
-  const mixin = text.match(/Mixin \[[^\]]*\] from mod ([\w.-]+)|from mod ([\w.-]+) failed injection check|Mixin apply for mod ([\w.-]+) failed|MixinApplyError: Mixin \[([\w.-]+?)\.mixins?\.json/);
+  const mixin = text.match(/Mixin \[[^\]\n]{0,300}\] from mod ([\w.-]+)|from mod ([\w.-]+) failed injection check|Mixin apply for mod ([\w.-]+) failed|MixinApplyError: Mixin \[([\w.-]+?)\.mixins?\.json/);
   if (mixin) {
     const id = mixin[1] || mixin[2] || mixin[3] || mixin[4];
     const m = of(id);
@@ -223,9 +234,9 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   }
 
   // ---- a settings file that can't be read ----
-  const cfg = text.match(/(?:Failed (?:loading|to load|to parse|to read) config(?:uration)?(?: file)?|ParsingException|Config file .*? (?:is )?(?:invalid|corrupt))[^\n]*?((?:config|defaultconfigs)[\\/][^\s:'"(),]+\.(?:toml|json5?|cfg|properties|txt|yml|yaml))/i);
+  const cfg = brokenConfig(text);
   if (cfg) {
-    const rel = cfg[1].replace(/\\/g, '/');
+    const rel = cfg.replace(/\\/g, '/');
     return { kind: 'config', title: tr('Un archivo de ajustes está dañado').text, detail: tr('{file} no se pudo leer. Si lo quitas, el mod crea uno nuevo.').text, vars: { file: rel }, mods: [], actions: [{ kind: 'trashConfig', rel }] };
   }
 
@@ -241,6 +252,28 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   return null;
 }
 
+// "Duplicate mods found … 'Sodium' (sodium)", on that line or the next one
+function duplicateIn(text) {
+  for (const [, first, second = ''] of text.matchAll(/[Dd]uplicate mods?([^\n]{0,500})(?:\n([^\n]{0,500}))?/g)) {
+    for (const l of [second, first]) {
+      const at = l.indexOf("'");
+      const m = at >= 0 && /^'(.+?)' \(([\w.-]+)\)/.exec(l.slice(at));
+      if (m) return { name: m[1], id: m[2] };
+    }
+  }
+  return null;
+}
+
+// the settings file a line says that couldn't be read ('config/create-client.toml'), or ''
+function brokenConfig(text) {
+  for (const [said] of text.matchAll(/(?:Failed (?:loading|to load|to parse|to read) config(?:uration)?(?: file)?|ParsingException|Config file )[^\n]{0,500}/gi)) {
+    if (/^config file /i.test(said) && !/invalid|corrupt/i.test(said)) continue;
+    const m = /(?:config|defaultconfigs)[\\/][^\s:'"(),]{1,200}\.(?:toml|json5?|cfg|properties|txt|yml|yaml)/i.exec(said);
+    if (m) return m[0];
+  }
+  return '';
+}
+
 // the part of a file about the crash itself: the crash report, or the end
 // of a log (earlier, harmless errors in a long log point at nothing)
 function focus(text) {
@@ -254,7 +287,7 @@ function focus(text) {
 function suspect(whole, mods) {
   const { of } = finder(mods);
   const text = focus(whole);
-  const named = text.match(/Suspected Mods?:\s*\n?\s*([^\n(]+?) \(([\w.-]+)\)/);
+  const named = text.match(/Suspected Mods?:\s*([^\s(][^\n(]{0,200}) \(([\w.-]+)\)/);
   if (named && of(named[2])) return of(named[2]);
   const frames = text
     .split(/\r?\n/)

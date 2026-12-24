@@ -13,12 +13,30 @@ const { TaskManager } = require('../src/main/tasks');
 http.setHostRules({ headers: () => null, explain: () => null });
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-pause-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// until something is true (never a fixed time: a busy computer is slow)
+const until = async (ok, what) => {
+  for (const end = Date.now() + 30000; !ok(); await wait(5)) assert.ok(Date.now() < end, `waited too long for ${what}`);
+};
+const sizeOf = (f) => (fs.existsSync(f) ? fs.statSync(f).size : 0);
+const PIECE = 4096;
 const FILE = crypto.randomBytes(64 * 1024);
 const SHA1 = crypto.createHash('sha1').update(FILE).digest('hex');
 
-// a slow server: 4 KB every 10 ms; ranges only if asked to
+// a server that sends a piece (4 KB) each time the test gives one; ranges only if asked to
 function server({ ranges = true } = {}) {
   const asked = [];
+  let pieces = 0;
+  let waiting = [];
+  const give = (n) => {
+    pieces += n;
+    const w = waiting;
+    waiting = [];
+    for (const go of w) go();
+  };
+  const piece = async () => {
+    while (pieces <= 0) await new Promise((r) => waiting.push(r));
+    pieces--;
+  };
   http.setFetch(async (url, opts = {}) => {
     const h = opts.headers || {};
     const range = h.Range || h.range;
@@ -33,16 +51,16 @@ function server({ ranges = true } = {}) {
     let at = 0;
     const body = new ReadableStream({
       async pull(c) {
-        await wait(10);
+        await piece();
         if (opts.signal && opts.signal.aborted) return c.error(new Error('aborted'));
         if (at >= part.length) return c.close();
-        c.enqueue(part.subarray(at, at + 4096));
-        at += 4096;
+        c.enqueue(part.subarray(at, at + PIECE));
+        at += PIECE;
       },
     });
-    return new Response(body, { status, headers: { 'content-length': String(part.length) } });
+    return new Response(body, { status, headers: { 'content-length': String(part.length), ...(status === 206 ? { 'content-range': `bytes ${from}-${FILE.length - 1}/${FILE.length}` } : {}) } });
   });
-  return asked;
+  return { asked, give };
 }
 
 function manager() {
@@ -51,7 +69,7 @@ function manager() {
 }
 
 test('a paused download goes on from where it stopped', async () => {
-  const asked = server();
+  const { asked, give } = server();
   const { tm } = manager();
   const dest = path.join(tmpdir(), 'big.jar');
   let id;
@@ -60,16 +78,16 @@ test('a paused download goes on from where it stopped', async () => {
     id = task.id;
     await http.download('https://cdn.example.net/big.jar', dest, { hash: SHA1, onProgress: (n) => (seen = n) });
   });
-  await wait(80);
+  give(5);
+  await until(() => sizeOf(`${dest}.part`) === 5 * PIECE, 'the first pieces');
   const t = tm.list()[0];
   assert.equal(t.pausable, true, 'a task that downloads can be paused');
   assert.equal(tm.pause(id), true);
   assert.equal(tm.list()[0].paused, true);
   assert.equal(tm.list()[0].detail, 'En pausa');
-  await wait(60);
-  const kept = fs.statSync(`${dest}.part`).size;
-  assert.ok(kept > 0 && kept < FILE.length, `part kept: ${kept}`);
-  await wait(120);
+  give(Infinity);
+  await wait(100);
+  const kept = 5 * PIECE;
   assert.equal(fs.statSync(`${dest}.part`).size, kept, 'nothing arrives while paused');
   assert.equal(tm.list()[0].status, 'running', 'paused is still unfinished');
   assert.equal(tm.resume(id), true);
@@ -84,7 +102,7 @@ test('a paused download goes on from where it stopped', async () => {
 });
 
 test('a server that cannot send the rest sends the whole file again', async () => {
-  const asked = server({ ranges: false });
+  const { asked, give } = server({ ranges: false });
   const { tm } = manager();
   const dest = path.join(tmpdir(), 'big.jar');
   let id;
@@ -92,8 +110,10 @@ test('a server that cannot send the rest sends the whole file again', async () =
     id = task.id;
     await http.download('https://cdn.example.net/big.jar', dest, { hash: SHA1 });
   });
-  await wait(80);
+  give(5);
+  await until(() => sizeOf(`${dest}.part`) === 5 * PIECE, 'the first pieces');
   tm.pause(id);
+  give(Infinity);
   await wait(60);
   tm.resume(id);
   await job;
@@ -102,7 +122,7 @@ test('a server that cannot send the rest sends the whole file again', async () =
 });
 
 test('files waiting their turn wait while paused', async () => {
-  server();
+  const { give } = server();
   http.setLimits({ downloads: 1, writes: 6, stallSeconds: 45 });
   const { tm } = manager();
   const dir = tmpdir();
@@ -111,8 +131,10 @@ test('files waiting their turn wait while paused', async () => {
     id = task.id;
     await Promise.all([1, 2, 3].map((i) => http.download(`https://cdn.example.net/${i}.jar`, path.join(dir, `${i}.jar`))));
   });
-  await wait(50);
+  give(3);
+  await until(() => sizeOf(path.join(dir, '1.jar.part')) === 3 * PIECE, 'the first pieces');
   tm.pause(id);
+  give(Infinity);
   await wait(250);
   const done = fs.readdirSync(dir).filter((f) => f.endsWith('.jar'));
   assert.equal(done.length, 0, 'nothing finished while paused');
@@ -123,7 +145,7 @@ test('files waiting their turn wait while paused', async () => {
 });
 
 test('cancelling a paused download stops it and leaves nothing behind', async () => {
-  server();
+  const { give } = server();
   const { tm } = manager();
   const dest = path.join(tmpdir(), 'big.jar');
   let id;
@@ -131,8 +153,10 @@ test('cancelling a paused download stops it and leaves nothing behind', async ()
     id = task.id;
     await http.download('https://cdn.example.net/big.jar', dest);
   });
-  await wait(80);
+  give(5);
+  await until(() => sizeOf(`${dest}.part`) === 5 * PIECE, 'the first pieces');
   tm.pause(id);
+  give(Infinity);
   await wait(40);
   assert.equal(await tm.cancel(id), true);
   await assert.rejects(job, (e) => e.code === 'CANCELLED');
@@ -142,7 +166,7 @@ test('cancelling a paused download stops it and leaves nothing behind', async ()
 });
 
 test('only tasks that download, and can be stopped, offer a pause', async () => {
-  server();
+  server().give(Infinity);
   const { tm } = manager();
   let release;
   const job = tm.run('Moviendo', { cancelable: false }, async () => {
@@ -150,11 +174,11 @@ test('only tasks that download, and can be stopped, offer a pause', async () => 
     await new Promise((r) => (release = r));
   });
   const other = tm.run('Copiando', {}, () => wait(50));
-  await wait(20);
+  await until(() => tm.list().length === 2, 'both tasks');
   const [copy, move] = tm.list();
   assert.equal(copy.pausable, false);
   assert.equal(tm.pause(copy.id), false);
-  await wait(900);
+  await until(() => release, 'the download');
   assert.equal(move.pausable, false);
   assert.equal(tm.pause(move.id), false);
   release();

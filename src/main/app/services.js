@@ -16,9 +16,9 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
-const { closeHungGames, openGames, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
+const { closeHungGames, openGames, gamesIn, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
-const { acceptedJavaMajors, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
+const { acceptedJavaMajors, effectiveJavaPath, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const applog = require('../applog');
 const { TaskManager } = require('../tasks');
 const { Platforms } = require('../platforms/unified');
@@ -27,6 +27,7 @@ const { ServerPack } = require('../platforms/serverpack');
 const { Meta } = require('../platforms/meta');
 const { repairImportedEnv } = require('../prism/envrepair');
 const { IniFile } = require('../util/ini');
+const { sysExe } = require('../util/winsys');
 const { JavaInstaller } = require('../javainstall');
 const { SyncManager } = require('../sync');
 const { EngineManager, prepareData, engineLanguage, HAVIHUB_MSA_CLIENT_ID } = require('../engine');
@@ -34,6 +35,7 @@ const { Importer } = require('../importer');
 const { Sharing } = require('../sharing');
 const { resolvePalette } = require('../../shared/themes.js');
 const { UserError } = require('../../shared/usertext');
+const { tooWide } = require('../urls');
 const state = require('./state');
 const env = require('./env');
 const { ownDir, defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitmap } = require('./system');
@@ -80,7 +82,7 @@ function applyDownloadLimits() {
 // Folders the page may show pictures from: import sources, besides Havi Hub's own
 function allowRoots(roots) {
   for (const r of roots || []) {
-    if (!r || state.extraRoots.has(r)) continue;
+    if (!r || state.extraRoots.has(r) || tooWide(r)) continue;
     state.extraRoots.add(r);
     state.allowedRoots.push(r);
   }
@@ -89,6 +91,8 @@ function allowRoots(roots) {
 async function initPrism() {
   const { config } = state;
   const cfg = config.get();
+  // before anything reads the accounts (the engine's check may go back to its snapshot)
+  configureAccountVault();
   applyDownloadLimits();
   const dataDir = cfg.dataDir || defaultDataDir();
   await fsp.mkdir(path.join(dataDir, 'instances'), { recursive: true });
@@ -109,12 +113,12 @@ async function initPrism() {
       dir: engineDir(),
       tasks,
       emit: events.emit,
-      isRunning: () => Boolean(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()),
+      isRunning: () => Boolean(state.services && state.services.launcher && state.services.launcher.engineInUse()),
       customExe: () => config.get().engineExe || process.env.HAVIHUB_PRISM_EXE || '',
       autoUpdate: () => config.get().engineAutoUpdate !== false,
       iconBitmap: appIconBitmap,
       // (the accounts as they are: plain, or encrypted, prism/accountvault.js)
-      configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json'), accountVault.sealedOf(path.join(dataDir, 'accounts.json'))],
+      configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json')],
     });
     await state.engine.load();
     // integrity and start check; goes back to the pre-update snapshot if it fails
@@ -141,12 +145,31 @@ async function initPrism() {
       return ids.some((id) => dirs.some((d) => !rel(d, id).startsWith('..') && !path.isAbsolute(rel(d, id))));
     },
   });
+  // where a link in a profile's game folder may lead for Havi Hub to change
+  // things there: where that profile's game may write (null: not isolated)
+  require('../util/gamefs').configure({
+    linkTargets: (game) => {
+      const sb = require('../sandbox');
+      const s = sb.settingsOf(config.get());
+      if (!s.enabled || !sb.supported() || s.off.includes(path.basename(path.dirname(game)))) return null;
+      return s.folders
+        .filter((f) => {
+          try {
+            return f.write && Boolean(sandbox.checkFolder(f.path));
+          } catch {
+            return false;
+          }
+        })
+        .map((f) => f.path);
+    },
+  });
   // what no profile uses any more, trimmed to the limit a while after starting
   setTimeout(() => store.prune().catch((e) => console.error('store prune', e.message)), 90 * 1000).unref();
   const javaInstaller = new JavaInstaller({ dir: ownDir('java'), tasks, prismJavaDir: async () => (state.ctx ? (await state.ctx.dirs()).javaDir : null) });
   const instances = new Instances(state.ctx, config);
   const content = new Content(instances, ownDir('cache'));
-  const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit });
+  const gameOpen = (id) => Boolean(state.services && state.services.launcher && state.services.launcher.isRunning(id));
+  const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit, isRunning: gameOpen });
   let lastWrapper = ''; // the sandbox's, for the game's console
   // the games' consoles: in Havi Hub's folder, not in the game folders (see gameconsole.js)
   const consolesDir = () => ownDir('consoles');
@@ -155,17 +178,33 @@ async function initPrism() {
     instances,
     content,
     platforms,
-    worlds: new Worlds(instances),
-    worldpoints: new WorldPoints(instances, async () => (state.ctx ? state.ctx.dataDir : null)),
+    worlds: new Worlds(instances, { isRunning: gameOpen }),
+    worldpoints: new WorldPoints(instances, async () => (state.ctx ? state.ctx.dataDir : null), { isRunning: gameOpen }),
     logs: new Logs(instances, events.emit, async (id) => consoleFile(consolesDir(), id)),
     screenshots: new Screenshots(instances),
-    accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow }),
+    accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow, engineOpen: () => Boolean(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()) }),
     skins: new Skins(state.ctx),
     launcher: state.services && state.services.launcher ? state.services.launcher : new Launcher(() => state.ctx, events.emit, {
           beforeEngine: async () => state.ctx && accountVault.unseal(state.ctx.accountsFile()),
-          engineIdle: () => sealAccounts(),
+          engineIdle: async () => {
+            // an engine update that waited for the games to close
+            if (state.engine) state.engine.activatePending().catch((e) => console.error('engine', e.message));
+            // (what was signed out of or added while it was open, before it is encrypted)
+            if (state.services) await state.services.accounts.settle().catch((e) => console.error('accounts after the game', e.message));
+            events.emit('accounts:changed', {});
+            return sealAccounts();
+          },
+          gamePid: async (id) => {
+            const root = await need('instances').locate(id);
+            const g = (await gamesIn(path.dirname(root))).filter((x) => x.id === path.basename(root));
+            return g.length === 1 ? g[0].pid : 0;
+          },
           engine: state.engine,
+          restoring: (id) => Boolean(state.services && state.services.worldpoints && state.services.worldpoints.restoring(id)),
           prepare: async (exe, id) => {
+            if (id) await need('modpacks').beforeStart(id);
+            // a world that an earlier Havi Hub left half way (prism/worldstage.js)
+            if (id && state.services.worlds) await state.services.worlds.tidy(id).catch((e) => console.error('worlds', e.message));
             const wrapper = await prepareEngineData(undefined, { exe, id });
             lastWrapper = wrapper || '';
             // a profile with its own wrapper command gets the sandbox too
@@ -205,6 +244,8 @@ async function initPrism() {
             where: { get: (id) => state.services.gamestate.get(id), set: (id, w) => state.services.gamestate.set(id, w) },
           }),
           ensureJava: async (id) => {
+            // (its Minecraft, which says the Java, may come back with it)
+            await need('modpacks').beforeStart(id);
             if (config.get().autoJava === false) return null;
             const inst = await need('instances').get(id);
             const instCfg = await IniFile.load(path.join(inst.root, 'instance.cfg'));
@@ -217,6 +258,7 @@ async function initPrism() {
           // a start that ended before the game ran: why, when it can be told
           // Forge's install step outside the sandbox, when it is to be done (app/sandbox.js)
           beforeStart: async (id) => sandbox.forgeBeforeLaunch(id, await need('instances').locate(id)),
+          lastCheck: async (id) => sandbox.checkStart(id, await need('instances').locate(id)),
           // a game left open after the player quit it would take this start (prism/hunggames.js)
           closeHung: () => closeHung(GRACE_PLAY),
           whyFailed: async (id) => {
@@ -299,7 +341,7 @@ async function initPrism() {
   {
     const appBench = require('./bench');
     const { Lab } = require('./lab');
-    const { findJavas } = require('../java');
+    const { findJavas, majorAt } = require('../java');
     services.lab = new Lab({
       runTest: (id, opts) =>
         appBench.runOnce(id, opts, {
@@ -314,11 +356,15 @@ async function initPrism() {
       history: services.history,
       cache: jars,
       findJavas: async () => findJavas(state.ctx ? (await state.ctx.dirs()).javaDir : null),
+      globalJvmArgs: async () => String((await state.ctx.loadCfg()).get('JvmArgs', '') || ''),
       accepted: async (id) => acceptedJavaMajors(await instances.locate(id), state.ctx && state.ctx.dataDir),
+      // the Java it would start with now (0: not known)
+      javaMajor: async (id) => {
+        const java = effectiveJavaPath(await IniFile.load(path.join(await instances.locate(id), 'instance.cfg')), await state.ctx.loadCfg());
+        return java ? majorAt(java) : 0;
+      },
       emit: events.emit,
     });
-    // what a test left changed when Havi Hub closed in the middle of it
-    appBench.recover({ launcher: services.launcher, instances }).catch((e) => console.error('lab recover', e.message));
   }
   services.sync = new SyncManager({
     appConfig: config,
@@ -329,7 +375,8 @@ async function initPrism() {
     isRunning: (id) => Boolean(state.services && state.services.launcher && state.services.launcher.isRunning(id)),
     allowRoot: allowRoots,
   });
-  services.sync.check().catch(() => {});
+  // (first what was left half way, or its profiles would count as deleted)
+  services.sync.resume().then(() => services.sync.check()).catch((e) => console.error('sync', e.message));
   if (services.launcher) services.launcher.ctxProvider = () => state.ctx;
   await refreshPrismCfgCache();
   await setupWatchers();
@@ -337,7 +384,12 @@ async function initPrism() {
   startSessionRenewal();
   startHungWatch();
   sealAccounts();
-  adoptGames().catch((e) => console.error('open games', e.message));
+  adoptGames()
+    .catch((e) => console.error('open games', e.message))
+    // what a test left changed when Havi Hub closed in the middle of it (once
+    // it is known whether its game is still open)
+    .then(() => require('./bench').recover({ launcher: services.launcher, instances }))
+    .catch((e) => console.error('lab recover', e.message));
 }
 
 // ------------------------------------------------------------ the accounts, encrypted
@@ -378,7 +430,7 @@ async function engineOpenOn(dataDir) {
   if (process.platform === 'win32') {
     const { execFile } = require('node:child_process');
     const ps = "Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--launch%'\" | ForEach-Object { $_.CommandLine }";
-    const out = await new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (err, o) => resolve(err ? null : String(o))));
+    const out = await new Promise((resolve) => execFile(sysExe('powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (err, o) => resolve(err ? null : String(o))));
     // (unknown: as if one were open)
     if (out === null) return true;
     return out.split(/\r?\n/).some((l) => l.toLowerCase().includes(want.toLowerCase()));
@@ -403,7 +455,9 @@ function sealAccounts() {
     const s = state.services;
     if (s && s.launcher && s.launcher.anyEngineRunning()) return;
     if (await engineOpenOn(state.ctx.dataDir)) return;
-    await accountVault.seal(state.ctx.accountsFile());
+    const file = state.ctx.accountsFile();
+    await accountVault.seal(file, { when: () => !(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()) });
+    if (state.engine) await state.engine.sealSnapshot(file);
   })()
     .catch((e) => console.error('accounts encryption', e.message))
     .finally(() => {
@@ -525,10 +579,13 @@ async function refreshPrismCfgCache() {
     const engineKey = cfg.get('FlameKeyOverride', '') || '';
     state.prismCfgKey = engineKey && keyMark(engineKey) !== (state.config.get().engineCfKeyMark || '') ? engineKey : '';
     state.metaUrl = cfg.get('MetaURLOverride', '') || '';
+    state.prismModrinthToken = cfg.get('ModrinthToken', '') || ''; // (only to cover it in the logs, api/logs.js)
     const d = await state.ctx.dirs();
     state.instanceDirs = d.instanceDirs;
-    state.allowedRoots = [state.ctx.dataDir, ...d.instanceDirs, d.iconsDir, d.skinsDir, ownDir('cache'), env.RENDERER_DIR];
+    state.wideRoots = d.instanceDirs.filter((r) => r && tooWide(r)); // (there only the profiles', protocol.js)
+    state.allowedRoots = [state.ctx.dataDir, ...[...d.instanceDirs, d.iconsDir, d.skinsDir].filter((r) => r && !tooWide(r)), ownDir('cache'), env.RENDERER_DIR];
   } catch {
+    state.wideRoots = [];
     state.allowedRoots = [state.ctx.dataDir, ownDir('cache'), env.RENDERER_DIR];
   }
   state.allowedRoots.push(...state.extraRoots);

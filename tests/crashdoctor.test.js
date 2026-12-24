@@ -5,6 +5,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { diagnose, readCrash } = require('../src/main/crashdoctor');
+const { diagnoseLog } = require('../src/shared/logdiag');
 
 const mods = [
   { name: 'Sodium Extra', modId: 'sodium-extra', fileName: 'sodium-extra-0.9.4.jar', enabled: true },
@@ -153,4 +154,26 @@ test("doctor: a mod name with an apostrophe (Reese's Sodium Options)", () => {
   const c = diagnose(`	 - Mod 'Bob's Tools' (bobstools) 1.0 is incompatible with any version of mod 'Sodium' (sodium), but a matching version is present: 0.6.0!`, { mods });
   assert.equal(c.kind, 'clash');
   assert.equal(c.vars.a, "Bob's Tools");
+});
+
+test('doctor: a mod that asks for a newer Java, however that Java is called', () => {
+  for (const [line, have] of [
+    ["Mod 'Create' (create) 0.5 requires version 21 or later of 'Java HotSpot(TM) 64-Bit Server VM' (java), but only the wrong version is present: 17!", '17'],
+    ["Mod 'Create' (create) 0.5 requires version 21 or later of 'OpenJDK 64-Bit Server VM' (java), but only the wrong version is present: 17!", '17'],
+    ["Mod 'Create' (create) 0.5 requires version 21 or later of java, which is missing!", '?'],
+  ]) {
+    const d = diagnose(`\t - ${line}`, { mods });
+    assert.equal(d.kind, 'java', line);
+    assert.deepEqual([d.vars, d.actions], [{ need: '21', have }, [{ kind: 'java' }]], line);
+  }
+});
+
+test('the note above a log says what is missing, and only that', () => {
+  const missing = (t) => diagnoseLog(t).filter((x) => x.id === 'missing-dependency').map((x) => x.vars.list).join();
+  assert.equal(missing("\t - Mod 'X' (x) 1.0 requires any version of fabric-api, which is missing!"), 'fabric-api (X)');
+  assert.equal(missing("\t - Mod 'X' (x) 1.0 requires version 0.90.0 or later of mod 'Fabric API' (fabric-api), which is missing!"), 'fabric-api (X)');
+  assert.equal(missing("\t - Mod 'X' (x) 1.0 requires version 0.5.6 or later of mod 'Sodium' (sodium), but only the wrong version is present: 0.5.3!"), '');
+  assert.equal(missing("Mod ID: 'minecraft', Requested by: 'x', Expected range: '[1.21,)', Actual version: '1.20.1'"), '');
+  assert.equal(missing("Mod ID: 'jei', Requested by: 'emi', Expected range: '[1,)', Actual version: '[MISSING]'"), 'jei (emi)');
+  assert.equal(missing('Missing Mods:\n\tcreate : [0.5,)\n'), 'create');
 });
