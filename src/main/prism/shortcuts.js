@@ -122,6 +122,12 @@ function slugOf(id) {
   return `${s || 'instancia'}-${h}`;
 }
 
+// a word of a shell script, exactly as it is
+const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+// macOS: the .command file that starts this program with these arguments
+const commandFile = (args) => `#!/bin/sh\n${args.map(sh).join(' ')} &\n`;
+
 async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, name, iconPng, instanceRoot, iconDir }) {
   const desktop = electron ? electron.app.getPath('desktop') : path.join(os.homedir(), 'Desktop');
   const label = safeName(name, 'Minecraft');
@@ -181,7 +187,7 @@ async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, 
   }
   if (process.platform === 'darwin') {
     const file = path.join(desktop, `${label}.command`);
-    await fsp.writeFile(file, `#!/bin/sh\n${q(exe)} ${argString} &\n`, { mode: 0o755 });
+    await fsp.writeFile(file, commandFile([exe, ...preArgs, '--launch', instanceId]), { mode: 0o755 });
     return { files: [file] };
   }
   throw new UserError('Plataforma no soportada');
@@ -310,7 +316,6 @@ function installSystemMenuEntry({ appImage, iconFile }) {
   const target = '/opt/havihub/HaviHub.AppImage';
   const legacyTarget = '/opt/havi-hub/HaviHub.AppImage';
   const legacyDesktop = `/usr/share/applications/${LEGACY_DESKTOP}`;
-  const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   const desktop = appDesktopEntry(target);
   const script = [
     'set -e',
@@ -382,6 +387,7 @@ async function repairLinuxShortcuts({ dirs, exe, preArgs = [] }) {
 module.exports = {
   repairLinuxShortcuts,
   createDesktopShortcut,
+  commandFile,
   pngToIco,
   desktopArg,
   desktopEntry,

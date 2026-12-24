@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { repairLinuxShortcuts, desktopEntry, desktopArg } = require('../src/main/prism/shortcuts');
+const { repairLinuxShortcuts, desktopEntry, desktopArg, commandFile } = require('../src/main/prism/shortcuts');
 
 // .desktop files only exist on Linux, and their paths are written as on Linux
 const linuxOnly = { skip: process.platform !== 'linux' };
@@ -71,5 +71,19 @@ test('Discord opens Havi Hub: registered and taken back (Linux), and the uninsta
     if (old === undefined) delete process.env.XDG_DATA_HOME;
     else process.env.XDG_DATA_HOME = old;
     require('node:fs').rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("macOS: a shortcut hands the program each word as it is, whatever the profile's name", { skip: process.platform === 'win32' }, () => {
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-command-'));
+  try {
+    const words = ['Pack $(echo x)', 'a`echo x`b', 'q"x', "it's", 'back\\slash', '-x', '$HOME', 'dos  espacios'];
+    const file = path.join(dir, 'x.command');
+    fs.writeFileSync(file, commandFile(['/usr/bin/env', 'printf', '%s\\n', ...words]));
+    // (the program goes to the background: its output is the shell's)
+    assert.deepEqual(execFileSync('/bin/sh', [file], { cwd: dir, encoding: 'utf8' }).trimEnd().split('\n'), words);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

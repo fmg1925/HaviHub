@@ -10,7 +10,7 @@ const { PrismContext, dataDirCandidates, isPrismDataDir } = require('./prism/pat
 const { Instances } = require('./prism/instances');
 const groups = require('./prism/groups');
 const { IniFile } = require('./util/ini');
-const { exists, listDir, uniqueDirName, isInside, readJson, writeJson, parseLenientJson, safeName } = require('./util/fsx');
+const { exists, listDir, uniqueDirName, makeUniqueDir, isInside, readJson, writeJson, parseLenientJson, safeName } = require('./util/fsx');
 const { mergeAccounts } = require('./engine');
 const cfImport = require('./importers/curseforge');
 const mrImport = require('./importers/modrinth');
@@ -28,7 +28,8 @@ const { hashFile } = require('./util/hash');
 const { fileUrl } = require('./urls');
 const { throwIfCancelled } = require('./util/cancel');
 const { cleanEnv, parseEnv } = require('../shared/envvars');
-const { UserError, tr } = require('../shared/usertext');
+const { riskyLaunchSettings, dropLaunchSettings, isRiskyEnv } = require('./prism/launchsettings');
+const { UserError, tr, textOf } = require('../shared/usertext');
 
 const LOADER_INFO = {
   fabric: { uid: 'net.fabricmc.fabric-loader', name: 'Fabric' },
@@ -223,7 +224,9 @@ class Importer {
       const failed = [];
       for (const item of plan) {
         task.check(); // stopped: the profiles already copied stay, the rest is skipped
-        const destId = await uniqueDirName(ownDirs.primaryInstanceDir, item.id);
+        // (moved, it takes the name itself: Windows doesn't rename onto a folder)
+        const destId = await (opts.move ? uniqueDirName : makeUniqueDir)(ownDirs.primaryInstanceDir, item.id);
+        await new Instances(ctx, this.appConfig).newId(destId);
         const dest = path.join(ownDirs.primaryInstanceDir, destId);
         task.progress(totalBytes ? doneBytes / totalBytes : imported.length / plan.length, item.id);
         try {
@@ -267,10 +270,11 @@ class Importer {
             this.emit('instances:changed', {});
             throw e;
           }
-          failed.push({ id: item.id, error: String(e.message || e) });
+          failed.push({ id: item.id, error: textOf(e) });
         }
       }
       let accounts = 0;
+      let accountIds = [];
       if (opts.accounts) {
         try {
           const data = parseLenientJson(await fsp.readFile(src.accountsFile(), 'utf8'));
@@ -278,6 +282,7 @@ class Importer {
           if (list.length) {
             await mergeAccounts(ctx.accountsFile(), list);
             accounts = list.length;
+            accountIds = list.map((a) => a.profile.id);
           }
         } catch {
           /* no accounts */
@@ -297,7 +302,7 @@ class Importer {
       this.emit('instances:changed', {});
       if (accounts) this.emit('accounts:changed', {});
       if (skins) this.emit('skins:changed', {});
-      return { imported, failed, accounts, skins, shared, globals };
+      return { imported, failed, accounts, accountIds, skins, shared, globals };
     });
   }
 
@@ -326,8 +331,10 @@ class Importer {
     const from = await src.loadCfg();
     const to = await ctx.loadCfg();
     const changes = await this.globalChanges(src, ctx, linked, from, to);
-    for (const [key, v] of changes) to.set(key, v);
-    if (changes.length) await to.save();
+    if (changes.length)
+      await ctx.editCfg((cfg) => {
+        for (const [key, v] of changes) cfg.set(key, v);
+      });
     return changes.length;
   }
 
@@ -340,7 +347,7 @@ class Importer {
       const to = ctx ? await ctx.loadCfg().catch(() => null) : null;
       const groups = new Set();
       for (const [key, v] of await this.globalChanges(src, ctx || src, true, from, to)) {
-        const empty = (x) => x === undefined || x === null || String(x) === '' || (key === 'Env' && /^\s*(\{\s*\}|\[\s*\])?\s*$/.test(String(x)));
+        const empty = (x) => x === undefined || x === null || String(x) === '' || (key === 'Env' && /^(\{\s*\}|\[\s*\])?$/.test(String(x).trim()));
         if (empty(v) && (!to || empty(to.get(key)))) continue;
         groups.add(GLOBAL_GROUP[key] || 'other');
       }
@@ -374,7 +381,7 @@ class Importer {
         const { profiles } = await mrImport.readApp(root);
         if (profiles.length) modrinth.push({ dir: root, label: 'Modrinth', count: profiles.length });
       } catch (e) {
-        modrinth.push({ dir: root, label: 'Modrinth', count: 0, error: String(e.message || e) });
+        modrinth.push({ dir: root, label: 'Modrinth', count: 0, error: textOf(e) });
       }
     }
     return { ...out, modrinth };
@@ -440,7 +447,29 @@ class Importer {
     return out;
   }
 
-  // opts: { source, srcDir, ids, groups, shared } (+ the Prism options)
+  // What the chosen profiles of another launcher would run on this computer
+  // when they start, besides the game (prism/launchsettings.js): [{ key, value }],
+  // each with the names of the profiles that have it. The person chooses
+  // whether it comes along (opts.launchSettings below).
+  async launchSettingsFrom({ source, srcDir, ids }) {
+    if (source === 'prism' || !source) return [];
+    const { profiles, launch } = await this.externalProfiles(source, srcDir);
+    const found = new Map(); // "key=value" → { key, value, names }
+    const add = (f, name) => {
+      const k = `${f.key}=${f.value}`;
+      if (!found.has(k)) found.set(k, { ...f, names: [] });
+      if (name) found.get(k).names.push(name);
+    };
+    const chosen = profiles.filter((p) => (ids || []).includes(p.id));
+    for (const p of chosen) for (const f of riskyLaunchSettings(this.convertedCfg(new IniFile(), p, source, launch))) if (!ordinary(p).includes(f.key)) add(f, p.name);
+    // (every game's, which go to Havi Hub's general ones)
+    if (chosen.length && launch) for (const [name, value] of Object.entries(launch.env || {})) if (isRiskyEnv(name)) add({ key: `Env ${name}`, value });
+    return [...found.values()].map(({ key, value, names }) => ({ key: names.length ? `${key} · ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}` : key, value }));
+  }
+
+  // opts: { source, srcDir, ids, groups, shared, launchSettings } (+ the Prism
+  // options). launchSettings: 'keep' to bring what launchSettingsFrom found;
+  // otherwise it stays behind.
   async runFrom(opts) {
     if (opts.source === 'prism' || !opts.source) return this.run(opts);
     const ctx = this.ctxProvider();
@@ -464,7 +493,8 @@ class Importer {
       const imported = [];
       const failed = [];
       for (const p of chosen) {
-        const destId = await uniqueDirName(ownDirs.primaryInstanceDir, safeName(p.name, p.id));
+        const destId = await makeUniqueDir(ownDirs.primaryInstanceDir, safeName(p.name, p.id));
+        await instances.newId(destId);
         const dest = path.join(ownDirs.primaryInstanceDir, destId);
         const game = path.join(dest, 'minecraft');
         try {
@@ -477,7 +507,7 @@ class Importer {
           });
           // mods another launcher keeps turned off in a folder of their own: "<name>.disabled" in mods
           for (const [from, to] of p.disabledDirs || []) await this.bringDisabled(path.join(p.dir, from), path.join(game, to)).catch(() => {});
-          await this.writeConverted(dest, p, opts.source, launch);
+          await this.writeConverted(dest, p, opts.source, launch, { launchSettings: opts.launchSettings });
           if (p.image) {
             const img = await fsp.readFile(p.image).catch(() => null);
             if (img && img.length) await instances.setImage(destId, img).catch(() => {});
@@ -491,10 +521,11 @@ class Importer {
             this.emit('instances:changed', {});
             throw e;
           }
-          failed.push({ id: p.name, error: String(e.message || e) });
+          failed.push({ id: p.name, error: textOf(e) });
         }
       }
-      if (imported.length && launch && launch.env && Object.keys(launch.env).length) await this.addGlobalEnv(ctx, launch.env).catch(() => {});
+      const env = Object.fromEntries(Object.entries((launch && launch.env) || {}).filter(([name]) => opts.launchSettings === 'keep' || !isRiskyEnv(name)));
+      if (imported.length && Object.keys(env).length) await this.addGlobalEnv(ctx, env).catch(() => {});
       let linked = 0;
       if (opts.shared !== false) {
         for (const [from, name] of shared) {
@@ -510,19 +541,30 @@ class Importer {
   // Variables another launcher used for every game join the general ones of
   // Ajustes → Minecraft; one already there keeps its value
   async addGlobalEnv(ctx, env) {
-    const cfg = await ctx.loadCfg();
-    const current = Object.fromEntries(parseEnv(cfg.get('Env', '')).map((r) => [r.name, r.value]));
-    const merged = { ...env, ...current };
-    if (Object.keys(merged).length === Object.keys(current).length) return;
-    cfg.set('Env', cleanEnv(JSON.stringify(merged)));
-    await cfg.save();
+    await ctx.editCfg((cfg) => {
+      const current = Object.fromEntries(parseEnv(cfg.get('Env', '')).map((r) => [r.name, r.value]));
+      const merged = { ...env, ...current };
+      if (Object.keys(merged).length === Object.keys(current).length) return false;
+      cfg.set('Env', cleanEnv(JSON.stringify(merged)));
+      return true;
+    });
   }
 
   // instance.cfg + mmc-pack.json for a profile from another launcher.
   // launch: what that launcher used for every profile (only the values the
-  // person changed); a profile's own setting wins over it.
-  async writeConverted(dest, p, source, launch = {}) {
-    const cfg = await IniFile.load(path.join(dest, 'instance.cfg'));
+  // person changed); a profile's own setting wins over it. What would run
+  // something else on this computer only comes with launchSettings: 'keep'.
+  async writeConverted(dest, p, source, launch = {}, { launchSettings } = {}) {
+    const cfg = this.convertedCfg(await IniFile.load(path.join(dest, 'instance.cfg')), p, source, launch);
+    if (launchSettings !== 'keep') dropLaunchSettings(cfg, { except: ordinary(p) });
+    await cfg.save(path.join(dest, 'instance.cfg'));
+    const components = [{ uid: 'net.minecraft', version: p.mcVersion, important: true }];
+    if (p.loader && LOADER_INFO[p.loader.id]) components.push({ uid: LOADER_INFO[p.loader.id].uid, version: p.loader.version });
+    await writeJson(path.join(dest, 'mmc-pack.json'), { components, formatVersion: 1 }, 4);
+  }
+
+  // cfg with the settings of a profile from another launcher
+  convertedCfg(cfg, p, source, launch) {
     cfg.set('ConfigVersion', '1.3');
     cfg.set('InstanceType', 'OneSix');
     cfg.set('name', p.name);
@@ -579,10 +621,7 @@ class Importer {
       cfg.set('ManagedPackName', p.modpack.name || p.name);
       if (p.modpack.version) cfg.set('ManagedPackVersionName', p.modpack.version);
     }
-    await cfg.save(path.join(dest, 'instance.cfg'));
-    const components = [{ uid: 'net.minecraft', version: p.mcVersion, important: true }];
-    if (p.loader && LOADER_INFO[p.loader.id]) components.push({ uid: LOADER_INFO[p.loader.id].uid, version: p.loader.version });
-    await writeJson(path.join(dest, 'mmc-pack.json'), { components, formatVersion: 1 }, 4);
+    return cfg;
   }
 
   // CurseForge knows which project each file comes from: keep that, so the
@@ -731,6 +770,14 @@ class Importer {
     }
     return n;
   }
+}
+
+// What of a profile's launch settings needs no question: the Java chosen for
+// it in the other launcher, installed on this computer (not one that is in
+// the profile's own folder, where a pack could have put it)
+function ordinary(p) {
+  const java = String(p.javaPath || '');
+  return java && path.isAbsolute(java) && !isInside(java, p.dir) ? ['JavaPath'] : [];
 }
 
 // Copies a folder tree; top-level names in `skip` are left out

@@ -5,6 +5,7 @@
 // is refused instead of being cleaned up, so nothing outside is touched.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const TOML = require('smol-toml');
 const { UserError } = require('../../shared/usertext');
 
 const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)(\..*)?$/i;
@@ -116,14 +117,12 @@ async function resolveRelInside(dir, rel) {
   return assertInside(dir, path.join(path.resolve(dir), ...s.split('/')));
 }
 
-// The `filename = "…"` of a .pw.toml, without a full TOML parser: used to
-// refuse metadata files that point outside their folder while extracting.
+// The `filename` of a .pw.toml as the engine and Havi Hub read it, or null:
+// used to refuse metadata files that point outside their folder while extracting.
 function tomlFileName(text) {
-  const m = /^\s*filename\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*$/m.exec(String(text));
-  if (!m) return null;
-  if (m[1].startsWith("'")) return m[1].slice(1, -1);
   try {
-    return JSON.parse(m[1]);
+    const { filename } = TOML.parse(String(text).replace(/^\ufeff/, ''));
+    return typeof filename === 'string' ? filename : null;
   } catch {
     return null;
   }
