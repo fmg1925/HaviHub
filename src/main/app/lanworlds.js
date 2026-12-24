@@ -48,6 +48,11 @@ function unwatch() {
   watchers = Math.max(0, watchers - 1);
   ensure();
 }
+// the page that was looking is gone (the window put away): nobody looks now
+function forget() {
+  watchers = 0;
+  ensure();
+}
 function list() {
   return worlds ? worlds.list() : [];
 }
@@ -86,4 +91,4 @@ function shutdown() {
   ensure();
 }
 
-module.exports = { watch, unwatch, list, onRunning, seen, shutdown };
+module.exports = { watch, unwatch, forget, list, onRunning, seen, shutdown };

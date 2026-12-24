@@ -6,6 +6,7 @@ import { Button, IconButton, Empty, Spinner } from '../../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useContextMenu } from '../../components/Menu.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
+import { toTrash } from '../../lib/trash.js';
 import { t } from '../../lib/i18n.js';
 import { formatDate, timeAgo } from '../../lib/format.js';
 import RefreshButton from '../../components/RefreshButton.jsx';
@@ -127,7 +128,7 @@ export default function WorldsTab({ instance, worlds, reload }) {
               const w = menu.data;
               menu.close();
               const ok = await app.confirm({ title: t('Eliminar mundo'), message: t('¿Eliminar "{name}"? Se moverá a la papelera.', { name: w.levelName }), confirmLabel: t('Eliminar'), danger: true });
-              if (ok) act('del', () => call('worlds.remove', instance.id, w.folder));
+              if (ok) act('del', () => toTrash(app, (opts) => call('worlds.remove', instance.id, w.folder, opts)));
             }}
           />
         </Popover>
