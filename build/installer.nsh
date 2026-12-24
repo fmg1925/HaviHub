@@ -53,10 +53,10 @@
 ; inside the install folder, so it misses a portable copy); otherwise the newly
 ; installed app would just bring the old window to the front.
 !macro havihubCloseRunning EXE
-  nsExec::Exec `"$SYSDIR\cmd.exe" /C tasklist /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${EXE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${EXE}\""`
+  nsExec::Exec `"$SYSDIR\cmd.exe" /C $SYSDIR\tasklist.exe /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${EXE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${EXE}\""`
   Pop $0
   ${if} $0 == 0
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C taskkill /IM "${EXE}" /FI "USERNAME eq %USERNAME%"`
+    nsExec::Exec `"$SYSDIR\cmd.exe" /C $SYSDIR\taskkill.exe /IM "${EXE}" /FI "USERNAME eq %USERNAME%"`
     Pop $0
   ${endIf}
 !macroend
@@ -65,13 +65,13 @@
 ; a game is open: stop it so its file can be replaced or removed. It holds no
 ; data and Havi Hub starts it again with the next game.
 !macro havihubStopHelper
-  nsExec::Exec `"$SYSDIR\cmd.exe" /C taskkill /F /IM "havihub-windows.exe" /FI "USERNAME eq %USERNAME%"`
+  nsExec::Exec `"$SYSDIR\cmd.exe" /C $SYSDIR\taskkill.exe /F /IM "havihub-windows.exe" /FI "USERNAME eq %USERNAME%"`
   Pop $0
 !macroend
 
 !macro customInit
   !insertmacro havihubStopHelper
-  nsExec::Exec `"$SYSDIR\cmd.exe" /C tasklist /FI "USERNAME eq %USERNAME%" /FO CSV /NH | "$SYSDIR\findstr.exe" /I /C:"\"${APP_EXECUTABLE_FILENAME}\""`
+  nsExec::Exec `"$SYSDIR\cmd.exe" /C $SYSDIR\tasklist.exe /FI "USERNAME eq %USERNAME%" /FO CSV /NH | "$SYSDIR\findstr.exe" /I /C:"\"${APP_EXECUTABLE_FILENAME}\""`
   Pop $0
   ${if} $0 == 0
     MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK havihub_close_running
@@ -79,7 +79,7 @@
     havihub_close_running:
     !insertmacro havihubCloseRunning "${APP_EXECUTABLE_FILENAME}"
     Sleep 2000
-    nsExec::Exec `"$SYSDIR\cmd.exe" /C taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" /FI "USERNAME eq %USERNAME%"`
+    nsExec::Exec `"$SYSDIR\cmd.exe" /C $SYSDIR\taskkill.exe /F /IM "${APP_EXECUTABLE_FILENAME}" /FI "USERNAME eq %USERNAME%"`
     Pop $0
     Sleep 500
   ${endIf}
@@ -162,8 +162,14 @@
       ${if} ${Errors}
         ${break}
       ${endIf}
-      ; "HaviHub.GameSandbox.<16 hex digits>" and the line break
-      StrCpy $R1 $R1 36
+      ; "HaviHub.GameSandbox.<16 hex digits>", then ".NoWeb" in the one without
+      ; web pages, and the line break
+      StrCpy $R2 $R1 6 36
+      ${if} $R2 == ".NoWeb"
+        StrCpy $R1 $R1 42
+      ${else}
+        StrCpy $R1 $R1 36
+      ${endIf}
       StrCpy $R2 $R1 20
       ${if} $R2 == "HaviHub.GameSandbox."
         System::Call 'userenv::DeleteAppContainerProfile(w R1) i .r0'
