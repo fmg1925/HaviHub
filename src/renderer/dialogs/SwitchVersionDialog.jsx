@@ -9,7 +9,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatDate } from '../lib/format.js';
-import { renderBody } from '../lib/richText.js';
+import { renderBody, openLinks } from '../lib/richText.js';
 import { showInstallResult } from '../lib/actions.js';
 import { SafeImg } from '../lib/images.jsx';
 
@@ -47,7 +47,7 @@ export function useChangelog(source, projectId, version) {
 export function Changelog({ log }) {
   if (!log) return <div className="center-spinner"><Spinner /></div>;
   if (!log.text || !log.text.trim()) return <p className="muted">{t('Esta versión no trae notas de cambios.')}</p>;
-  return <div className="markdown changelog-body" dangerouslySetInnerHTML={{ __html: renderBody(log.text, log.format) }} />;
+  return <div className="markdown changelog-body" dangerouslySetInnerHTML={{ __html: renderBody(log.text, log.format) }} onClick={openLinks((url) => call('app.openExternal', url))} />;
 }
 
 export default function SwitchVersionDialog({ instance, kind, world, item, icon, onResolve }) {
@@ -166,7 +166,7 @@ export default function SwitchVersionDialog({ instance, kind, world, item, icon,
             <label className="sv-incompatible">
               <Icon name={all ? 'eye' : 'eyeOff'} size={18} />
               <span>{t('Mostrar incompatibles')}</span>
-              <Toggle checked={all} onChange={setAll} />
+              <Toggle label={t('Mostrar incompatibles')} checked={all} onChange={setAll} />
             </label>
           </div>
           <div className="sv-detail">

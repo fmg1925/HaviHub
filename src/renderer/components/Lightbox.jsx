@@ -8,6 +8,7 @@ import Icon from './Icon.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { useDialogFocus } from '../lib/focus.js';
 import { formatDateTime, formatSize } from '../lib/format.js';
 
 const ZOOM_MIN = 1;
@@ -18,6 +19,8 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
   const current = items[index];
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
   const stage = useRef(null);
+  const box = useRef(null);
+  useDialogFocus(box);
   const drag = useRef(null);
   useEffect(() => setView({ s: 1, x: 0, y: 0 }), [index]);
 
@@ -51,7 +54,7 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
   if (!current) return null;
   // on top of everything but the window's title bar (the page it comes from sits under the side bar)
   return createPortal(
-    <div className="lightbox" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={box} tabIndex={-1} className="lightbox" role="dialog" aria-modal="true" aria-label={current.name} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="lightbox-top">
         {head ? head(current) : <span className="lightbox-name">{current.name}</span>}
         <span className="lightbox-meta">{formatDateTime(current.mtime)}</span>

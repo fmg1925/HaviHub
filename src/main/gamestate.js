@@ -26,10 +26,17 @@ const IN_WORLD = [/^Starting integrated minecraft server/, /^Preparing spawn are
 //   [12:00:01] [Render thread/INFO]: Connecting to a.b, 25565
 //   [12:00:01] [Render thread/INFO] (Minecraft) Connecting to a.b, 25565     (Fabric)
 const HEAD = /^\s*(?:\d{4}-\d\d-\d\d [\d:]{5,8} )?(?:\[[^\]]*\] ?)+(?::|\([^)]*\))? ?/;
+// (a line with no time and thread in front is the rest of a longer message: the
+// reason a server gives to close the connection can have several lines)
 function said(line) {
   if (line.includes('[CHAT]')) return '';
-  return line.replace(HEAD, '');
+  const head = HEAD.exec(line);
+  return head ? line.slice(head[0].length) : '';
 }
+
+// The game's own "Stopping!", which it writes when the player quits, in the
+// end of its log: not someone saying it in the chat
+const quitIn = (text) => String(text).split(/\r?\n/).some((l) => /^Stopping!\s*$/.test(said(l.slice(0, 2000))));
 
 const portOk = (p) => Number.isInteger(p) && p > 0 && p < 65536;
 
@@ -97,4 +104,4 @@ class GameState {
   }
 }
 
-module.exports = { GameState };
+module.exports = { GameState, said, quitIn };

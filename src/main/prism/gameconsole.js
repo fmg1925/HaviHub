@@ -12,14 +12,16 @@
 //     and starts the game (downloads that fail, a Java that won't run…) and
 //     every line the game writes to its log;
 //   - and how it ended.
-// Nothing secret goes in it: no account tokens, no variables' values.
+// Nothing secret goes in it: no account tokens, no values of variables or of
+// Java options (-Dname=value).
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { gameDirOf } = require('./instances');
-const { IniFile } = require('../util/ini');
+const { IniFile, qtBool } = require('../util/ini');
 const crypto = require('node:crypto');
 const gamefs = require('../util/gamefs');
+const { cleanJvmArgs } = require('../diagnostics');
 
 // the name the interface knows the console by (as if it were one of the game's logs)
 const FILE = 'havihub-console.log';
@@ -147,8 +149,7 @@ function whyText(T, why) {
 
 // a setting of the profile, or the launcher-wide one when it does not override it
 function effective(inst, global, key, override) {
-  const on = (v) => v === true || v === 'true';
-  if (override && on(inst.get(override, false))) return inst.get(key, '');
+  if (override && qtBool(inst.get(override, ''))) return inst.get(key, '');
   return global.get(key, '');
 }
 
@@ -156,13 +157,14 @@ function effective(inst, global, key, override) {
 //   "    12.345 Critical: [launcher.task.net.download] … (unknown:0)"
 const ENGINE_LINE = /^\s*[\d.]+\s+(Warning|Critical|Fatal):\s?(.*?)(?:\s+\([^()]*:\d+\))?\s*$/;
 function engineLine(raw) {
-  const m = ENGINE_LINE.exec(raw);
+  const m = ENGINE_LINE.exec(String(raw).slice(0, 2000));
   if (!m) return null;
   return line(m[2], m[1] === 'Warning' ? 'WARN' : 'ERROR', 'Motor');
 }
 
 // the first bytes of a file, to know it from another made at the same path
 const HEAD = 64;
+const MAX_REST = 64 * 1024; // of a line whose end hasn't come yet
 async function headIn(fh) {
   const buf = Buffer.alloc(HEAD);
   const { bytesRead } = await fh.read(buf, 0, HEAD, 0);
@@ -259,7 +261,7 @@ class GameConsole {
     const max = effective(icfg, gcfg, 'MaxMemAlloc', 'OverrideMemory');
     if (min || max) out.push(line(`${T.memory}: ${min ? `${T.min} ${min} MB` : ''}${min && max ? ' · ' : ''}${max ? `${T.max} ${max} MB` : ''}`));
     const args = String(effective(icfg, gcfg, 'JvmArgs', 'OverrideJavaArgs') || '').trim();
-    out.push(line(`${T.args}: ${args || T.none}`));
+    out.push(line(`${T.args}: ${cleanJvmArgs(args) || T.none}`));
     out.push(line(`${T.sandbox}: ${(await this.sandboxed(id).catch(() => false)) ? T.yes : T.no}`));
     if (server) out.push(line(`${T.server}: ${server}`));
     else if (world) out.push(line(`${T.world}: ${world}`));
@@ -295,7 +297,8 @@ class GameConsole {
     } catch (e) {
       head = [line(String(e.message || e), 'WARN')];
     }
-    await fsp.writeFile(file, `${head.join('\n')}\n`);
+    await fsp.rm(file, { force: true }); // (a new file: only this person may read it)
+    await fsp.writeFile(file, `${head.join('\n')}\n`, { mode: 0o600 });
     // where the game's log and the engine's are now: only what comes after counts
     this.watch({ id, file, latest: await this.mark(path.join(game, 'logs', 'latest.log'), game), engine: await this.mark(this.engineLog()) });
   }
@@ -368,6 +371,7 @@ class GameConsole {
       if (renewed) {
         src.offset = 0;
         src.rest = '';
+        src.long = false;
       }
       src.ino = st.ino;
       if (renewed || src.head.length < HEAD) src.head = head;
@@ -376,7 +380,18 @@ class GameConsole {
       const { bytesRead } = await fh.read(buf, 0, buf.length, src.offset);
       src.offset += bytesRead;
       const parts = (src.rest + buf.toString('utf8', 0, bytesRead)).split(/\r?\n/);
+      // (a line with no end isn't kept whole: a mod can write one of gigabytes)
+      if (src.long && parts.length > 1) {
+        parts.shift();
+        src.long = false;
+      }
       src.rest = parts.pop();
+      if (src.long) src.rest = '';
+      else if (src.rest.length > MAX_REST) {
+        parts.push(src.rest.slice(0, MAX_REST));
+        src.rest = '';
+        src.long = true;
+      }
       return parts;
     } finally {
       await fh.close().catch(() => {});

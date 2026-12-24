@@ -11,6 +11,7 @@ import CreateInstanceDialog from '../dialogs/CreateInstanceDialog.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { pressable } from '../lib/focus.js';
 import { formatPlaytime, timeAgo, compareVersions } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
@@ -100,6 +101,8 @@ export function InstanceCard({ inst, onContext, view, selected, selecting, onSel
     return (
       <div
         className={`inst-row${dropClass}`}
+        aria-label={inst.name}
+        {...pressable(open)}
         onClick={open}
         onContextMenu={(e) => onContext(e, inst)}
         draggable
@@ -128,7 +131,7 @@ export function InstanceCard({ inst, onContext, view, selected, selecting, onSel
           icon={running ? 'stop' : 'play'}
           onClick={(e) => {
             e.stopPropagation();
-            running ? call('instances.stop', inst.id) : app.launch(inst.id);
+            running ? actions.stopGame(app, inst.id) : app.launch(inst.id);
           }}
         >
           {running ? t('Detener') : t('Jugar')}
@@ -161,6 +164,8 @@ function GridCard({ inst, onContext, open, running, selected, selecting, onSelec
   return (
     <div
       className={`inst-card ${running ? 'running' : ''} ${inst.broken ? 'broken' : ''} ${play.open ? 'menu-open' : ''} ${selected ? 'selected' : ''} ${selecting ? 'selecting' : ''}${dropClass}`}
+      aria-label={inst.name}
+      {...pressable(selecting ? toggleSelect : open)}
       onClick={selecting ? toggleSelect : open}
       onContextMenu={(e) => onContext(e, inst)}
       draggable
@@ -193,8 +198,8 @@ function GridCard({ inst, onContext, open, running, selected, selecting, onSelec
         <button
           className={`card-play ${running && !launching ? 'running' : ''} ${launching ? 'launching' : ''}`}
           disabled={inst.broken}
-          title={launching ? t('Cancelar el inicio') : undefined}
-          onClick={() => (running ? call('instances.stop', inst.id) : app.launch(inst.id))}
+          title={launching && running ? t('Cancelar el inicio') : undefined}
+          onClick={() => (running ? actions.stopGame(app, inst.id) : app.launch(inst.id))}
         >
           {launching ? (
             <>
@@ -226,7 +231,7 @@ export function useInstanceContextMenu() {
   const inst = cm.data;
   const menu = inst ? (
     <Popover point={cm.point} open={cm.open} onClose={cm.close} className="menu">
-      <MenuItem icon={app.running.has(inst.id) ? 'stop' : 'play'} label={app.running.has(inst.id) ? t('Detener') : t('Jugar')} onClick={() => (cm.close(), app.running.has(inst.id) ? call('instances.stop', inst.id) : app.launch(inst.id))} />
+      <MenuItem icon={app.running.has(inst.id) ? 'stop' : 'play'} label={app.running.has(inst.id) ? t('Detener') : t('Jugar')} onClick={() => (cm.close(), app.running.has(inst.id) ? actions.stopGame(app, inst.id) : app.launch(inst.id))} />
       <MenuItem icon="arrowRight" label={t('Abrir perfil')} onClick={() => (cm.close(), app.navigate({ page: 'instance', id: inst.id, tab: 'content', sub: 'mods' }))} />
       <MenuItem icon="puzzle" label={t('Agregar contenido')} onClick={() => (cm.close(), app.navigate({ page: 'browse', type: 'mod', instanceId: inst.id }))} />
       <MenuSeparator />
@@ -297,6 +302,8 @@ function GroupCard({ name, count, image, members, onOpen, onDrop }) {
   return (
     <div
       className={`group-card ${over ? 'drop' : ''} ${m.open ? 'menu-open' : ''}`}
+      aria-label={name}
+      {...pressable(onOpen)}
       onClick={onOpen}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('text/havihub-instance')) {
@@ -435,7 +442,7 @@ export default function Library() {
     try {
       const r = how === 'packwiz' ? await actions.importPackwiz(app, { group: group || '' }) : await actions.importArchive(app, { group: group || '' });
       if (r) {
-        if (r.blocked && r.blocked.length) await actions.showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked, failed: r.failed || [] }, t('Importación'));
+        await actions.showPackResult(app, r, t('Importación'));
         app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
       }
     } catch (e) {
@@ -546,7 +553,7 @@ export default function Library() {
       )}
       {selected.size ? (
         <div className="select-bar">
-          <Checkbox checked={visible.length > 0 && visible.every((i) => selected.has(i.id))} indeterminate={!visible.every((i) => selected.has(i.id))} onChange={(v) => setSelected(new Set(v ? visible.map((i) => i.id) : []))} />
+          <Checkbox name={t('Seleccionar')} checked={visible.length > 0 && visible.every((i) => selected.has(i.id))} indeterminate={!visible.every((i) => selected.has(i.id))} onChange={(v) => setSelected(new Set(v ? visible.map((i) => i.id) : []))} />
           <span>{selected.size === 1 ? t('1 perfil seleccionado') : t('{n} perfiles seleccionados', { n: selected.size })}</span>
           <span className="spacer" />
           <Button variant="secondary" icon="groupGrid" onClick={async () => (await actions.moveManyToGroup(app, selectedList)) && setSelected(new Set())}>

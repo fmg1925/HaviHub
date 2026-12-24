@@ -10,7 +10,7 @@ import { Modal } from '../components/Modal.jsx';
 import InstanceImage, { LoaderIcon, loaderLabel } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
-import { enterWith } from '../lib/actions.js';
+import { enterWith, showPackResult } from '../lib/actions.js';
 import { t } from '../lib/i18n.js';
 import { maskIp, formatCount } from '../lib/format.js';
 import { CATEGORY_GROUPS, categoriesOf, categoryLabel, REGION_IDS, regionLabel, LANGUAGES } from '../lib/server-tags.js';
@@ -30,6 +30,7 @@ function ServerDialog({ server, instances, onResolve }) {
       icon="server"
       onClose={() => onResolve(null)}
       width={480}
+      closeOnBackdrop={false}
       footer={
         <>
           <Button variant="ghost" onClick={() => onResolve(null)}>
@@ -334,7 +335,7 @@ function DiscoverServers() {
       } catch (e) {
         if (id !== req.current) return;
         setError(e);
-        setList([]);
+        if (!offset) setList([]); // a later page that didn't come leaves the ones already shown
       } finally {
         if (id === req.current) setLoading(false);
       }
@@ -385,6 +386,7 @@ function DiscoverServers() {
           app.toast(t('Instalando {name}… puedes seguir usando la app.', { name: s.modpack.name || s.name }));
           const r = await call('platforms.installModpack', { source: 'modrinth', projectId: s.modpack.projectId, versionId: s.modpack.versionId || undefined, name: s.name, icon: s.icon && s.icon.startsWith('https') ? s.icon : s.modpack.icon && s.modpack.icon.startsWith('https') ? s.modpack.icon : null });
           target = r.id;
+          await showPackResult(app, r, t('Modpack instalado con avisos'));
         }
       }
       if (!target) {
@@ -501,7 +503,7 @@ function DiscoverServers() {
           <div className="banner err">
             <Icon name="xCircle" size={20} />
             <span>{t('No se pudo cargar la lista de servidores: {e}', { e: error.message })}</span>
-            <Button size="sm" variant="secondary" onClick={() => load(0)}>
+            <Button size="sm" variant="secondary" onClick={() => load(list && list.length ? fetched : 0)}>
               {t('Reintentar')}
             </Button>
           </div>
@@ -640,7 +642,7 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
         onClick={async () => {
           const r = await app.openDialog(ServerDialog, { server: s, instances: app.instances });
           if (r) {
-            await call('servers.edit', s.instanceId, s.index, { name: r.name, ip: r.ip }).catch(app.showError);
+            await call('servers.edit', s.instanceId, s.index, { name: r.name, ip: r.ip }, { name: s.name, ip: s.ip }).catch(app.showError);
             load();
           }
         }}
@@ -651,7 +653,7 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
         onClick={async () => {
           const ok = await app.confirm({ title: t('Quitar servidor'), message: t('¿Quitar "{name}" de la lista de {inst}?', { name: s.name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
           if (ok) {
-            await call('servers.remove', s.instanceId, s.index).catch(app.showError);
+            await call('servers.remove', s.instanceId, s.index, { name: s.name, ip: s.ip }).catch(app.showError);
             load();
           }
         }}

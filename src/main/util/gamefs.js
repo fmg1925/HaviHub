@@ -13,8 +13,11 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { UserError } = require('../../shared/usertext');
 
 const NOFOLLOW = fs.constants.O_NOFOLLOW || 0;
+// (opening a pipe waits for whoever writes into it: with this it never does)
+const PLAIN = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0);
 
 function inside(child, parent) {
   const rel = path.relative(parent, child);
@@ -37,6 +40,49 @@ async function safeDir(root, dir) {
   return inside(d, r);
 }
 
+// ---- the profile's own content folders (mods/, saves/, resourcepacks/…) ----
+// Havi Hub only changes what is in one of them where this profile's game may
+// write too. For a folder that is a link to somewhere else (the person's worlds
+// on another disk, say): linkTargets(game) gives the folders outside
+// its own that this profile's game may write (Ajustes → Otras carpetas
+// permitidas, read and write), or null when it isn't isolated (it can write
+// anywhere by itself). A game folder that is a link as a whole (a synced
+// profile, a games folder on another disk) is not one of these: the game can't
+// change that link, and both sides are compared where they really are.
+let linkTargets = () => [];
+function configure(opts) {
+  if (opts.linkTargets) linkTargets = opts.linkTargets;
+}
+
+// Where p really is; what doesn't exist yet, under its deepest folder that
+// does. null: a link on the way leads nowhere.
+async function whereIs(p) {
+  const rest = [];
+  for (let cur = path.resolve(p); ; cur = path.dirname(cur)) {
+    const real = await realOf(cur);
+    if (real) return path.join(real, ...rest);
+    if (await fsp.lstat(cur).then(() => true, () => false)) return null;
+    if (path.dirname(cur) === cur) return null;
+    rest.unshift(path.basename(cur));
+  }
+}
+
+// `dir`, a folder of the game folder about to be changed (it may not exist
+// yet): itself, or an error when it leads where this game may not write
+async function ownDir(game, dir) {
+  const [g, d] = await Promise.all([whereIs(game), whereIs(dir)]);
+  if (g && d && inside(path.resolve(dir), path.resolve(game))) {
+    if (inside(d, g)) return dir;
+    const ok = await linkTargets(path.resolve(game));
+    if (ok === null) return dir;
+    for (const t of ok) {
+      const r = await realOf(t);
+      if (r && inside(d, r)) return dir;
+    }
+  }
+  throw new UserError('La carpeta {folder} de este perfil es un enlace a otro lugar, así que no se cambió nada. Si el enlace es tuyo, agrega el lugar al que lleva en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.', { folder: path.relative(game, dir) || path.basename(dir) }, { code: 'LINKED_FOLDER' });
+}
+
 // A plain file of the game folder (no link, nothing else): its lstat, or null
 async function stat(root, file) {
   let st;
@@ -50,13 +96,24 @@ async function stat(root, file) {
   return st;
 }
 
+// Whether a file that openRead didn't give is still there, a plain file (then
+// it can't be read), or is gone or something else (then it is left out)
+async function stillThere(root, file) {
+  try {
+    if (!(await fsp.lstat(file)).isFile()) return false;
+  } catch (e) {
+    return e.code !== 'ENOENT' && e.code !== 'ENOTDIR';
+  }
+  return safeDir(root, path.dirname(file));
+}
+
 // The file opened for reading, checked: { fh, st } or null. The caller closes fh.
 async function openRead(root, file) {
   const st = await stat(root, file);
   if (!st) return null;
   let fh;
   try {
-    fh = await fsp.open(file, fs.constants.O_RDONLY | NOFOLLOW);
+    fh = await fsp.open(file, PLAIN | NOFOLLOW);
   } catch {
     return null;
   }
@@ -70,6 +127,44 @@ async function openRead(root, file) {
   }
 }
 
+// A plain file anywhere, links followed (a picture of a world on another disk):
+// { fh, st } or null. Never waits for a pipe. The caller closes fh.
+async function openPlain(file) {
+  let fh;
+  try {
+    if (!(await fsp.stat(file)).isFile()) return null;
+    fh = await fsp.open(file, PLAIN);
+    const st = await fh.stat();
+    if (st.isFile()) return { fh, st };
+  } catch {
+    /* none */
+  }
+  if (fh) await fh.close().catch(() => {});
+  return null;
+}
+
+// its bytes, or null when there is none or it has more than `max`
+async function readPlain(file, max) {
+  const o = await openPlain(file);
+  if (!o) return null;
+  try {
+    return o.st.size > max ? null : await readBytes(o.fh, 0, o.st.size);
+  } finally {
+    await o.fh.close().catch(() => {});
+  }
+}
+
+async function readBytes(fh, from, len) {
+  const buf = Buffer.alloc(len);
+  let got = 0;
+  while (got < len) {
+    const { bytesRead } = await fh.read(buf, got, len - got, from + got);
+    if (!bytesRead) break;
+    got += bytesRead;
+  }
+  return buf.subarray(0, got);
+}
+
 // The file's bytes (at most `max`: the last ones with tail, else the first
 // ones), or null when it isn't a plain file of the game folder
 async function readFile(root, file, { max = Infinity, tail = false } = {}) {
@@ -78,15 +173,7 @@ async function readFile(root, file, { max = Infinity, tail = false } = {}) {
   try {
     const size = o.st.size;
     const len = Math.min(size, max);
-    const buf = Buffer.alloc(len);
-    let got = 0;
-    const from = tail ? size - len : 0;
-    while (got < len) {
-      const { bytesRead } = await o.fh.read(buf, got, len - got, from + got);
-      if (!bytesRead) break;
-      got += bytesRead;
-    }
-    return buf.subarray(0, got);
+    return await readBytes(o.fh, tail ? size - len : 0, len);
   } finally {
     await o.fh.close().catch(() => {});
   }
@@ -126,11 +213,11 @@ async function writeFile(root, file, data) {
   const tmp = path.join(dir, `.${path.basename(file)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   const fh = await fsp.open(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW, 0o644);
   try {
-    await fh.writeFile(data);
-  } finally {
-    await fh.close();
-  }
-  try {
+    try {
+      await fh.writeFile(data);
+    } finally {
+      await fh.close();
+    }
     await renameOver(tmp, file);
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -150,4 +237,4 @@ async function renameOver(from, to) {
   }
 }
 
-module.exports = { safeDir, stat, openRead, readFile, readText, readdir, writeFile, inside };
+module.exports = { configure, ownDir, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };

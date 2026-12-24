@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { writeFileAtomicSync } = require('./util/fsx');
 
 const DIR_NAME = 'havihub';
 const LEGACY_NAMES = ['havi-hub', 'Havi Hub']; // newest first
@@ -71,7 +72,7 @@ function replacePathInFile(file, from, to) {
   for (const [a, b] of pairs) out = out.replace(new RegExp(escapeRe(a), 'gi'), () => b);
   if (out === text) return false;
   try {
-    fs.writeFileSync(file, out);
+    writeFileAtomicSync(file, out);
     return true;
   } catch {
     return false;

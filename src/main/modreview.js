@@ -240,7 +240,7 @@ class ModReview {
   fromActivity(profileId, record) {
     return this.serial(async () => {
       const data = await this.load();
-      const { items } = await this.content.list(profileId, 'mods');
+      const { items } = await this.content.list(profileId, 'mods').catch(() => ({ items: [] }));
       const byFile = new Map(items.filter((i) => !i.isDir).map((i) => [i.baseName, i]));
       const found = notesFromActivity(record, { home: this.home });
       const explained = await this.explainedHosts();
@@ -317,7 +317,7 @@ class ModReview {
     const data = await this.load();
     let has = null;
     if (profileId) {
-      const { items } = await this.content.list(profileId, 'mods');
+      const { items } = await this.content.list(profileId, 'mods').catch(() => ({ items: [] }));
       const keys = new Set();
       for (const it of items) {
         if (it.isDir) continue;

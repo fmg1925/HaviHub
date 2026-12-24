@@ -7,6 +7,7 @@ import { Button, Pills, Spinner, Empty, SourceBadge, Tabs } from '../components/
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { shouldAdvance, useLessMotion } from '../lib/motion.js';
 import { formatCount, timeAgo } from '../lib/format.js';
 import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, useInstaller, cfKeyMissingBanner, ServiceDownNote, useHiddenProjects, useProjectMenu, packProfile } from './browseShared.jsx';
 import { MrTabs } from '../modrinth/MrInstance.jsx';
@@ -46,12 +47,17 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
     setI(to);
   };
   const step = (d) => go((cur + d + n) % n, d > 0 ? 'next' : 'prev');
-  // every 8 seconds, counted again after each change by hand
+  // every 8 seconds, counted again after each change by hand; still while the
+  // mouse or the keyboard is on it: what is about to be pressed doesn't change
+  const less = useLessMotion(app.config);
+  const [over, setOver] = useState(false);
+  const [inside, setInside] = useState(false);
+  const moves = shouldAdvance({ n, held: over || inside, less });
   useEffect(() => {
     clearTimeout(timer.current);
-    if (n > 1) timer.current = setTimeout(() => step(1), 8000);
+    if (moves) timer.current = setTimeout(() => step(1), 8000);
     return () => clearTimeout(timer.current);
-  }, [cur, n]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the picture changes
+  }, [cur, moves]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the picture changes, or it stops or goes on
   useEffect(() => {
     if (!leaving) return undefined;
     const t = setTimeout(() => setLeaving(null), 650);
@@ -127,7 +133,13 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
     </div>
   );
   return (
-    <div className="carousel">
+    <div
+      className="carousel"
+      onMouseEnter={() => setOver(true)}
+      onMouseLeave={() => setOver(false)}
+      onFocus={(e) => setInside(e.target.matches(':focus-visible'))}
+      onBlur={() => setInside(false)}
+    >
       <div className="carousel-stage">
         <div key={`p${cur}`} className="carousel-peek left" style={{ backgroundImage: bg(prev) }} onClick={() => step(-1)}>
           {prev && !picOf(prev) ? <IconArt icon={prev.icon} showIcon={false} /> : null}
@@ -180,10 +192,10 @@ function Row({ title, items, onOpen, onInstall, onContext, busy, onMore, mr }) {
             <Icon name="chevronRight" size={16} />
           </button>
         ) : null}
-        <button className="round-btn" onClick={() => scroll(-1)}>
+        <button className="round-btn" onClick={() => scroll(-1)} aria-label={t('Anterior')}>
           <Icon name="chevronLeft" size={18} />
         </button>
-        <button className="round-btn" onClick={() => scroll(1)}>
+        <button className="round-btn" onClick={() => scroll(1)} aria-label={t('Siguiente')}>
           <Icon name="chevronRight" size={18} />
         </button>
       </div>

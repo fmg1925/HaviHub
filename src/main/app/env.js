@@ -42,6 +42,8 @@ const env = {
 };
 
 function start() {
+  // (the tests' stand-in for the internet is not for the installed program)
+  if (app.isPackaged) delete process.env.HAVIHUB_MOCK_NET;
   protocol.registerSchemesAsPrivileged([
     // codeCache: the page's compiled code is kept between starts, so later starts skip that work
     { scheme: 'havihub', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, codeCache: true } },

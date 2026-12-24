@@ -12,6 +12,23 @@ import LaunchSettingsDialog from '../dialogs/LaunchSettingsDialog.jsx';
 import PackwizDialog from '../dialogs/PackwizDialog.jsx';
 import DeleteProfilesDialog from '../dialogs/DeleteProfilesDialog.jsx';
 import UpdateModpackDialog from '../dialogs/UpdateModpackDialog.jsx';
+import { packLeftovers } from './packResult.js';
+
+// "Detener": the game's process is ended, with no time to save the world, so
+// it is asked first. One still being prepared has nothing to lose.
+export async function stopGame(app, id) {
+  const inst = app.instances.find((i) => i.id === id);
+  if (!(app.launching && app.launching.has(id))) {
+    const ok = await app.confirm({
+      title: t('¿Detener el juego?'),
+      message: t('{name} se cierra de golpe y se pierde lo que el juego no haya guardado. Para guardar todo, sal desde el menú del juego.', { name: inst ? inst.name : id }),
+      confirmLabel: t('Detener'),
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  call('instances.stop', id).catch(app.showError);
+}
 
 // Upload a picture of the user's as the instance image (kept at full size).
 export async function changeImage(app, inst) {
@@ -97,14 +114,21 @@ export async function moveManyToGroup(app, list) {
   return g !== null && g !== undefined;
 }
 
+// the copies of worlds of a deleted profile are kept: where they are now
+function copiesKept(app, dir) {
+  app.toast(t('Tus copias de mundos quedaron en {dir}', { dir }), { type: 'info', duration: 15000, action: { label: t('Abrir carpeta'), onClick: () => call('app.openPath', dir) } });
+}
+
 // Deleting is for good (not to the trash): asked twice (DeleteProfilesDialog)
 export async function deleteMany(app, list) {
   if (!list.length) return false;
   if (!(await app.openDialog(DeleteProfilesDialog, { instances: list }))) return false;
   let gone = 0;
+  const copies = new Set();
   for (const inst of list) {
     try {
-      await call('instances.remove', inst.id);
+      const r = await call('instances.remove', inst.id);
+      if (r && r.copies) copies.add(r.copies);
       gone++;
     } catch (e) {
       app.showError(e);
@@ -112,6 +136,7 @@ export async function deleteMany(app, list) {
   }
   await app.refreshInstances();
   if (gone) app.toast(gone === 1 ? t('Perfil eliminado') : t('Perfiles eliminados'), { type: 'success' });
+  for (const dir of copies) copiesKept(app, dir);
   return gone > 0;
 }
 
@@ -123,9 +148,10 @@ export async function profileOptions(app, inst, section) {
 export async function deleteInstance(app, inst) {
   if (!(await app.openDialog(DeleteProfilesDialog, { instances: [inst] }))) return false;
   try {
-    await call('instances.remove', inst.id);
+    const r = await call('instances.remove', inst.id);
     await app.refreshInstances();
     app.toast(t('Perfil eliminado'), { type: 'success' });
+    if (r && r.copies) copiesKept(app, r.copies);
     if (app.route.page === 'instance') app.navigate({ page: 'library' }, { replace: true });
     return true;
   } catch (e) {
@@ -163,9 +189,8 @@ export async function updateModpack(app, inst) {
     for (const k of [...packChecks.keys()]) if (k.startsWith(`${inst.id}|`)) packChecks.delete(k);
     await app.refreshInstances();
     app.bumpContent();
-    if ((r.blocked && r.blocked.length) || (r.failed && r.failed.length)) {
-      await showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked || [], failed: r.failed || [] }, t('Modpack actualizado a {v}', { v: r.to }));
-    } else {
+    if (packLeftovers(r)) await showPackResult(app, r, t('Modpack actualizado a {v}', { v: r.to }));
+    else {
       app.toast(r.kept && r.kept.length ? t('Se mantuvieron los fijados: {list}', { list: r.kept.join(', ') }) : t('{name} quedó en la versión {v}.', { name: inst.name, v: r.to }), { type: 'success', title: t('Modpack actualizado a {v}', { v: r.to }) });
     }
     return true;
@@ -236,6 +261,13 @@ export async function showInstallResult(app, result, title) {
     return;
   }
   await app.openDialog(InstallResultDialog, { result, title });
+}
+
+// After a modpack is in: what failed or is still to be fetched, if anything.
+// Before going to the profile or starting its game
+export async function showPackResult(app, r, title) {
+  const left = packLeftovers(r);
+  if (left) await showInstallResult(app, left, title);
 }
 
 // "Exportar diagnóstico": a ZIP with Havi Hub's logs, the engine's and the

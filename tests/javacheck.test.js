@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { acceptedJavaMajors, skipsJavaCheck, javaProblem, withoutOption, dropRefusedOptions } = require('../src/main/prism/javacheck');
+const { acceptedJavaMajors, skipsJavaCheck, triedArgs, javaProblem, withoutOption, dropRefusedOptions } = require('../src/main/prism/javacheck');
 const { IniFile } = require('../src/main/util/ini');
 const { whyTextForTests: whyText } = require('../src/main/prism/gameconsole');
 
@@ -92,7 +92,7 @@ test('a Java that refuses an option of the Java arguments: which one, and whose 
   assert.deepEqual(await javaProblem(profile('vm1', own, [['net.minecraft', '9.9']]), data, { run }), { kind: 'vmOption', java: java21, have: 21, option: 'UseCompactObjectHeaders', own: false });
   // tried without what loads code or memory, and only asking its version
   assert.equal(calls[0].java, java21);
-  assert.deepEqual(calls[0].argv, ['-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '-Dname=a b', '-version']);
+  assert.deepEqual(calls[0].argv, ['-XX:+UseZGC', '-XX:+UseCompactObjectHeaders', '-version']);
   // the profile's own arguments
   const mine = { ...own, OverrideJavaArgs: 'true', JvmArgs: '--add-modules jdk.nope' };
   const run2 = async () => 'Error occurred during initialization of boot layer\njava.lang.module.FindException: Module jdk.nope not found\n';
@@ -103,6 +103,14 @@ test('a Java that refuses an option of the Java arguments: which one, and whose 
   assert.equal(await javaProblem(profile('vm4', { ...own, OverrideJavaArgs: 'true', JvmArgs: '-Xmx2g' }, [['net.minecraft', '9.9']]), data, { run: async () => ((tried = true), '') }), null);
   assert.equal(tried, false);
   write(path.join(data, 'prismlauncher.cfg'), '[General]\nIgnoreJavaCompatibility=false\n');
+});
+
+test('a Java is only tried with options: nothing that names code, a place to load it from, a command or a file', () => {
+  const split = (s) => triedArgs(s.split(' '));
+  assert.deepEqual(split('-XX:+UseZGC -cp /x Main -XX:MaxGCPauseMillis=50 --class-path=/x -classpath /y -p /z --module-path /z -m a/b --module=a/b -jar x.jar Main @args'), ['-XX:+UseZGC', '-XX:MaxGCPauseMillis=50']);
+  assert.deepEqual(split('-Djava.system.class.loader=A -Djava.class.path=/x --patch-module a=b --upgrade-module-path /x -Xbootclasspath/a:x.jar -Xrunjdwp:x -Xlog:gc:file=/x -Xloggc:/x -XX:SharedArchiveFile=/x -XX:OnError=x -XX:ErrorFile=x -XX:CompileCommandFile=x -XX:HeapDumpPath=x -XX:JVMCILibPath=x -javaagent:x -Xmx4g'), []);
+  assert.deepEqual(split('-XX:+UnlockExperimentalVMOptions -XX:+HeapDumpOnOutOfMemoryError --add-modules jdk.incubator.vector --add-opens java.base/a=ALL-UNNAMED --enable-native-access=ALL-UNNAMED -Xshare:auto -Xnoclassgc --add-modules'), ['-XX:+UnlockExperimentalVMOptions', '-XX:+HeapDumpOnOutOfMemoryError', '--add-modules', 'jdk.incubator.vector', '--add-opens', 'java.base/a=ALL-UNNAMED', '--enable-native-access=ALL-UNNAMED', '-Xshare:auto', '-Xnoclassgc']);
+  assert.deepEqual(triedArgs(['--add-modules', '-cp', '/x', 'Main']), []);
 });
 
 test('the console names the option Java refused', () => {
@@ -163,4 +171,27 @@ test('a real Java 17, when there is one: the Java 24 option out, and it starts w
   assert.deepEqual(await dropRefusedOptions(root, data), { removed: ['UseCompactObjectHeaders'], own: true });
   assert.equal((await IniFile.load(path.join(root, 'instance.cfg'))).get('JvmArgs'), '-XX:+UseZGC -XX:+UnlockExperimentalVMOptions');
   assert.equal(await javaProblem(root, data), null);
+});
+
+test('the Javas beside JAVA_HOME are found, without going through the folders of the person', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { findJavas } = require('../src/main/java');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'javahome-'));
+  const bin = process.platform === 'win32' ? 'javaw.exe' : 'java';
+  for (const d of ['jdk-21', 'jdk-17', 'Documents/old/jdk-8']) {
+    fs.mkdirSync(path.join(home, d, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(home, d, 'bin', bin), '');
+  }
+  const before = process.env.JAVA_HOME;
+  process.env.JAVA_HOME = path.join(home, 'jdk-21');
+  try {
+    const mine = (await findJavas(null)).filter((j) => j.path.startsWith(home)).map((j) => path.basename(j.home));
+    assert.deepEqual(mine.sort(), ['jdk-17', 'jdk-21']);
+  } finally {
+    if (before === undefined) delete process.env.JAVA_HOME;
+    else process.env.JAVA_HOME = before;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

@@ -6,12 +6,20 @@ const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { pathFromUrl } = require('../urls');
 const { Thumbs } = require('../thumbs');
-const { isInside } = require('../util/fsx');
+const { exists, isInside } = require('../util/fsx');
+const { readPlain } = require('../util/gamefs');
+const { sizeOf } = require('../util/image');
 const state = require('./state');
 const env = require('./env');
 const { ownDir } = require('./system');
 
+const MAX_FILE = 64 * 1024 * 1024;
+
 let thumbs = null; // screenshot previews (thumbs.js)
+function previews() {
+  if (!thumbs) thumbs = new Thumbs(path.join(ownDir('cache'), 'thumbs'), nativeImage);
+  return thumbs;
+}
 
 function mimeOf(p) {
   const ext = path.extname(p).toLowerCase();
@@ -35,7 +43,27 @@ function mimeOf(p) {
   );
 }
 
+// Of the person's folders only pictures are given, by their name or, for one with
+// no known ending, by what they are: never the accounts or the settings
+const PICTURE = /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i;
+async function isPicture(file) {
+  return PICTURE.test(file) || Boolean(await sizeOf(file).catch(() => null));
+}
+
+// Whether a file is in a folder the page may show things from. Profiles kept
+// right in a disk or in the person's folder: only what is inside a profile
+async function mayShow(file) {
+  if (state.allowedRoots.some((r) => r && isInside(file, r))) return true;
+  for (const r of state.wideRoots) {
+    if (!isInside(file, r)) continue;
+    const [name] = path.relative(path.resolve(r), path.resolve(file)).split(path.sep);
+    if (name && (await exists(path.join(r, name, 'instance.cfg')))) return true;
+  }
+  return false;
+}
+
 function registerProtocol() {
+  setTimeout(() => previews().prune().catch((e) => console.error('previews', e.message)), 2 * 60 * 1000).unref();
   const IMAGE_SIZES = new Set([128, 640, 1024]);
   protocol.handle('havihub', async (request) => {
     const url = new URL(request.url);
@@ -46,14 +74,14 @@ function registerProtocol() {
       if (!isInside(file, env.RENDERER_DIR)) return new Response('forbidden', { status: 403 });
     } else if (url.host === 'local') {
       file = pathFromUrl(request.url);
-      if (!state.allowedRoots.some((r) => r && isInside(file, r))) return new Response('forbidden', { status: 403 });
+      if (!(await mayShow(file))) return new Response('forbidden', { status: 403 });
+      if (!(await isPicture(file))) return new Response('forbidden', { status: 403 });
       // instance pictures are asked for at the size they are drawn (a 4K photo
       // behind a 50 px icon would otherwise be decoded whole, every time)
       const max = Number(url.searchParams.get('w'));
       if (IMAGE_SIZES.has(max) && !process.env.HAVIHUB_NO_SCALED && /\.(png|jpe?g)$/i.test(file)) {
         try {
-          if (!thumbs) thumbs = new Thumbs(path.join(ownDir('cache'), 'thumbs'), nativeImage);
-          const data = await thumbs.scaled(file, max);
+          const data = await previews().scaled(file, max);
           if (data) return new Response(data, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' } });
         } catch {
           // fall through to the file itself
@@ -62,17 +90,18 @@ function registerProtocol() {
     } else if (url.host === 'thumb') {
       // a cached small JPEG of a screenshot (the gallery)
       file = pathFromUrl(request.url);
-      if (!state.allowedRoots.some((r) => r && isInside(file, r))) return new Response('forbidden', { status: 403 });
+      if (!(await mayShow(file))) return new Response('forbidden', { status: 403 });
       try {
-        if (!thumbs) thumbs = new Thumbs(path.join(ownDir('cache'), 'thumbs'), nativeImage);
-        const data = await thumbs.get(file);
+        const data = await previews().get(file);
         return new Response(data, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400' } });
       } catch {
         return new Response('not found', { status: 404 });
       }
     } else return new Response('not found', { status: 404 });
     try {
-      const data = await fsp.readFile(file);
+      // (its own files are inside the app's package, which only readFile opens)
+      const data = url.host === 'app' ? await fsp.readFile(file) : await readPlain(file, MAX_FILE);
+      if (!data) return new Response('not found', { status: 404 });
       return new Response(data, {
         headers: { 'Content-Type': mimeOf(file), 'Access-Control-Allow-Origin': '*', 'Cache-Control': url.host === 'app' ? 'no-cache' : 'max-age=3600' },
       });
@@ -82,4 +111,4 @@ function registerProtocol() {
   });
 }
 
-module.exports = { registerProtocol };
+module.exports = { registerProtocol, isPicture, mayShow, previews };

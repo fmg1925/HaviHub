@@ -102,6 +102,11 @@ class PrismContext {
     return IniFile.load(await this.cfgPath());
   }
 
+  // changed as one step (IniFile.edit)
+  async editCfg(fn) {
+    return IniFile.edit(await this.cfgPath(), fn);
+  }
+
   resolve(p) {
     if (!p) return this.dataDir;
     return path.isAbsolute(p) ? p : path.join(this.dataDir, p);

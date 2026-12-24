@@ -120,7 +120,19 @@ function normalizeMod(m) {
   };
 }
 
+// CurseForge's own file servers and nothing else, whoever gave the data (with no
+// key, a mirror)
+function ownUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && /(^|\.)forgecdn\.net$/i.test(u.hostname) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeFile(f) {
+  const downloadUrl = ownUrl(f.downloadUrl);
   const gameVersions = [];
   const loaders = [];
   for (const g of f.gameVersions || []) {
@@ -145,7 +157,7 @@ function normalizeFile(f) {
     files: [
       {
         filename: f.fileName,
-        url: f.downloadUrl || null,
+        url: downloadUrl,
         size: f.fileLength,
         primary: true,
         hashes: { ...(sha1 ? { sha1: sha1.value } : {}), ...(md5 ? { md5: md5.value } : {}) },
@@ -157,7 +169,7 @@ function normalizeFile(f) {
       versionId: null,
       type: { 1: 'embedded', 2: 'optional', 3: 'required', 4: 'tool', 5: 'incompatible', 6: 'include' }[d.relationType] || 'unknown',
     })),
-    blocked: !f.downloadUrl,
+    blocked: !downloadUrl,
     env: envFromCurseVersions(f.gameVersions),
   };
 }

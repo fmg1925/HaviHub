@@ -140,6 +140,44 @@ test('share: a Prism zip with a new name, without the mods left out nor their me
   assert.match(fs.readFileSync(path.join(data, 'instances', ID, 'instance.cfg'), 'utf8'), /^name=\[26\.2\] Vanilla$/m);
 });
 
+test('share: the accounts mods keep, what was typed and who was seen go in no format', async () => {
+  const OWN = ['command_history.txt', 'usercache.json', 'usernamecache.json', 'accounts.json', 'launcher_accounts_microsoft_store.json', 'essential/microsoft_accounts.json', 'config/ias.json', 'config/ias/accounts_v2.dat', 'meteor-client/accounts.nbt', 'wurst/alts.encrypted_json'];
+  const KEPT = ['essential/config.toml', 'config/sodium-extra.json', 'wurst/settings.json'];
+  for (const f of OWN) {
+    assert.equal(share.partOf(f), null, f);
+    assert.equal(share.partOf(f.toUpperCase()), null, f);
+  }
+  for (const f of KEPT) assert.equal(share.partOf(f), 'other', f);
+  const root = path.dirname(game);
+  const made = [...OWN, ...KEPT.filter((f) => !fs.existsSync(path.join(game, f)))].map((f) => path.join(game, f));
+  // (and Havi Hub's own folders beside the game folder)
+  made.push(path.join(root, '.havihub-own-settings', 'options.txt'));
+  for (const f of made) {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, 'secret');
+  }
+  try {
+    const none = (names) => assert.deepEqual(names.filter((n) => /accounts|\/ias|alts|command_history|usercache|usernamecache|havihub-own/i.test(n)), []);
+    // as the local network asks for it, as "Exportar" does, and with a choice
+    for (const opts of [{ includeWorlds: false, personalSettings: 'drop' }, {}, { choice: { worlds: true } }]) {
+      const dest = path.join(tmp, 'own.zip');
+      await modpacks.exportZip(ID, dest, opts);
+      const names = await zip.listEntries(dest);
+      assert.ok(names.includes('minecraft/essential/config.toml'), 'the rest goes');
+      none(names);
+    }
+    for (const how of ['exportCurseZip', 'exportMrpack']) {
+      const dest = path.join(tmp, `own-${how}.zip`);
+      await modpacks[how](ID, dest, {});
+      const names = await zip.listEntries(dest);
+      assert.ok(names.includes('overrides/essential/config.toml'), how);
+      none(names);
+    }
+  } finally {
+    for (const f of made) fs.rmSync(f, { force: true });
+  }
+});
+
 test('share: a Technic pack has the game folder at its top and Fabric in bin/version.json', async () => {
   const dest = path.join(tmp, 'technic.zip');
   await modpacks.exportTechnicZip(ID, dest, { choice: { worlds: ['Creativo'] } });

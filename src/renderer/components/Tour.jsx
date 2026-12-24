@@ -4,6 +4,7 @@
 // card beside them. Skip it at any time; it isn't shown again by itself.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogFocus } from '../lib/focus.js';
 import Icon from './Icon.jsx';
 import { useApp } from '../lib/store.jsx';
 import { t } from '../lib/i18n.js';
@@ -43,7 +44,7 @@ const STEPS = (inst, signedIn) =>
       open: signedIn ? 'account' : undefined,
       targets: ['account', '.account-menu'],
       icon: 'users',
-      text: signedIn ? t('Cambia de cuenta, agrega una nueva o cambia tu skin.') : t('Inicia sesión aquí con tu cuenta de Microsoft.'),
+      text: signedIn ? t('Cambia de cuenta o agrega una nueva.') : t('Inicia sesión aquí con tu cuenta de Microsoft.'),
     },
     {
       id: 'layout',
@@ -59,7 +60,7 @@ const STEPS = (inst, signedIn) =>
       targets: ['.help-reach', 'report'],
       icon: 'help',
       title: t('Si algo falla'),
-      text: t('El botón rojo me envía el error con tu log. Este tutorial se repite desde aquí.'),
+      text: t('El botón rojo prepara un reporte con tu log, que tú envías. Este tutorial se repite desde aquí.'),
     },
   ].filter(Boolean);
 
@@ -223,6 +224,7 @@ export default function Tour() {
       setEnding(false);
     }
   }, [pending]);
+  const box = useRef(null);
   const finish = useCallback(() => {
     setEnding(true);
     const back = home.current;
@@ -270,6 +272,7 @@ export default function Tour() {
     if (w !== size.w || h !== size.h) setSize({ w, h });
   });
 
+  useDialogFocus(box, Boolean(pending));
   if (!pending) return null;
 
   // the card goes beside the part the step is about, where it covers no lit part;
@@ -282,7 +285,7 @@ export default function Tour() {
   const last = i === steps.length - 1;
 
   return createPortal(
-    <div className="tour" role="dialog" aria-modal="true" aria-labelledby={step.title ? 'tour-title' : undefined} aria-label={step.title ? undefined : step.text}>
+    <div ref={box} tabIndex={-1} className="tour" role="dialog" aria-modal="true" aria-labelledby={step.title ? 'tour-title' : undefined} aria-label={step.title ? undefined : step.text}>
       {/* everything dimmed but the lit parts */}
       <svg className="tour-shade" width="100%" height="100%" aria-hidden="true">
         <defs>

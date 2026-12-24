@@ -133,7 +133,7 @@ export default function SharePrismDialog({ onResolve }) {
               <div className="import-list share-list">
                 {data.own.map((i) => (
                   <div key={i.id} className={`import-row ${move.has(i.id) ? 'on' : ''} ${i.running ? 'disabled' : ''}`} onClick={() => !i.running && toggle(i.id, !move.has(i.id))}>
-                    <Checkbox checked={move.has(i.id)} disabled={i.running} onChange={(v) => toggle(i.id, v)} />
+                    <Checkbox name={i.name} checked={move.has(i.id)} disabled={i.running} onChange={(v) => toggle(i.id, v)} />
                     <InstanceImage instance={i} size={40} />
                     <span className="import-row-main">
                       <strong>{i.name}</strong>

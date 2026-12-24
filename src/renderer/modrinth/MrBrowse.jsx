@@ -14,7 +14,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -47,7 +47,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
   const max = env ? 4 : 5;
   const tags = { shown: all.slice(0, max), more: Math.max(0, all.length - max), hidden: all.slice(max).map((x) => (x.loader ? LOADER_NAME[x.loader] : x.category)).join(', ') };
   return (
-    <div className="mr-card mr-result" role="link" tabIndex={0} onClick={onOpen} onContextMenu={onContext} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <div className="mr-card mr-result" role="link" tabIndex={0} onClick={onOpen} onContextMenu={onContext} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()}>
       <SafeImg className="mr-result-icon" src={p.icon} loading="lazy" fallback={<span className="mr-result-icon ph"><Icon name={TYPE_ICON[p.type] || 'box'} size={36} /></span>} />
       <div className="mr-result-info">
         <div className="mr-result-title">
@@ -403,6 +403,7 @@ export default function MrBrowse() {
           <div ref={sentinel} className="ac-sentinel">
             {!favOnly && search.hasMore && (search.loading || filling) ? <Spinner size={22} /> : null}
           </div>
+          {!favOnly && search.failed ? <LoadFailed loading={search.loading} onRetry={search.loadMore} /> : null}
         </div>
       )}
 
@@ -411,7 +412,7 @@ export default function MrBrowse() {
           <section className="mr-side-section">
             <label className="mr-side-switch">
               <span>{t('Ocultar ya descargados')}</span>
-              <Toggle checked={hideInstalled} onChange={setHideInstalled} />
+              <Toggle label={t('Ocultar ya descargados')} checked={hideInstalled} onChange={setHideInstalled} />
             </label>
           </section>
         ) : null}

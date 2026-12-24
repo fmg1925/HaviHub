@@ -109,14 +109,14 @@ export default function ModpackContentDialog({ project, versionId, onResolve }) 
               return (
                 <section key={g.id || 'other'} className="mp-group">
                   <div className="mp-group-head">
-                    <Checkbox checked={allOn} indeterminate={!allOn && someOn} onChange={(v) => set(g.all.map((e) => e.key), v)} />
+                    <Checkbox name={g.label} checked={allOn} indeterminate={!allOn && someOn} onChange={(v) => set(g.all.map((e) => e.key), v)} />
                     <Icon name={g.icon} size={18} />
                     <strong>{g.label}</strong>
                     <span className="mp-count">{g.all.filter((e) => !off.has(e.key)).length}/{g.all.length}</span>
                   </div>
                   {g.list.map((e) => (
                     <label key={e.key} className={`mp-row ${off.has(e.key) ? 'off' : ''}`}>
-                      <Checkbox checked={!off.has(e.key)} onChange={(v) => set([e.key], v)} />
+                      <Checkbox name={e.name} checked={!off.has(e.key)} onChange={(v) => set([e.key], v)} />
                       <SafeImg className="mp-icon" src={e.icon} loading="lazy" fallback={<span className="mp-icon ph"><Icon name={g.icon} size={16} /></span>} />
                       <span className="mp-text">
                         <strong title={e.name}>{e.name}</strong>

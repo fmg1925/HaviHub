@@ -6,6 +6,7 @@ import { Popover, MenuItem, MenuSeparator, useMenu } from './Menu.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
+import { shownName } from '../lib/format.js';
 import { skinFace, defaultSkinUrl } from '../lib/skin.js';
 import AddAccountDialog, { OfflineAccountDialog } from '../dialogs/AddAccountDialog.jsx';
 import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
@@ -186,7 +187,6 @@ function AccountAvatar({ account, size = 24 }) {
 // Accounts: switch, add (Microsoft or offline), sign out. Used by both layouts.
 export function AccountMenuContent({ onClose }) {
   const { accounts, activeAccount, refreshAccounts, confirm, showError, config, openDialog } = useApp();
-  const streamer = config && config.privacy && config.privacy.streamerMode;
   return (
     <>
       {accounts.map((a) => (
@@ -196,7 +196,7 @@ export function AccountMenuContent({ onClose }) {
           label={
             <span className="account-row">
               <AccountAvatar account={a} size={20} />
-              {streamer ? '••••••' : a.name}
+              {shownName(a, config)}
               {a.type === 'Offline' ? <small>{t('offline')}</small> : null}
             </span>
           }
@@ -235,7 +235,7 @@ export function AccountMenuContent({ onClose }) {
         onClick={async () => {
           onClose();
           if (!activeAccount) return;
-          const ok = await confirm({ title: t('Cerrar sesión'), message: t('¿Quitar la cuenta {name}? Para usarla otra vez tendrás que iniciar sesión.', { name: activeAccount.name }), confirmLabel: t('Cerrar sesión'), danger: true });
+          const ok = await confirm({ title: t('Cerrar sesión'), message: t('¿Quitar la cuenta {name}? Para usarla otra vez tendrás que iniciar sesión.', { name: shownName(activeAccount, config) }), confirmLabel: t('Cerrar sesión'), danger: true });
           if (!ok) return;
           try {
             await call('accounts.remove', activeAccount.id);
@@ -254,7 +254,6 @@ export function GameHeader() {
   const [q, setQ] = useState(route.page === 'browse' ? route.query || '' : '');
   const acc = useMenu();
   const more = useMenu();
-  const streamer = config && config.privacy && config.privacy.streamerMode;
   useEffect(() => {
     if (route.page === 'browse') setQ(route.query || '');
   }, [route.page, route.query]);
@@ -276,7 +275,7 @@ export function GameHeader() {
       <div className="header-sep" />
       <button ref={acc.anchor} className={`account-btn ${acc.open ? 'open' : ''}`} onClick={activeAccount ? acc.toggle : () => openDialog(AddAccountDialog, {})} data-tour="account">
         <AccountAvatar account={activeAccount} />
-        <span className="account-name">{activeAccount ? (streamer ? '••••••' : activeAccount.name) : t('Iniciar sesión')}</span>
+        <span className="account-name">{activeAccount ? shownName(activeAccount, config) : t('Iniciar sesión')}</span>
         {activeAccount ? <Icon name={acc.open ? 'chevronUp' : 'chevronDown'} size={18} /> : null}
       </button>
       <button ref={more.anchor} className={`icon-btn header-more ${more.open ? 'active' : ''}`} title={t('Más opciones')} onClick={more.toggle}>

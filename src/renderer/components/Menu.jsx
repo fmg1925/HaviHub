@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
+import { focusables, setAnchor, whenReleased } from '../lib/focus.js';
 
 // side='right': opens beside the anchor (bottom-aligned), for the left bar
 export function Popover({ anchor, point, open, onClose, align = 'left', side = 'bottom', children, className = '', offset = 6, matchWidth = false, maxHeight }) {
@@ -40,6 +41,22 @@ export function Popover({ anchor, point, open, onClose, align = 'left', side = '
     setPos({ left, top, minWidth });
   }, [open, anchor, point, align, side, offset, matchWidth, children]);
 
+  // what opened it, for a dialog opened from one of its items; and the focus
+  // goes back there when the menu closes with it inside
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const from = anchor && anchor.current;
+    if (!open || !el || !from) return undefined;
+    setAnchor(el, from);
+    return () => {
+      // (its entries are already gone from the page here: the focus is then on nothing)
+      whenReleased(() => {
+        const at = document.activeElement;
+        if ((!at || at === document.body || el.contains(at)) && from.isConnected) from.focus({ preventScroll: true });
+      });
+    };
+  }, [open, anchor]);
+
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => {
@@ -50,7 +67,35 @@ export function Popover({ anchor, point, open, onClose, align = 'left', side = '
       onClose();
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault(); // used here: the dialog or the page below stays (Modal.jsx, MrShell.jsx)
+        onClose();
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Tab') return;
+      const box = ref.current;
+      const at = document.activeElement;
+      const inside = box && box.contains(at);
+      const anchored = anchor && anchor.current && anchor.current.contains(at);
+      if (!box || (!inside && !anchored && at !== document.body)) return;
+      if (e.key === 'Tab') {
+        // it is drawn at the end of the page: without this Tab would never reach it
+        const list = focusables(box);
+        const out = inside && at === (e.shiftKey ? list[0] : list[list.length - 1]);
+        if (inside && !out) return;
+        e.preventDefault();
+        if (inside || !list.length || e.shiftKey) onClose();
+        else list[0].focus();
+        return;
+      }
+      // the arrows walk the menu's entries (not in a panel with fields of its own)
+      if (inside && /^(INPUT|TEXTAREA)$/.test(at.tagName)) return;
+      const items = focusables(box).filter((x) => x.classList.contains('menu-item'));
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(at);
+      const next = i < 0 ? Math.max(0, items.findIndex((x) => x.querySelector('.menu-check'))) : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next].focus();
     };
     const onBlur = () => onClose();
     window.addEventListener('mousedown', onDown, true);

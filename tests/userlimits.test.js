@@ -48,7 +48,11 @@ test.before(async () => {
   worlds = new Worlds(instances);
   icons = (await ctx.dirs()).iconsDir;
 });
-test.after(() => fsp.rm(tmp, { recursive: true, force: true }));
+// (a cache about to be saved would be written into the folder being deleted)
+test.after(() => {
+  clearTimeout(content.saveTimer);
+  return fsp.rm(tmp, { recursive: true, force: true });
+});
 
 const create = (name) => instances.create({ name, mcVersion: '1.21.1' });
 const gameDir = (id) => path.join(data, 'instances', id, 'minecraft');
@@ -103,6 +107,79 @@ test('a small file that says it is a gigantic picture is refused', async () => {
   assert.equal(safeToDecode(await sizeOf(file)), true);
 });
 
+test('a picture with two sizes is refused; one with several scans is not', () => {
+  const small = png(16, 16);
+  const head = png(9000, 9000).subarray(8, 33);
+  assert.throws(() => readImage(Buffer.concat([small.subarray(0, 33), head, small.subarray(33)])), BAD);
+  const sof = (m, side) => Buffer.from([0xff, m, 0, 11, 8, side >> 8, side & 255, side >> 8, side & 255, 1, 1, 0x11, 0]);
+  const scan = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 1, 2, 3]);
+  const jpg = (...parts) => Buffer.concat([Buffer.from([0xff, 0xd8]), ...parts, Buffer.from([0xff, 0xd9])]);
+  assert.equal(readImage(jpg(sof(0xc2, 64), scan, scan)).width, 64);
+  assert.throws(() => readImage(jpg(sof(0xc0, 65500), scan, sof(0xc0, 16), scan)), BAD);
+});
+
+test('previews: a huge screenshot is not decoded here, and old previews are cleaned up', async (t) => {
+  const { Thumbs } = require('../src/main/thumbs');
+  const dir = path.join(tmp, 'previews');
+  const decoded = [];
+  const img = { isEmpty: () => false, getSize: () => ({ width: 7680, height: 4320 }), resize: () => img, toJPEG: () => Buffer.from('jpg'), toPNG: () => Buffer.from('png') };
+  const th = new Thumbs(dir, { createFromPath: (f) => (decoded.push(path.basename(f)), img), createThumbnailFromPath: async () => null });
+  const make = async (name, side) => {
+    const f = path.join(tmp, name);
+    await fsp.writeFile(f, Buffer.concat([png(...side), Buffer.alloc(3e6)]));
+    return f;
+  };
+  const big = await make('big.png', [16384, 16384]);
+  await assert.rejects(th.get(big));
+  assert.equal(await th.scaled(big, 128), null);
+  assert.deepEqual(decoded, []);
+  const usual = await make('usual.png', [7680, 4320]);
+  assert.equal(String(await th.get(usual)), 'jpg');
+  assert.equal(String(await th.scaled(usual, 128)), 'png');
+  assert.deepEqual(decoded, ['usual.png', 'usual.png']);
+  const files = () => fs.readdirSync(dir, { recursive: true }).filter((f) => /\.(jpg|png)$/.test(f)).sort();
+  assert.equal(files().length, 2);
+  await th.forget(usual, await fsp.stat(usual));
+  assert.equal(files().length, 1);
+  await fsp.mkdir(path.join(dir, 'aa'), { recursive: true });
+  await fsp.mkdir(path.join(dir, 'other'));
+  const put = async (rel, days, size) => {
+    await fsp.writeFile(path.join(dir, rel), Buffer.alloc(size));
+    const at = new Date(Date.now() - days * 24 * 3600 * 1000);
+    await fsp.utimes(path.join(dir, rel), at, at);
+  };
+  for (const [rel, days, size] of [['aa/new.jpg', 1, 600], ['aa/mid.jpg', 2, 600], ['aa/old.jpg', 70, 1], ['aa/notes.txt', 90, 1], ['other/x.jpg', 90, 1]]) await put(rel, days, size);
+  await th.prune({ maxBytes: 1000 });
+  assert.deepEqual(files().map((f) => path.basename(f)).filter((n) => n.length < 12), ['new.jpg', 'x.jpg']);
+  assert.ok(fs.existsSync(path.join(dir, 'aa', 'notes.txt')));
+});
+
+test('a pipe left in the game folder never holds Havi Hub', { skip: process.platform === 'win32', timeout: 20000 }, async () => {
+  const { execFileSync } = require('node:child_process');
+  const id = await create('Pipes');
+  const g = gameDir(id);
+  const fifo = (...p) => {
+    fs.mkdirSync(path.dirname(path.join(g, ...p)), { recursive: true });
+    execFileSync('mkfifo', [path.join(g, ...p)]);
+  };
+  for (let i = 0; i < 5; i++) {
+    fifo('resourcepacks', `p${i}`, 'pack.mcmeta');
+    fifo('saves', `W${i}`, 'icon.png');
+    fs.writeFileSync(path.join(g, 'saves', `W${i}`, 'level.dat'), 'x');
+  }
+  fifo('mods', 'a.jar');
+  fifo('servers.dat');
+  assert.equal((await content.list(id, 'resourcepacks')).items.length, 5);
+  assert.deepEqual((await content.list(id, 'mods')).items, []);
+  const list = await worlds.list(id);
+  assert.deepEqual([list.length, list.filter((w) => w.icon).length], [5, 0]);
+  assert.equal(await sizeOf(path.join(g, 'saves', 'W0', 'icon.png')), null);
+  assert.deepEqual(await worlds.listServers(id), []);
+  // and a server list that can't be read is not written over
+  await assert.rejects(worlds.addServer(id, { name: 'x', ip: 'example.org' }), /servers\.dat/);
+  assert.ok(fs.lstatSync(path.join(g, 'servers.dat')).isFIFO());
+});
+
 test('an empty or false picture leaves the one that was there', async () => {
   const id = await create('Con foto');
   await instances.setImage(id, png(4, 4));
@@ -137,6 +214,40 @@ test('a skin has to have its pixels', async () => {
   header.writeUInt32BE(64, 20);
   for (const bad of [header, Buffer.alloc(0), EXE, png(65, 64)]) await assert.rejects(skins.add(bad, { name: 'x' }));
   assert.ok(await skins.add(png(64, 64), { name: 'Buena' }));
+});
+
+test('skins added, changed and taken out at the same time are all kept', async () => {
+  const skins = new Skins(ctx);
+  const names = await Promise.all(['CLASSIC', 'SLIM', 'CLASSIC'].map((model) => skins.add(png(64, 64), { name: 'Igual', model })));
+  assert.deepEqual([...names].sort(), ['Igual', 'Igual (2)', 'Igual (3)']);
+  await Promise.all([skins.update(names[0], { capeId: 'c' }), skins.remove(names[2]), skins.add(png(64, 64), { name: 'Otra', url: 'u' })]);
+  const list = await skins.list();
+  const of = (n) => list.find((s) => s.name === n);
+  assert.equal(of(names[0]).capeId, 'c');
+  assert.equal(of(names[1]).model, 'SLIM');
+  assert.equal(of(names[2]), undefined);
+  assert.equal(of('Otra').remoteUrl, 'u');
+  assert.equal((await skins.readIndex()).filter((s) => s.name.startsWith('Igual')).length, 2);
+});
+
+test('the files that may hold keys are only for this person to read', { skip: process.platform === 'win32' }, async () => {
+  const { writeFileAtomic } = require('../src/main/util/fsx');
+  const { IniFile } = require('../src/main/util/ini');
+  const { AppConfig } = require('../src/main/appconfig');
+  const dir = path.join(tmp, 'privado');
+  await fsp.mkdir(dir);
+  const mode = async (n) => ((await fsp.stat(path.join(dir, n))).mode & 0o777).toString(8);
+  const cfg = path.join(dir, 'prismlauncher.cfg');
+  await fsp.writeFile(cfg, '[General]\n', { mode: 0o644 }); // (as an earlier version left it)
+  await IniFile.edit(cfg, (f) => f.set('A', '1'));
+  assert.equal(await mode('prismlauncher.cfg'), '600');
+  const config = new AppConfig(dir);
+  await config.load();
+  await config.update({ language: 'es' });
+  await config.update({ language: 'en' });
+  for (const n of ['config.json', 'config.json.bak']) assert.equal(await mode(n), '600', n);
+  await writeFileAtomic(path.join(dir, 'otro'), 'x');
+  assert.notEqual(await mode('otro'), '600');
 });
 
 // ---------- names ----------

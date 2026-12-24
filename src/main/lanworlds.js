@@ -16,6 +16,8 @@ const GROUP = '224.0.2.60';
 const PORT = 4445;
 const GONE_MS = 6000;
 const MAX_FOUND = 48;
+// (one computer can't fill the list by itself)
+const MAX_PER_ADDRESS = 4;
 const MAX_MOTD = 256;
 
 function parse(buf) {
@@ -42,6 +44,7 @@ class LanWorlds {
     this.found = new Map(); // "address:port" → { motd, address, port, network, own, seen }
     this.sock = null;
     this.senders = new Map(); // virtual network address → socket
+    this.origins = new Map(); // port of a world of this computer → { from, seen }: the game's own announcements
     this.timer = null;
     this.nets = [];
   }
@@ -78,6 +81,7 @@ class LanWorlds {
     }
     this.sock = null;
     this.senders.clear();
+    this.origins.clear();
     if (this.found.size) {
       this.found.clear();
       this.onChange(this.list());
@@ -87,7 +91,7 @@ class LanWorlds {
   // the networks changed (a VPN turned on or off): listen on them all again
   refresh() {
     const next = this.networks();
-    if (JSON.stringify(next) === JSON.stringify(this.nets)) return;
+    if (this.sock && JSON.stringify(next) === JSON.stringify(this.nets)) return;
     this.stop();
     this.start();
   }
@@ -98,21 +102,30 @@ class LanWorlds {
     const mine = this.nets.some((n) => n.address === rinfo.address) || rinfo.address.startsWith('127.');
     const own = this.isOwn ? this.isOwn(rinfo.address, m.motd, mine) : mine;
     // what this computer said again on a virtual network comes back here too
-    if (own && this.senders.has(rinfo.address)) return;
+    // (from another socket than the game's: the first one heard is the game's,
+    // which may well announce on a virtual network's address itself)
+    if (own) {
+      const from = `${rinfo.address}:${rinfo.port}`;
+      const o = this.origins.get(m.port);
+      if (o && o.from !== from && Date.now() - o.seen <= GONE_MS) return;
+      this.origins.set(m.port, { from, seen: Date.now() });
+    }
     const key = `${rinfo.address}:${m.port}`;
-    const isNew = !this.found.has(key);
-    if (isNew && this.found.size >= MAX_FOUND) return;
+    const before = this.found.get(key);
+    const isNew = !before || before.motd !== m.motd;
+    if (!before && !own && (this.found.size >= MAX_FOUND || [...this.found.values()].filter((w) => w.address === rinfo.address).length >= MAX_PER_ADDRESS)) return;
     const network = netkinds.networkFor(rinfo.address, this.nets);
     this.found.set(key, { motd: m.motd, address: rinfo.address, port: m.port, network: network ? { kind: network.kind, label: network.label } : null, own, seen: Date.now() });
-    if (own) this.say(m.motd, m.port);
+    if (own) this.say(m.motd, m.port, rinfo.address);
     if (isNew) this.onChange(this.list());
   }
 
   // a world of this computer: said again on each virtual network that carries it
-  say(motd, port) {
+  // (not on the one the game said it on)
+  say(motd, port, heardOn = '') {
     if (!this.repeat()) return;
     for (const n of this.nets) {
-      if (n.kind === 'lan' || n.kind === 'tailscale') continue;
+      if (n.kind === 'lan' || n.kind === 'tailscale' || n.address === heardOn) continue;
       let s = this.senders.get(n.address);
       if (!s) {
         s = this.dgram.createSocket({ type: 'udp4', reuseAddr: true });
@@ -151,6 +164,7 @@ class LanWorlds {
         changed = true;
       }
     }
+    for (const [port, o] of this.origins) if (now - o.seen > GONE_MS) this.origins.delete(port);
     if (changed) this.onChange(this.list());
   }
 

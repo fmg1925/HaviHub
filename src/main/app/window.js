@@ -4,6 +4,7 @@ const { BrowserWindow, screen, shell } = require('electron');
 const path = require('node:path');
 const state = require('./state');
 const env = require('./env');
+const { clicks } = require('./web-guard');
 const applog = require('../applog');
 const events = require('./events');
 const tray = require('./tray');
@@ -152,14 +153,20 @@ function createWindow(resume = null) {
   for (const ev of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'moved']) win.on(ev, applyZoom);
   win.on('maximize', () => events.emit('window:maximized', true));
   win.on('unmaximize', () => events.emit('window:maximized', false));
+  // a link of the page, or of YouTube's player: in the browser, but only when
+  // the person clicked
+  const clicked = clicks(win.webContents);
+  const outside = (url) => {
+    if (/^https?:\/\//.test(url) && clicked()) shell.openExternal(url);
+  };
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    outside(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('havihub://app/')) {
       e.preventDefault();
-      if (/^https?:\/\//.test(url)) shell.openExternal(url);
+      outside(url);
     }
   });
   win.loadURL(resume ? 'havihub://app/index.html#resume' : 'havihub://app/index.html');

@@ -50,14 +50,21 @@ function closest(list, version) {
   if (!list.length) return null;
   const v = String(version || '').trim();
   if (v && v !== 'ANY' && !v.includes('$')) {
-    const exact = list.find((x) => String(x.versionNumber || x.name || '').includes(v));
+    const nameOf = (x) => String(x.versionNumber || x.name || '');
+    // the very name first; else the version as a whole word of it: 1.2.0 in
+    // "mc1.20.1-1.2.0", not in "11.2.0" or "1.2.0.4"
+    const word = new RegExp(`(?<![0-9])(?<![0-9]\\.)${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![0-9A-Za-z])(?!\\.[0-9])`, 'i');
+    const exact = list.find((x) => nameOf(x) === v) || list.find((x) => word.test(nameOf(x)));
     if (exact) return { version: exact, exact: true };
   }
   return { version: list[0], exact: false };
 }
 
-// One mod: { source, projectId, versionId, title, versionNumber, exact } or null
+// One mod: { source, projectId, versionId, title, versionNumber, exact }, or
+// null when neither site has it, or { unreachable: true } when one of them
+// could not be asked (that is not "it doesn't exist")
 async function findMod({ id, version }, { mc, loader }, { modrinth, curseforge }) {
+  let unreachable = false;
   try {
     const r = await modrinth.search({ query: id, type: 'mod', gameVersion: mc, loaders: [loader], limit: 10 });
     const p = pickHit(r.hits, id);
@@ -68,7 +75,7 @@ async function findMod({ id, version }, { mc, loader }, { modrinth, curseforge }
       if (c) return { source: 'modrinth', projectId: hit.id, versionId: c.version.id, title: hit.title, icon: hit.icon || null, author: hit.author || '', downloads: hit.downloads || 0, byTitle: p.byTitle, versionNumber: c.version.versionNumber || '', exact: c.exact };
     }
   } catch {
-    /* CurseForge next */
+    unreachable = true; // CurseForge next
   }
   try {
     const r = await curseforge.search({ query: id, type: 'mod', gameVersion: mc, loaders: [loader], limit: 10 });
@@ -79,10 +86,10 @@ async function findMod({ id, version }, { mc, loader }, { modrinth, curseforge }
       const c = closest(list, version);
       if (c) return { source: 'curseforge', projectId: hit.id, versionId: c.version.id, title: hit.title, icon: hit.icon || null, author: hit.author || '', downloads: hit.downloads || 0, byTitle: p.byTitle, versionNumber: c.version.versionNumber || '', exact: c.exact };
     }
-  } catch {
-    /* not found */
+  } catch (e) {
+    if (!(e && e.code === 'CF_NO_KEY')) unreachable = true; // (with no key there is only Modrinth to ask)
   }
-  return null;
+  return unreachable ? { unreachable: true } : null;
 }
 
 async function pool(items, n, fn) {
@@ -100,7 +107,7 @@ async function pool(items, n, fn) {
 }
 
 // What a profile for this server would be: { address, name, mcVersion,
-// loader, loaderVersion, truncated, mods: [{ id, version, found }], why }
+// loader, loaderVersion, truncated, mods: [{ id, version, found, unreachable }], why }
 async function plan(address, { modrinth, curseforge, meta, pingFn = ping }) {
   const st = await pingFn(address, { timeout: 6000 });
   const m = st.modded || { mods: [], loader: null };
@@ -110,16 +117,23 @@ async function plan(address, { modrinth, curseforge, meta, pingFn = ping }) {
   if (!m.mods.length) return { ...base, why: 'no-list' };
   if (!mcVersion) return { ...base, why: 'no-version' };
   // the loader's version: the server's own, or the newest for this Minecraft
-  if (!base.loaderVersion && meta) {
+  // (Forge from 1.13 says "ANY", and the text is the server's: only one of the list counts)
+  if (meta) {
     const list = await meta.loaderVersions(m.loader, mcVersion).catch(() => []);
-    const rec = list.find((v) => v.recommended) || list[list.length - 1];
-    base.loaderVersion = rec ? rec.version : '';
+    if (!list.some((v) => v.version === base.loaderVersion)) {
+      // newest first
+      const pick = list.find((v) => v.recommended) || list.find((v) => v.type === 'release') || list[0];
+      base.loaderVersion = pick ? pick.version : '';
+    }
   }
   const all = m.mods.filter((x) => !SKIP.has(x.id) && !x.serverOnly);
   const wanted = all.slice(0, MAX_MODS);
   if (wanted.length < all.length) base.capped = MAX_MODS;
   const found = await pool(wanted, 6, (x) => findMod(x, { mc: mcVersion, loader: m.loader }, { modrinth, curseforge }));
-  base.mods = wanted.map((x, i) => ({ id: x.id, version: x.version, found: found[i] }));
+  base.mods = wanted.map((x, i) => {
+    const f = found[i];
+    return f && f.unreachable ? { id: x.id, version: x.version, found: null, unreachable: true } : { id: x.id, version: x.version, found: f };
+  });
   return base;
 }
 

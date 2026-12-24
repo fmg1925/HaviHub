@@ -38,7 +38,7 @@ export default function Home() {
             <div className="home-stats">
               <span>
                 <Icon name="cube" size={18} />{" "}
-                {t("{n} perfiles", { n: app.instances.length })}
+                {app.instances.length === 1 ? t("1 perfil") : t("{n} perfiles", { n: app.instances.length })}
               </span>
               <span>
                 <Icon name="timer" size={18} />{" "}

@@ -21,6 +21,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const gamefs = require('./util/gamefs');
+const { writeJson, writeFileAtomic, isMissing } = require('./util/fsx');
+const { UserError } = require('../shared/usertext');
 const store = require('./contentStore');
 
 const ROOTS = ['mods', 'resourcepacks', 'shaderpacks', 'config', 'defaultconfigs', 'kubejs', 'scripts', 'global_packs'];
@@ -141,9 +143,12 @@ class History {
   // ------------------------------------------------------------ keeping a file
   // the file in objects/, once: the store's own copy linked, or a copy made
   // from the opened file (never through a link), checked by its SHA-1
-  async keep(gameDir, abs, sha1) {
+  async keep(gameDir, abs, sha1, size) {
     const obj = this.objectPath(sha1);
-    if (await fsp.lstat(obj).catch(() => null)) return true;
+    const had = await fsp.lstat(obj).catch(() => null);
+    // (one cut short when the computer was turned off is made again)
+    if (had && (size === undefined || had.size === size)) return true;
+    if (had) await fsp.rm(obj, { force: true });
     await fsp.mkdir(path.dirname(obj), { recursive: true });
     const fromStore = await store.verifiedCopy(sha1).catch(() => null);
     if (fromStore) {
@@ -208,37 +213,39 @@ class History {
 
   // A new point (none when nothing changed since the last one, unless
   // `force`): the point, or the last one when nothing changed
-  snapshot(id, { reason = 'manual', label = '', force = false } = {}) {
-    return this.serial(async () => {
-      const inst = await this.locate(id);
-      const files = await this.current(inst.gameDir);
-      const game = await readGame(inst.root);
-      const list = await this.points(id);
-      const last = list[list.length - 1];
-      if (last && !force && same(last.files, files) && sameGame(last.game, game)) return { point: last, created: false };
-      const kept = {};
-      for (const [rel, [sha1, size]] of Object.entries(files)) {
-        if (await this.keep(inst.gameDir, path.join(inst.gameDir, ...rel.split('/')), sha1).catch(() => false)) kept[rel] = [sha1, size];
-      }
-      const p = { version: 1, id: newId(), at: Date.now(), reason: REASONS.includes(reason) ? reason : 'manual', label: String(label || '').slice(0, 80), files: kept };
-      if (game) p.game = game;
-      const dir = this.profileDir(id);
-      await fsp.mkdir(dir, { recursive: true });
-      const file = path.join(dir, `${p.id}.json`);
-      await fsp.writeFile(`${file}.tmp`, JSON.stringify(p));
-      await fsp.rename(`${file}.tmp`, file);
-      await this.trim(id).catch(() => {});
-      return { point: p, created: true };
-    });
+  snapshot(id, opts) {
+    return this.serial(() => this.snapshotNow(id, opts));
   }
 
-  // the oldest automatic points beyond KEEP_POINTS go (the named ones stay)
-  async trim(id) {
+  // the same, for who has the turn already (serial)
+  async snapshotNow(id, { reason = 'manual', label = '', force = false } = {}) {
+    const inst = await this.locate(id);
+    const files = await this.current(inst.gameDir);
+    const game = await readGame(inst.root);
     const list = await this.points(id);
+    const last = list[list.length - 1];
+    if (last && !force && same(last.files, files) && sameGame(last.game, game)) return { point: last, created: false };
+    const kept = {};
+    for (const [rel, [sha1, size]] of Object.entries(files)) {
+      if (await this.keep(inst.gameDir, path.join(inst.gameDir, ...rel.split('/')), sha1, size).catch(() => false)) kept[rel] = [sha1, size];
+    }
+    // (always after the last one, also when the clock went back)
+    const at = Math.max(Date.now(), last ? last.at + 1 : 0);
+    const p = { version: 1, id: newId(new Date(at)), at, reason: REASONS.includes(reason) ? reason : 'manual', label: String(label || '').slice(0, 80), files: kept };
+    if (game) p.game = game;
+    await writeFileAtomic(path.join(this.profileDir(id), `${p.id}.json`), JSON.stringify(p), { durable: true });
+    await this.trim(id, p.id).catch(() => {});
+    return { point: p, created: true };
+  }
+
+  // the oldest automatic points beyond KEEP_POINTS go; the named ones stay,
+  // and don't count (keep: the one just made, never)
+  async trim(id, keep) {
+    const list = (await this.points(id)).filter((p) => !p.label);
     let extra = list.length - KEEP_POINTS;
     for (const p of list) {
       if (extra <= 0) break;
-      if (p.label) continue;
+      if (p.id === keep) continue;
       await fsp.rm(path.join(this.profileDir(id), `${p.id}.json`), { force: true });
       extra--;
     }
@@ -255,9 +262,7 @@ class History {
       const p = await this.point(id, pointId);
       if (!p) return false;
       p.label = String(label || '').slice(0, 80);
-      const file = path.join(this.profileDir(id), `${p.id}.json`);
-      await fsp.writeFile(`${file}.tmp`, JSON.stringify(p));
-      await fsp.rename(`${file}.tmp`, file);
+      await writeFileAtomic(path.join(this.profileDir(id), `${p.id}.json`), JSON.stringify(p), { durable: true });
       return true;
     });
   }
@@ -283,25 +288,34 @@ class History {
   }
 
   // The profile goes back to a point. What it is now is kept first (a point
-  // "Antes de volver"), so going back can be undone too. { restored, missing }
+  // "Antes de volver"), so going back can be undone too. { restored, missing, kept }
   async restore(id, pointId) {
-    if (this.isRunning(id)) {
-      const { UserError } = require('../shared/usertext');
-      throw new UserError('Cierra el juego antes de volver a un punto.');
-    }
-    const target = await this.point(id, pointId);
-    if (!target) throw new Error('no such point');
-    await this.snapshot(id, { reason: 'restore', force: false });
+    const closed = () => {
+      if (this.isRunning(id)) throw new UserError('Cierra el juego antes de volver a un punto.');
+    };
+    closed();
+    // (kept and changed in one turn: nothing else comes in between)
     return this.serial(async () => {
+      const target = await this.point(id, pointId);
+      if (!target) throw new Error('no such point');
+      const { point: before } = await this.snapshotNow(id, { reason: 'restore', force: false });
+      closed();
       const inst = await this.locate(id);
       const game = inst.gameDir;
       const now = await this.walk(game);
       const nowMap = new Map(now.map((f) => [f.rel, f]));
       let restored = 0;
       const missing = [];
-      // what isn't in the point goes (it is in the point just made)
+      // what the point just made really has of a file, as it is now: only that
+      // may go or be replaced (one that couldn't be kept stays as it is)
+      const kept = [];
+      const safe = async (f) => Boolean(before.files[f.rel]) && (await this.hashOf(game, f).catch(() => null)) === before.files[f.rel][0];
       for (const f of now) {
         if (target.files[f.rel]) continue;
+        if (!(await safe(f))) {
+          kept.push(f.rel);
+          continue;
+        }
         await fsp.rm(f.abs, { force: true }).catch(() => {});
         restored++;
       }
@@ -309,6 +323,12 @@ class History {
         if (!SHA1.test(sha1) || rel.split('/').some((x) => x === '..' || x === '' || x === '.')) continue;
         const cur = nowMap.get(rel);
         if (cur && (await this.hashOf(game, cur).catch(() => null)) === sha1) continue;
+        // (one that is there and wasn't seen, in a folder that can't be listed, say)
+        const unseen = !cur && (await fsp.lstat(path.join(game, ...rel.split('/'))).then((st) => st.isFile(), (e) => !isMissing(e)));
+        if (unseen || (cur && !(await safe(cur)))) {
+          kept.push(rel);
+          continue;
+        }
         const ok = await this.put(game, rel, sha1).catch(() => false);
         if (ok) restored++;
         else missing.push(rel);
@@ -317,7 +337,7 @@ class History {
       if (target.game && !sameGame(target.game, await readGame(inst.root))) {
         if (await writeGame(inst.root, target.game).catch(() => false)) restored++;
       }
-      return { restored, missing };
+      return { restored, missing, kept };
     });
   }
 
@@ -338,14 +358,15 @@ class History {
     const tmp = path.join(dir, `.${path.basename(dest)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
     // a content file the store has: the store's copy (as installing it does);
     // anything else: a copy of its own, which the game may change
-    const shared = CONTENT.has(rel.split('/')[0]) && st.nlink > 1 && (await store.verifiedCopy(sha1).catch(() => null));
+    const shared = CONTENT.has(rel.split('/')[0]) && st.nlink > 1 && !store.tooLong(dest) && (await store.verifiedCopy(sha1).catch(() => null));
     try {
       if (shared) await fsp.link(shared, tmp);
       else {
         await fsp.copyFile(obj, tmp, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
         await fsp.chmod(tmp, 0o644).catch(() => {});
       }
-      await fsp.rename(tmp, dest);
+      await gamefs.renameOver(tmp, dest);
+      await fsp.rm(tmp, { force: true }); // (two names of one file: the rename does nothing)
       return true;
     } catch {
       await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -354,19 +375,31 @@ class History {
   }
 
   // ------------------------------------------------------------ cleaning up
-  // The objects no point has any more (every profile's points)
+  // The objects no point has any more (every profile's points). If anything
+  // can't be read, nothing goes: some point may have it.
   async gc() {
+    const names = (dir) => fsp.readdir(dir).catch((e) => (isMissing(e) ? [] : Promise.reject(e)));
     return this.serial(async () => {
       const used = new Set();
       const profiles = path.join(this.base(), 'profiles');
-      for (const id of await fsp.readdir(profiles).catch(() => [])) {
-        for (const p of await this.points(id).catch(() => [])) for (const [sha1] of Object.values(p.files)) used.add(sha1);
+      for (const id of await names(profiles)) {
+        for (const f of await names(path.join(profiles, id))) {
+          if (!f.endsWith('.json') || !ID.test(f.slice(0, -5))) continue;
+          const text = await fsp.readFile(path.join(profiles, id, f), 'utf8').catch((e) => (isMissing(e) ? '' : Promise.reject(e)));
+          let p = null;
+          try {
+            p = JSON.parse(text);
+          } catch {
+            /* a broken one can't be gone back to: it keeps nothing */
+          }
+          if (p && p.files && typeof p.files === 'object') for (const e of Object.values(p.files)) if (Array.isArray(e)) used.add(e[0]);
+        }
       }
       let removed = 0;
       let freed = 0;
       const objects = path.join(this.base(), 'objects');
-      for (const d of await fsp.readdir(objects).catch(() => [])) {
-        for (const f of await fsp.readdir(path.join(objects, d)).catch(() => [])) {
+      for (const d of await names(objects)) {
+        for (const f of await names(path.join(objects, d))) {
           if (used.has(f)) continue;
           const p = path.join(objects, d, f);
           const st = await fsp.lstat(p).catch(() => null);
@@ -387,8 +420,9 @@ class History {
 
   // all of a profile's history (a deleted profile, or the person asks)
   async clear(id) {
-    await fsp.rm(this.profileDir(id), { recursive: true, force: true });
-    return this.gc();
+    await this.serial(() => fsp.rm(this.profileDir(id), { recursive: true, force: true }));
+    // (the history is gone already: what is left over goes the next time)
+    return this.gc().catch((e) => console.error('history', e.message));
   }
 
   // the disk the history uses (its own copies; links to the store count none)
@@ -440,8 +474,7 @@ async function writeGame(root, game) {
   const others = (Array.isArray(pack.components) ? pack.components : []).filter((c) => c && !GAME_UID.test(String(c.uid || '')) && !c.dependencyOnly);
   pack.components = [...comps.map((c) => ({ uid: c.uid, version: c.version, ...(c.uid === 'net.minecraft' ? { important: true } : {}) })), ...others];
   pack.formatVersion = 1;
-  await fsp.writeFile(`${file}.tmp`, JSON.stringify(pack, null, 4));
-  await fsp.rename(`${file}.tmp`, file);
+  await writeJson(file, pack, 4, { durable: true });
   return true;
 }
 

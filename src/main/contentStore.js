@@ -22,6 +22,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const gamefs = require('./util/gamefs');
 const crypto = require('node:crypto');
 const http = require('./util/http.js');
 
@@ -61,6 +62,11 @@ function hashFile(file, algo = 'sha1') {
   });
 }
 
+// Windows: a file whose path is this long is always a copy of the profile's own,
+// never one that other profiles share (the system's limit is 259; 240 leaves
+// room for the names files have while they are being put in place)
+const tooLong = (p, platform = process.platform) => platform === 'win32' && path.resolve(p).length > 240;
+
 const statOrNull = (p) => fsp.stat(p).catch(() => null);
 
 // The store's copy of id, only if it still is what its name says (it is
@@ -78,11 +84,11 @@ async function trusted(id) {
 
 // a copy of its own (copy-on-write where the file system can: btrfs, XFS, APFS, ReFS)
 async function copyOver(from, dest, id) {
-  const tmp = `${dest}.hh-copy-${process.pid}-${Date.now()}`;
+  const tmp = `${dest}.${crypto.randomBytes(6).toString('hex')}.part`;
   try {
     await fsp.copyFile(from, tmp, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
     if ((await hashFile(tmp)) !== id) throw new Error('changed');
-    await fsp.rename(tmp, dest);
+    await http.putInPlace(tmp, dest);
     return true;
   } catch {
     await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -93,9 +99,10 @@ async function copyOver(from, dest, id) {
 // dest becomes a hard link to `from` (replaced in one step: a profile never
 // sees half a file). false when this disk or file system has no hard links.
 async function linkOver(from, dest) {
+  if (tooLong(dest)) return false;
   const key = `${path.parse(from).root}|${path.dirname(dest)}`;
   if (unlinkable.has(key)) return false;
-  const tmp = `${dest}.hh-link-${process.pid}-${Date.now()}`;
+  const tmp = `${dest}.${crypto.randomBytes(6).toString('hex')}.part`;
   try {
     await fsp.link(from, tmp);
   } catch (e) {
@@ -103,7 +110,7 @@ async function linkOver(from, dest) {
     return false;
   }
   try {
-    await fsp.rename(tmp, dest);
+    await http.putInPlace(tmp, dest);
     return true;
   } catch {
     await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -114,7 +121,7 @@ async function linkOver(from, dest) {
 // Put a profile's file in the store (or link it to the copy already there).
 // Returns how many bytes this saved (0 when it is the first copy).
 async function adopt(file, sha1) {
-  if (!enabled() || settings.busy(file)) return 0;
+  if (!enabled() || settings.busy(file) || tooLong(file)) return 0;
   const st = await fsp.lstat(file).catch(() => null);
   if (!st || !st.isFile() || !st.size) return 0;
   // the profile's file, as it is now (a SHA-1 given is checked, not taken)
@@ -150,7 +157,6 @@ async function download(url, dest, opts = {}) {
     const st = await trusted(id);
     if (st) {
       await fsp.mkdir(path.dirname(dest), { recursive: true });
-      await fsp.rm(dest, { force: true }).catch(() => {});
       // (a running game's profile: a copy, see above)
       if (!busy && (await linkOver(from, dest))) {
         if (opts.onProgress) opts.onProgress(st.size, st.size);
@@ -244,6 +250,7 @@ async function dedupe(gameDirs, onProgress) {
   const files = [];
   for (const g of gameDirs) {
     for (const sub of SHARED_DIRS) {
+      if (!(await gamefs.ownDir(g, path.join(g, sub)).catch(() => null))) continue;
       let list = [];
       try {
         list = await fsp.readdir(path.join(g, sub), { withFileTypes: true });
@@ -279,4 +286,4 @@ async function verifiedCopy(sha1) {
   return (await trusted(id)) ? storePath(id) : null;
 }
 
-module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, verifiedCopy, SHARED_DIRS, _unlinkable: unlinkable };
+module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, verifiedCopy, tooLong, SHARED_DIRS, _unlinkable: unlinkable };

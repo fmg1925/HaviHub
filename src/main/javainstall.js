@@ -10,6 +10,7 @@ const http = require('./util/http');
 const { extractPrefix } = require('./util/zip');
 const { extractTarGz } = require('./util/tar');
 const { exists, listDir } = require('./util/fsx');
+const { IniFile, qtBool } = require('./util/ini');
 const { UserError, tr } = require('../shared/usertext');
 const { findJavas, majorOf, majorAt } = require('./java');
 
@@ -69,6 +70,20 @@ async function findHome(dir, depth = 3) {
   return null;
 }
 
+// A 32-bit Java: the game has room for about 1.5 GB in it. One that doesn't
+// say (no "release" file) is told by its folder, or taken as good.
+const is32 = (j) => /^(x86|i[3-6]86|ia32|arm)$/i.test(j.arch) || (!j.arch && /[\\/]Program Files \(x86\)[\\/]/i.test(j.path));
+
+// Into the profile's settings as they are now: cfg was read before a download
+// of minutes, and what was changed meanwhile stays
+async function setOn(cfg, values) {
+  const put = (c) => {
+    for (const [k, v] of Object.entries(values)) c.set(k, v);
+  };
+  put(cfg);
+  await IniFile.edit(cfg.file, put);
+}
+
 class JavaInstaller {
   constructor({ dir, tasks, prismJavaDir }) {
     this.dir = dir;
@@ -91,11 +106,12 @@ class JavaInstaller {
     return java;
   }
 
-  async lookup(major) {
+  // (any: a 32-bit one too)
+  async lookup(major, { any = false } = {}) {
     const own = await findHome(this.homeFor(major)).catch(() => null);
     if (own) return javaBin(own);
     const all = await findJavas(await this.prismJavaDir()).catch(() => []);
-    const hit = all.find((j) => j.major === major);
+    const hit = all.find((j) => j.major === major && (any || !is32(j)));
     return hit ? hit.path : null;
   }
 
@@ -109,7 +125,8 @@ class JavaInstaller {
         const url = `${API}/assets/latest/${major}/hotspot?architecture=${arch}&image_type=${image}&os=${os}&vendor=eclipse`;
         const list = await http.getJson(url, { timeout: 20000, retries: 1 }).catch(() => []);
         const pkg = Array.isArray(list) && list[0] && list[0].binary && list[0].binary.package;
-        if (pkg && pkg.link && /\.(zip|tar\.gz)$/i.test(pkg.name || pkg.link)) return { name: pkg.name || path.basename(pkg.link), url: pkg.link, sha256: pkg.checksum || '', size: pkg.size || 0, version: (list[0].version && list[0].version.semver) || String(major) };
+        // (one without its checksum is not downloaded: there would be nothing to check it against)
+        if (pkg && /^https:\/\//i.test(pkg.link) && /^[0-9a-f]{64}$/i.test(pkg.checksum) && /\.(zip|tar\.gz)$/i.test(pkg.name || pkg.link)) return { name: path.basename(pkg.name || pkg.link), url: pkg.link, sha256: pkg.checksum, size: pkg.size || 0, version: (list[0].version && list[0].version.semver) || String(major) };
       }
     }
     return null;
@@ -123,9 +140,10 @@ class JavaInstaller {
         task.progress(0, tr('Buscando la versión oficial…'));
         const asset = await this.latestAsset(major);
         if (!asset) throw new UserError('Adoptium no tiene Java {major} para este sistema.', { major });
-        const archive = path.join(this.dir, 'downloads', asset.name);
+        // (a name of its own: what the answer calls it only says which kind it is)
+        const archive = path.join(this.dir, 'downloads', `temurin-${major}${/\.tar\.gz$/i.test(asset.name) ? '.tar.gz' : '.zip'}`);
         await http.download(asset.url, archive, {
-          hash: asset.sha256 || undefined,
+          hash: asset.sha256,
           hashAlgo: 'sha256',
           onProgress: (got, total) => task.progress(total ? (got / total) * 0.9 : 0, total ? `${Math.round(got / 1048576)} / ${Math.round(total / 1048576)} MB` : ''),
         });
@@ -182,15 +200,14 @@ class JavaInstaller {
     // the one to install: what Minecraft needs, when the engine accepts it
     const major = !allowed.length || allowed.includes(needed) ? needed : Math.max(...allowed);
     let replaced = null;
-    if (cfg.get('OverrideJavaLocation', false) === true || String(cfg.get('OverrideJavaLocation', '')) === 'true') {
+    if (qtBool(cfg.get('OverrideJavaLocation', ''))) {
       const chosen = cfg.get('JavaPath', '');
       if (chosen && (await exists(chosen))) {
         const have = await majorAt(chosen);
         if (!(await this.managed(chosen))) {
           if (!have || (have >= needed && fits(have))) return null;
           if (have >= needed) {
-            cfg.set('IgnoreJavaCompatibility', true);
-            await cfg.save();
+            await setOn(cfg, { IgnoreJavaCompatibility: true });
             return { kept: { java: chosen, major: have, accepted: allowed } };
           }
           replaced = { java: chosen, major: have };
@@ -198,13 +215,17 @@ class JavaInstaller {
       }
     }
     let java = await this.installed(major);
-    if (!java) java = await this.install(major);
+    if (!java) {
+      java = await this.install(major).catch(async (e) => {
+        // (without internet, say: a 32-bit one here is better than no game)
+        const here = e && e.code === 'CANCELLED' ? null : await this.lookup(major, { any: true });
+        if (!here) throw e;
+        return here;
+      });
+    }
     const current = cfg.get('JavaPath', '');
     if (current !== java) {
-      cfg.set('OverrideJavaLocation', true);
-      cfg.set('JavaPath', java);
-      cfg.set('AutomaticJava', false);
-      await cfg.save();
+      await setOn(cfg, { OverrideJavaLocation: true, JavaPath: java, AutomaticJava: false });
     }
     return { major, java, replaced };
   }

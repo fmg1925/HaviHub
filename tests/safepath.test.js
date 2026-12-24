@@ -79,7 +79,7 @@ test('links inside mods/ that point outside are refused', { skip: process.platfo
   await assert.rejects(resolveRelInside(path.dirname(mods), 'mods/evil/x.jar'), /Ruta inválida/);
 });
 
-test('.pw.toml with a traversal filename is ignored and cannot delete anything', async () => {
+test('.pw.toml with a traversal filename is ignored and cannot delete anything', async (t) => {
   const game = path.join(tmp, 'toml');
   const mods = path.join(game, 'mods');
   const index = path.join(mods, '.index');
@@ -97,6 +97,8 @@ test('.pw.toml with a traversal filename is ignored and cannot delete anything',
   await assert.rejects(writeMetadata(index, { filename: '../../../../victim', name: 'x', provider: 'modrinth', projectId: 'x', fileId: 'y' }), /Ruta inválida/);
 
   const content = new Content({ locate: async () => game }, path.join(tmp, 'cache'));
+  // (a cache about to be saved would be written into the folder deleted at the end)
+  t.after(() => clearTimeout(content.saveTimer));
   content.folderFor = async () => mods;
   for (const bad of ['../../../../victim', '..\\..\\..\\..\\victim']) {
     await assert.rejects(content.remove('x', 'mods', bad), /Ruta inválida/);
@@ -163,6 +165,12 @@ test('tomlFileName reads both string styles', () => {
   assert.equal(tomlFileName('filename = "a.jar"'), 'a.jar');
   assert.equal(tomlFileName("name='x'\nfilename = '..\\\\x'"), '..\\\\x');
   assert.equal(tomlFileName('name = "x"'), null);
+  // as any TOML reader does: a comment after it, the key in quotes
+  assert.equal(tomlFileName('filename = "../x" # comment'), '../x');
+  assert.equal(tomlFileName('"filename" = "../x"'), '../x');
+  assert.equal(tomlFileName('\ufefffilename = "a.jar"\r\n[update]\r\nfilename = "../b"\r\n'), 'a.jar');
+  assert.equal(tomlFileName('filename = ["a.jar"]'), null);
+  assert.equal(tomlFileName('filename = '), null);
 });
 
 // A folder still to be created, reached through a link (or, on Windows, a
@@ -182,4 +190,11 @@ test('a new folder behind a link: what goes inside it is accepted', async () => 
   fs.symlinkSync(path.join(base, 'outside'), path.join(base, 'real', 'pack', 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
   await assert.rejects(assertInside(path.join(base, 'link', 'pack'), path.join(base, 'link', 'pack', 'escape', 'a.txt')), { code: 'EUNSAFEPATH' });
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+test("a whole disk, the person's folder or one that holds it is too much to show files from", () => {
+  const { tooWide } = require('../src/main/urls');
+  const home = path.join(path.parse(process.cwd()).root, 'home', 'ana');
+  for (const d of [path.parse(home).root, path.dirname(home), home, path.join(home, 'x', '..')]) assert.equal(tooWide(d, home), true, d);
+  for (const d of [path.join(home, 'juegos'), path.join(path.dirname(home), 'ana2'), path.join(path.parse(home).root, 'datos', 'instances')]) assert.equal(tooWide(d, home), false, d);
 });

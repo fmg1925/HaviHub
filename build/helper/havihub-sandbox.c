@@ -70,7 +70,9 @@
 #include <stdlib.h>
 
 #define MAX_PATHS 64
-#define MAX_OFF 256
+// profiles in each list of the policy: all of them have to fit (with a policy
+// too big to be read, the game isn't started)
+#define MAX_OFF 4096
 
 typedef struct {
   wchar_t *path;
@@ -326,8 +328,13 @@ static void listOnly(const wchar_t *dir, PSID sid) {
   PACL dacl = NULL;
   PSECURITY_DESCRIPTOR sd = NULL;
   if (GetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd) != ERROR_SUCCESS) return;
+  // (no list at all lets everyone in: one with only this entry would close the folder)
+  if (!dacl) {
+    LocalFree(sd);
+    return;
+  }
   BOOL has = FALSE;
-  for (DWORD i = 0; dacl && i < dacl->AceCount && !has; i++) {
+  for (DWORD i = 0; i < dacl->AceCount && !has; i++) {
     ACE_HEADER *ace;
     if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE || (ace->AceFlags & INHERIT_ONLY_ACE)) continue;
     ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
@@ -1060,7 +1067,10 @@ static BOOL uriToPath(const wchar_t *uri, wchar_t *out, size_t cap) {
       bytes[n++] = (char)(hexv(p[1]) * 16 + hexv(p[2]));
       p += 2;
     } else {
-      n += WideCharToMultiByte(CP_UTF8, 0, p, 1, bytes + n, (int)(sizeof(bytes) - n - 1), NULL, NULL);
+      // (an emoji is two units, and one character only with both)
+      int units = (p[0] >= 0xD800 && p[0] <= 0xDBFF && p[1] >= 0xDC00 && p[1] <= 0xDFFF) ? 2 : 1;
+      n += WideCharToMultiByte(CP_UTF8, 0, p, units, bytes + n, (int)(sizeof(bytes) - n - 1), NULL, NULL);
+      p += units - 1;
     }
   }
   bytes[n] = 0;
@@ -1711,6 +1721,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     say(L"Havi Hub sandbox: could not start %ls (%lu).", argv[first], GetLastError());
     return 130;
   }
+  // The game has its folder by now: this program moves to Windows' own, and
+  // what it opens later (openForGame) starts there
+  wchar_t sys[MAX_PATH];
+  UINT sysLen = GetSystemDirectoryW(sys, MAX_PATH);
+  if (sysLen && sysLen < MAX_PATH) SetCurrentDirectoryW(sys);
   if (job) AssignProcessToJobObject(job, pi.hProcess);
   if (isolate) say(L"Havi Hub: the game runs in a sandbox (AppContainer).");
   if (proxyPort) {

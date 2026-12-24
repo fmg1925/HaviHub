@@ -97,25 +97,27 @@ for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {} }) {
+async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, env = {}, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {} }) {
   const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, netProfile, limits, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
-  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies });
+  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies, profiles: [path.join(dataDir, 'instances')] });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
   const args = [...parts.slice(1), java, ...jvm, '-cp', classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })];
   const child = spawn(parts[0], args, {
     cwd: profile.mc,
-    env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java },
+    env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java, ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let out = '';
   let err = '';
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (err += d));
-  // the engine hands the game its settings through standard input
+  // the engine hands the game its settings through standard input (a start
+  // that is refused ends without reading them)
+  child.stdin.on('error', () => {});
   child.stdin.end(stdin);
   const code = await new Promise((r) => child.on('exit', r));
   const res = {};
@@ -360,6 +362,28 @@ try {
   const s2 = await run({ network: true, downloadsOn: true, also: { sharedOwn: path.join(mc, 'mods', 'own.jar') } });
   expect(s2.res.sharedOwn === 'read,written', `a file of its own only can still be changed by the game (${s2.res.sharedOwn})`);
 
+  // the same file under another name of the game folder: in a subfolder, with
+  // a hidden name, in a mods folder that a mod renamed at an earlier start (or
+  // closed to reading). The game may change its own copy, never the others'.
+  const shareAs = (rel) => {
+    const f = path.join(mc, rel);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.linkSync(storeCopy, f);
+    return f;
+  };
+  const elsewhereInGame = { sharedSub: shareAs('mods/1.20.1/sub.jar'), sharedDot: shareAs('mods/.hidden.jar'), sharedRenamed: shareAs('cache of mods/top one.jar'), sharedRoot: shareAs('top.jar'), sharedCase: shareAs('Mods/top.jar') };
+  if (!win) {
+    const closed = path.dirname(shareAs('closed/in/a.jar'));
+    fs.chmodSync(closed, 0o000);
+    elsewhereInGame.sharedClosed = path.join(closed, 'a.jar');
+  }
+  const s3 = await run({ network: true, downloadsOn: true, also: { sharedJar, ...elsewhereInGame } });
+  if (s3.code !== 7) console.log('--- stdout\n' + s3.out + '\n--- stderr\n' + s3.err);
+  for (const k of Object.keys(elsewhereInGame)) expect(/^read,/.test(s3.res[k]) && (win || s3.res[k] === 'read,written'), `${k}: ${path.relative(mc, elsewhereInGame[k])} can be read by the game (${s3.res[k]})`);
+  expect(s3.res.sharedJar === 'read,denied', `and the shared mod still not changed (${s3.res.sharedJar})`);
+  expect(fs.readFileSync(theirJar, 'utf8') === 'THE REAL MOD' && fs.readFileSync(storeCopy, 'utf8') === 'THE REAL MOD', 'none of it reaches the other profile nor the store');
+  if (!win) expect(fs.statSync(sharedJar).ino === fs.statSync(storeCopy).ino, 'and the mod itself is still the shared file (no second copy on the disk)');
+
   // a profile given everything it can be given (Opciones del perfil → Al
   // iniciar) still starts, and still can't reach what is not a permission
   const all = require('../src/main/modperms.js').permsFor();
@@ -380,6 +404,26 @@ try {
     expect(/^0+$/.test(a.res['status-capeff'] || ''), `and no capabilities (${a.res['status-capeff']})`);
     expect(a.res['env-token'] === 'none', `the environment's keys for other services don't reach it (${a.res['env-token']})`);
     expect(a.res.web === 'connected', `with the whole network, a web port can be reached (${a.res.web})`);
+
+    // the folders and the name of the profile, as the engine says them: only
+    // those of a profile
+    const left = { off: ['Otro perfil'] };
+    for (const [what, env] of [
+      ['another folder as the game folder', { INST_MC_DIR: work }],
+      ['a relative one', { INST_MC_DIR: '../../..' }],
+      ['a folder that is not a profile', { INST_DIR: secrets, INST_MC_DIR: path.join(secrets, 'minecraft'), INST_ID: 'secret' }],
+      ["another profile's name", { INST_ID: 'Otro perfil' }],
+      ['a name that is a path', { INST_ID: '../instances/Mi perfil' }],
+    ]) {
+      const r = await run({ network: true, downloadsOn: true, env, ...left });
+      expect(r.code !== 7 && !r.res.ssh && /not those of a profile/.test(r.err), `${what}: not started (${r.code})`);
+    }
+    // a library or a program of the profile's own is not looked for in its folders
+    const p0 = await run({ network: true, downloadsOn: true, env: { PATH: `${mc}:${process.env.PATH}` } });
+    expect(p0.code === 7, `with another PATH the game starts all the same (${p0.code})`);
+    // nor do its variables say where the programs outside look for their settings
+    const e0 = await run({ network: true, downloadsOn: true, env: { XDG_CONFIG_HOME: mc, XDG_DATA_DIRS: mc, PERL5OPT: '-Mno_such_module', XDG_RUNTIME_DIR: mc, HOME: mc } });
+    expect(e0.code === 7, `with other folders for programs' settings the game starts all the same (${e0.code})`);
 
     // a Java agent in the game's arguments: not started
     const j = await run({ network: true, downloadsOn: true, jvm: [`-javaagent:${path.join(work, 'agent.jar')}`] });

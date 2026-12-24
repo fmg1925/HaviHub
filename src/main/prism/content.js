@@ -7,14 +7,19 @@ const crypto = require('node:crypto');
 const TOML = require('smol-toml');
 const deps = require('./deps');
 const folders = require('./folders');
-const { listDir, statSafe, exists, isChildName, parseLenientJson, readJson, writeJson } = require('../util/fsx');
+const { listDir, readFolder, statSafe, exists, isChildName, parseLenientJson, readJson, writeJson, writeFileAtomic } = require('../util/fsx');
 const zip = require('../util/zip');
 // the game folder is the game's: Havi Hub's own files there are read and
 // written without following links (see util/gamefs.js)
 const gamefs = require('../util/gamefs');
+const { readList, editList, putAside } = require('../util/gamejson');
+const { toTrash } = require('../util/trash');
+const { hashFile } = require('../util/hash');
+const { putInPlace } = require('../util/http');
 const { fileUrl } = require('../urls');
 const { gameDirOf } = require('./instances');
 const { IniFile } = require('../util/ini');
+const { globalDataPacks } = require('./launchsettings');
 const { isPlainFileName, resolveInside, UnsafePathError } = require('../util/safepath');
 const { UserError } = require('../../shared/usertext');
 
@@ -63,19 +68,25 @@ async function readMetadata(indexDir) {
 }
 
 const LOCKS_FILE = 'havihub-locked.json';
-async function readLocks(indexDir) {
-  try {
-    const list = JSON.parse((await gamefs.readText(indexDir, path.join(indexDir, LOCKS_FILE), { max: 1024 * 1024 })) || '[]');
-    return new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').map((x) => x.toLowerCase()));
-  } catch {
-    return new Set();
-  }
-}
-async function writeLocks(indexDir, set) {
+const cleanLocks = (list) => new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').map((x) => x.toLowerCase()));
+// strict: before updating many files at once. A list that can't be understood
+// is an error once (it stays next to it as .damaged), never "nothing is locked"
+async function readLocks(indexDir, { strict = false } = {}) {
   const file = path.join(indexDir, LOCKS_FILE);
-  if (!set.size) return fsp.rm(file, { force: true });
+  const { value, damaged } = await readList(indexDir, file).catch((e) => {
+    if (strict) throw e;
+    return {};
+  });
+  if (damaged && strict) {
+    await putAside(file);
+    throw new UserError('No se pudo leer la lista de lo que tienes fijado en su versión, y no se actualizó nada. Vuelve a fijarlo y prueba otra vez.');
+  }
+  return cleanLocks(value);
+}
+// change(set): false, nothing to write
+async function editLocks(indexDir, change) {
   await fsp.mkdir(indexDir, { recursive: true });
-  await gamefs.writeFile(indexDir, file, JSON.stringify([...set].sort(), null, 2));
+  await editList(indexDir, path.join(indexDir, LOCKS_FILE), cleanLocks, change, (set) => (set.size ? JSON.stringify([...set].sort(), null, 2) : null));
 }
 
 function tomlBasic(s) {
@@ -204,7 +215,7 @@ async function readModInfo(file) {
       // ("a server doesn't need to have it"; NeoForge and older Forge).
       let clientOnly = false;
       if (t) clientOnly = t.clientSideOnly === true || (m && String(m.displayTest || '').toUpperCase() === 'IGNORE_SERVER_VERSION');
-      else clientOnly = /^\s*clientSideOnly\s*=\s*true\b/m.test(modsToml.toString('utf8')) || /^\s*displayTest\s*=\s*["']IGNORE_SERVER_VERSION["']/im.test(modsToml.toString('utf8'));
+      else clientOnly = /^[ \t]*clientSideOnly[ \t]*=[ \t]*true\b/m.test(modsToml.toString('utf8')) || /^[ \t]*displayTest[ \t]*=[ \t]*["']IGNORE_SERVER_VERSION["']/im.test(modsToml.toString('utf8'));
       if (clientOnly) info.env = 'client';
       if (m) {
         info.modId = m.modId || '';
@@ -215,7 +226,7 @@ async function readModInfo(file) {
         info.iconPath = (m.logoFile || t.logoFile || '').replace(/^\//, '') || null;
       } else {
         const g = (k) => {
-          const r = new RegExp(`^\\s*${k}\\s*=\\s*["']([^"']*)["']`, 'm').exec(modsToml.toString('utf8'));
+          const r = new RegExp(`^[ \\t]*${k}[ \\t]*=[ \\t]*["']([^"'\\n]*)["']`, 'm').exec(modsToml.toString('utf8'));
           return r ? r[1] : '';
         };
         info.modId = g('modId');
@@ -269,12 +280,13 @@ async function readModInfo(file) {
 async function readFolderPackInfo(dir) {
   const info = { name: '', description: '', iconPath: null };
   try {
-    const j = parseLenientJson(await fsp.readFile(path.join(dir, 'pack.mcmeta'), 'utf8'));
+    // (plain files only: a pipe, say, would hold whoever opens it)
+    const j = parseLenientJson(await gamefs.readText(dir, path.join(dir, 'pack.mcmeta'), { max: 1024 * 1024 }));
     info.description = textFromComponent(j.pack && j.pack.description);
   } catch {
     /* none */
   }
-  if (await exists(path.join(dir, 'pack.png'))) info.iconFile = path.join(dir, 'pack.png');
+  if (await gamefs.stat(dir, path.join(dir, 'pack.png'))) info.iconFile = path.join(dir, 'pack.png');
   return info;
 }
 
@@ -322,9 +334,21 @@ class Content {
       if (world && !isChildName(world)) throw new UserError('Ese mundo no existe');
       if (world) return path.join(game, 'saves', world, 'datapacks');
       const cfg = await IniFile.load(path.join(root, 'instance.cfg'));
-      return path.join(game, cfg.get('GlobalDataPacksPath', '') || 'datapacks');
+      return path.join(game, globalDataPacks(cfg));
     }
     return path.join(game, KINDS[kind].dir);
+  }
+
+  // The same folder, to change something in it: it and its .index must not
+  // lead out of the game folder (gamefs.ownDir)
+  async ownFolder(id, kind, opts) {
+    const folder = await this.folderFor(id, kind, opts);
+    const game = gameDirOf(await this.instances.locate(id));
+    if (gamefs.inside(path.resolve(folder), path.resolve(game))) {
+      await gamefs.ownDir(game, folder);
+      await gamefs.ownDir(game, this.indexDirFor(folder, kind));
+    }
+    return folder;
   }
 
   indexDirFor(folder, kind) {
@@ -338,8 +362,7 @@ class Content {
     let buf = iconBuffer || null;
     if (!buf && iconPath) buf = await zip.readEntry(file, iconPath, { maxSize: 4 * 1024 * 1024 }).catch(() => null);
     if (!buf || buf.length < 8) return null;
-    await fsp.mkdir(path.dirname(dest), { recursive: true });
-    await fsp.writeFile(dest, buf);
+    await writeFileAtomic(dest, buf);
     return fileUrl(dest);
   }
 
@@ -351,7 +374,7 @@ class Content {
     const pinned = await readLocks(indexDir);
     const cache = await this.loadCache();
     const items = [];
-    for (const ent of await listDir(folder)) {
+    for (const ent of await readFolder(folder)) {
       if (ent.name.startsWith('.')) continue;
       if (ent.name.endsWith('.pw.toml') || ent.name.endsWith('.part')) continue;
       const full = path.join(folder, ent.name);
@@ -361,7 +384,7 @@ class Content {
       const baseName = enabled ? ent.name : ent.name.slice(0, -'.disabled'.length);
       if (!isDir && !KINDS[kind].exts.test(baseName)) continue;
       const st = await statSafe(full);
-      if (!st) continue;
+      if (!st || (!isDir && !st.isFile())) continue;
       const m = meta.get(baseName.toLowerCase()) || null;
       let info = {};
       if (isDir) {
@@ -440,31 +463,39 @@ class Content {
   }
 
   async setEnabled(id, kind, fileName, enabled, opts = {}) {
-    const folder = await this.folderFor(id, kind, opts);
+    const folder = await this.ownFolder(id, kind, opts);
     const cur = await resolveInside(folder, fileName);
     const isDisabled = fileName.toLowerCase().endsWith('.disabled');
-    if (enabled && isDisabled) await fsp.rename(cur, await resolveInside(folder, fileName.slice(0, -'.disabled'.length)));
-    else if (!enabled && !isDisabled) await fsp.rename(cur, await resolveInside(folder, `${fileName}.disabled`));
+    if (Boolean(enabled) !== isDisabled) return;
+    const to = await resolveInside(folder, enabled ? fileName.slice(0, -'.disabled'.length) : `${fileName}.disabled`);
+    // one with that name already: a rename would replace it
+    const other = await fsp.lstat(to).catch(() => null);
+    if (other) {
+      const same = other.isFile() && (await hashFile(cur)) === (await hashFile(to));
+      if (!same) throw new UserError('Ya hay otro archivo con ese nombre: {name}', { name: path.basename(to) });
+      return fsp.rm(cur, { force: true });
+    }
+    await fsp.rename(cur, to);
   }
 
+  // opts.forever: without the trash (util/trash.js)
   async remove(id, kind, fileName, opts = {}, trashFn) {
-    const folder = await this.folderFor(id, kind, opts);
+    const folder = await this.ownFolder(id, kind, opts);
     const full = await resolveInside(folder, fileName);
     const baseName = fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName;
     const meta = await readMetadata(this.indexDirFor(folder, kind));
     const m = meta.get(baseName.toLowerCase());
-    if (trashFn) await trashFn(full).catch(() => fsp.rm(full, { recursive: true, force: true }));
-    else await fsp.rm(full, { recursive: true, force: true });
+    await toTrash(full, trashFn, { forever: opts.forever === true });
     if (m && path.dirname(m.metaFile) === this.indexDirFor(folder, kind)) await fsp.rm(m.metaFile, { force: true });
-    const pinned = await readLocks(this.indexDirFor(folder, kind));
-    if (pinned.delete(baseName.toLowerCase())) await writeLocks(this.indexDirFor(folder, kind), pinned);
+    const indexDir = this.indexDirFor(folder, kind);
+    if ((await readLocks(indexDir)).has(baseName.toLowerCase())) await editLocks(indexDir, (pinned) => pinned.delete(baseName.toLowerCase()));
   }
 
   // What the person chose or dropped on the profile can be anything (a folder,
   // a program, a download cut half way): only whole files of this kind go in.
   // The good ones are added even when others aren't; with none, it says why.
   async addFiles(id, kind, files, opts = {}) {
-    const folder = await this.folderFor(id, kind, opts);
+    const folder = await this.ownFolder(id, kind, opts);
     await fsp.mkdir(folder, { recursive: true });
     const added = [];
     let problem = null;
@@ -486,9 +517,8 @@ class Content {
       const part = path.join(folder, `.${crypto.randomBytes(6).toString('hex')}.part`);
       try {
         await fsp.copyFile(f, part, fs.constants.COPYFILE_EXCL);
-        // never through a link at that name (the game's folder is the game's)
-        await fsp.rm(dest, { force: true });
-        await fsp.rename(part, dest);
+        // (a link at that name is replaced, not followed)
+        await putInPlace(part, dest);
       } catch (e) {
         await fsp.rm(part, { force: true }).catch(() => {});
         throw e;
@@ -503,23 +533,26 @@ class Content {
   // With metadata the lock goes in its .pw.toml, as Prism Launcher does (and
   // Prism honors it); without, in .index/havihub-locked.json.
   async setLocked(id, kind, fileName, locked, opts = {}) {
-    const folder = await this.folderFor(id, kind, opts);
+    const folder = await this.ownFolder(id, kind, opts);
     await resolveInside(folder, fileName); // a name inside the folder
     const baseName = (fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName).toLowerCase();
     const indexDir = this.indexDirFor(folder, kind);
     const m = (await readMetadata(indexDir)).get(baseName);
-    const pinned = await readLocks(indexDir);
     if (m) {
       const text = await gamefs.readText(path.dirname(m.metaFile), m.metaFile, { max: 1024 * 1024 });
       if (text === null) throw new UserError('No se pudo leer la información de este archivo');
       const line = `x-prismlauncher-lock-update = ${locked ? 'true' : 'false'}`;
       const next = /^x-prismlauncher-lock-update\s*=.*$/m.test(text) ? text.replace(/^x-prismlauncher-lock-update\s*=.*$/m, line) : text.replace(/^(filename\s*=.*)$/m, `$1\n${line}`);
       await gamefs.writeFile(path.dirname(m.metaFile), m.metaFile, next);
-      pinned.delete(baseName);
-    } else if (locked) pinned.add(baseName);
-    else pinned.delete(baseName);
-    await writeLocks(indexDir, pinned);
+    }
+    const want = locked && !m;
+    if ((await readLocks(indexDir)).has(baseName) !== want) await editLocks(indexDir, (pinned) => (want ? pinned.add(baseName) : pinned.delete(baseName)) && undefined);
     return Boolean(locked);
+  }
+
+  // before updating everything: an error when what is locked can't be known
+  async checkPins(id, kind, opts = {}) {
+    await readLocks(this.indexDirFor(await this.folderFor(id, kind, opts), kind), { strict: true });
   }
 
   async metadataFor(id, kind, opts = {}) {

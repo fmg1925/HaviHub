@@ -170,7 +170,7 @@ class Activity {
   // package → [{ file, name }] of the profile's mods; map.needs: file → the
   // files (libraries) it needs (jarinfo.js dependents)
   async index(id) {
-    const { items } = await this.content.list(id, 'mods');
+    const { items } = await this.content.list(id, 'mods').catch(() => ({ items: [] }));
     const map = new Map();
     const infos = [];
     for (const it of items) {

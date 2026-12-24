@@ -185,6 +185,23 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
     await run.app.close();
   }
 
+  // ---------------------------------------------------------------- D (its game files gone, and Mojang out of reach)
+  fs.rmSync(path.join(userData, 'cache', 'mc'), { recursive: true, force: true });
+  fs.writeFileSync(down, '');
+  const d = await launch(env);
+  try {
+    await d.page.waitForSelector('.welcome-error', { timeout: 30000 });
+    await d.page.locator('.welcome .link-btn', { hasText: 'Entrar sin esperar' }).click();
+    await d.page.waitForSelector('.welcome', { state: 'detached', timeout: 10000 });
+    check('D: with no download, Havi Hub can be used anyway', (await d.page.locator('.start').count()) === 1);
+  } catch (e) {
+    check(`D: ${e.message.split('\n')[0]}`, false);
+    await d.shot('D-failure').catch(() => {});
+  } finally {
+    await d.app.close();
+  }
+  fs.rmSync(down);
+
   // ---------------------------------------------------------------- C (the same installation, its game files gone)
   fs.rmSync(path.join(userData, 'cache', 'mc'), { recursive: true, force: true });
   const c = await launch({ HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_MC_FETCH: '1', HAVIHUB_MOCK_SLOW_MC: '7000' });

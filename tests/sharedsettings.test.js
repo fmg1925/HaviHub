@@ -106,6 +106,129 @@ test('servers: joined, then what one game added or removed', async () => {
   assert.deepEqual(e.servers('a'), ['mc.one.net', 'mc.three.net', 'mc.four.net', 'mc.five.net']);
 });
 
+const datFile = (e, id) => path.join(e.profiles[id].root, 'minecraft', 'servers.dat');
+async function joined() {
+  const e = setup();
+  e.add('a', '1.21.8', { fov: '0.0' }, ['mc.one.net', 'mc.two.net']);
+  e.add('b', '1.20.1', { fov: '0.0' }, ['mc.three.net']);
+  for (const id of ['a', 'b', 'a']) {
+    await e.s.beforeLaunch(id);
+    await e.s.afterGame(id);
+  }
+  return e;
+}
+
+test('servers changed outside a game (Mis servidores) reach the others', async () => {
+  const e = await joined();
+  e.setServers('a', ['mc.two.net', 'mc.three.net', 'mc.new.net']); // one removed, new added
+  await e.s.beforeLaunch('a');
+  assert.deepEqual(e.servers('a'), ['mc.two.net', 'mc.three.net', 'mc.new.net']);
+  await e.s.afterGame('a');
+  await e.s.beforeLaunch('b');
+  assert.deepEqual(e.servers('b').sort(), ['mc.new.net', 'mc.three.net', 'mc.two.net']);
+  // the servers not shared for a while: what was added meanwhile stays
+  e.conf.servers = false;
+  await e.s.afterGame('b');
+  await e.s.beforeLaunch('b');
+  await e.s.afterGame('b');
+  e.setServers('b', [...e.servers('b'), 'mc.later.net']);
+  e.conf.servers = true;
+  await e.s.beforeLaunch('b');
+  assert.deepEqual(e.servers('b').sort(), ['mc.later.net', 'mc.new.net', 'mc.three.net', 'mc.two.net']);
+});
+
+test('a servers.dat missing, empty or damaged takes nobody\'s servers away', async () => {
+  const ALL = ['mc.one.net', 'mc.three.net', 'mc.two.net'];
+  for (const [what, spoil] of Object.entries({
+    missing: (f) => fs.rmSync(f),
+    empty: (f) => fs.writeFileSync(f, ''),
+    damaged: (f) => fs.writeFileSync(f, fs.readFileSync(f).subarray(0, 25)),
+  })) {
+    // during a game, and between two
+    let e = await joined();
+    await e.s.beforeLaunch('a');
+    spoil(datFile(e, 'a'));
+    await e.s.afterGame('a');
+    await e.s.beforeLaunch('b');
+    assert.deepEqual(e.servers('b').sort(), ALL, `${what}, during a game`);
+    await e.s.beforeLaunch('a');
+    if (what !== 'damaged') assert.deepEqual(e.servers('a').sort(), ALL, `${what}, at the next start`);
+    // the shared list itself: each profile's own seeds it again
+    e = await joined();
+    e.setServers('b', [...e.servers('b'), 'mc.only-b.net']);
+    spoil(e.s.serversFile());
+    await e.s.beforeLaunch('a');
+    assert.deepEqual(e.servers('a').sort(), ALL, `${what}, the shared one`);
+    await e.s.afterGame('a');
+    await e.s.beforeLaunch('b');
+    assert.deepEqual(e.servers('b').sort(), ['mc.one.net', 'mc.only-b.net', 'mc.three.net', 'mc.two.net'], `${what}, the shared one, for the other`);
+  }
+  // a damaged file isn't written over
+  const e = await joined();
+  fs.writeFileSync(datFile(e, 'a'), 'not a list');
+  await e.s.beforeLaunch('a');
+  assert.equal(fs.readFileSync(datFile(e, 'a'), 'utf8'), 'not a list');
+  // taking all of them out does count
+  e.setServers('b', []);
+  await e.s.beforeLaunch('b');
+  assert.deepEqual(e.servers('b'), []);
+});
+
+test("a profile whose folder is another one now takes nobody's servers away", async () => {
+  const e = await joined();
+  const { root } = e.profiles.a;
+  const other = path.join(e.base, 'other-launcher');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'servers.dat'), datOf(['mc.other.net']));
+  fs.rmSync(path.join(root, 'minecraft'), { recursive: true });
+  fs.symlinkSync(other, path.join(root, 'minecraft'), 'junction');
+  const all = ['mc.one.net', 'mc.other.net', 'mc.three.net', 'mc.two.net'];
+  await e.s.beforeLaunch('a');
+  assert.deepEqual(e.servers('a').sort(), all);
+  await e.s.afterGame('a');
+  await e.s.beforeLaunch('b');
+  assert.deepEqual(e.servers('b').sort(), all);
+});
+
+test("a servers.dat that is a link is left as it is, and takes nobody's servers away", { skip: process.platform === 'win32' }, async () => {
+  const e = await joined();
+  const game = path.join(e.profiles.a.root, 'minecraft');
+  fs.writeFileSync(path.join(game, 'mine.dat'), datOf(['mc.one.net', 'mc.mine.net']));
+  fs.rmSync(datFile(e, 'a'));
+  fs.symlinkSync('mine.dat', datFile(e, 'a'));
+  await e.s.beforeLaunch('a');
+  assert.deepEqual(e.servers('a'), ['mc.one.net', 'mc.mine.net']);
+  await e.s.afterGame('a');
+  await e.s.beforeLaunch('b');
+  assert.deepEqual(e.servers('b').sort(), ['mc.one.net', 'mc.three.net', 'mc.two.net']);
+});
+
+test('the shared list lost during a game: what only the other profile had stays', async () => {
+  const e = await joined();
+  await e.s.beforeLaunch('b');
+  e.setServers('b', [...e.servers('b'), 'mc.new-in-b.net']);
+  await e.s.afterGame('b');
+  // a's last game was before that one: its own list is older
+  fs.writeFileSync(e.s.serversFile(), '');
+  await e.s.beforeLaunch('a');
+  await e.s.beforeLaunch('b');
+  assert.ok(e.servers('b').includes('mc.new-in-b.net'));
+});
+
+test('a deleted profile is forgotten: a new one with its name joins as any other', async () => {
+  const e = await joined();
+  e.setOpt('b', 'fov', '0.7');
+  await e.s.beforeLaunch('b');
+  await e.s.forget('a');
+  assert.equal((await e.s.status('a')).joined, false);
+  fs.rmSync(e.profiles.a.root, { recursive: true });
+  e.add('a', '1.21.8', { fov: '0.1' }, ['mc.pack.net']);
+  await e.s.beforeLaunch('a');
+  // what its pack brought isn't taken for the player's newest choice
+  assert.equal(e.opts('a').fov, '0.7');
+  assert.ok(e.servers('a').includes('mc.one.net'));
+});
+
 test('mergeServers keeps a lone game\'s order', () => {
   const x = (ip) => ({ ip, sig: ip, item: {} });
   const shared = [x('a'), x('b')];

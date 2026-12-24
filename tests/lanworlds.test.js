@@ -46,6 +46,11 @@ test('netkinds: each network by its name or its addresses, the virtual ones firs
   for (const h of ['mc.hypixel.net', '203.0.113.9', '26.99.1.1']) assert.equal(netkinds.networkOfFriend(h, h.startsWith('26') ? nets.slice(1) : nets), null, h);
   assert.equal(netkinds.networkFor('192.168.1.77', nets).kind, 'lan');
   assert.equal(netkinds.networkFor('100.80.1.2', nets).label, 'Tailscale');
+  // as wide as the network's own mask says
+  const wide = netkinds.networks({ ztabcdef12: [{ address: '172.27.0.5', netmask: '255.255.0.0', family: 'IPv4', internal: false }], eth0: [{ address: '192.168.4.20', netmask: '255.255.252.0', family: 'IPv4', internal: false }] });
+  assert.equal(netkinds.networkFor('172.27.9.9', wide).label, 'ZeroTier');
+  assert.equal(netkinds.networkFor('192.168.7.9', wide).address, '192.168.4.20');
+  assert.equal(netkinds.networkFor('192.168.8.9', wide).address, '');
 });
 
 test('gamestate: a world opened to LAN, a server joined, and leaving', () => {
@@ -87,6 +92,9 @@ test('gamestate: a server stays while playing on it, and only there', () => {
   g.lines('a', ['[12:06:00] [Render thread/INFO] (Minecraft) Connecting to play.example.net., 25570']);
   assert.deepEqual(server(), { host: 'play.example.net', port: 25570 });
   g.lines('a', ['[12:07:00] [Render thread/WARN]: Client disconnected with reason: Disconnected']);
+  assert.equal(server(), null);
+  // the reason a server gives can have more than one line
+  g.lines('a', ['[12:07:30] [Render thread/WARN]: Client disconnected with reason: Kicked', 'Connecting to evil.example, 25565']);
   assert.equal(server(), null);
   g.lines('a', ['[12:08:00] [Render thread/INFO]: Connecting to a.example, 25565', "[12:08:20] [Server Connector #1/ERROR]: Couldn't connect to server"]);
   assert.equal(server(), null);
@@ -194,6 +202,59 @@ test('lanworlds: worlds heard on every network, and this computer\'s said again 
   assert.deepEqual(lan.list(), []);
   lan.stop();
   assert.ok(dg.sockets.every((s) => s.closed));
+});
+
+test('lanworlds: a world the game announces on a virtual network itself stays listed, and is said once on each of the others', () => {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  const dg = fakeDgram();
+  const lan = new LanWorlds({ networks: () => netkinds.networks(IFACES), dgramImpl: dg });
+  try {
+    lan.start();
+    const [listen] = dg.sockets;
+    for (let i = 1; i <= 12; i++) {
+      now += 1500;
+      const say = (address, port) => listen.emit('message', message('Yo - Mundo', 51234), { address, port });
+      say('26.12.34.56', 50000);
+      // what this computer said again comes back from its other sockets, and
+      // what another copy of Havi Hub on it says
+      say('25.1.2.3', 50001);
+      say('172.27.0.5', 50002);
+      say('192.168.1.20', 50003);
+      lan.tidy();
+      assert.deepEqual(lan.list().map((w) => w.address), ['26.12.34.56']);
+      assert.deepEqual(dg.sockets.slice(1).map((s) => [s.iface, s.sent.length]), [['25.1.2.3', i], ['172.27.0.5', i]]);
+    }
+    // the game closed its world and opened another on the same port, on another network
+    now += 7000;
+    lan.tidy();
+    assert.deepEqual(lan.list(), []);
+    listen.emit('message', message('Yo - Otro', 51234), { address: '192.168.1.20', port: 50004 });
+    assert.deepEqual(lan.list().map((w) => w.address), ['192.168.1.20']);
+  } finally {
+    Date.now = real;
+    lan.stop();
+  }
+});
+
+test('lanworlds: a renamed world is told, one computer cannot fill the list, and it listens again after an error', () => {
+  const dg = fakeDgram();
+  const told = [];
+  const lan = new LanWorlds({ networks: () => netkinds.networks(IFACES), dgramImpl: dg, onChange: (l) => told.push(l.map((w) => w.motd)) });
+  lan.start();
+  const [listen] = dg.sockets;
+  for (const m of ['Ana - Survival', 'Ana - Survival', 'Ana - Creativo']) listen.emit('message', message(m, 25565), { address: '192.168.1.77', port: 1 });
+  assert.deepEqual(told, [['Ana - Survival'], ['Ana - Creativo']]);
+  for (let p = 1000; p < 1100; p++) listen.emit('message', message(`x${p}`, p), { address: '192.168.1.66', port: 2 });
+  listen.emit('message', message('Beto - Mundo', 40000), { address: '192.168.1.88', port: 3 });
+  assert.equal(lan.list().length, 6);
+  assert.ok(lan.list().some((w) => w.motd === 'Beto - Mundo'));
+  listen.emit('error', new Error('ENETDOWN'));
+  assert.equal(lan.sock, null);
+  lan.refresh();
+  assert.ok(lan.sock);
+  lan.stop();
 });
 
 test('joinsecret: where a game is, in the 128 characters Discord carries', () => {

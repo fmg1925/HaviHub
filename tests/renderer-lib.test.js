@@ -1,0 +1,48 @@
+// The page's own logic that needs no window: updates in a row, what a modpack
+// left to say.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const calls = [];
+let answer = () => null;
+globalThis.window = {
+  dispatchEvent() {},
+  havihub: {
+    platform: 'linux',
+    on: () => () => {},
+    call: async (method, ...args) => {
+      calls.push(method);
+      try {
+        return { ok: true, value: await answer(method, ...args) };
+      } catch (e) {
+        return { ok: false, error: { message: e.message, code: e.code } };
+      }
+    },
+  },
+};
+const lib = (name) => import(`../src/renderer/lib/${name}.js`);
+
+test('a round of updates keeps one point of the profile first, and Cancel ends it', async () => {
+  const { runUpdates } = await lib('updates');
+  const entries = ['a', 'b', 'c'].map((n) => ({ item: { fileName: `${n}.jar`, name: n }, upd: { source: 'modrinth', projectId: n, versionId: '1' } }));
+  answer = (method, _id, _kind, file) => {
+    if (method === 'history.beforeUpdate') throw new Error('disk full'); // (it doesn't stop the updates)
+    if (file === 'b.jar') throw Object.assign(new Error('Cancelado'), { code: 'CANCELLED' });
+    return { installed: [{ title: file }] };
+  };
+  const r = await runUpdates({ instance: { id: 'p' }, kind: 'mods', entries });
+  assert.deepEqual(calls, ['history.beforeUpdate', 'content.update', 'content.update']);
+  assert.equal(r.installed.length, 1);
+  // a world's data packs aren't in the history
+  calls.length = 0;
+  await runUpdates({ instance: { id: 'p' }, kind: 'datapacks', world: 'W', entries: entries.slice(0, 1) });
+  assert.deepEqual(calls, ['content.update']);
+});
+
+test('what failed in a modpack is shown even when nothing is blocked', async () => {
+  const { packLeftovers } = await lib('packResult');
+  assert.deepEqual(packLeftovers({ id: 'x', blocked: [], failed: [{ title: 'a' }] }), { installed: [], skipped: [], blocked: [], failed: [{ title: 'a' }] });
+  assert.equal(packLeftovers({ id: 'x', failed: [{ title: 'a' }] }).blocked.length, 0);
+  assert.equal(packLeftovers({ id: 'x', blocked: [], failed: [] }), null);
+  assert.equal(packLeftovers(null), null);
+});

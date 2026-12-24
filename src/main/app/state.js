@@ -12,7 +12,9 @@ module.exports = {
   tray: null, // the icon next to the clock while hidden (tray.js)
   quitting: false, // true once the user really quits (tray menu, update, etc.)
   prismCfgKey: '', // FlameKeyOverride from the engine's settings, when the person put it there
+  prismModrinthToken: '', // ModrinthToken from the engine's settings
   metaUrl: '', // MetaURLOverride from the engine's settings
   allowedRoots: [], // folders the page may show files from (protocol.js)
+  wideRoots: [], // profiles' folders that are a whole disk or the person's folder (urls.js tooWide)
   extraRoots: new Set(), // import sources the renderer may show images from
 };

@@ -33,3 +33,49 @@ test("the check's answer: what is missing, and a firewall that is off", () => {
   assert.equal(fw.parseCheck('Get-NetFirewallRule : not recognized', [SID]), null, 'an answer that cannot be read is no answer');
   assert.match(fw.checkScript([SID]), /Get-NetFirewallProfile/);
 });
+
+test("both scripts use PowerShell's own modules only", () => {
+  for (const script of [fw.checkScript([SID]), fw.setupScript([SID])]) assert.equal(script.split('\n')[0], '$env:PSModulePath = "$PSHOME\\Modules"');
+});
+
+// SIDs as long as they get
+const many = (n, first = 1000000000) => Array.from({ length: n }, (_, i) => `S-1-15-2-${Array.from({ length: 7 }, () => first + i).join('-')}`);
+const length = (file, args) => [file, ...args].reduce((n, a) => n + a.length + 3, 0);
+const asked = (args) => [...new Set(Buffer.from(args.at(-1), 'base64').toString('utf16le').match(/S-1-15-2(?:-\d+){7}/g) || [])];
+const ready = (sids) => JSON.stringify({ firewallOff: [], sids: Object.fromEntries(sids.map((s) => [s, { rules: true, loopback: true }])) });
+
+function answer(t, fn) {
+  const { run } = fw._system;
+  t.after(() => (fw._system.run = run));
+  const calls = [];
+  fw._system.run = async (file, args) => {
+    calls.push({ file, args });
+    return { code: 0, out: fn(args, calls.length), err: '' };
+  };
+  return calls;
+}
+
+test('any number of profiles fits: each is asked about once, in as many turns as it takes', async (t) => {
+  const sids = many(200);
+  const calls = answer(t, (args) => ready(asked(args).filter((s) => s !== sids[150])));
+  assert.deepEqual(await fw.check([...sids, sids[0]], { fresh: true }), { firewallOff: [], missing: [sids[150]] });
+  assert.ok(calls.length > 1);
+  for (const c of calls) assert.ok(length(c.file, c.args) < 32000, `${length(c.file, c.args)} characters`);
+  assert.deepEqual(calls.flatMap((c) => asked(c.args)), sids);
+});
+
+test('one turn without an answer is no answer, and nothing is taken for ready', async (t) => {
+  const sids = many(200, 2000000000);
+  const calls = answer(t, (args, n) => (n === 3 ? '' : ready(asked(args))));
+  assert.equal(await fw.check(sids, { fresh: true }), null);
+  const before = calls.length;
+  await fw.check([sids[0]]);
+  assert.equal(calls.length, before + 1, 'the first one is asked about again');
+});
+
+test("the administrator's script fits in Windows' command line too", async (t) => {
+  const sids = many(100, 3000000000);
+  const calls = answer(t, (args) => ready(asked(args)));
+  assert.equal(await fw.setup(sids), true);
+  for (const c of calls) assert.ok(length(c.file, c.args) < 32000, `${length(c.file, c.args)} characters`);
+});

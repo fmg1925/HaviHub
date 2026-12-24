@@ -7,9 +7,10 @@
 // it can be seen and changed, and those profiles use the general ones again.
 const path = require('node:path');
 const { parseEnv, serializeEnv, MAX_VARS } = require('../../shared/envvars');
-const { IniFile } = require('../util/ini');
+const { IniFile, qtBool } = require('../util/ini');
+const { isRiskyEnv } = require('./launchsettings');
 
-const isOn = (cfg, key) => String(cfg.get(key, '')) === 'true';
+const isOn = (cfg, key) => qtBool(cfg.get(key, ''));
 const asObject = (text) => Object.fromEntries(parseEnv(text).map((r) => [r.name, r.value]));
 // the same variables, whatever their order
 const keyOf = (obj) => JSON.stringify(Object.keys(obj).sort().map((k) => [k, obj[k]]));
@@ -33,6 +34,8 @@ function planEnvRepair(global, profiles) {
     const names = Object.keys(g.env);
     // a variable that already has another value for every profile: the
     // profiles that carry this list keep it, nothing changes for anyone
+    // nor one that loads other programs: only the profiles that have it use it
+    if (names.some(isRiskyEnv)) continue;
     if (names.some((n) => n in next && next[n] !== g.env[n])) continue;
     if (Object.keys({ ...next, ...g.env }).length > MAX_VARS) continue;
     for (const n of names) {
@@ -51,7 +54,7 @@ async function repairImportedEnv(ctx, instanceRoots) {
   for (const { id, root } of instanceRoots) {
     try {
       const cfg = await IniFile.load(path.join(root, 'instance.cfg'));
-      cfgs.push({ id, root, cfg, override: isOn(cfg, 'OverrideEnv'), env: asObject(cfg.get('Env', '')) });
+      cfgs.push({ id, root, override: isOn(cfg, 'OverrideEnv'), env: asObject(cfg.get('Env', '')) });
     } catch {
       /* an unreadable profile stays as it is */
     }
@@ -59,13 +62,13 @@ async function repairImportedEnv(ctx, instanceRoots) {
   const main = await ctx.loadCfg();
   const plan = planEnvRepair(asObject(main.get('Env', '')), cfgs);
   if (!plan.profiles.length) return { moved: [], profiles: [] };
-  main.set('Env', serializeEnv(Object.entries(plan.global).map(([name, value]) => ({ name, value }))));
-  await main.save();
+  await ctx.editCfg((cfg) => cfg.set('Env', serializeEnv(Object.entries(plan.global).map(([name, value]) => ({ name, value })))));
   for (const c of cfgs) {
     if (!plan.profiles.includes(c.id)) continue;
-    c.cfg.set('OverrideEnv', false);
-    c.cfg.remove('Env');
-    await c.cfg.save(path.join(c.root, 'instance.cfg'));
+    await IniFile.edit(path.join(c.root, 'instance.cfg'), (cfg) => {
+      cfg.set('OverrideEnv', false);
+      cfg.remove('Env');
+    });
   }
   return { moved: plan.moved, profiles: plan.profiles };
 }

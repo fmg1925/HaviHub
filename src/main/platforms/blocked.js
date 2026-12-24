@@ -15,6 +15,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { modrinth } = require('./modrinth');
+const { textOf } = require('../../shared/usertext');
 
 const SITE = 'https://www.curseforge.com';
 // files fetched in this session: "projectId:fileId" -> path on this computer
@@ -32,6 +33,15 @@ function sha1Of(file) {
   });
 }
 
+// a file: address of ours (alternativeUrl), the only ones http.download may take
+const isCaptured = (url) => /^file:/i.test(String(url)) && [...captured.values()].some((f) => pathToFileURL(f).href === url);
+
+// Ajustes → Addons: whether a file CurseForge doesn't hand out may come from Modrinth
+let modrinthFallback = () => true;
+function setModrinthFallback(fn) {
+  modrinthFallback = fn;
+}
+
 // Another place to download a blocked file from, or null
 async function alternativeUrl(version, file) {
   const local = captured.get(keyOf(version));
@@ -39,6 +49,7 @@ async function alternativeUrl(version, file) {
   const sha1 = file.hashes && file.hashes.sha1;
   if (!sha1) return null;
   try {
+    if (!(await modrinthFallback())) return null;
     const found = await modrinth.versionsByHash([sha1], 'sha1');
     const v = found && found[sha1];
     const f = v && (v.files || []).find((x) => x.hashes && x.hashes.sha1 === sha1 && x.url);
@@ -154,12 +165,20 @@ class BlockedDownloads {
       item.on('updated', () => {
         const total = item.getTotalBytes();
         st.state = 'downloading';
+        delete st.reason;
         st.progress = total ? item.getReceivedBytes() / total : 0;
         send();
       });
       item.once('done', async (_e, result) => {
         if (result === 'completed' && (await matches(entry, save))) finish(save);
-        else await fsp.rm(save, { force: true }).catch(() => {});
+        else {
+          await fsp.rm(save, { force: true }).catch(() => {});
+          // (not when the one it asks for is in already)
+          if (current && current.entry === entry && ['opening', 'downloading'].includes(st.state)) {
+            Object.assign(st, { state: 'opening', progress: 0, reason: result === 'completed' ? 'wrong-file' : 'interrupted' });
+            send();
+          }
+        }
       });
     };
 
@@ -214,6 +233,7 @@ class BlockedDownloads {
         }
         captured.set(entry.key, file);
         st.state = 'installing';
+        delete st.reason;
         st.progress = 1;
         send();
         try {
@@ -222,7 +242,7 @@ class BlockedDownloads {
           done.push(entry);
         } catch (e) {
           st.state = 'failed';
-          st.reason = String((e && e.message) || e);
+          st.reason = textOf(e);
         }
         captured.delete(entry.key);
         send();
@@ -239,4 +259,4 @@ class BlockedDownloads {
   }
 }
 
-module.exports = { alternativeUrl, blockedEntry, matches, findInFolder, nameCandidates, BlockedDownloads, keyOf, captured };
+module.exports = { alternativeUrl, setModrinthFallback, isCaptured, blockedEntry, matches, findInFolder, nameCandidates, BlockedDownloads, keyOf, captured };

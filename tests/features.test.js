@@ -8,6 +8,7 @@ const path = require('node:path');
 const { diagnoseLog } = require('../src/shared/logdiag');
 const { requiredJavaMajor, JavaInstaller } = require('../src/main/javainstall');
 const { IniFile } = require('../src/main/util/ini');
+const http = require('../src/main/util/http');
 const { withDeadline } = require('../src/main/platforms/unified');
 const { Worlds } = require('../src/main/prism/worlds');
 
@@ -99,6 +100,74 @@ test('a profile moved to a newer Minecraft gets the Java it needs, unless the pe
   } finally {
     await fsp.rm(tmp, { recursive: true, force: true });
   }
+});
+
+test('Java: a 32-bit one is only used when no other can be had', async () => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-java32-'));
+  try {
+    const bin = process.platform === 'win32' ? 'javaw.exe' : 'java';
+    const engineJava = path.join(tmp, 'java');
+    const jre = async (name, arch) => {
+      await fsp.mkdir(path.join(engineJava, name, 'bin'), { recursive: true });
+      await fsp.writeFile(path.join(engineJava, name, 'bin', bin), '');
+      // (majors that no computer has, so the ones really here don't count)
+      await fsp.writeFile(path.join(engineJava, name, 'release'), `JAVA_VERSION="${name}.0.1"\n${arch ? `OS_ARCH="${arch}"\n` : ''}`);
+      return path.join(engineJava, name, 'bin', bin);
+    };
+    const installer = () => new JavaInstaller({ dir: path.join(tmp, 'own'), tasks: null, prismJavaDir: async () => engineJava });
+    const x86 = await jre('91', 'i586');
+    assert.equal(await installer().installed(91), null);
+    assert.equal(await installer().lookup(91, { any: true }), x86);
+    assert.equal(await installer().installed(92), null);
+    const amd64 = await jre('92', 'amd64');
+    assert.equal(await installer().installed(92), amd64);
+    const unsaid = await jre('93', '');
+    assert.equal(await installer().installed(93), unsaid);
+
+    // 1.16.5 wants Java 8; the engine here accepts 91 only, to have no real one in the way
+    const start = async (install) => {
+      const cfg = await IniFile.load(path.join(tmp, `instance-${Math.random()}.cfg`));
+      return Object.assign(installer(), { install }).ensureFor(cfg, '1.16.5', { accepted: [91] });
+    };
+    assert.equal((await start(async () => 'downloaded')).java, 'downloaded', 'a 64-bit one is downloaded');
+    assert.equal((await start(() => Promise.reject(new Error('no internet')))).java, x86);
+    await assert.rejects(start(() => Promise.reject(Object.assign(new Error('x'), { code: 'CANCELLED' }))), { code: 'CANCELLED' });
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Java is downloaded only over https and checked against its published checksum', async (t) => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-javasum-'));
+  t.after(() => {
+    http.setFetch(null);
+    return fsp.rm(tmp, { recursive: true, force: true });
+  });
+  const link = 'https://github.com/adoptium/temurin21-binaries/releases/download/x/jre.zip';
+  let pkg;
+  let downloads;
+  http.setHostRules({ headers: () => null, explain: () => null });
+  http.setFetch(async (url) => {
+    if (String(url).startsWith('https://api.adoptium.net/')) return new Response(JSON.stringify([{ binary: { package: pkg } }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    downloads++;
+    return new Response('not what was published', { status: 200 });
+  });
+  const task = { progress() {} };
+  const install = async (p) => {
+    pkg = p;
+    downloads = 0;
+    await new JavaInstaller({ dir: tmp, tasks: { run: async (title, opts, fn) => fn(task) } }).install(21);
+  };
+  const checksum = 'a'.repeat(64);
+  await assert.rejects(install({ name: 'jre.zip', link }), /Adoptium/);
+  assert.equal(downloads, 0);
+  await assert.rejects(install({ name: 'jre.zip', link, checksum: 'none' }), /Adoptium/);
+  assert.equal(downloads, 0);
+  await assert.rejects(install({ name: 'jre.zip', link: link.replace('https:', 'http:'), checksum }), /Adoptium/);
+  assert.equal(downloads, 0);
+  await assert.rejects(install({ name: 'jre.zip', link, checksum }), { code: 'HASH_MISMATCH' });
+  assert.ok(downloads > 0);
+  assert.equal(await fsp.stat(path.join(tmp, 'temurin-21')).catch(() => null), null);
 });
 
 test('a slow service is given up after its deadline', async () => {

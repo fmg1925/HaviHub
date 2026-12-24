@@ -5,7 +5,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { IniFile, asBool, asInt } = require('../util/ini');
-const { readJson, writeJson, writeFileAtomic, exists, listDir, statSafe, safeName, uniqueDirName, isChildName, copyDir } = require('../util/fsx');
+const { globalDataPacks } = require('./launchsettings');
+const { readJson, readJsonState, setAside, writeJson, writeFileAtomic, exists, listDir, statSafe, safeName, makeUniqueDir, isChildName, copyDir } = require('../util/fsx');
 const { cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const groups = require('./groups');
@@ -205,6 +206,13 @@ async function makeWritable(dir) {
   }
 }
 
+// a loader Havi Hub knows, with its version: a profile without it doesn't start
+function checkLoader(loader, version) {
+  if (!loader || loader === 'vanilla') return;
+  if (!OLD_LOADERS.has(loader) && !LOADER_UIDS[loader]) throw new Error(`Loader desconocido: ${loader}`);
+  if (!version) throw new UserError('Falta la versión del cargador de mods');
+}
+
 class Instances {
   constructor(ctx, appConfig) {
     this.ctx = ctx;
@@ -315,14 +323,15 @@ class Instances {
     const { data: buf, ext } = readImage(imageBuffer);
     const dir = this.groupPicturesDir();
     await fsp.mkdir(dir, { recursive: true });
+    const file = `${crypto.createHash('sha1').update(name).digest('hex').slice(0, 16)}-${Date.now().toString(36)}.${ext}`;
+    await writeFileAtomic(path.join(dir, file), buf);
+    const r = typeof recipe === 'string' && /^[a-z-]+\/[a-z0-9-]+$/.test(recipe) ? recipe : undefined;
+    // (read now: another group's picture may have been set while this one was written)
     const saved = { ...(this.appConfig.get().groupImages || {}) };
     const before = Object.hasOwn(saved, name) && saved[name] && saved[name].file;
-    const file = `${crypto.createHash('sha1').update(name).digest('hex').slice(0, 16)}-${Date.now().toString(36)}.${ext}`;
-    await fsp.writeFile(path.join(dir, file), buf);
-    const r = typeof recipe === 'string' && /^[a-z-]+\/[a-z0-9-]+$/.test(recipe) ? recipe : undefined;
     saved[name] = r ? { file, recipe: r } : { file };
     await this.appConfig.replaceKey('groupImages', saved);
-    if (before) await fsp.rm(path.join(dir, path.basename(before)), { force: true }).catch(() => {});
+    if (before && path.basename(before) !== file) await fsp.rm(path.join(dir, path.basename(before)), { force: true }).catch(() => {});
   }
 
   async resetGroupImage(name) {
@@ -358,12 +367,12 @@ class Instances {
 
   async setSettings(id, patch) {
     const root = await this.locate(id);
-    const cfg = await IniFile.load(path.join(root, 'instance.cfg'));
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === undefined) cfg.remove(k);
-      else cfg.set(k, v);
-    }
-    await cfg.save();
+    const cfg = await IniFile.edit(path.join(root, 'instance.cfg'), (c) => {
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) c.remove(k);
+        else c.set(k, v);
+      }
+    });
     return cfg.toObject();
   }
 
@@ -383,9 +392,15 @@ class Instances {
 
   // ---- components (mmc-pack.json) ----
   async setVersion(id, { mcVersion, loader, loaderVersion }) {
+    checkLoader(loader, loaderVersion);
     const root = await this.locate(id);
     const file = path.join(root, 'mmc-pack.json');
-    const pack = (await readJson(file, null)) || { formatVersion: 1, components: [] };
+    // one that is there and can't be read, or understood, is not an empty one:
+    // written again from what was asked it would lose its Minecraft
+    const was = await readJsonState(file);
+    const known = was.value && typeof was.value === 'object' && !Array.isArray(was.value) ? was.value : null;
+    if (was.state === 'damaged' && !known && !mcVersion) throw new UserError('No se pudo leer {name}', { name: 'mmc-pack.json' });
+    const pack = known || { formatVersion: 1, components: [] };
     let comps = Array.isArray(pack.components) ? pack.components : [];
     const mcBefore = (comps.find((c) => c.uid === 'net.minecraft') || {}).version || '';
     const mcChanged = mcVersion && !comps.some((c) => c.uid === 'net.minecraft' && c.version === mcVersion);
@@ -410,19 +425,19 @@ class Instances {
       }
     }
     if (loader !== undefined) {
+      // (its own files first, ready in a folder aside: with no internet the
+      // profile stays as it was)
+      const fresh = OLD_LOADERS.has(loader) ? await oldLoaders.prepare(oldInstaller(), root, loader, mcNow, loaderVersion) : null;
       // remove existing loaders (with the files Legacy Fabric or Cleanroom put
       // in) and dependency-only components that depend on the MC version
       comps = await oldLoaders.removeFrom(root, comps, mcBefore);
       comps = comps.filter((c) => !LOADERS[c.uid]);
-      if (OLD_LOADERS.has(loader)) {
+      if (fresh) {
         // Cleanroom brings its own LWJGL (3)
         if (loader === 'cleanroom') comps = comps.filter((c) => c.uid !== 'org.lwjgl');
-        comps.push(...(await oldInstaller().install(root, loader, mcNow, loaderVersion)));
-      } else if (loader && loader !== 'vanilla') {
-        const uid = LOADER_UIDS[loader];
-        if (!uid) throw new Error(`Loader desconocido: ${loader}`);
-        comps.push({ uid, version: loaderVersion });
-      }
+        await fresh.place();
+        comps.push(...fresh.components);
+      } else if (loader && loader !== 'vanilla') comps.push({ uid: LOADER_UIDS[loader], version: loaderVersion });
     }
     if (mcChanged || loader !== undefined) {
       // let Prism re-resolve dependency-only components (LWJGL, intermediary...)
@@ -430,18 +445,36 @@ class Instances {
     }
     pack.components = comps;
     pack.formatVersion = 1;
-    await writeJson(file, pack, 4);
+    if (was.state === 'damaged') await setAside(file);
+    await writeJson(file, pack, 4, { durable: true });
   }
 
   // ---- creation ----
   async create({ name, group, mcVersion, loader, loaderVersion, imagePng, iconRecipe, iconKey, extraSettings } = {}) {
     if (!mcVersion) throw new UserError('Falta la versión de Minecraft');
+    checkLoader(loader, loaderVersion);
     const { primaryInstanceDir } = await this.ctx.dirs();
     await fsp.mkdir(primaryInstanceDir, { recursive: true });
     const displayName = String(name || '').trim() || `Minecraft ${mcVersion}`;
-    const id = await uniqueDirName(primaryInstanceDir, safeName(displayName));
+    const id = await makeUniqueDir(primaryInstanceDir, safeName(displayName));
+    await this.newId(id);
     const root = path.join(primaryInstanceDir, id);
-    await fsp.mkdir(root, { recursive: true });
+    try {
+      await this.fillNew(root, displayName, { mcVersion, loader, loaderVersion, iconKey, extraSettings });
+    } catch (e) {
+      // half a profile doesn't stay in the list
+      await fsp.rm(root, { recursive: true, force: true }).catch(() => {});
+      throw e;
+    }
+
+    // (a picture that can't be read, from the web or a pack, doesn't stop the profile)
+    if (imagePng) await this.setImage(id, imagePng, { recipe: iconRecipe }).catch((e) => console.warn('profile picture:', e.message));
+    if (group) await this.setGroup(id, group);
+    return id;
+  }
+
+  // what a new profile's folder has
+  async fillNew(root, displayName, { mcVersion, loader, loaderVersion, iconKey, extraSettings }) {
 
     // copy Prism's instance template if the user configured one
     const { templateDir } = await this.ctx.dirs();
@@ -459,21 +492,12 @@ class Instances {
 
     const components = [{ uid: 'net.minecraft', version: mcVersion, important: true }];
     if (OLD_LOADERS.has(loader)) components.push(...(await oldInstaller().install(root, loader, mcVersion, loaderVersion)));
-    else if (loader && loader !== 'vanilla') {
-      const uid = LOADER_UIDS[loader];
-      if (!uid) throw new Error(`Loader desconocido: ${loader}`);
-      components.push({ uid, version: loaderVersion });
-    }
+    else if (loader && loader !== 'vanilla') components.push({ uid: LOADER_UIDS[loader], version: loaderVersion });
     await writeJson(path.join(root, 'mmc-pack.json'), { components, formatVersion: 1 }, 4);
 
     const gameDir = path.join(root, 'minecraft');
     await fsp.mkdir(gameDir, { recursive: true });
     await this.writeDefaultOptions(gameDir, { mcVersion });
-
-    // (a picture that can't be read, from the web or a pack, doesn't stop the profile)
-    if (imagePng) await this.setImage(id, imagePng, { recipe: iconRecipe }).catch((e) => console.warn('profile picture:', e.message));
-    if (group) await this.setGroup(id, group);
-    return id;
   }
 
   // options.txt defaults (CurseForge-style "in-game default settings")
@@ -494,11 +518,12 @@ class Instances {
   async rememberSettings(root, lines) {
     const file = path.join(root, 'instance.cfg');
     if (!(await exists(file))) return;
-    const cfg = await IniFile.load(file);
     const text = JSON.stringify(Object.fromEntries(lines));
-    if (cfg.get(SYNC_KEY) === text) return;
-    cfg.set(SYNC_KEY, text);
-    await cfg.save();
+    await IniFile.edit(file, (cfg) => {
+      if (cfg.get(SYNC_KEY) === text) return false;
+      cfg.set(SYNC_KEY, text);
+      return true;
+    });
   }
 
   // Before a profile starts: the game settings changed in Havi Hub since they
@@ -665,13 +690,46 @@ class Instances {
   }
 
   // ---- clone ----
+  // A profile that is new here: nothing an earlier one of the same name was
+  // given (appconfig.js forgetProfile) is its own
+  async newId(id) {
+    if (this.appConfig && this.appConfig.forgetProfile) await this.appConfig.forgetProfile(id);
+  }
+
   async clone(id, { name, copyWorlds = true, copyScreenshots = false, keepPlaytime = false, group } = {}) {
     const src = await this.locate(id);
     const parent = path.dirname(src);
     const srcCfg = await IniFile.load(path.join(src, 'instance.cfg'));
     const displayName = String(name || '').trim() || `${srcCfg.get('name', id)} (copia)`;
-    const newId = await uniqueDirName(parent, safeName(displayName));
+    const newId = await makeUniqueDir(parent, safeName(displayName));
+    await this.newId(newId);
     const dest = path.join(parent, newId);
+    try {
+      await this.copyInto(src, dest, { from: srcCfg.get('name', id), displayName, copyWorlds, copyScreenshots, keepPlaytime });
+    } catch (e) {
+      // (a synced profile's game folder would be a link: rm takes the link, not where it leads)
+      await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
+      throw e;
+    }
+    // keep the same image: copy the icon file under a new key if it was ours
+    const iconKey = srcCfg.get('iconKey', 'default');
+    if (iconKey && iconKey.startsWith('havihub-')) {
+      const { iconsDir } = await this.ctx.dirs();
+      for (const ext of ICON_EXTS) {
+        const file = path.join(iconsDir, `${iconKey}.${ext}`);
+        if (await exists(file)) {
+          await this.setImage(newId, await fsp.readFile(file), { recipe: srcCfg.get(ICON_RECIPE_KEY, '') || undefined }).catch((e) => console.warn('profile picture:', e.message));
+          break;
+        }
+      }
+    }
+    const g = group !== undefined ? group : (await groups.loadGroupsSafe(this.ctx)).map.get(id);
+    if (g) await this.setGroup(newId, g);
+    return newId;
+  }
+
+  // a profile's files into the folder of its copy, and the copy's own settings
+  async copyInto(src, dest, { from, displayName, copyWorlds, copyScreenshots, keepPlaytime }) {
     const gameRel = path.relative(src, gameDirOf(src));
     const skip = new Set([
       path.join(src, gameRel, 'logs'),
@@ -680,7 +738,22 @@ class Instances {
       ...(copyWorlds ? [] : [path.join(src, gameRel, 'saves')]),
       ...(copyScreenshots ? [] : [path.join(src, gameRel, 'screenshots')]),
     ]);
-    await copyDir(src, dest, (p) => !skip.has(p));
+    // a synced profile's game folder is a link to the one it shares: the copy
+    // gets a folder of its own, or what changes in it would change in all
+    const game = path.join(src, gameRel);
+    let linked = null;
+    if ((await fsp.lstat(game).catch(() => null))?.isSymbolicLink()) {
+      linked = await fsp.realpath(game).catch(() => null);
+      if (!linked) throw new UserError('No se encontró la carpeta compartida de "{name}".', { name: from });
+    }
+    await copyDir(src, dest, (p) => !skip.has(p) && !(linked && p === game));
+    if (linked) {
+      const inGame = [...skip].filter((p) => p.startsWith(game + path.sep)).map((p) => path.join(linked, path.relative(game, p)));
+      const out = new Set(inGame);
+      // (.havihub/respaldo-…: what the sync put aside when the profiles were joined)
+      const aside = path.join(linked, '.havihub', 'respaldo-');
+      await copyDir(linked, path.join(dest, gameRel), (p) => !out.has(p) && !p.startsWith(aside));
+    }
     const cfg = await IniFile.load(path.join(dest, 'instance.cfg'));
     cfg.set('name', displayName);
     cfg.remove('uuid');
@@ -691,21 +764,6 @@ class Instances {
       cfg.set('lastLaunchTime', 0);
     }
     await cfg.save();
-    // keep the same image: copy the icon file under a new key if it was ours
-    const iconKey = srcCfg.get('iconKey', 'default');
-    if (iconKey && iconKey.startsWith('havihub-')) {
-      const { iconsDir } = await this.ctx.dirs();
-      for (const ext of ICON_EXTS) {
-        const file = path.join(iconsDir, `${iconKey}.${ext}`);
-        if (await exists(file)) {
-          await this.setImage(newId, await fsp.readFile(file), { recipe: srcCfg.get(ICON_RECIPE_KEY, '') || undefined });
-          break;
-        }
-      }
-    }
-    const g = group !== undefined ? group : (await groups.loadGroupsSafe(this.ctx)).map.get(id);
-    if (g) await this.setGroup(newId, g);
-    return newId;
   }
 
   // ---- deletion ----
@@ -729,14 +787,12 @@ class Instances {
 
   async ensureUuid(id) {
     const root = await this.locate(id);
-    const cfg = await IniFile.load(path.join(root, 'instance.cfg'));
-    let uuid = cfg.get('uuid', '');
-    if (!uuid) {
-      uuid = crypto.randomUUID();
-      cfg.set('uuid', uuid);
-      await cfg.save();
-    }
-    return uuid;
+    const cfg = await IniFile.edit(path.join(root, 'instance.cfg'), (c) => {
+      if (c.get('uuid', '')) return false;
+      c.set('uuid', crypto.randomUUID());
+      return true;
+    });
+    return cfg.get('uuid');
   }
 
   async counts(id) {
@@ -745,7 +801,7 @@ class Instances {
     const count = async (dir, filter) => (await listDir(path.join(game, dir))).filter(filter).length;
     const isRes = (e) => !e.name.startsWith('.') && !e.name.endsWith('.pw.toml') && (e.isDirectory() || /\.(jar|zip|litemod|disabled)$/i.test(e.name));
     const settings = await IniFile.load(path.join(root, 'instance.cfg'));
-    const dpRel = settings.get('GlobalDataPacksPath', '') || 'datapacks';
+    const dpRel = globalDataPacks(settings);
     const worlds = (await listDir(path.join(game, 'saves'))).filter((e) => e.isDirectory()).length;
     return {
       mods: await count('mods', (e) => e.isFile() && /\.(jar|litemod|zip)(\.disabled)?$/i.test(e.name)),

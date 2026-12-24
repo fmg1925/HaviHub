@@ -15,6 +15,7 @@ const fsp = require('node:fs/promises');
 const { UserError } = require('../../shared/usertext');
 const { hashFile } = require('../util/hash');
 const jarinfo = require('../jarinfo');
+const { LIMITS } = require('../../shared/limits');
 
 // ------------------------------------------------------------ the searches
 // Which mod breaks the game, by halves. files: the profile's mods (enabled);
@@ -122,7 +123,7 @@ function fpsCandidates(items, dependents, max = 8) {
 
 // The garbage collector options a test sets (and the profile's own ones taken
 // out, so two never meet: Java refuses to start with two)
-const GC_FLAG = /^-XX:[+-](Use\w*GC|ZGenerational|UseLargePages|UseTransparentHugePages|ParallelRefProcEnabled|UnlockExperimentalVMOptions|AlwaysPreTouch|DisableExplicitGC|PerfDisableSharedMem|G1\w+|Max(GC|Tenuring)\w*|InitiatingHeapOccupancyPercent|SurvivorRatio)|^-XX:(G1\w+|MaxGCPauseMillis|InitiatingHeapOccupancyPercent|SurvivorRatio|MaxTenuringThreshold|ConcGCThreads|ParallelGCThreads)=/;
+const GC_FLAG = /^-XX:[+-](Use\w*GC|ZGenerational|UseLargePages|UseTransparentHugePages|ParallelRefProcEnabled|AlwaysPreTouch|DisableExplicitGC|PerfDisableSharedMem|G1\w+|Max(GC|Tenuring)\w*|InitiatingHeapOccupancyPercent|SurvivorRatio)|^-XX:(G1\w+|MaxGCPauseMillis|InitiatingHeapOccupancyPercent|SurvivorRatio|MaxTenuringThreshold|ConcGCThreads|ParallelGCThreads)=/;
 function splitArgs(s) {
   return String(s || '')
     .split(/\s+/)
@@ -197,6 +198,10 @@ class Lab {
     if (this.d.launcher.anyEngineRunning()) throw new UserError('Cierra los juegos abiertos antes de probar.');
     if (!['bisect', 'fpsCost', 'javaTune'].includes(kind)) throw new Error('unknown test');
     const inst = await this.d.instances.get(id);
+    // the meter needs Java 9 (with 8 every test would look like a crash);
+    // one that isn't known goes on
+    const major = this.d.javaMajor ? await this.d.javaMajor(id).catch(() => 0) : 0;
+    if (major && major < 9) throw new UserError('Este perfil usa Java {major} y las pruebas necesitan Java 9 o más nueva. Elige otra en sus opciones.', { major });
     session = { kind, id, name: inst.name, startedAt: Date.now(), status: { phase: 'preparing' }, log: [], result: null, cancelled: false, finished: false };
     this.emit();
     // a point to come back to, whatever happens
@@ -224,7 +229,7 @@ class Lab {
     session.status = { ...session.status, phase: 'cancelling' };
     this.emit();
     // the test running now ends with its game
-    if (this.d.launcher.isRunning(session.id)) this.d.launcher.stop(session.id);
+    if (this.d.launcher.isRunning(session.id)) await Promise.resolve(this.d.launcher.stop(session.id)).catch((e) => console.error('lab stop', e.message));
     return publicStatus();
   }
 
@@ -311,7 +316,8 @@ class Lab {
   // ---------------------------------------------------- the best Java
   async javaTune(id) {
     const settings = await this.d.instances.getSettings(id);
-    const own = String(settings.OverrideJavaArgs) === 'true' ? settings.JvmArgs || '' : '';
+    // the arguments the game gets now: the profile's own, or the general ones
+    const own = String(settings.OverrideJavaArgs) === 'true' ? settings.JvmArgs || '' : this.d.globalJvmArgs ? await this.d.globalJvmArgs().catch(() => '') : '';
     const variants = javaVariants(await this.d.findJavas(), await this.d.accepted(id), own);
     if (variants.length < 2) throw new UserError('No tienes otra Java compatible con este Minecraft. Instala una (por ejemplo GraalVM) y prueba otra vez.');
     const out = [];
@@ -331,7 +337,9 @@ class Lab {
   async applyJava(id, cfg) {
     const keys = ['OverrideJavaLocation', 'AutomaticJava', 'JavaPath', 'OverrideJavaArgs', 'JvmArgs'];
     const patch = {};
-    for (const k of keys) if (cfg && typeof cfg[k] === 'string') patch[k] = cfg[k].slice(0, 4096);
+    for (const k of keys) if (cfg && typeof cfg[k] === 'string') patch[k] = cfg[k];
+    // (never cut in the middle of an argument)
+    if ((patch.JvmArgs || '').length > LIMITS.javaArgs || (patch.JavaPath || '').length > LIMITS.path) return false;
     if (!patch.JavaPath) return false;
     const st = await fsp.stat(patch.JavaPath).catch(() => null);
     if (!st || !st.isFile() || !path.isAbsolute(patch.JavaPath)) return false;
@@ -344,6 +352,8 @@ class Lab {
 // closed or never started) or error (the test itself couldn't run)
 function outcomeOf(r) {
   const reason = r && r.reason;
+  // the time ran out and the meter was never heard from: nothing is known of the game
+  if (reason === 'timeout' && r.heard === false) return 'error';
   if (reason === 'complete') return 'passed';
   if (['crashed', 'game-closed', 'timeout', 'left-world'].includes(reason)) return 'failed';
   if (r && r.result && r.result.end === 'crashed') return 'failed';

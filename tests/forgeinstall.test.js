@@ -21,12 +21,15 @@ function forgeProfile(dir, { loader = 'net.minecraftforge', version = '47.4.10',
   const root = path.join(data, 'instances', 'Zombie Invade 100 Days');
   write(path.join(root, 'instance.cfg'), '[General]\n');
   write(path.join(root, 'mmc-pack.json'), JSON.stringify({ components: [{ uid: 'org.lwjgl3', version: '3.3.1' }, { uid: 'net.minecraft', version: '1.20.1' }, { uid: loader, version }] }));
+  // (every file the tests write is the word "jar")
+  const downloads = { artifact: { sha1: require('node:crypto').createHash('sha1').update('jar').digest('hex'), size: 3, url: 'https://example.invalid/x.jar' } };
+  write(path.join(data, 'meta', 'net.minecraft', '1.20.1.json'), JSON.stringify({ mainJar: { name: 'com.mojang:minecraft:1.20.1:client', downloads } }));
   write(
     path.join(data, 'meta', loader, `${version}.json`),
     JSON.stringify({
       mainClass,
-      libraries: [{ name: 'io.github.zekerzhayard:ForgeWrapper:prism-2026-08-01' }, { name: 'cpw.mods:securejarhandler:2.1.10' }],
-      mavenFiles: [{ name: `net.minecraftforge:forge:1.20.1-${version}:installer` }, { name: 'net.minecraftforge:binarypatcher:1.1.1' }],
+      libraries: [{ name: 'io.github.zekerzhayard:ForgeWrapper:prism-2026-08-01', downloads }, { name: 'cpw.mods:securejarhandler:2.1.10' }],
+      mavenFiles: [{ name: `net.minecraftforge:forge:1.20.1-${version}:installer`, downloads }, { name: 'net.minecraftforge:binarypatcher:1.1.1' }],
     }),
   );
   return { data, root };
@@ -44,7 +47,9 @@ test("a Forge profile's install step: what it needs and makes, and when it is to
     const { data, root } = forgeProfile(dir);
     const libs = path.join(data, 'libraries');
     const setup = await fi.forgeSetupOf(root, data);
-    assert.deepEqual(setup, {
+    const { sha1, ...paths } = setup;
+    assert.deepEqual(Object.keys(sha1), ['wrapper', 'installer', 'minecraft']);
+    assert.deepEqual(paths, {
       wrapper: path.join(libs, 'io', 'github', 'zekerzhayard', 'ForgeWrapper', 'prism-2026-08-01', 'ForgeWrapper-prism-2026-08-01.jar'),
       installer: path.join(libs, 'net', 'minecraftforge', 'forge', '1.20.1-47.4.10', 'forge-1.20.1-47.4.10-installer.jar'),
       libraries: libs,
@@ -59,10 +64,29 @@ test("a Forge profile's install step: what it needs and makes, and when it is to
     write(setup.client, 'jar');
     assert.equal(await fi.needsInstall(setup), false);
 
-    // the profile's own copy of the component counts, as for the engine
-    write(path.join(root, 'patches', 'net.minecraftforge.json'), JSON.stringify({ mainClass: 'cpw.mods.modlauncher.Launcher' }));
-    assert.equal(await fi.forgeSetupOf(root, data), null);
+    // files that aren't the ones the engine's metadata names: never run
+    for (const f of ['wrapper', 'installer', 'minecraft']) {
+      fs.rmSync(setup.client, { force: true });
+      write(setup[f], 'another jar');
+      assert.equal(await fi.needsInstall(setup), false, f);
+      write(setup[f], 'jar');
+    }
+    assert.equal(await fi.needsInstall(setup), true);
+
+    // a profile with its own description of the loader, whatever it says
+    // (another jar, the same one): this step is not for it
+    const meta = JSON.parse(fs.readFileSync(path.join(data, 'meta', 'net.minecraftforge', '47.4.10.json'), 'utf8'));
+    const others = { ...meta, libraries: [{ ...meta.libraries[0], name: 'io.github.zekerzhayard:ForgeWrapper:other' }] };
+    for (const own of [{ mainClass: 'cpw.mods.modlauncher.Launcher' }, others, meta, 'not even JSON']) {
+      write(path.join(root, 'patches', 'net.minecraftforge.json'), JSON.stringify(own));
+      assert.equal(await fi.forgeSetupOf(root, data), null);
+    }
     fs.rmSync(path.join(root, 'patches'), { recursive: true });
+    // metadata without the SHA-1 of what would run: nothing
+    const unsigned = forgeProfile(path.join(dir, 'unsigned'));
+    const file = path.join(unsigned.data, 'meta', 'net.minecraftforge', '47.4.10.json');
+    write(file, fs.readFileSync(file, 'utf8').replace(/"sha1":"[^"]*"/, '"sha1":""'));
+    assert.equal(await fi.forgeSetupOf(unsigned.root, unsigned.data), null);
     // NeoForge too; Forge before 1.13 (launchwrapper), Fabric and vanilla not
     const neo = forgeProfile(path.join(dir, 'neo'), { loader: 'net.neoforged' });
     assert.ok(await fi.forgeSetupOf(neo.root, neo.data));
@@ -144,6 +168,25 @@ test("the sandbox's script does the step before the sandbox, only when it is to 
     r = run();
     assert.equal(r.stderr, '');
     assert.equal(fs.readFileSync(calls, 'utf8').trim().split('\n').length, 1);
+    // files that aren't the ones the engine's metadata names: not run
+    fs.rmSync(setup.client);
+    write(setup.installer, 'another jar');
+    r = run();
+    assert.equal(r.stderr, '');
+    assert.equal(fs.readFileSync(calls, 'utf8').trim().split('\n').length, 1);
+    write(setup.installer, 'jar');
+    // its log is written in the game's folder, never through a link left there
+    const log = path.join(mc, 'logs', 'havihub-forge-install.log');
+    const outside = path.join(dir, 'outside');
+    write(outside, 'mine');
+    for (const make of [fs.symlinkSync, fs.linkSync]) {
+      fs.rmSync(log);
+      make(outside, log);
+      assert.match(run().stderr, /done\./);
+      assert.equal(fs.readFileSync(outside, 'utf8'), 'mine');
+      fs.rmSync(setup.client);
+    }
+    write(setup.client, 'jar');
     // another profile, or none: nothing
     fs.rmSync(setup.client);
     r = run('Other');
