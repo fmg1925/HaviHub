@@ -63,10 +63,16 @@ jobs:
           git config user.name "$OWNER_NAME"
           git config user.email "$OWNER_EMAIL"
           git fetch origin "$BRANCH"
-          AUTHOR=$(git log -1 --format='%an <%ae>' "origin/$BRANCH")
+          # only what this push brought: whoever pushed after it is looked at
+          # in that push's own run
+          if [ "$(git rev-parse "origin/$BRANCH")" != "$GITHUB_SHA" ]; then
+            echo "::notice::$BRANCH moved after this push: left for its own run."
+            exit 0
+          fi
+          AUTHOR=$(git log -1 --format='%an <%ae>' "$GITHUB_SHA")
           # one short line (55 characters at most), never a trailer
-          msg=$(git log -1 --format=%s "origin/$BRANCH" | sed -E 's/[[:space:]]+$//' | cut -c1-55)
-          git merge --squash "origin/$BRANCH"
+          msg=$(git log -1 --format=%s "$GITHUB_SHA" | sed -E 's/[[:space:]]+$//' | LC_ALL=C.UTF-8 sed -E 's/^(.{55}).*$/\1/')
+          git merge --squash "$GITHUB_SHA"
           if git diff --cached --quiet; then
             echo "Nothing new to merge"
           else
@@ -93,12 +99,24 @@ jobs:
 
       - name: Push to main
         if: env.MERGED == '1'
-        run: git push origin HEAD:main
+        run: |
+          # a commit pushed during the tests: the whole branch goes in with its
+          # own run, which is waiting (half of it now would clash with the rest)
+          git fetch origin "$BRANCH"
+          if [ "$(git rev-parse "origin/$BRANCH")" != "$GITHUB_SHA" ]; then
+            echo "::notice::$BRANCH moved during the tests: left for its own run."
+            echo "MERGED=0" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git push origin HEAD:main
 
+      # (only as it was merged: a commit pushed since then keeps it)
       - name: Delete the branch
-        run: git push origin --delete "$BRANCH" || true
+        if: env.MERGED == '1'
+        run: git push --force-with-lease="refs/heads/$BRANCH:$GITHUB_SHA" origin --delete "$BRANCH" || true
 
       - name: Start the deploy / build
+        if: env.MERGED == '1'
         run: |
           if [ "${{ github.repository }}" = "havihub/HaviHub" ]; then
             gh workflow run release.yml --ref main --repo "${{ github.repository }}"
