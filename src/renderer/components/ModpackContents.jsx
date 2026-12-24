@@ -98,7 +98,7 @@ export default function ModpackContents({ project, contents }) {
       <div className="mp-content-bar">
         <div className="mp-content-search">
           <Icon name="search" size={16} />
-          <input value={query} maxLength={120} placeholder={t('Buscar en el modpack…')} onChange={(e) => setQuery(e.target.value)} />
+          <input value={query} maxLength={120} placeholder={t('Buscar en el modpack…')} aria-label={t('Buscar en el modpack…')} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
       <ModsNotesSummary items={contents.entries} title={t('Avisos de los mods de {name}', { name: project.title })} className="mp-content-notes" />
@@ -111,7 +111,7 @@ export default function ModpackContents({ project, contents }) {
               <span className="mp-count">{g.all.length}</span>
             </div>
             {g.list.map((e) => (
-              <div key={e.key} className={`mp-row ${e.source && e.id ? '' : 'plain'}`} role={e.source && e.id ? 'link' : undefined} tabIndex={e.source && e.id ? 0 : undefined} onClick={() => open(e)} onKeyDown={(ev) => ev.key === 'Enter' && open(e)}>
+              <div key={e.key} className={`mp-row ${e.source && e.id ? '' : 'plain'}`} role={e.source && e.id ? 'link' : undefined} tabIndex={e.source && e.id ? 0 : undefined} onClick={() => open(e)} onKeyDown={(ev) => ev.key === 'Enter' && ev.target === ev.currentTarget && open(e)}>
                 <SafeImg className="mp-icon" src={e.icon} loading="lazy" fallback={<span className="mp-icon ph"><Icon name={g.icon} size={16} /></span>} />
                 <span className="mp-text">
                   <strong title={e.name}>{e.name}</strong>

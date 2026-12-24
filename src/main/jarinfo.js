@@ -15,8 +15,9 @@ const yauzl = require('yauzl');
 const TOML = require('smol-toml');
 
 // (2: Discord's folder only as a path, not "Discord/GitHub" in a text;
-// 3: Chrome's "Login Data" only as a file name, not words in a sentence)
-const VERSION = 3;
+// 3: Chrome's "Login Data" only as a file name, not words in a sentence;
+// 4: a class that can't be read doesn't stop the rest, and a jar that can't is said)
+const VERSION = 4;
 // how much of a jar is read: big jars (a whole library) are read in part
 const MAX_CLASS = 4 * 1024 * 1024;
 const MAX_TOTAL = 256 * 1024 * 1024;
@@ -146,6 +147,7 @@ const SIGNS = {
   memload: { level: 'high' }, // runs code hidden inside itself
   webhook: { level: 'high' }, // sends data to a Discord/Telegram webhook
   stealer: { level: 'high' }, // looks for passwords, cookies, wallets, other launchers' accounts
+  unreadable: { level: 'high' }, // the jar can't be looked into (Java may still open it)
   session: { level: 'medium' }, // uses the account's session and the network
   exec: { level: 'medium' }, // can start programs
   native: { level: 'medium' }, // brings native code
@@ -202,7 +204,7 @@ function lenientJson(text) {
   } catch {
     // comments and trailing commas, which some mods have
     try {
-      return JSON.parse(text.replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*[}\]])/g, '$1'));
+      return JSON.parse(text.replace(/^[ \t]*\/\/.*$/gm, '').replace(/,(\s*[}\]])/g, '$1'));
     } catch {
       return null;
     }
@@ -265,7 +267,13 @@ async function inspectSource(src, depth, budget, out) {
     const name = entry.fileName;
     if (name.endsWith('/')) return;
     if (META.has(name) && entry.uncompressedSize < 1024 * 1024) {
-      const mods = modsFrom(name, await read());
+      const text = await read();
+      let mods = [];
+      try {
+        mods = modsFrom(name, text);
+      } catch {
+        /* a file of its own making: what the mod is called isn't known */
+      }
       if (depth === 0) out.mods.push(...mods);
       else out.nested.push(...mods);
       return;
@@ -276,7 +284,11 @@ async function inspectSource(src, depth, budget, out) {
     }
     if (/\.jar$/i.test(name) && depth < MAX_DEPTH && entry.uncompressedSize <= MAX_NESTED && budget.left >= entry.uncompressedSize) {
       budget.left -= entry.uncompressedSize;
-      await inspectSource(await read(), depth + 1, budget, out).catch(() => {});
+      try {
+        await inspectSource(await read(), depth + 1, budget, out);
+      } catch {
+        out.signs.set('unreadable', 1);
+      }
       return;
     }
     if (!name.endsWith('.class')) return;
@@ -288,7 +300,21 @@ async function inspectSource(src, depth, budget, out) {
     if (simple.length <= 2 || /[^\x20-\x7e]/.test(simple)) local.short++;
     if (entry.uncompressedSize > MAX_CLASS || budget.left < entry.uncompressedSize) return;
     budget.left -= entry.uncompressedSize;
-    const cp = constantPool(await read());
+    // (one class is not the end of it: Java only fails on the ones it loads.
+    // One that can't be taken out of the jar is said: Java is less strict)
+    let data = null;
+    try {
+      data = await read();
+    } catch {
+      out.signs.set('unreadable', 1);
+      return;
+    }
+    let cp = null;
+    try {
+      cp = constantPool(data);
+    } catch {
+      return; // cut or damaged inside
+    }
     if (cp) classSigns(cp, (sign, weight = 1) => out.signs.set(sign, (out.signs.get(sign) || 0) + weight));
   });
   out.classes += local.classes;
@@ -299,7 +325,12 @@ async function inspectSource(src, depth, budget, out) {
 async function inspect(file) {
   const out = { mods: [], nested: [], packages: new Set(), signs: new Map(), natives: new Set(), classes: 0, short: 0 };
   const budget = { left: MAX_TOTAL };
-  await inspectSource(file, 0, budget, out);
+  // a jar that can't be read to its end (a mod made to hide, or a file cut
+  // short): what was seen counts, and it is said
+  await inspectSource(file, 0, budget, out).catch((e) => {
+    if (e && ['ENOENT', 'EMFILE', 'ENFILE', 'EIO', 'EBUSY', 'EACCES', 'EPERM'].includes(e.code)) throw e;
+    out.signs.set('unreadable', 1);
+  });
   const signs = new Set();
   for (const [k, n] of out.signs) {
     if (k === 'stealer' && n < 2) continue;
@@ -347,7 +378,9 @@ class JarInfoCache {
       data[sha1].used = Date.now();
       return data[sha1];
     }
-    const info = await inspect(file).catch(() => ({ version: VERSION, mods: [], nested: [], packages: [], signs: [], risk: 'none', error: true }));
+    // (not kept when the file itself couldn't be read now: tried again the next time)
+    const info = await inspect(file).catch(() => null);
+    if (!info) return { version: VERSION, mods: [], nested: [], packages: [], signs: ['unreadable'], risk: 'high', error: true };
     data[sha1] = { ...info, used: Date.now() };
     this.saveSoon();
     return data[sha1];

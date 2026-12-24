@@ -2,9 +2,10 @@
 // authors only allow downloads from there (platforms/blocked.js). The page is
 // shown as it is; the download it starts is handed to onDownload.
 const { app, BrowserWindow, session, shell } = require('electron');
+const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { BlockedDownloads } = require('../platforms/blocked');
-const { UserError } = require('../../shared/usertext');
+const { UserError, textOf } = require('../../shared/usertext');
 const state = require('./state');
 const env = require('./env');
 const events = require('./events');
@@ -49,6 +50,10 @@ function openCurseBrowser({ onDownload, onClosed }) {
   w.webContents.on('will-navigate', (e, url) => {
     if (!curseSiteAllowed(url)) e.preventDefault();
   });
+  // (nor by a redirect of the site's; its frames, the anti-bot check's among them, are left alone)
+  w.webContents.on('will-redirect', (e) => {
+    if (e.isMainFrame && !curseSiteAllowed(e.url)) e.preventDefault();
+  });
   w.on('page-title-updated', (e) => e.preventDefault());
   const handler = (_e, item) => onDownload(item);
   ses.on('will-download', handler);
@@ -69,6 +74,15 @@ function openCurseBrowser({ onDownload, onClosed }) {
   };
 }
 
+// The folder set in Ajustes → Addons, or the system's own. Read once for each
+// search (the folder is looked at every second and a half)
+let downloadsFolder = '';
+async function readDownloadsFolder() {
+  const dir = state.ctx ? String((await state.ctx.loadCfg().catch(() => new Map())).get('DownloadsDir') || '') : '';
+  const st = path.isAbsolute(dir) ? await fsp.stat(dir).catch(() => null) : null;
+  downloadsFolder = st && st.isDirectory() ? dir : '';
+}
+
 let blockedDownloads = null;
 function getBlockedDownloads() {
   if (blockedDownloads) return blockedDownloads;
@@ -77,7 +91,7 @@ function getBlockedDownloads() {
     openBrowser: openCurseBrowser,
     // (with the test network nothing outside the app is opened)
     openExternal: (url) => curseSiteAllowed(url) && !process.env.HAVIHUB_MOCK_NET && shell.openExternal(url),
-    downloadsDir: () => process.env.HAVIHUB_DOWNLOADS_DIR || app.getPath('downloads'),
+    downloadsDir: () => process.env.HAVIHUB_DOWNLOADS_DIR || downloadsFolder || app.getPath('downloads'),
     emit: events.emit,
     // the file is on this computer now: the install that was waiting for it finishes
     complete: async (entry) => {
@@ -85,12 +99,17 @@ function getBlockedDownloads() {
       if (r.kind === 'pack') {
         if (!PACK_FOLDERS.includes(r.folder) || !r.version || !r.version.files || !r.version.files[0]) throw new UserError('Archivo de modpack no válido');
         r.version.files[0].filename = path.basename(String(r.version.files[0].filename));
-        await need('modpacks').placeFile({ game: String(r.game), folder: r.folder, version: r.version, mod: r.mod });
+        // (a mod the person had turned off, in a pack's update: it stays off)
+        const { filename } = r.version.files[0];
+        await need('modpacks').placeFile({ game: String(r.game), folder: r.folder, version: r.version, mod: r.mod, fileName: r.off === true ? `${filename}.disabled` : filename });
         events.emit('content:changed', {});
         return;
       }
       const out = r.kind === 'world' ? await need('platforms').installWorld(r.args) : await need('platforms').install(r.args);
-      if (out.failed && out.failed.length) throw new Error(out.failed[0].reason);
+      if (out.failed && out.failed.length) {
+        const why = textOf(out.failed[0].reason);
+        throw new UserError(why.text, why.vars);
+      }
       if (out.blocked && out.blocked.length) throw new UserError('No se pudo instalar el archivo descargado.');
     },
   });
@@ -102,4 +121,4 @@ function cancelBlockedDownloads() {
   if (blockedDownloads) blockedDownloads.cancel();
 }
 
-module.exports = { getBlockedDownloads, cancelBlockedDownloads };
+module.exports = { getBlockedDownloads, readDownloadsFolder, cancelBlockedDownloads };

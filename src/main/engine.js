@@ -22,6 +22,7 @@ const { extractPrefix } = require('./util/zip');
 const { extractTarGz } = require('./util/tar');
 const { readJson, writeJson, exists, listDir, parseLenientJson } = require('./util/fsx');
 const { IniFile } = require('./util/ini');
+const { sysExe } = require('./util/winsys');
 const { resolvePalette, luminance, mix } = require('../shared/themes.js');
 const { brandEngine, isBranded } = require('./engine-brand');
 const { UserError, tr } = require('../shared/usertext');
@@ -203,62 +204,64 @@ const HAVIHUB_MSA_CLIENT_ID = '10ba024d-897d-422d-bf41-2f818b9a1468';
 async function prepareData(dataDir, { palette, language = 'es', showConsole, folders, msaClientId, flameKey, sandbox, downloads } = {}) {
   await fsp.mkdir(dataDir, { recursive: true });
   const cfgPath = path.join(dataDir, 'prismlauncher.cfg');
-  const cfg = await IniFile.load(cfgPath);
   const { theme, css, iconTheme } = qtTheme(palette || resolvePalette('forge'));
   const themeDir = path.join(dataDir, 'themes', THEME_ID);
   await fsp.mkdir(themeDir, { recursive: true });
   await writeJson(path.join(themeDir, 'theme.json'), theme, 4);
   await fsp.writeFile(path.join(themeDir, 'themeStyle.css'), css);
-
-  const want = {
-    Language: language,
-    ApplicationTheme: THEME_ID,
-    IconTheme: iconTheme,
-    IgnoreJavaWizard: true,
-    UserAskedAboutAutomaticJavaDownload: true,
-  };
-  if (folders) {
-    want.InstanceDir = folders.shared ? folders.instancesDir : 'instances';
-    want.IconsDir = folders.shared ? folders.iconsDir : 'icons';
-  } else if (!cfg.has('InstanceDir')) want.InstanceDir = 'instances';
-  if (!cfg.has('AutomaticJavaDownload')) want.AutomaticJavaDownload = true;
-  if (!cfg.has('AutomaticJavaSwitch') && !cfg.get('JavaPath')) want.AutomaticJavaSwitch = true;
-  if (msaClientId !== undefined) want.MSAClientIDOverride = /^[0-9a-f-]{36}$/i.test(String(msaClientId).trim()) ? String(msaClientId).trim().toLowerCase() : '';
-  // the same limits as Havi Hub's own downloads (Ajustes > Descargas)
-  if (downloads) {
-    want.NumberOfConcurrentDownloads = Math.min(32, Math.max(1, Number(downloads.concurrent) || 6));
-    want.NumberOfConcurrentTasks = Math.min(32, Math.max(1, Number(downloads.writes) || 6));
-    want.RequestTimeout = Math.min(600, Math.max(10, Number(downloads.stallSeconds) || 45));
-  }
-  if (!cfg.has('ShowConsole')) want.ShowConsole = false;
-  // a game that crashes is shown by Havi Hub: it opens the profile's log
-  want.ShowConsoleOnError = false;
-  if (showConsole !== undefined) want.ShowConsole = Boolean(showConsole);
-  if (sandbox !== undefined) {
-    const wrapper = withSandbox(cfg.get('WrapperCommand', ''), sandbox);
-    if (wrapper || cfg.has('WrapperCommand')) want.WrapperCommand = wrapper;
-  }
+  const had = await exists(cfgPath);
   let flameKeyWritten;
-  if (flameKey) {
-    const current = String(cfg.get('FlameKeyOverride', '') || '');
-    if (!current || flameKey.isOurs(current)) {
-      if (current !== flameKey.value) want.FlameKeyOverride = flameKey.value;
-      flameKeyWritten = flameKey.value;
+
+  await IniFile.edit(cfgPath, (cfg) => {
+    const want = {
+      Language: language,
+      ApplicationTheme: THEME_ID,
+      IconTheme: iconTheme,
+      IgnoreJavaWizard: true,
+      UserAskedAboutAutomaticJavaDownload: true,
+    };
+    if (folders) {
+      want.InstanceDir = folders.shared ? folders.instancesDir : 'instances';
+      want.IconsDir = folders.shared ? folders.iconsDir : 'icons';
+    } else if (!cfg.has('InstanceDir')) want.InstanceDir = 'instances';
+    if (!cfg.has('AutomaticJavaDownload')) want.AutomaticJavaDownload = true;
+    if (!cfg.has('AutomaticJavaSwitch') && !cfg.get('JavaPath')) want.AutomaticJavaSwitch = true;
+    if (msaClientId !== undefined) want.MSAClientIDOverride = /^[0-9a-f-]{36}$/i.test(String(msaClientId).trim()) ? String(msaClientId).trim().toLowerCase() : '';
+    // the same limits as Havi Hub's own downloads (Ajustes > Descargas)
+    if (downloads) {
+      want.NumberOfConcurrentDownloads = Math.min(32, Math.max(1, Number(downloads.concurrent) || 6));
+      want.NumberOfConcurrentTasks = Math.min(32, Math.max(1, Number(downloads.writes) || 6));
+      want.RequestTimeout = Math.min(600, Math.max(10, Number(downloads.stallSeconds) || 45));
     }
-  }
-  let changed = false;
-  for (const [k, v] of Object.entries(want)) {
-    if (String(cfg.get(k)) !== String(v)) {
-      cfg.set(k, v);
+    if (!cfg.has('ShowConsole')) want.ShowConsole = false;
+    // a game that crashes is shown by Havi Hub: it opens the profile's log
+    want.ShowConsoleOnError = false;
+    if (showConsole !== undefined) want.ShowConsole = Boolean(showConsole);
+    if (sandbox !== undefined) {
+      const wrapper = withSandbox(cfg.get('WrapperCommand', ''), sandbox);
+      if (wrapper || cfg.has('WrapperCommand')) want.WrapperCommand = wrapper;
+    }
+    if (flameKey) {
+      const current = String(cfg.get('FlameKeyOverride', '') || '');
+      if (!current || flameKey.isOurs(current)) {
+        if (current !== flameKey.value) want.FlameKeyOverride = flameKey.value;
+        flameKeyWritten = flameKey.value;
+      }
+    }
+    let changed = false;
+    for (const [k, v] of Object.entries(want)) {
+      if (String(cfg.get(k)) !== String(v)) {
+        cfg.set(k, v);
+        changed = true;
+      }
+    }
+    // A non-empty legacy paste URL forces Prism's setup wizard
+    if (cfg.has('PastebinURL') && cfg.get('PastebinURL')) {
+      cfg.remove('PastebinURL');
       changed = true;
     }
-  }
-  // A non-empty legacy paste URL forces Prism's setup wizard
-  if (cfg.has('PastebinURL') && cfg.get('PastebinURL')) {
-    cfg.remove('PastebinURL');
-    changed = true;
-  }
-  if (changed || !(await exists(cfgPath))) await cfg.save(cfgPath);
+    return changed || !had;
+  });
   return { flameKey: flameKeyWritten };
 }
 
@@ -270,7 +273,13 @@ async function prepareData(dataDir, { palette, language = 'es', showConsole, fol
 // (either file, accounts.json or its encrypted copy, prism/accountvault.js)
 async function accountsNeedCopy(current, copy) {
   const vault = require('./prism/accountvault');
-  const now = await vault.readJson(current.replace(/\.sealed$/, ''), null);
+  let now = null;
+  try {
+    now = parseLenientJson(await vault.readText(current));
+  } catch (e) {
+    // (encrypted, and this computer can't open it now: that is not a damaged file)
+    if (e.code === 'SEALED') return false;
+  }
   if (!now || !Array.isArray(now.accounts)) return true;
   let before = null;
   try {
@@ -418,7 +427,7 @@ class EngineManager {
   async tagFromAtom() {
     const res = await http.request(RELEASES_ATOM, { timeout: 20000, retries: 1, headers: { 'User-Agent': http.USER_AGENT, Accept: 'application/atom+xml' } });
     if (!res.ok) return null;
-    const xml = await res.text();
+    const xml = (await http.readBody(res, { max: 16 * 1024 * 1024, idle: 20000, url: RELEASES_ATOM })).toString('utf8');
     for (const m of xml.matchAll(/\/releases\/tag\/([^"'<>\s/?#]+)/g)) {
       const tag = decodeURIComponent(m[1]);
       if (STABLE_TAG.test(tag)) return tag;
@@ -654,10 +663,15 @@ class EngineManager {
     await fsp.mkdir(dir, { recursive: true });
     const files = [];
     let i = 0;
+    const vault = require('./prism/accountvault');
     for (const from of [this.stateFile, ...(this.configFiles() || [])]) {
-      if (!from || !(await exists(from))) continue;
+      if (!from) continue;
+      // (the accounts: one copy, of the plain file or the encrypted one, encrypted when they are kept so)
+      const accounts = path.basename(from) === 'accounts.json';
+      if (!(accounts ? await vault.has(from) : await exists(from))) continue;
       const name = `${i++}-${path.basename(from)}`;
-      await fsp.copyFile(from, path.join(dir, name));
+      if (accounts) await vault.saveCopy(from, path.join(dir, name));
+      else await fsp.copyFile(from, path.join(dir, name));
       files.push({ from, name });
     }
     if (!(await exists(path.join(this.versionDir(v), INTEGRITY)))) await writeIntegrity(this.versionDir(v)).catch(() => {});
@@ -744,6 +758,16 @@ class EngineManager {
     return this.rollback(v, { reason: 'game' });
   }
 
+  // The snapshot's copy of the accounts, encrypted if they are (one made by an
+  // earlier version, or before this computer had a keyring, is plain)
+  async sealSnapshot(accountsFile) {
+    const snap = await readJson(path.join(this.snapshotDir(), 'snapshot.json'), null);
+    for (const f of (snap && snap.files) || []) {
+      if (path.basename(String(f.from)) !== 'accounts.json' || path.basename(String(f.name)) !== f.name) continue;
+      await require('./prism/accountvault').sealCopy(accountsFile, path.join(this.snapshotDir(), f.name));
+    }
+  }
+
   async rollback(failed, res) {
     const snap = await readJson(path.join(this.snapshotDir(), 'snapshot.json'), null);
     const prev = (snap && snap.version) || this.state.previous;
@@ -755,7 +779,18 @@ class EngineManager {
       for (const f of (snap && snap.files) || []) {
         if (f.from === this.stateFile) continue;
         const copy = path.join(this.snapshotDir(), f.name);
-        if (/^accounts\.json(\.sealed)?$/.test(path.basename(f.from)) && !(await accountsNeedCopy(f.from, copy))) continue;
+        // (the accounts go back the way they are kept now, never as the copy's bytes;
+        // an earlier version listed the encrypted file by its own name)
+        if (/^accounts\.json(\.sealed)?$/.test(path.basename(f.from))) {
+          const accounts = f.from.replace(/\.sealed$/, '');
+          if (!(await accountsNeedCopy(accounts, copy))) continue;
+          const vault = require('./prism/accountvault');
+          await vault
+            .readCopy(copy)
+            .then((text) => vault.writeText(accounts, text))
+            .catch((e) => console.error('accounts copy', e.message));
+          continue;
+        }
         await fsp.copyFile(copy, f.from).catch(() => {});
       }
       this.state.version = prev;
@@ -796,7 +831,7 @@ class EngineManager {
     await this.check({ force: true, asked: true });
     if (this.installing) await this.installing.catch(() => {});
     exe = await this.exe();
-    if (!exe) throw Object.assign(new Error(this.error ? `No se pudo descargar el motor: ${this.error}` : 'No se pudo preparar el motor de Havi Hub.'), { code: 'NO_ENGINE' });
+    if (!exe) throw this.error ? new UserError('No se pudo descargar el motor: {e}', { e: this.error }, { code: 'NO_ENGINE' }) : new UserError('No se pudo preparar el motor de Havi Hub.', undefined, { code: 'NO_ENGINE' });
     return exe;
   }
 }
@@ -862,29 +897,81 @@ function probeStart(exe, timeout = 15000) {
 // Microsoft sign-in through the engine, in a temporary folder with no
 // accounts: the engine then shows only its sign-in page. The new account is
 // copied into Havi Hub's accounts.json and the engine is closed.
+const LOGIN_DIR = 'havihub-login-';
+const logins = new Map(); // the temporary folders still there -> cancel()
+
+// Havi Hub is closing: the sign-in under way ends, and nothing of it is left on
+// the disk (there is no time to wait for its engine)
+function closeLogins() {
+  for (const [dir, cancel] of [...logins]) {
+    cancel();
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      /* in use (Windows): at the next start, cleanOldLogins */
+    }
+  }
+}
+
+// What an earlier run could not take away: the sign-in folders (they hold the
+// sessions in plain text), and the halves of a write of the accounts
+async function cleanOldLogins({ tmp = os.tmpdir(), dataDir = '', now = Date.now(), age = 3600 * 1000 } = {}) {
+  const sweep = async (dir, re, ok) => {
+    for (const name of await fsp.readdir(dir).catch(() => [])) {
+      if (!re.test(name)) continue;
+      const p = path.join(dir, name);
+      // (the temporary folder is everybody's: only what is this person's, and no link)
+      const st = await fsp.lstat(p).catch(() => null);
+      if (!st || !ok(st) || now - st.mtimeMs < age || (process.getuid && st.uid !== process.getuid())) continue;
+      await fsp.rm(p, { recursive: true, force: true }).catch(() => {});
+    }
+  };
+  await sweep(tmp, /^havihub-login-[A-Za-z0-9]{6}$/, (st) => st.isDirectory());
+  if (dataDir) await sweep(dataDir, /^accounts\.json(\.sealed)?\.\d+\.[0-9a-f]{8}\.tmp$/, (st) => st.isFile());
+}
+
 function startLogin({ exe, dataFile, prepare, onDone, onSpawn }) {
   let child = null;
   let finished = false;
   let timer = null;
   let poll = null;
   let tmp = null;
+  let saving = false; // the account is there and is being kept
 
-  const finish = async (result) => {
-    if (finished) return;
+  // (Windows: a file still in use a moment after its program ended)
+  const removeSoon = (tries = 5) =>
+    setTimeout(async () => {
+      if (!tmp) return;
+      try {
+        await fsp.rm(tmp, { recursive: true, force: true });
+        logins.delete(tmp);
+      } catch {
+        if (tries > 1) removeSoon(tries - 1);
+      }
+    }, 1500);
+
+  const cancel = () => finish({ cancelled: true });
+  const finish = (result) => {
+    // (once the account is being kept, it is too late to cancel)
+    if (finished || (saving && result.cancelled)) return;
     finished = true;
     clearInterval(poll);
     clearTimeout(timer);
     if (child && child.exitCode === null) killTree(child.pid);
-    setTimeout(() => tmp && fsp.rm(tmp, { recursive: true, force: true }).catch(() => {}), 1500);
+    removeSoon();
     onDone(result);
   };
 
   (async () => {
-    tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-login-'));
+    tmp = await fsp.mkdtemp(path.join(os.tmpdir(), LOGIN_DIR));
+    logins.set(tmp, cancel);
+    if (finished) return;
     await prepare(tmp);
+    if (finished) return;
     const inst = path.join(tmp, 'instances', '__havihub_login__');
     await fsp.mkdir(inst, { recursive: true });
     await fsp.writeFile(path.join(inst, 'instance.cfg'), '[General]\r\nConfigVersion=1.3\r\nInstanceType=OneSix\r\nname=Havi Hub\r\n');
+    if (finished) return; // cancelled while it was being prepared: nothing opens
     // --profile with an unknown name: after sign-in the engine starts nothing
     // and opens no window, so only Microsoft's sign-in is ever shown.
     child = spawn(exe, ['--dir', tmp, '--launch', '__havihub_login__', '--profile', '__havihub__'], { cwd: tmp, detached: process.platform !== 'win32', stdio: 'ignore' });
@@ -895,16 +982,26 @@ function startLogin({ exe, dataFile, prepare, onDone, onSpawn }) {
     const logFile = path.join(tmp, 'logs', 'PrismLauncher-0.log');
     let wizardClosedAt = 0;
     poll = setInterval(async () => {
+      let found = [];
       try {
         const data = parseLenientJson(await fsp.readFile(accountsFile, 'utf8'));
-        const found = (data.accounts || []).filter((a) => a.type === 'MSA' && a.profile && a.profile.id && a.ygg && a.ygg.token);
-        if (found.length) {
-          await mergeAccounts(dataFile, found);
-          finish({ added: found.map((a) => a.profile.name) });
-          return;
-        }
+        found = (data.accounts || []).filter((a) => a.type === 'MSA' && a.profile && a.profile.id && a.ygg && a.ygg.token);
       } catch {
         /* not written yet */
+      }
+      if (finished || saving) return;
+      if (found.length) {
+        // once: the sign-in is over, well or badly
+        saving = true;
+        clearInterval(poll);
+        clearTimeout(timer);
+        try {
+          await mergeAccounts(dataFile, found);
+          finish({ added: found.map((a) => a.profile.name), ids: found.map((a) => a.profile.id) });
+        } catch (e) {
+          finish({ error: String(e.message || e) });
+        }
+        return;
       }
       // The sign-in page was closed without an account: the engine logs that
       // it moves on to "launching" (and then idles), so close it.
@@ -914,54 +1011,48 @@ function startLogin({ exe, dataFile, prepare, onDone, onSpawn }) {
       } else if (Date.now() - wizardClosedAt > 2500) finish({ cancelled: true });
     }, 800);
     timer = setTimeout(() => finish({ cancelled: true, timeout: true }), 20 * 60 * 1000);
-  })().catch((e) => finish({ error: String(e.message || e) }));
+  })()
+    .catch((e) => finish({ error: String(e.message || e) }))
+    .finally(() => finished && removeSoon()); // (what was still being prepared when it was cancelled)
 
-  return { cancel: () => finish({ cancelled: true }) };
+  return { cancel };
 }
 
-// Add/replace accounts (by profile id) without touching the others.
-// (through the vault: Havi Hub's accounts.json may be encrypted, prism/accountvault.js)
+// Add/replace accounts (by profile id) without touching the others, in the
+// queue of every change to them (prism/accountvault.js edit). Encrypted with a
+// protection this computer no longer has (the keyring was reset): kept aside,
+// and the sign-in starts a new list.
 async function mergeAccounts(file, incoming) {
-  const vault = require('./prism/accountvault');
-  let data = { formatVersion: 3, accounts: [] };
-  if (await vault.has(file)) {
-    let text = null;
-    try {
-      text = await vault.readText(file);
-    } catch (e) {
-      if (e.code !== 'SEALED') throw e;
-      // encrypted with a protection this computer no longer has (the
-      // keyring was reset): kept aside, and the sign-in starts a new list
-      await fsp.rename(vault.sealedOf(file), `${vault.sealedOf(file)}.unreadable-${Date.now()}`).catch(() => {});
-    }
-    if (text !== null) {
-      data = parseLenientJson(text);
-      if (!data || !Array.isArray(data.accounts)) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
-    }
-  }
-  const hasActive = data.accounts.some((a) => a.active);
-  for (const acc of incoming) {
-    const copy = { ...acc };
-    delete copy.active;
-    const i = data.accounts.findIndex((a) => a.profile && acc.profile && a.profile.id === acc.profile.id);
-    if (i >= 0) {
-      if (data.accounts[i].active) copy.active = true;
-      data.accounts[i] = copy;
-    } else data.accounts.push(copy);
-  }
-  if (!hasActive && data.accounts.length) {
-    const first = data.accounts.find((a) => incoming.some((n) => n.profile && a.profile && n.profile.id === a.profile.id)) || data.accounts[0];
-    first.active = true;
-  }
-  if (!data.formatVersion) data.formatVersion = 3;
-  await vault.writeJson(file, data, 4);
-  return data;
+  let merged = null;
+  await require('./prism/accountvault').edit(
+    file,
+    (data) => {
+      const hasActive = data.accounts.some((a) => a.active);
+      for (const acc of incoming) {
+        const copy = { ...acc };
+        delete copy.active;
+        const i = data.accounts.findIndex((a) => a.profile && acc.profile && a.profile.id === acc.profile.id);
+        if (i >= 0) {
+          if (data.accounts[i].active) copy.active = true;
+          data.accounts[i] = copy;
+        } else data.accounts.push(copy);
+      }
+      if (!hasActive && data.accounts.length) {
+        const first = data.accounts.find((a) => incoming.some((n) => n.profile && a.profile && n.profile.id === a.profile.id)) || data.accounts[0];
+        first.active = true;
+      }
+      if (!data.formatVersion) data.formatVersion = 3;
+      merged = data;
+    },
+    { create: true, aside: true },
+  );
+  return merged;
 }
 
 function killTree(pid) {
   if (!pid) return;
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/pid', String(pid), '/T', '/F'], () => {});
+    execFile(sysExe('taskkill.exe'), ['/pid', String(pid), '/T', '/F'], () => {});
     return;
   }
   try {
@@ -975,4 +1066,4 @@ function killTree(pid) {
   }
 }
 
-module.exports = { TESTED_VERSION, engineErrorText, probeStart, fileSizes, writeIntegrity, EngineManager, prepareData, HAVIHUB_MSA_CLIENT_ID, qtTheme, engineLanguage, compareVersions, assetNames, exeRelPath, startLogin, mergeAccounts, killTree, THEME_ID };
+module.exports = { TESTED_VERSION, engineErrorText, probeStart, fileSizes, writeIntegrity, EngineManager, prepareData, HAVIHUB_MSA_CLIENT_ID, qtTheme, engineLanguage, compareVersions, assetNames, exeRelPath, startLogin, closeLogins, cleanOldLogins, mergeAccounts, killTree, THEME_ID };

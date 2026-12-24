@@ -11,8 +11,9 @@ import InstanceImage from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, useFillPage, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, LoadFailed, useFillPage, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -70,7 +71,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, is
   const loaders = kindLoaders ? loaderLabel((p.loaders || []).filter((l) => kindLoaders.has(l)), instLoader) : '';
   const updated = p.updated ? Date.parse(p.updated) : 0;
   return (
-    <div className="ac-row" onClick={onOpen} onContextMenu={onContext}>
+    <div className="ac-row" role="link" tabIndex={0} onKeyDown={onOwnEnter(onOpen)} onClick={onOpen} onContextMenu={onContext}>
       <SafeImg
         className="ac-thumb"
         src={p.icon}
@@ -197,7 +198,7 @@ export default function AddContent({ instance }) {
   const { installed } = useInstalled(instance.id, type, type === 'datapack' ? world || undefined : undefined);
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader: effLoader, categories });
-  const { total, hasMore, loading, errors, loadMore } = search;
+  const { total, hasMore, loading, errors, failed, loadMore } = search;
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
   const [favOnly, setFavOnly] = useState(false);
@@ -455,6 +456,7 @@ export default function AddContent({ instance }) {
           <div ref={sentinel} className="ac-sentinel">
             {!favOnly && hasMore && (loading || filling) ? <Spinner size={24} /> : null}
           </div>
+          {!favOnly && failed ? <LoadFailed loading={loading} onRetry={loadMore} /> : null}
         </div>
       )}
     </div>

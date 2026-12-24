@@ -73,8 +73,7 @@ class NotesList {
         if (res.status === 200) {
           const len = Number(res.headers.get('content-length')) || 0;
           if (len > MAX_BYTES) throw new Error('too big');
-          const buf = Buffer.from(await res.arrayBuffer());
-          if (buf.length > MAX_BYTES) throw new Error('too big');
+          const buf = await http.readBody(res, { max: MAX_BYTES, idle: 15000, url: this.url });
           const parsed = JSON.parse(buf.toString('utf8'));
           const list = this.clean(parsed);
           if (!list) throw new Error('not a list of notes');

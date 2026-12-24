@@ -1,18 +1,21 @@
 // Shared helpers for Discover / Browse / Project pages.
 import ModpackContentDialog from '../dialogs/ModpackContentDialog.jsx';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import Icon from '../components/Icon.jsx';
 import { Popover, MenuItem, MenuSeparator, useContextMenu } from '../components/Menu.jsx';
+import { Button } from '../components/ui.jsx';
 import { useApp } from '../lib/store.jsx';
 import { InstallTargetDialog } from '../dialogs/InstanceDialogs.jsx';
-import { showInstallResult } from '../lib/actions.js';
+import { showInstallResult, showPackResult } from '../lib/actions.js';
+import { packLeftovers } from '../lib/packResult.js';
 import { checkModPerms } from '../lib/sandboxPerms.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
 import { favoriteKeys, isFavorite } from '../../shared/favorites.js';
-import { appendPage, installedNameKeys, projectNameKeys } from '../../shared/sameProject.js';
+import { KEY_CODES, NO_SEARCH, nextSearch } from '../lib/search.js';
+import { installedNameKeys, projectNameKeys } from '../../shared/sameProject.js';
 import { loadersRun } from '../../shared/compat.js';
 
 export const TYPE_TABS = () => [
@@ -269,11 +272,28 @@ export function packProfile(instances, p) {
   return found.sort((a, b) => (b.created || 0) - (a.created || 0))[0] || null;
 }
 
+// The modpacks being installed, for every page: one left and opened again
+// still shows it (its button would start a second install otherwise)
+let packsGoing = new Set();
+const watchers = new Set();
+function packGoing(key, on) {
+  packsGoing = new Set(packsGoing);
+  if (on) packsGoing.add(key);
+  else packsGoing.delete(key);
+  for (const fn of watchers) fn();
+}
+const watchPacks = (fn) => {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+};
+
 // Install a project: modpacks create a new instance, everything else goes into
 // an instance (the one we are browsing for, or one the user picks).
 export function useInstaller() {
   const app = useApp();
-  const [busy, setBusy] = useState(new Set());
+  const [own, setBusy] = useState(new Set());
+  const packs = useSyncExternalStore(watchPacks, () => packsGoing);
+  const busy = useMemo(() => new Set([...own, ...packs]), [own, packs]);
   const install = useCallback(
     async (project, { instanceId, versionId, world, version, customize } = {}) => {
       const key = `${project.source}:${project.id}`;
@@ -285,21 +305,17 @@ export function useInstaller() {
           if (!r) return;
           exclude = r.exclude;
         }
-        setBusy((s) => new Set(s).add(key));
+        packGoing(key, true);
         try {
           app.toast(t('Instalando {name}… puedes seguir usando la app.', { name: project.title }));
           const r = await call('platforms.installModpack', { source: project.source, projectId: project.id, versionId, name: project.title, icon: project.icon && project.icon.startsWith('https') ? project.icon : null, exclude });
           await app.refreshInstances();
-          if (r.blocked.length || r.failed.length) await showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked, failed: r.failed }, t('Modpack instalado con avisos'));
+          if (packLeftovers(r)) await showPackResult(app, r, t('Modpack instalado con avisos'));
           else app.toast(t('Modpack instalado: {name}', { name: project.title }), { type: 'success', duration: 20000, action: { label: t('Jugar'), onClick: () => (app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' }), app.launch(r.id)) } });
         } catch (e) {
           app.showError(e);
         } finally {
-          setBusy((s) => {
-            const n = new Set(s);
-            n.delete(key);
-            return n;
-          });
+          packGoing(key, false);
         }
         return;
       }
@@ -339,24 +355,14 @@ export function cfKeyMissingBanner(app) {
 // Search with paging ("load more" continues where each source left off)
 export function useProjectSearch({ type, source, query, sort, version, loader, categories, limit = 24 }) {
   const app = useApp();
-  const [results, setResults] = useState(null);
-  const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState({ modrinth: 0, curseforge: 0 });
-  const [hasMore, setHasMore] = useState(false);
+  const [state, setState] = useState(NO_SEARCH);
+  const { results, total, offset, hasMore, errors, failed } = state;
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState({});
   const reqId = useRef(0);
   const cats = categories || [];
   const key = JSON.stringify(['search', type, source, query, sort, version || '', loader || '', cats, limit]);
 
-  const show = (r, more) => {
-    // a project already shown comes once, also when it comes from the other service
-    setResults((prev) => (!more || !prev ? r.hits : appendPage(prev, r.hits)));
-    setTotal(r.total || 0);
-    setOffset(r.nextOffset);
-    setHasMore(r.hasMore);
-    setErrors(r.errors || {});
-  };
+  const show = (r, more) => setState((s) => nextSearch(s, r, more));
 
   const run = async (more) => {
     const my = ++reqId.current;
@@ -380,9 +386,8 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
       show(r, more);
     } catch (e) {
       if (my === reqId.current) {
-        app.showError(e);
-        setResults([]);
-        setTotal(0);
+        if (!more) app.showError(e); // (a later page says it at the end of the list: LoadFailed)
+        show(null, more);
       }
     } finally {
       if (my === reqId.current) setLoading(false);
@@ -399,20 +404,31 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
       if (!hit.fresh) run(false);
       return;
     }
-    setResults(null);
+    setState((s) => ({ ...s, results: null, failed: false }));
     run(false);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- key stands for the whole search
 
   // what the person chose never to see again is left out of every page
   const { visible } = useHiddenProjects();
   const shown = useMemo(() => visible(results), [results, visible]);
-  return { results: shown, total, hasMore, loading, errors, loadMore: () => run(true), key };
+  return { results: shown, total, hasMore, loading, errors, failed, loadMore: () => run(true), key };
+}
+
+// The end of a list whose next page didn't come
+export function LoadFailed({ loading, onRetry }) {
+  return (
+    <div className="load-more" role="status">
+      <span className="muted">{t('No se pudo cargar ahora.')}</span>
+      <Button loading={loading} onClick={onRetry}>
+        {t('Reintentar')}
+      </Button>
+    </div>
+  );
 }
 
 // A service that failed or took too long: the results of the other one are
 // shown and this says, quietly, which one is missing. Key problems have
 // their own banner (cfKeyMissingBanner).
-const KEY_CODES = ['CF_NO_KEY', 'CF_BAD_KEY'];
 export function downServices(errors) {
   return Object.entries(errors || {})
     .filter(([, e]) => e && !KEY_CODES.includes(e.code))

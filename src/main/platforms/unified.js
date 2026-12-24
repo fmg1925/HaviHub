@@ -13,14 +13,15 @@ const store = require('../contentStore');
 const { hashFile, hashFileMulti, curseFingerprint } = require('../util/hash');
 const { writeMetadata, readMetadata } = require('../prism/content');
 const { isPlainFileName, resolveInside } = require('../util/safepath');
+const { exists, readJsonState, withFile, setAside, writeJson } = require('../util/fsx');
 const { Worlds } = require('../prism/worlds');
 const autodeps = require('../prism/deps');
 
 const KIND_BY_TYPE = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks' };
 const { modLoadersFor, versionCompatible, typeAllowed, TYPE_OF_KIND } = require('../../shared/compat.js');
-const { alternativeUrl, blockedEntry } = require('./blocked');
+const { alternativeUrl, blockedEntry, isCaptured } = require('./blocked');
 const { adoptUnknown, installedKeys } = require('./adopt');
-const { UserError, tr } = require('../../shared/usertext');
+const { UserError, tr, textOf } = require('../../shared/usertext');
 const RANK = { release: 0, beta: 1, alpha: 2 };
 const { norm, isSameProject, installedNameKeys, projectNameKeys } = require('../../shared/sameProject');
 
@@ -127,6 +128,12 @@ function withDeadline(p, ms) {
 // or a change made from Prism) no longer counts.
 const profileKey = (instance) => `${(instance && instance.mcVersion) || ''}|${(instance && instance.loader && instance.loader.id) || ''}`;
 
+// a version made for this Minecraft and one of these loaders
+const runsOn = (v, mc, loaders) => (!mc.length || (v.gameVersions || []).includes(mc[0])) && (!loaders || !loaders.length || !(v.loaders || []).length || v.loaders.some((l) => loaders.includes(l)));
+
+// one file, as this system compares names
+const sameName = (a, b) => (process.platform === 'win32' || process.platform === 'darwin' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+
 const serviceError = (e) => ({ code: (e && e.code) || 'ERROR', message: (e && e.message) || String(e) });
 
 
@@ -149,7 +156,8 @@ function firstBodyImage(body) {
 }
 
 class Platforms {
-  constructor({ instances, content, tasks, appConfig, emit }) {
+  constructor({ instances, content, tasks, appConfig, emit, isRunning }) {
+    this.isRunning = isRunning; // (a profile's game is open)
     this.instances = instances;
     this.content = content;
     this.tasks = tasks;
@@ -354,14 +362,18 @@ class Platforms {
     return sorted.find((v) => (RANK[v.type] ?? 0) <= pref) || sorted[0];
   }
 
-  async bestVersion(source, projectId, instance, kind) {
+  // current: the version it has. If that one runs there too and is newer than
+  // the best (a beta, with stable ones preferred), `keeps` says so
+  async bestVersion(source, projectId, instance, kind, current) {
     const mc = instance.mcVersion;
     const loaders = kind === 'mods' ? loadersFor(instance) : kind === 'datapacks' && source === 'modrinth' ? ['datapack'] : undefined;
     let list;
     if (source === 'curseforge') {
       list = [];
       for (const l of loaders || [undefined]) {
-        list.push(...(await curseforge.files(projectId, { gameVersion: mc, loader: l })));
+        const some = await curseforge.files(projectId, { gameVersion: mc, loader: l });
+        // (a loader CurseForge can't filter by, like Legacy Fabric: it sends those of every loader)
+        list.push(...(l && !LOADER_TYPES[l] ? some.filter((v) => !v.loaders.length || v.loaders.includes(l)) : some));
       }
       // resource packs and shaders work across versions; data packs and mods don't
       if (!list.length && (kind === 'shaderpacks' || kind === 'resourcepacks')) list = await curseforge.files(projectId, {});
@@ -369,7 +381,9 @@ class Platforms {
       list = await modrinth.versions(projectId, { loaders, gameVersions: mc ? [mc] : undefined });
       if (!list.length && (kind === 'shaderpacks' || kind === 'resourcepacks')) list = await modrinth.versions(projectId, {});
     }
-    return this.pickBest(list);
+    const best = this.pickBest(list);
+    const cur = best && current ? list.find((v) => String(v.id) === String(current)) : null;
+    return cur && time(cur.date) >= time(best.date) ? { ...best, keeps: String(cur.id) } : best;
   }
 
   // ---------- install ----------
@@ -395,7 +409,7 @@ class Platforms {
   async installWorld({ source, projectId, versionId, instanceId, title }) {
     if (source !== 'curseforge') throw new UserError('Los mundos solo están en CurseForge.');
     const instance = await this.instances.get(instanceId);
-    const worlds = new Worlds(this.instances);
+    const worlds = new Worlds(this.instances, { isRunning: this.isRunning });
     return this.tasks.run(tr('Instalando {name}', { name: title || projectId }), { kind: 'install', instanceId }, async (task) => {
       const result = { installed: [], skipped: [], blocked: [], failed: [] };
       let version;
@@ -425,18 +439,20 @@ class Platforms {
       }
       const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-world-'));
       try {
-        const zipPath = path.join(tmp, /\.zip$/i.test(file.filename) ? file.filename : `${file.filename}.zip`);
+        // (what the platform calls it only names a world that has no folder of its own)
+        const zipPath = path.join(tmp, 'world.zip');
         task.progress(0, tr('Descargando {file}', { file: file.filename }));
         await http.download(fileUrl, zipPath, {
-          hash: file.hashes.sha1 || undefined,
-          hashAlgo: 'sha1',
+          hash: file.hashes.sha1 || file.hashes.md5 || undefined,
+          hashAlgo: file.hashes.sha1 ? 'sha1' : 'md5',
+          allowFile: isCaptured(fileUrl),
           onProgress: (r, t) => task.progress(t ? r / t : 0, `${file.filename} (${Math.round(r / 1024)} KB)`),
         });
         task.progress(1, tr('Descomprimiendo el mundo…'));
-        const folder = await worlds.importZip(instance.id, zipPath);
+        const folder = await worlds.importZip(instance.id, zipPath, String(file.filename || '').replace(/\.zip$/i, ''));
         result.installed.push({ title: projTitle, fileName: folder, version: version.versionNumber, isDep: false });
       } catch (e) {
-        result.failed.push({ title: projTitle, reason: e.message });
+        result.failed.push({ title: projTitle, reason: textOf(e) });
       } finally {
         await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
       }
@@ -451,7 +467,13 @@ class Platforms {
     const found = await withDeadline(adoptUnknown({ content: this.content, appConfig: this.appConfig }, instance.id, kind, { world }), SEARCH_DEADLINE).catch(() => new Map());
     const { meta, folder, indexDir } = await this.content.metadataFor(instance.id, kind, { world });
     const byProject = new Map();
-    for (const m of meta.values()) byProject.set(`${m.provider}:${m.projectId}`, m);
+    // metadata whose file is gone (deleted by hand, taken by an antivirus) is
+    // not something installed; a new install takes its place
+    const orphans = new Map();
+    for (const m of meta.values()) {
+      const there = folder && ((await exists(path.join(folder, m.filename))) || (await exists(path.join(folder, `${m.filename}.disabled`))));
+      (there ? byProject : orphans).set(`${m.provider}:${m.projectId}`, m);
+    }
     // (no metadata written: Ajustes → without Prism's metadata)
     for (const [file, id] of found) {
       const key = `${id.source}:${id.projectId}`;
@@ -471,7 +493,7 @@ class Platforms {
     } catch {
       names = [];
     }
-    return { byProject, names, byName, files, folder, indexDir };
+    return { byProject, orphans, names, byName, files, folder, indexDir };
   }
 
   async installOne({ source, projectId, versionId, instance, kind, world, title, result, seen, task, isDep, replaceFile, forName }) {
@@ -513,6 +535,10 @@ class Platforms {
       proj = null;
     }
     const projTitle = (proj && proj.title) || title || file.filename;
+    if (version.projectId && proj && String(version.projectId) !== String(proj.id)) {
+      result.failed.push({ title: projTitle, reason: tr('No se encontró esa versión') });
+      return;
+    }
 
     // the same mod already here from the other service (or a modpack), or
     // its very file: not a second copy (two copies of a mod stop the game,
@@ -536,41 +562,49 @@ class Platforms {
       return;
     }
 
-    // remove old version(s) of this project
-    const oldFiles = [];
-    if (existing) oldFiles.push(existing.filename);
-    if (replaceFile) oldFiles.push(replaceFile);
-    let wasDisabled = false;
-    for (const f of new Set(oldFiles)) {
+    // never through a folder that leads out of the profile (before anything goes)
+    await this.content.ownFolder(instance.id, kind, { world });
+    // the old version(s) of this project: taken out only once the new one is here
+    const old = [];
+    for (const f of new Set([existing && existing.filename, replaceFile].filter(Boolean))) {
       if (!isPlainFileName(f)) continue; // never delete outside the folder
-      for (const candidate of [f, `${f}.disabled`]) {
-        try {
-          const p = await resolveInside(idx.folder, candidate);
-          await fsp.access(p);
-          if (candidate.endsWith('.disabled')) wasDisabled = true;
-          await fsp.rm(p, { recursive: true, force: true });
-        } catch {
-          /* not present */
-        }
+      for (const name of [f, `${f}.disabled`]) {
+        const p = await resolveInside(idx.folder, name).catch(() => null);
+        if (p && (await exists(p))) old.push({ p, off: name !== f });
       }
     }
-    if (existing && existing.metaFile) await fsp.rm(existing.metaFile, { force: true });
+    const wasDisabled = old.length > 0 && old.every((o) => o.off);
 
     const dest = await resolveInside(idx.folder, file.filename + (wasDisabled ? '.disabled' : ''));
     task.progress(0, tr('Descargando {file}', { file: file.filename }));
-    const hashAlgo = file.hashes.sha512 ? 'sha512' : file.hashes.sha1 ? 'sha1' : null;
+    // (some CurseForge files only have an MD5: it still tells a broken download)
+    const hashAlgo = ['sha512', 'sha1', 'md5'].find((a) => file.hashes[a]) || null;
     // mods, resource packs and shaders: from the shared store when another profile has the file
     const get = kind === 'datapacks' ? http.download : store.download;
+    // (put in place in one step, checked: a failure or Cancel leaves the old one as it is)
     await get(fileUrl, dest, {
       sha1: file.hashes.sha1,
       hash: hashAlgo ? file.hashes[hashAlgo] : undefined,
       hashAlgo: hashAlgo || 'sha1',
+      allowFile: isCaptured(fileUrl),
       onProgress: (r, t) => task.progress(t ? r / t : 0, `${file.filename} (${Math.round(r / 1024)} KB)`),
     });
+    for (const o of old) {
+      if (sameName(o.p, dest)) continue;
+      try {
+        await fsp.rm(o.p, { recursive: true, force: true });
+      } catch (e) {
+        // in use (the game is open, on Windows): two copies of a mod stop the game
+        if (!old.some((x) => sameName(x.p, dest))) await fsp.rm(dest, { force: true }).catch(() => {});
+        throw new UserError('No se pudo reemplazar {file}: cierra el juego y prueba otra vez.', { file: path.basename(o.p) }, { code: e.code });
+      }
+    }
+    const oldMeta = existing || (idx.orphans && idx.orphans.get(key));
 
+    let written = null;
     if (this.appConfig.get().writePrismMetadata) {
-      let hash = hashAlgo ? file.hashes[hashAlgo] : await hashFile(dest, 'sha1');
-      await writeMetadata(idx.indexDir, {
+      const known = hashAlgo && hashAlgo !== 'md5';
+      written = await writeMetadata(idx.indexDir, {
         slug: (proj && proj.slug) || file.filename.replace(/\.[^.]+$/, ''),
         name: projTitle,
         filename: file.filename,
@@ -579,17 +613,19 @@ class Platforms {
         mcVersions: version.gameVersions,
         releaseType: capitalize(version.type),
         versionNumber: version.versionNumber,
-        hash,
-        hashFormat: hashAlgo || 'sha1',
+        hash: known ? file.hashes[hashAlgo] : await hashFile(dest, 'sha1'),
+        hashFormat: known ? hashAlgo : 'sha1',
         provider: source,
         url: file.url,
         projectId: String(projectId),
         fileId: String(version.id),
+        lockUpdate: Boolean(existing && existing.lockUpdate), // locked: another version of it is too
         dependencies: version.dependencies
           .filter((d) => d.projectId)
           .map((d) => ({ addonId: d.projectId, type: d.type.toUpperCase(), version: d.versionId || '' })),
       });
     }
+    if (oldMeta && oldMeta.metaFile && !(written && sameName(written, oldMeta.metaFile))) await fsp.rm(oldMeta.metaFile, { force: true }).catch(() => {});
     result.installed.push({ title: projTitle, fileName: file.filename, version: version.versionNumber, isDep });
     // a mod that came with another is written down as such, so the profile
     // can say so and offer to remove it when nothing needs it; one the person
@@ -614,11 +650,11 @@ class Platforms {
       const p = depProjects.find((x) => String(x.id) === String(d.projectId));
       const fresh = await this.installedIndex(instance, kind, world);
       if (fresh.byProject.has(`${source}:${d.projectId}`)) continue;
-      if (p && fresh.names.some((n) => (n.modId && (n.modId === norm(p.slug) || n.modId === norm(p.title))) || n.name === norm(p.title))) continue;
+      if (p && fresh.names.some((n) => (n.modId && (n.modId === norm(p.slug) || n.modId === norm(p.title))) || (n.name && n.name === norm(p.title)))) continue;
       try {
         await this.installOne({ source, projectId: d.projectId, versionId: source === 'modrinth' ? d.versionId : undefined, instance, kind, world, title: p ? p.title : d.projectId, result, seen, task, isDep: true, forName: projTitle });
       } catch (e) {
-        result.failed.push({ title: p ? p.title : d.projectId, reason: e.message });
+        result.failed.push({ title: p ? p.title : d.projectId, reason: textOf(e) });
       }
     }
   }
@@ -678,15 +714,25 @@ class Platforms {
         for (const [h, v] of Object.entries(latest)) {
           const it = hashToItem.get(h);
           if (!it) continue;
-          const currentId = it.meta ? it.meta.fileId : identified[it.fileName] && identified[it.fileName].versionId;
+          const currentId = String((it.meta ? it.meta.fileId : identified[it.fileName] && identified[it.fileName].versionId) || '');
+          // the newest there is for this game is the one it has
+          if (String(v.id) === currentId) continue;
           let target = v;
           if ((RANK[v.type] ?? 0) > pref) {
             const all = await modrinth.versions(v.projectId, { loaders, gameVersions: mc }).catch(() => []);
             target = this.pickBest(all.filter((x) => (RANK[x.type] ?? 0) <= pref)) || null;
+            // the one it has may be a beta newer than the newest stable one: never back,
+            // unless what it has is for another Minecraft or loader
+            if (target) {
+              const cur = all.find((x) => String(x.id) === currentId) || (await modrinth.version(currentId).catch(() => null));
+              if (!cur) target = null;
+              else if (runsOn(cur, mc, loaders) && time(cur.date) >= time(target.date)) target = null;
+            }
           }
-          if (target && String(target.id) !== String(currentId)) {
+          if (target && String(target.id) !== currentId) {
+            // (many mods name every version's file the same: the file is told by its hash)
             const fileNow = target.files.find((f) => f.primary) || target.files[0];
-            if (fileNow && fileNow.filename === it.baseName) continue;
+            if (fileNow && Object.values(fileNow.hashes || {}).some((x) => String(x).toLowerCase() === h.toLowerCase())) continue;
             updates[it.fileName] = { source: 'modrinth', projectId: v.projectId, versionId: target.id, versionNumber: target.versionNumber, type: target.type, date: target.date };
           }
         }
@@ -708,7 +754,7 @@ class Platforms {
             const it = fps.get(m.file.files[0].fingerprint);
             if (!it) continue;
             identified[it.fileName] = { source: 'curseforge', projectId: m.projectId, versionId: m.file.id };
-            cfItems.push({ ...it, meta: { provider: 'curseforge', projectId: m.projectId, fileId: m.file.id } });
+            cfItems.push({ ...it, meta: { provider: 'curseforge', projectId: m.projectId, fileId: m.file.id, loaders: m.file.loaders } });
           }
         } catch (e) {
           errors.curseforge = serviceError(e);
@@ -717,14 +763,26 @@ class Platforms {
       if (cfItems.length && !errors.curseforge) {
         try {
           const mods = await withDeadline(curseforge.mods(cfItems.map((i) => i.meta.projectId)), UPDATE_DEADLINE);
-          const loaderType = loaders && loaders.length ? LOADER_TYPES[loaders[0]] : null;
+          const accepted = (loaders || []).filter((l) => LOADER_TYPES[l]);
           for (const it of cfItems) {
             const mod = mods.find((m) => String(m.id) === String(it.meta.projectId));
             if (!mod) continue;
-            const candidates = (mod._latestFilesIndexes || []).filter(
-              (x) => (!mc.length || x.gameVersion === mc[0]) && (kind !== 'mods' || !loaderType || x.modLoader === loaderType || x.modLoader == null) && x.releaseType - 1 <= pref,
-            );
-            const best = candidates.sort((a, b) => b.fileId - a.fileId)[0];
+            // the newest file for this game, of the loader the installed one is for;
+            // else of the first of the profile's loaders that has one (Quilt: its own, then Fabric)
+            const files = (mod._latestFilesIndexes || []).filter((x) => (!mc.length || x.gameVersion === mc[0]) && x.releaseType - 1 <= pref);
+            const newest = (list) => list.sort((a, b) => b.fileId - a.fileId)[0];
+            let best;
+            if (kind !== 'mods' || !(loaders || []).length) best = newest(files);
+            else {
+              const own = accepted.filter((l) => ((it.meta && it.meta.loaders) || []).map((x) => String(x).toLowerCase()).includes(l));
+              for (const l of new Set([...own, ...accepted])) {
+                best = newest(files.filter((x) => x.modLoader === LOADER_TYPES[l]));
+                if (best) break;
+              }
+              // (0 or nothing: it says no loader)
+              const any = newest(files.filter((x) => !x.modLoader));
+              if (any && (!best || any.fileId > best.fileId)) best = any;
+            }
             // a lower file id is only "older" for the same game version: after moving
             // the profile to an older Minecraft, its file is the one to go to
             const forOtherVersion = mc.length && it.meta.mcVersions && it.meta.mcVersions.length && !it.meta.mcVersions.includes(mc[0]);
@@ -775,7 +833,7 @@ class Platforms {
       // a locked file changed by hand (another version chosen) stays locked
       const wasLocked = Boolean(((await this.content.list(instanceId, kind, { world }).catch(() => ({ items: [] }))).items.find((i) => i.fileName === fileName) || {}).locked);
       await this.installOne({ source: upd.source, projectId: upd.projectId, versionId: upd.versionId, instance, kind, world, result, seen: new Set(), task, isDep: false, replaceFile: baseName });
-      if (wasLocked) for (const i of result.installed) if (i.fileName) await this.content.setLocked(instanceId, kind, i.fileName, true, { world }).catch(() => {});
+      if (wasLocked) for (const i of result.installed) if (i.fileName && !i.isDep) await this.content.setLocked(instanceId, kind, i.fileName, true, { world }).catch(() => {});
       if (wasDisabled) {
         for (const i of result.installed) {
           const folder = (await this.content.metadataFor(instanceId, kind, { world })).folder;
@@ -882,18 +940,20 @@ class Platforms {
   async previousVersions(instanceId) {
     const root = await this.instances.locate(instanceId).catch(() => null);
     if (!root) return {};
-    try {
-      return JSON.parse(await fsp.readFile(path.join(root, '.havihub-versions.json'), 'utf8')) || {};
-    } catch {
-      return {};
-    }
+    const { value } = await readJsonState(path.join(root, '.havihub-versions.json')).catch(() => ({}));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   }
 
   async rememberPrevious(instanceId, key, entry) {
     const root = await this.instances.locate(instanceId);
-    const all = await this.previousVersions(instanceId);
-    all[key] = entry;
-    await fsp.writeFile(path.join(root, '.havihub-versions.json'), JSON.stringify(all, null, 2));
+    const file = path.join(root, '.havihub-versions.json');
+    await withFile(file, async () => {
+      const { state } = await readJsonState(file);
+      const all = await this.previousVersions(instanceId);
+      all[key] = entry;
+      if (state === 'damaged') await setAside(file);
+      await writeJson(file, all, 2);
+    });
   }
 
   async switchVersion(instanceId, kind, fileName, target, { world } = {}) {
@@ -902,13 +962,15 @@ class Platforms {
 
   async updateAll(instanceId, kind = 'mods', { world } = {}) {
     const cache = (await this.cachedUpdates(instanceId, kind, world)) || (await this.checkUpdates(instanceId, kind, { world }));
+    await this.content.checkPins(instanceId, kind, { world });
     const out = { installed: [], skipped: [], blocked: [], failed: [] };
     for (const [fileName, upd] of Object.entries(cache.updates)) {
       try {
         const r = await this.applyUpdate(instanceId, kind, fileName, upd, { world });
         for (const k of Object.keys(out)) out[k].push(...r[k]);
       } catch (e) {
-        out.failed.push({ title: fileName, reason: e.message });
+        if (e && e.code === 'CANCELLED') break;
+        out.failed.push({ title: fileName, reason: textOf(e) });
       }
     }
     return out;
@@ -981,7 +1043,7 @@ class Platforms {
         }
         let best = null;
         try {
-          best = await withDeadline(this.bestVersion(id.source, id.projectId, target, 'mods'), UPDATE_DEADLINE);
+          best = await withDeadline(this.bestVersion(id.source, id.projectId, target, 'mods', id.versionId), UPDATE_DEADLINE);
         } catch (e) {
           // a project the site no longer has is not a connection problem
           if (!(e && (e.status === 404 || e.status === 410))) plan.errors[id.source] = serviceError(e);
@@ -989,7 +1051,7 @@ class Platforms {
           continue;
         }
         if (!best) plan.missing.push(brief(it));
-        else if (String(best.id) === id.versionId) plan.same++;
+        else if (String(best.id) === id.versionId || best.keeps === id.versionId) plan.same++;
         else plan.updates.push({ ...brief(it), to: best.versionNumber || '', upd: { source: id.source, projectId: id.projectId, versionId: String(best.id), versionNumber: best.versionNumber, type: best.type } });
       }
     };
@@ -1011,14 +1073,21 @@ class Platforms {
     this.updateCache.clear();
     if (!plan) return out;
     const off = new Set((plan.missing || []).filter((m) => m.enabled).map((m) => m.fileName));
+    let stopped = false;
     for (const u of plan.updates || []) {
+      // cancelled: no more downloads, but what is for the old game goes off
+      if (stopped) {
+        if (u.enabled) off.add(u.fileName);
+        continue;
+      }
       try {
         const r = await this.applyUpdate(instanceId, 'mods', u.fileName, u.upd, { reason: 'version' });
         for (const k of ['installed', 'skipped', 'blocked', 'failed']) out[k].push(...(r[k] || []));
         // its new file didn't come: the old one, for the other game, stays off
         if (!(r.installed || []).length && u.enabled) off.add(u.fileName);
       } catch (e) {
-        out.failed.push({ title: u.name, reason: e.message });
+        stopped = Boolean(e && e.code === 'CANCELLED');
+        out.failed.push({ title: u.name, reason: textOf(e) });
         if (u.enabled) off.add(u.fileName);
       }
     }

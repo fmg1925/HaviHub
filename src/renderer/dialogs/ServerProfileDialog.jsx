@@ -8,6 +8,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { formatCount } from '../lib/format.js';
+import { showPackResult } from '../lib/actions.js';
 
 const WHY = {
   vanilla: () => t('Este servidor no usa mods: entra con un perfil normal de su versión.'),
@@ -47,8 +48,8 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
       app.toast(t('Creando el perfil e instalando {n} mods…', { n: mods.length }));
       const r = await call('servers.makeProfile', { ...plan, name, address: address.trim(), mods });
       await app.refreshInstances();
-      if (r.failed && r.failed.length) app.toast(t('{n} mods no se pudieron instalar: {list}', { n: r.failed.length, list: r.failed.map((f) => f.title).join(', ') }), { type: 'warning', duration: 12000 });
       onResolve(r);
+      await showPackResult(app, r, t('Perfil creado: {name}', { name }));
       app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
     } catch (e) {
       app.showError(e);
@@ -57,13 +58,16 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
   };
 
   const found = plan ? plan.mods.filter((m) => m.found) : [];
-  const missing = plan ? plan.mods.filter((m) => !m.found) : [];
+  const missing = plan ? plan.mods.filter((m) => !m.found && !m.unreachable) : [];
+  // a site that didn't answer: they may well exist
+  const unasked = plan ? plan.mods.filter((m) => !m.found && m.unreachable) : [];
   const ready = plan && !plan.why && plan.loader && plan.mcVersion;
   return (
     <Modal
       title={t('Perfil para un servidor con mods')}
       icon="server"
       width={640}
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       footer={
         <>
@@ -109,7 +113,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
               <div className="srvprof-list">
                 {found.map((m) => (
                   <div key={m.id} className="srvprof-row">
-                    <Checkbox checked={!off.has(m.id)} onChange={(v) => setOff((s) => { const n = new Set(s); if (v) n.delete(m.id); else n.add(m.id); return n; })} />
+                    <Checkbox name={m.found.title} checked={!off.has(m.id)} onChange={(v) => setOff((s) => { const n = new Set(s); if (v) n.delete(m.id); else n.add(m.id); return n; })} />
                     {m.found.icon ? <img src={m.found.icon} alt="" loading="lazy" /> : <span className="srvprof-icon" />}
                     <div>
                       <b>{m.found.title}</b>
@@ -130,6 +134,13 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
                   <h4>{t('No encontrados ({n})', { n: missing.length })}</h4>
                   <p className="muted">{t('Quizá son solo del servidor. Si no te deja entrar, búscalos a mano.')}</p>
                   <p className="srvprof-missing">{missing.map((m) => `${m.id}${m.version ? ` ${m.version}` : ''}`).join(', ')}</p>
+                </>
+              ) : null}
+              {unasked.length ? (
+                <>
+                  <h4>{t('Sin respuesta ({n})', { n: unasked.length })}</h4>
+                  <p className="muted">{t('Modrinth o CurseForge no respondieron por estos. Pulsa Consultar para buscarlos otra vez.')}</p>
+                  <p className="srvprof-missing">{unasked.map((m) => `${m.id}${m.version ? ` ${m.version}` : ''}`).join(', ')}</p>
                 </>
               ) : null}
             </>

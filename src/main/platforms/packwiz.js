@@ -43,11 +43,10 @@ function packUrl(input) {
 async function fetchToml(url, what) {
   let buf;
   try {
-    buf = await http.getBuffer(url);
+    buf = await http.getBuffer(url, { max: MAX_TOML });
   } catch (e) {
     throw new UserError('No se pudo descargar {what} del modpack ({why})', { what, why: e.status ? `HTTP ${e.status}` : e.message });
   }
-  if (buf.length > MAX_TOML) throw new UserError('El {what} del modpack es demasiado grande', { what });
   try {
     return { buf, data: TOML.parse(buf.toString('utf8')) };
   } catch {

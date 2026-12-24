@@ -13,6 +13,7 @@ const os = require('node:os');
 const http = require('../util/http');
 const zip = require('../util/zip');
 const { readJson, writeJson } = require('../util/fsx');
+const { renameOver } = require('../util/gamefs');
 const { UserError } = require('../../shared/usertext');
 
 const LF_META = 'https://meta.legacyfabric.net/v2/';
@@ -69,7 +70,7 @@ class OldLoaders {
     return this.cached('cleanroom-releases', async () => {
       const res = await http.request(CR_PAGE, { timeout: 20000 });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const html = await res.text();
+      const html = (await http.readBody(res, { max: 16 * 1024 * 1024, idle: 20000, url: CR_PAGE })).toString('utf8');
       const out = [];
       for (const m of html.matchAll(/releases\/download\/([\w.+-]+)\/cleanroom-\1\.zip/g)) if (plain(m[1]) && !out.includes(m[1])) out.push(m[1]);
       if (!out.length) throw new Error('no Cleanroom releases');
@@ -161,6 +162,35 @@ class OldLoaders {
   }
 }
 
+// The loader's files made ready in a folder of their own inside the profile,
+// which stays as it is until place(). { components, place() }
+async function prepare(installer, root, loader, mcVersion, version) {
+  const dir = await fsp.mkdtemp(path.join(root, '.havihub-loader-'));
+  const drop = () => fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  let components;
+  try {
+    components = await installer.install(dir, loader, mcVersion, version);
+  } catch (e) {
+    await drop();
+    throw e;
+  }
+  return {
+    components,
+    async place() {
+      try {
+        for (const sub of ['patches', 'libraries']) {
+          for (const f of await fsp.readdir(path.join(dir, sub)).catch(() => [])) {
+            await fsp.mkdir(path.join(root, sub), { recursive: true });
+            await renameOver(path.join(dir, sub, f), path.join(root, sub, f));
+          }
+        }
+      } finally {
+        await drop();
+      }
+    },
+  };
+}
+
 // Takes out what these two loaders put into a profile (before another loader
 // goes in): their components' files, and the LWJGL 3 Cleanroom brought.
 // comps: the profile's components; returns those left.
@@ -175,4 +205,4 @@ async function removeFrom(root, comps, mcVersion) {
   return comps.filter((c) => c.uid !== LF_UID && c.uid !== 'org.lwjgl' && c.uid !== CR_UID);
 }
 
-module.exports = { OldLoaders, isCleanroom, removeFrom, LF_UID, CR_MC };
+module.exports = { OldLoaders, isCleanroom, prepare, removeFrom, LF_UID, CR_MC };

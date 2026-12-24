@@ -13,6 +13,7 @@
 // zip.extractPrefix, which refuses links and paths that lead outside.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { modrinth } = require('./modrinth');
 const { curseforge, CLASS_TYPES } = require('./curseforge');
 const { alternativeUrl, blockedEntry } = require('./blocked');
@@ -20,12 +21,14 @@ const store = require('../contentStore');
 const zip = require('../util/zip');
 const http = require('../util/http');
 const { hashFile } = require('../util/hash');
-const { readJson, writeJson } = require('../util/fsx');
+const { readJson, writeJson, writeFileAtomic } = require('../util/fsx');
 const { safeRelPath, resolveRelInside, isInside } = require('../util/safepath');
 const { gameDirOf } = require('../prism/instances');
 const { readMetadata, readLocks } = require('../prism/content');
+const { restoredSettings } = require('../prism/launchsettings');
+const { IniFile } = require('../util/ini');
 const gamefs = require('../util/gamefs');
-const { UserError, tr } = require('../../shared/usertext');
+const { UserError, tr, textOf } = require('../../shared/usertext');
 
 const RECORD = '.havihub-pack.json'; // what the installed version of the pack placed
 const EXCLUDED = '.havihub-pack-excluded.json'; // what the person left out when installing it
@@ -41,7 +44,8 @@ const fileKey = (rel) => (process.platform === 'win32' ? low(rel) : rel);
 
 // ---------- what a pack file holds ----------
 // { format, mcVersion, loader, loaderVersion, files: [{ rel, key, projectId,
-// sha1, folder, place(dest), blocked }], overrides: [rel], prefixes }
+// sha1, folder, place(dest), blocked }], overrides: [rel], prefixes, missing }
+// missing: the files it lists that CurseForge no longer gives (missingOf)
 async function planOf(pack, { resolve = true } = {}) {
   const names = await zip.listEntries(pack.file);
   if (pack.format === 'modrinth') {
@@ -81,11 +85,12 @@ async function planOf(pack, { resolve = true } = {}) {
     if (m) {
       loader = m[1];
       loaderVersion = m[2];
-      if (loader === 'forge' && loaderVersion.startsWith(`${mc.version}-`)) loaderVersion = loaderVersion.slice(mc.version.length + 1);
+      if (/forge$/.test(loader) && loaderVersion.startsWith(`${mc.version}-`)) loaderVersion = loaderVersion.slice(mc.version.length + 1);
     }
   }
   const wanted = (manifest.files || []).filter((f) => f && f.required !== false && f.fileID);
   const files = [];
+  let missing = [];
   if (wanted.length && resolve) {
     if (!curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge para actualizar este modpack');
     const found = [];
@@ -94,6 +99,7 @@ async function planOf(pack, { resolve = true } = {}) {
     const mods = [];
     for (let i = 0; i < modIds.length; i += 500) mods.push(...(await curseforge.mods(modIds.slice(i, i + 500))));
     const modById = new Map(mods.map((m) => [String(m.id), m]));
+    missing = await missingOf(wanted, found);
     for (const fv of found) {
       const f = fv.files[0];
       if (!f || !f.filename) continue;
@@ -105,8 +111,20 @@ async function planOf(pack, { resolve = true } = {}) {
     }
   }
   const prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
-  return { format: 'curseforge', mcVersion: mc.version, loader, loaderVersion, files, overrides: overridesOf(names, prefixes), prefixes, manifestFiles: wanted };
+  return { format: 'curseforge', mcVersion: mc.version, loader, loaderVersion, files, overrides: overridesOf(names, prefixes), prefixes, manifestFiles: wanted, missing };
 }
+
+// The files a CurseForge pack lists that were not among those it gave (their
+// authors took them out): [{ projectId, title }]
+async function missingOf(wanted, found) {
+  const have = new Set(found.map((f) => String(f.id)));
+  const out = wanted.filter((f) => !have.has(String(f.fileID))).map((f) => ({ projectId: String(f.projectID || ''), title: `CurseForge ${f.projectID || f.fileID}` }));
+  if (!out.length) return out;
+  const mods = await curseforge.mods([...new Set(out.map((m) => m.projectId).filter((id) => /^\d+$/.test(id)))]).catch(() => []);
+  for (const m of out) m.title = (mods.find((x) => x.id === m.projectId) || m).title || m.title;
+  return out;
+}
+const missingFailed = (missing) => missing.map((m) => ({ title: m.title, reason: tr('CurseForge ya no tiene este archivo') }));
 
 function overridesOf(names, prefixes) {
   const out = new Set();
@@ -140,6 +158,38 @@ async function lstatOf(p) {
   return fsp.lstat(p).catch(() => null);
 }
 
+// Moves a file (or link), as it is, over what is at `to`. Between two disks
+// (the game folder can be a link to another one) the copy is made whole beside
+// `to` first, so neither place is ever left with half of it.
+async function move(from, to) {
+  try {
+    await http.putInPlace(from, to);
+    return;
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+  }
+  const tmp = `${to}.${crypto.randomBytes(6).toString('hex')}.part`;
+  try {
+    const st = await fsp.lstat(from);
+    if (st.isSymbolicLink()) await fsp.symlink(await fsp.readlink(from), tmp);
+    else await fsp.copyFile(from, tmp, 1 /* COPYFILE_EXCL */);
+    await fsp.rename(tmp, to);
+  } catch (e) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+  await fsp.rm(from, { force: true });
+}
+
+// a file's name without its version: "sodium-fabric-0.6.1+mc1.21.jar" → "sodium-fabric"
+const stemOf = (file) =>
+  String(file || '')
+    .toLowerCase()
+    .replace(/\.disabled$/, '')
+    .replace(/\.(jar|zip|litemod)$/, '')
+    .replace(/[-_+ ]v?\d.*$/, '');
+const stemKey = (rel) => `${rel.split('/')[0]}|${stemOf(rel.split('/').pop())}`;
+
 // a file (or link) of the game folder moved, as it is, into the backup
 async function moveToBackup(game, backup, rel) {
   const from = path.join(game, ...rel.split('/'));
@@ -150,14 +200,7 @@ async function moveToBackup(game, backup, rel) {
   if (!st || st.isDirectory()) return false;
   const to = path.join(backup, ...rel.split('/'));
   await fsp.mkdir(path.dirname(to), { recursive: true });
-  await fsp.rm(to, { force: true, recursive: true }).catch(() => {});
-  try {
-    await fsp.rename(from, to);
-  } catch {
-    // another disk (rare: a folder linked elsewhere): copy what is a plain file, then take it out
-    if (st.isFile()) await fsp.copyFile(from, to).catch(() => {});
-    await fsp.rm(from, { force: true });
-  }
+  await move(from, to);
   return true;
 }
 
@@ -166,7 +209,7 @@ async function folderInfo(game, folder) {
   const dir = path.join(game, folder);
   const indexDir = INDEXED[folder] ? path.join(dir, INDEXED[folder]) : dir;
   const meta = await readMetadata(indexDir).catch(() => new Map());
-  const pinned = await readLocks(indexDir).catch(() => new Set());
+  const pinned = await readLocks(indexDir, { strict: true });
   for (const [name, m] of meta) if (m.lockUpdate) pinned.add(name);
   return { meta, pinned };
 }
@@ -287,7 +330,11 @@ async function update(mp, id, versionId, task) {
       return m && m.projectId ? String(m.projectId) : '';
     };
     for (const f of oldFiles) if (!f.projectId) f.projectId = metaProject(f.rel);
-    const needProjects = excludedKeys.size || oldFiles.some((f) => pinnedRel(f.rel) || pinnedRel(`${f.rel}.disabled`));
+    // the ones the person turned off
+    const isOffNow = async (rel) => !(await lstatOf(path.join(game, ...rel.split('/')))) && Boolean(await lstatOf(path.join(game, ...`${rel}.disabled`.split('/'))));
+    const off = new Set();
+    for (const f of oldFiles) if (await isOffNow(f.rel)) off.add(f.rel);
+    const needProjects = excludedKeys.size || off.size || oldFiles.some((f) => pinnedRel(f.rel) || pinnedRel(`${f.rel}.disabled`));
     if (needProjects && next.format === 'modrinth') await fillProjects([...oldFiles, ...next.files]);
     const excludedProjects = new Set(oldFiles.filter((f) => excludedKeys.has(f.key) || excludedKeys.has(f.rel)).map((f) => f.projectId).filter(Boolean));
 
@@ -296,6 +343,8 @@ async function update(mp, id, versionId, task) {
     const kept = [];
     const keptProjects = new Set();
     const keptRels = new Set();
+    const keptOld = []; // those files, for the next update to know them as the pack's
+    const gone = new Set((next.missing || []).map((m) => m.projectId));
     const wasDisabled = new Set(); // projects (or paths) the person had turned off
     const toBackup = []; // paths in the game folder
     for (const f of oldFiles) {
@@ -303,11 +352,24 @@ async function update(mp, id, versionId, task) {
       const isOn = await lstatOf(abs);
       const isOff = await lstatOf(`${abs}.disabled`);
       if (!isOn && !isOff) continue;
-      if (isOff && !isOn) wasDisabled.add(f.projectId || fileKey(f.rel));
+      if (isOff && !isOn) {
+        if (f.projectId) wasDisabled.add(f.projectId);
+        wasDisabled.add(fileKey(f.rel));
+        // offline: by its name, when every file of that name was off
+        if (oldFiles.every((o) => stemKey(o.rel) !== stemKey(f.rel) || off.has(o.rel))) wasDisabled.add(stemKey(f.rel));
+      }
       if (pinnedRel(f.rel) || (isOff && pinnedRel(`${f.rel}.disabled`))) {
         kept.push(f.rel.split('/').pop());
         if (f.projectId) keptProjects.add(f.projectId);
         keptRels.add(fileKey(f.rel));
+        keptOld.push(f);
+        continue;
+      }
+      // the new version lists it and CurseForge no longer gives it: the one it has stays
+      if (f.projectId && gone.has(f.projectId)) {
+        kept.push(f.rel.split('/').pop());
+        keptRels.add(fileKey(f.rel));
+        keptOld.push(f);
         continue;
       }
       const same = nextByRel.get(fileKey(f.rel));
@@ -347,22 +409,22 @@ async function update(mp, id, versionId, task) {
     let done = 0;
     await http.pool(todo, 'downloads', async (f) => {
       try {
-        const off = wasDisabled.has(f.projectId) || wasDisabled.has(fileKey(f.rel));
-        const rel = off ? `${f.rel}.disabled` : f.rel;
+        const wasOff = wasDisabled.has(fileKey(f.rel)) || (f.projectId ? wasDisabled.has(f.projectId) : false) || (!f.projectId && wasDisabled.has(stemKey(f.rel)));
+        const rel = wasOff ? `${f.rel}.disabled` : f.rel;
         if (next.format === 'modrinth') {
           await mp.downloadPackFile(f.source, await resolveRelInside(staging, rel), store.SHARED_DIRS.includes(f.folder));
         } else {
           const file = f.version.files[0];
           const url = file.url || (await alternativeUrl(f.version, file));
           if (!url) {
-            blocked.push(blockedEntry({ version: f.version, file, mod: f.mod, folder: path.join(game, f.folder), title: f.mod ? f.mod.title : file.filename, resume: { kind: 'pack', game, folder: f.folder, version: f.version, mod: f.mod ? { slug: f.mod.slug, title: f.mod.title } : null } }));
+            blocked.push(blockedEntry({ version: f.version, file, mod: f.mod, folder: path.join(game, f.folder), title: f.mod ? f.mod.title : file.filename, resume: { kind: 'pack', game, folder: f.folder, version: f.version, off: wasOff, mod: f.mod ? { slug: f.mod.slug, title: f.mod.title } : null } }));
           } else {
             await mp.placeFile({ game: staging, folder: f.folder, version: f.version, mod: f.mod, url, fileName: path.basename(rel) });
           }
         }
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
-        failed.push({ title: f.rel.split('/').pop(), reason: e.message });
+        failed.push({ title: f.rel.split('/').pop(), reason: textOf(e) });
       }
       done++;
       if (task) task.progress(0.25 + 0.6 * (done / Math.max(1, todo.length)), tr('Descargando archivos ({done}/{total})', { done, total: todo.length }));
@@ -385,42 +447,61 @@ async function update(mp, id, versionId, task) {
     const save = () => writeJson(path.join(work, 'journal.json'), journal);
     journal.cfg = await fsp.readFile(path.join(root, 'instance.cfg'), 'utf8').catch(() => null);
     journal.pack = await fsp.readFile(path.join(root, 'mmc-pack.json'), 'utf8').catch(() => null);
+    // Everything that will change is written down before anything does: undo()
+    // looks at the backup to know which of it had happened.
+    const staged = await filesUnder(staging);
+    const there = async (rel) => {
+      const st = await lstatOf(path.join(game, ...rel.split('/')));
+      return Boolean(st) && !st.isDirectory();
+    };
+    // the pack's own folders, over the profile: worlds already there,
+    // options.txt and servers.dat stay
+    const wanted = async (rel) => {
+      if (KEEP_IF_THERE.test(rel) && (await lstatOf(path.join(game, ...rel.split('/'))))) return false;
+      const [first, world] = rel.split('/');
+      if (low(first) === 'saves' && rel.split('/').length > 2 && (await lstatOf(path.join(game, 'saves', world)))) return false;
+      return !pinnedRel(rel);
+    };
+    const own = new Set();
+    for (const rel of next.overrides) if (await wanted(rel)) own.add(rel);
+    journal.moved = [];
+    for (const rel of new Set([...toBackup, ...staged, ...own])) if (await there(rel)) journal.moved.push(rel);
+    journal.added = [...new Set([...staged, ...own])];
     await save();
+    const planned = new Set(journal.moved.map(fileKey));
+    const moved = new Set();
+    const placed = new Set();
     const toBackupNow = async (rel) => {
-      if (journal.moved.includes(rel)) return false;
+      const k = fileKey(rel);
+      if (moved.has(k) || placed.has(k) || !(await there(rel))) return false;
+      if (!planned.has(k)) {
+        planned.add(k);
+        journal.moved.push(rel);
+        await save();
+      }
       if (!(await moveToBackup(game, backup, rel))) return false;
-      journal.moved.push(rel);
-      await save();
+      moved.add(k);
       return true;
     };
     let removed = 0;
     try {
       for (const rel of toBackup) if (await toBackupNow(rel)) removed++;
       // what was downloaded, into its place (anything else under that name goes to the backup)
-      for (const rel of await filesUnder(staging)) {
+      for (const rel of staged) {
         const dest = await resolveRelInside(game, rel);
-        if (await lstatOf(dest)) await toBackupNow(rel);
+        await toBackupNow(rel);
         await fsp.mkdir(path.dirname(dest), { recursive: true });
         if (!(await gamefs.safeDir(game, path.dirname(dest)))) continue;
-        await fsp.rename(path.join(staging, ...rel.split('/')), dest);
-        journal.added.push(rel);
-        await save();
+        await move(path.join(staging, ...rel.split('/')), dest);
+        placed.add(fileKey(rel));
       }
-      // the pack's own folders, over the profile: worlds already there,
-      // options.txt and servers.dat stay; what changes goes to the backup first
       const accept = async (rel) => {
-        const [first] = rel.split('/');
-        const target = path.join(game, ...rel.split('/'));
-        if (KEEP_IF_THERE.test(rel) && (await lstatOf(target))) return false;
-        if (low(first) === 'saves' && rel.split('/').length > 2 && (await lstatOf(path.join(game, 'saves', rel.split('/')[1])))) return false;
-        if (pinnedRel(rel)) return false;
-        const st = await lstatOf(target);
-        if (st && !st.isDirectory()) await toBackupNow(rel);
-        journal.added.push(rel);
+        if (!own.has(rel)) return false;
+        await toBackupNow(rel);
+        placed.add(fileKey(rel));
         return true;
       };
       for (const prefix of next.prefixes) await zip.extractPrefix(pack.file, prefix, game, { accept });
-      await save();
 
       // Minecraft and its loader, as the new version asks
       const loaderNow = inst.loader ? inst.loader.id : null;
@@ -430,12 +511,12 @@ async function update(mp, id, versionId, task) {
       }
       await mp.instances.setSettings(id, { ManagedPackVersionID: String(pack.managed.versionId || ''), ManagedPackVersionName: pack.managed.versionName || '' });
     } catch (e) {
-      await undo(root, journal);
+      await undo(root, journal).catch((u) => console.error('pack update undo', u.message));
       throw e;
     }
     // done: nothing to undo any more
     await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
-    await writeRecord(root, pack.managed.versionId, next);
+    await writeRecord(root, pack.managed.versionId, next, keptOld);
     // what was left out stays left out (under the new version's names)
     if (excludedKeys.size) {
       const keys = next.files.filter((f) => (f.projectId && excludedProjects.has(f.projectId)) || excludedKeys.has(f.key)).map((f) => f.key);
@@ -448,7 +529,7 @@ async function update(mp, id, versionId, task) {
     // the new version's files, recognized on the platforms (adopt.js)
     if (mp.adoptPackFiles) await mp.adoptPackFiles(id, task).catch(() => {});
     mp.emit('instances:changed', {});
-    return { id, from: managed.versionName || '', to: pack.managed.versionName || '', added: todo.length, removed, kept, failed: [], blocked, backup: left.length ? BACKUP : null };
+    return { id, from: managed.versionName || '', to: pack.managed.versionName || '', added: todo.length, removed, kept, failed: missingFailed(next.missing || []), blocked, backup: left.length ? BACKUP : null };
   } finally {
     // the downloads that were not used (a failed or cancelled update)
     if (!(await lstatOf(path.join(work, 'journal.json')))) await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
@@ -471,28 +552,46 @@ async function filesUnder(dir, prefix = '') {
 }
 
 // Undo an update that did not finish: what it put in goes, what it moved to
-// the backup comes back, instance.cfg and mmc-pack.json as they were.
+// the backup comes back, instance.cfg and mmc-pack.json as they were. Done
+// again after stopping half way, it goes on from there: a file on the list
+// that is not in the backup never left its place, or is back in it already.
+// The journal goes only when all of it worked.
 async function undo(root, journal) {
   const game = gameDirOf(root);
   const backup = path.join(root, BACKUP);
-  for (const rel of [...(journal.added || [])].reverse()) {
-    if (typeof rel !== 'string' || !safeRelPath(rel)) continue;
+  const ok = (list) => (list || []).filter((rel) => typeof rel === 'string' && safeRelPath(rel));
+  const moved = ok(journal.moved);
+  const theirs = new Set(moved.map(fileKey));
+  let failed = null;
+  const attempt = async (fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      failed = failed || e;
+    }
+  };
+  for (const rel of ok(journal.added).reverse()) {
+    if (theirs.has(fileKey(rel))) continue;
     const p = path.join(game, ...rel.split('/'));
     if (!isInside(p, game) || !(await gamefs.safeDir(game, path.dirname(p)))) continue;
     const st = await lstatOf(p);
-    if (st && !st.isDirectory()) await fsp.rm(p, { force: true }).catch(() => {});
+    if (st && !st.isDirectory()) await attempt(() => fsp.rm(p, { force: true }));
   }
-  for (const rel of [...(journal.moved || [])].reverse()) {
-    if (typeof rel !== 'string' || !safeRelPath(rel)) continue;
+  for (const rel of moved.reverse()) {
     const from = path.join(backup, ...rel.split('/'));
     const to = path.join(game, ...rel.split('/'));
-    if (!isInside(to, game) || !(await lstatOf(from)) || (await lstatOf(to))) continue;
+    if (!isInside(to, game) || !(await lstatOf(from))) continue;
     await fsp.mkdir(path.dirname(to), { recursive: true }).catch(() => {});
-    if (!(await gamefs.safeDir(game, path.dirname(to)))) continue;
-    await fsp.rename(from, to).catch(() => {});
+    const at = await lstatOf(to);
+    if ((at && at.isDirectory()) || !(await gamefs.safeDir(game, path.dirname(to)))) continue; // (it stays in the backup: backupLeftovers)
+    await attempt(() => move(from, to));
   }
-  if (typeof journal.cfg === 'string') await fsp.writeFile(path.join(root, 'instance.cfg'), journal.cfg).catch(() => {});
-  if (typeof journal.pack === 'string') await fsp.writeFile(path.join(root, 'mmc-pack.json'), journal.pack).catch(() => {});
+  if (typeof journal.cfg === 'string') {
+    const file = path.join(root, 'instance.cfg');
+    await attempt(async () => writeFileAtomic(file, restoredSettings(journal.cfg, await IniFile.load(file))));
+  }
+  if (typeof journal.pack === 'string') await attempt(() => writeFileAtomic(path.join(root, 'mmc-pack.json'), journal.pack));
+  if (failed) throw failed;
   await fsp.rm(path.join(root, WORK), { recursive: true, force: true }).catch(() => {});
 }
 
@@ -557,12 +656,7 @@ async function restoreBackup(root, readModId) {
     if (!isInside(to, game) || (await lstatOf(to))) continue;
     await fsp.mkdir(path.dirname(to), { recursive: true });
     if (!(await gamefs.safeDir(game, path.dirname(to)))) continue;
-    try {
-      await fsp.rename(from, to);
-    } catch {
-      await fsp.copyFile(from, to);
-      await fsp.rm(from, { force: true });
-    }
+    await move(from, to);
     restored++;
   }
   for (const dir of [BACKUP, `${BACKUP}.old`]) {
@@ -573,12 +667,14 @@ async function restoreBackup(root, readModId) {
 }
 
 // What a version of the pack placed in the profile: the next update compares with it
-async function writeRecord(root, versionId, plan) {
+// kept: files of the version before that stayed (pinned, or no longer given)
+async function writeRecord(root, versionId, plan, kept = []) {
+  const placed = new Set(plan.files.map((f) => fileKey(f.rel)));
   await writeJson(path.join(root, RECORD), {
     versionId: String(versionId || ''),
-    files: plan.files.map((f) => ({ rel: f.rel, sha1: f.sha1 || '', projectId: f.projectId || '', key: f.key })),
+    files: [...plan.files, ...kept.filter((f) => !placed.has(fileKey(f.rel)))].map((f) => ({ rel: f.rel, sha1: f.sha1 || '', projectId: f.projectId || '', key: f.key })),
     overrides: plan.overrides,
   }).catch(() => {});
 }
 
-module.exports = { sourceOf, planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, RECORD, BACKUP, WORK };
+module.exports = { stemOf, sourceOf, planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, missingOf, missingFailed, RECORD, BACKUP, WORK };

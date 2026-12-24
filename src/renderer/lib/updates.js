@@ -5,6 +5,8 @@ import { call } from './api.js';
 // Installs each entry's new version (or the one picked in targets), one by one
 export async function runUpdates({ instance, kind, world, entries, targets = {}, backup, onProgress = () => {} }) {
   const out = { installed: [], skipped: [], blocked: [], failed: [] };
+  // a point in the profile's history to come back to (a world's data packs aren't in it)
+  if (!world && entries.length) await call('history.beforeUpdate', instance.id).catch(() => {});
   if (backup) {
     onProgress({ done: -1, total: entries.length, name: '' });
     await call('worlds.backupAll', instance.id);

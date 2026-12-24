@@ -31,6 +31,7 @@ async function setup() {
   };
   const content = {
     list: async () => ({ items: await items() }),
+    ownFolder: async () => mods,
     metadataFor: async () => ({ folder: mods, indexDir: path.join(mods, '.index'), meta: await readMetadata(path.join(mods, '.index')) }),
   };
   return { dir, mods, files, content };

@@ -5,7 +5,7 @@
 // (serverprofile.js) and profiles passed over the local network (app/lan.js)
 const { need } = require('../services');
 const { emit } = require('../events');
-const { UserError, tr } = require('../../../shared/usertext');
+const { UserError, tr, textOf } = require('../../../shared/usertext');
 const firewall = require('../firewall');
 const lan = require('../lan');
 const path = require('node:path');
@@ -97,6 +97,11 @@ module.exports = {
     emit('history:changed', { id: str(id) });
     return r;
   },
+  // the profile before a round of updates (lib/updates.js, once for all of them)
+  'history.beforeUpdate': async (id) => {
+    await need('history').snapshot(str(id), { reason: 'update' });
+    emit('history:changed', { id: str(id) });
+  },
   'history.rename': async (id, p, label) => need('history').rename(str(id), point(p), str(label, 80)),
   'history.remove': async (id, p) => {
     await need('history').remove(str(id), point(p));
@@ -166,15 +171,18 @@ module.exports = {
     const a = str(address, 300).trim();
     if (!a) throw new UserError('Escribe la dirección del servidor.');
     const { plan } = require('../../serverprofile');
-    return plan(a, { modrinth: require('../../platforms/modrinth'), curseforge: require('../../platforms/curseforge'), meta: need('meta') });
+    return plan(a, { modrinth: require('../../platforms/modrinth').modrinth, curseforge: require('../../platforms/curseforge').curseforge, meta: need('meta') });
   },
   // plan: what planProfile returned, with the mods the person kept
   'servers.makeProfile': async (p = {}) => {
     const mc = str(p.mcVersion, 32);
     const loader = ['forge', 'neoforge', 'fabric', 'quilt'].includes(p.loader) ? p.loader : null;
-    if (!mc || !loader) throw new UserError('No se sabe qué versión usa este servidor.');
+    const loaderVersion = str(p.loaderVersion, 64);
+    // (both come from the server's own answer)
+    const plain = (v) => /^[0-9A-Za-z.+_-]{1,64}$/.test(v) && !v.includes('..');
+    if (!loader || !plain(mc) || (loaderVersion && !plain(loaderVersion))) throw new UserError('No se sabe qué versión usa este servidor.');
     const name = str(p.name, 64).trim() || str(p.address, 64);
-    const id = await need('instances').create({ name, mcVersion: mc, loader, loaderVersion: str(p.loaderVersion, 64) });
+    const id = await need('instances').create({ name, mcVersion: mc, loader, loaderVersion });
     // the server in the profile's list (servers.dat), to join it from the game
     if (p.address) {
       try {
@@ -186,15 +194,18 @@ module.exports = {
     emit('instances:changed', {});
     const mods = (Array.isArray(p.mods) ? p.mods : []).filter((m) => m && m.source && m.projectId && m.versionId).slice(0, 500);
     const failed = [];
+    const blocked = []; // to fetch from CurseForge's own page
     for (const m of mods) {
       try {
-        await need('platforms').install({ source: m.source === 'curseforge' ? 'curseforge' : 'modrinth', projectId: str(m.projectId, 64), versionId: str(m.versionId, 64), instanceId: id, type: 'mod', title: str(m.title, 128) });
+        const r = await need('platforms').install({ source: m.source === 'curseforge' ? 'curseforge' : 'modrinth', projectId: str(m.projectId, 64), versionId: str(m.versionId, 64), instanceId: id, type: 'mod', title: str(m.title, 128) });
+        failed.push(...r.failed);
+        blocked.push(...r.blocked);
       } catch (e) {
-        failed.push({ title: str(m.title, 128), why: str(e && e.message, 300) });
+        failed.push({ title: str(m.title, 128), reason: textOf(e) });
       }
     }
     emit('content:changed', { instanceId: id, kind: 'mods' });
-    return { id, failed };
+    return { id, failed, blocked };
   },
 
   // ---- passing a profile over the local network
@@ -203,8 +214,10 @@ module.exports = {
   'lan.shareStatus': async () => lan.shareStatus(),
   'lan.listen': async () => lan.listen(),
   'lan.stopListening': async () => lan.stopListening(),
-  'lan.found': async () => lan.listShares(),
+  // (asked every 2 s while the dialog is open: it goes on listening)
+  'lan.found': async () => lan.listen(),
   'lan.receive': async (key, code) => lan.receive(str(key, 32), str(code, 8)),
+  'lan.cancelReceive': async () => lan.cancelReceive(),
   'lan.discard': async (file) => lan.discard(str(file, 1024)),
 
   // ---- worlds opened to LAN nearby, on every network (lanworlds.js)

@@ -1,6 +1,6 @@
 // Project page (mod / modpack / pack): description, versions, gallery.
-import { useEffect, useMemo, useState } from 'react';
-import { renderBody } from '../lib/richText.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { renderBody, openLinks } from '../lib/richText.js';
 import TrustMark from '../components/TrustMark.jsx';
 import Icon from '../components/Icon.jsx';
 import ModNotes, { ModpackModsNotesDialog, ProposeModNoteDialog } from '../components/ModNotes.jsx';
@@ -10,6 +10,7 @@ import { compareVersions } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { useDialogFocus } from '../lib/focus.js';
 import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
 import { useInstalled, isInstalled, useInstaller, useHiddenProjects, useFavorites, packProfile } from './browseShared.jsx';
 import { projectKey } from '../../shared/hiddenProjects.js';
@@ -34,6 +35,8 @@ export default function Project() {
   const [fLoader, setFLoader] = useState(instance && instance.loader ? instance.loader.id : '');
   const [fType, setFType] = useState('');
   const [lightbox, setLightbox] = useState(-1);
+  const viewer = useRef(null);
+  useDialogFocus(viewer, Boolean(lightbox >= 0 && p && p.gallery && p.gallery[lightbox]));
   const { installed } = useInstalled(instance ? instance.id : null, p ? p.type : null, route.world);
   const { install, busy } = useInstaller();
 
@@ -293,13 +296,7 @@ export default function Project() {
           <div
             className="markdown selectable"
             dangerouslySetInnerHTML={{ __html: body }}
-            onClick={(e) => {
-              const a = e.target.closest('a');
-              if (a && a.href) {
-                e.preventDefault();
-                call('app.openExternal', a.href);
-              }
-            }}
+            onClick={openLinks((url) => call('app.openExternal', url))}
           />
         ) : null}
         {tab === 'versions' ? (
@@ -394,19 +391,32 @@ export default function Project() {
         ) : null}
       </div>
       {lightbox >= 0 && p.gallery[lightbox] ? (
-        <div className="lightbox" onMouseDown={(e) => e.target === e.currentTarget && setLightbox(-1)}>
+        <div
+          ref={viewer}
+          tabIndex={-1}
+          className="lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={p.gallery[lightbox].title || p.title}
+          onMouseDown={(e) => e.target === e.currentTarget && setLightbox(-1)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault(); // used here: the page below stays
+            setLightbox(-1);
+          }}
+        >
           <div className="lightbox-top">
             <span className="lightbox-name">{p.gallery[lightbox].title}</span>
             <span className="spacer" />
-            <button className="icon-btn" onClick={() => setLightbox(-1)}>
+            <button className="icon-btn" aria-label={t('Cerrar')} onClick={() => setLightbox(-1)}>
               <Icon name="x" size={22} />
             </button>
           </div>
           <img className="lightbox-img" src={p.gallery[lightbox].url} alt="" />
-          <button className="lb-nav prev" disabled={lightbox === 0} onClick={() => setLightbox((v) => v - 1)}>
+          <button className="lb-nav prev" aria-label={t('Anterior')} disabled={lightbox === 0} onClick={() => setLightbox((v) => v - 1)}>
             <Icon name="chevronLeft" size={34} />
           </button>
-          <button className="lb-nav next" disabled={lightbox === p.gallery.length - 1} onClick={() => setLightbox((v) => v + 1)}>
+          <button className="lb-nav next" aria-label={t('Siguiente')} disabled={lightbox === p.gallery.length - 1} onClick={() => setLightbox((v) => v + 1)}>
             <Icon name="chevronRight" size={34} />
           </button>
         </div>

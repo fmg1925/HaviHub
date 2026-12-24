@@ -5,22 +5,23 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { modrinth } = require('./modrinth');
 const { curseforge, CLASS_TYPES } = require('./curseforge');
-const { alternativeUrl, blockedEntry } = require('./blocked');
+const { alternativeUrl, blockedEntry, isCaptured } = require('./blocked');
 const http = require('../util/http');
 const store = require('../contentStore');
 const zip = require('../util/zip');
 const { readRemoteZip } = require('../util/remotezip');
-const { hashFileMulti, curseFingerprint } = require('../util/hash');
+const { hashFile, hashFileMulti, curseFingerprint } = require('../util/hash');
 const { IniFile } = require('../util/ini');
-const { safeName, uniqueDirName, exists, writeJson, readJson } = require('../util/fsx');
+const { safeName, makeUniqueDir, exists, writeJson, readJson } = require('../util/fsx');
 const { gameDirOf, LOADER_UIDS } = require('../prism/instances');
 const { writeMetadata, readMetadata, readModInfo } = require('../prism/content');
 const { adoptUnknown } = require('./adopt');
 const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepath');
-const { riskyLaunchSettings, dropLaunchSettings, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
+const { riskyLaunchSettings, dropLaunchSettings, settleImported, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
 const { hasSandbox, stripSandbox } = require('../sandbox');
-const { UserError, tr } = require('../../shared/usertext');
+const { UserError, tr, textOf } = require('../../shared/usertext');
 const packupdate = require('./packupdate');
+const gamefs = require('../util/gamefs');
 const packwiz = require('./packwiz');
 const share = require('./sharepack');
 const { forgeSetupOf } = require('../prism/forgeinstall');
@@ -59,13 +60,7 @@ async function modIdOf(file) {
 
 
 // ---------- what an update of a pack changes (previewUpdate) ----------
-// a file's name without its version: "sodium-fabric-0.6.1+mc1.21.jar" → "sodium-fabric"
-const stemOf = (file) =>
-  String(file || '')
-    .toLowerCase()
-    .replace(/\.disabled$/, '')
-    .replace(/\.(jar|zip|litemod)$/, '')
-    .replace(/[-_+ ]v?\d.*$/, '');
+const { stemOf } = packupdate;
 const identityOf = (e) => (e.id ? `${e.source || ''}:${e.id}` : `${e.folder}|${stemOf(e.file || e.name)}`);
 const SHOWN = new Set(['mods', 'resourcepacks', 'shaderpacks', 'datapacks']);
 
@@ -133,6 +128,7 @@ class Modpacks {
     this.fetched = new Map();
     this.looked = new Map(); // contents read, by pack and version (contents)
     this.updating = new Set(); // profiles whose pack is being updated now
+    this.readying = new Map(); // profiles about to start → beforeStart's promise
   }
 
   async tempFile(name) {
@@ -160,7 +156,7 @@ class Modpacks {
       if (!file) throw new UserError('No se encontró una versión del modpack');
       const f = file.files[0];
       if (!f.url) throw new UserError('Este modpack solo se puede bajar desde CurseForge. Descárgalo ahí e impórtalo.');
-      return { url: f.url, filename: f.filename, sha1: '', format: 'curseforge', managed: { id: projectId, versionId: file.id, versionName: file.name } };
+      return { url: f.url, filename: f.filename, sha1: (f.hashes && f.hashes.sha1) || '', format: 'curseforge', managed: { id: projectId, versionId: file.id, versionName: file.name } };
     }
     const versions = versionId ? [await modrinth.version(versionId)] : await modrinth.versions(projectId, {});
     const v = versions.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
@@ -208,6 +204,22 @@ class Modpacks {
     return downloadPackFile(f, dest, shared);
   }
 
+  // A profile being made (its folder is root) is all there or not at all:
+  // Cancel takes it out of the disk and of its group, and so does what this
+  // returns, for a .catch
+  unfinished(id, root, { task, group }) {
+    const drop = async () => {
+      await fsp.rm(root, { recursive: true, force: true });
+      if (group) await this.instances.setGroup(id, '').catch(() => {});
+      this.emit('instances:changed', {});
+    };
+    if (task && task.onCancel) task.onCancel(drop);
+    return async (e) => {
+      await drop().catch((err) => console.error('unfinished profile', err.message));
+      throw e;
+    };
+  }
+
   // ---------- update an installed modpack (packupdate.js) ----------
   async checkUpdate(id) {
     const inst = await this.instances.get(id);
@@ -223,6 +235,25 @@ class Modpacks {
     if (undone) this.emit('content:changed', { instanceId: id });
     const left = await packupdate.backupLeftovers(inst.root, modIdOf).catch(() => []);
     return { undone, leftovers: left.length, files: left.slice(0, 50).map((f) => f.rel) };
+  }
+
+  // Before its game starts: not while its pack is being updated, and one left
+  // half done is undone first (asked for twice at once, done once)
+  beforeStart(id) {
+    if (!this.readying.has(id)) this.readying.set(id, this.undoUnfinished(id).finally(() => this.readying.delete(id)));
+    return this.readying.get(id);
+  }
+
+  async undoUnfinished(id) {
+    if (this.updating.has(id)) throw new UserError('Este modpack se está actualizando: espera a que termine para jugar.');
+    const root = await this.instances.locate(id);
+    let undone;
+    try {
+      undone = await packupdate.recover(root);
+    } catch (e) {
+      throw new UserError('Una actualización de este modpack quedó a medias y no se pudo deshacer ({why}). Prueba otra vez.', { why: e.message });
+    }
+    if (undone) this.emit('content:changed', { instanceId: id });
   }
 
   async restorePackBackup(id) {
@@ -268,11 +299,11 @@ class Modpacks {
   }
 
   async update(id, versionId) {
-    const inst = await this.instances.get(id);
-    const label = inst && inst.managed ? inst.managed.name || inst.name : id;
     if (this.updating.has(id)) throw new UserError('Este modpack ya se está actualizando');
     this.updating.add(id);
     try {
+      const inst = await this.instances.get(id);
+      const label = inst && inst.managed ? inst.managed.name || inst.name : id;
       return await this.tasks.run(tr('Actualizando modpack {name}', { name: label }), { kind: 'modpack', instanceId: id }, (task) => packupdate.update(this, id, versionId, task));
     } finally {
       this.updating.delete(id);
@@ -518,44 +549,37 @@ class Modpacks {
       managedType,
     });
     const root = await this.instances.locate(id);
-    // stopped half way: don't leave a broken profile behind
-    if (task && task.onCancel) {
-      task.onCancel(async () => {
-        await fsp.rm(root, { recursive: true, force: true });
-        this.emit('instances:changed', {});
-      });
-    }
+    return this.fillMrpack(file, { id, root, task, managed, index, skip, packName }).catch(this.unfinished(id, root, { task, group }));
+  }
+
+  // what a .mrpack brings, into its new profile
+  async fillMrpack(file, { id, root, task, managed, index, skip, packName }) {
     const game = gameDirOf(root);
-    try {
-      const files = (index.files || []).filter((f) => !(f.env && f.env.client === 'unsupported') && !skip.has(f.path));
-      let done = 0;
-      const failed = [];
-      await http.pool(files, 'downloads', async (f) => {
-        const rel = safeRelPath(f.path);
-        if (!rel) return;
-        try {
-          const dest = await resolveRelInside(game, rel);
-          await downloadPackFile(f, dest, store.SHARED_DIRS.includes(rel.split(/[\\/]/)[0]));
-        } catch (e) {
-          failed.push({ title: rel, reason: e.message });
-        }
-        done++;
-        if (task) task.progress(0.2 + 0.7 * (done / files.length), tr('Descargando archivos ({done}/{total})', { done, total: files.length }));
-      });
-      if (task) task.progress(0.92, tr('Copiando configuración…'));
-      await zip.extractPrefix(file, 'overrides/', game);
-      await zip.extractPrefix(file, 'client-overrides/', game);
-      await this.dropExcluded(game, skip, root);
-      await this.instances.writeDefaultOptions(game);
-      await this.recordPack(root, file, managed);
-      await this.adoptPackFiles(id, task);
-      const keys = await this.packKeys(id, file, ['overrides/', 'client-overrides/'], packName);
-      this.emit('instances:changed', {});
-      return { id, failed, blocked: [], keys };
-    } catch (e) {
-      e.instanceId = id;
-      throw e;
-    }
+    const files = (index.files || []).filter((f) => !(f.env && f.env.client === 'unsupported') && !skip.has(f.path));
+    let done = 0;
+    const failed = [];
+    await http.pool(files, 'downloads', async (f) => {
+      const rel = safeRelPath(f.path);
+      if (!rel) return;
+      try {
+        const dest = await resolveRelInside(game, rel);
+        await downloadPackFile(f, dest, store.SHARED_DIRS.includes(rel.split(/[\\/]/)[0]));
+      } catch (e) {
+        failed.push({ title: rel, reason: textOf(e) });
+      }
+      done++;
+      if (task) task.progress(0.2 + 0.7 * (done / files.length), tr('Descargando archivos ({done}/{total})', { done, total: files.length }));
+    });
+    if (task) task.progress(0.92, tr('Copiando configuración…'));
+    await zip.extractPrefix(file, 'overrides/', game);
+    await zip.extractPrefix(file, 'client-overrides/', game);
+    await this.dropExcluded(game, skip, root);
+    await this.instances.writeDefaultOptions(game).catch((e) => console.error('default options', e.message));
+    await this.recordPack(root, file, managed);
+    await this.adoptPackFiles(id, task);
+    const keys = await this.packKeys(id, file, ['overrides/', 'client-overrides/'], packName).catch(() => null);
+    this.emit('instances:changed', {});
+    return { id, failed, blocked: [], keys };
   }
 
   async installCurseZip(file, { task, name, group, icon, managed, exclude } = {}) {
@@ -573,7 +597,7 @@ class Modpacks {
         loader = m[1];
         loaderVersion = m[2];
         // Forge ids are "forge-47.2.0" while some packs use "forge-1.20.1-47.2.0"
-        if (loader === 'forge' && loaderVersion.startsWith(`${mc.version}-`)) loaderVersion = loaderVersion.slice(mc.version.length + 1);
+        if (/forge$/.test(loader) && loaderVersion.startsWith(`${mc.version}-`)) loaderVersion = loaderVersion.slice(mc.version.length + 1);
       }
     }
     const packName = name || manifest.name || path.basename(file, '.zip');
@@ -588,13 +612,11 @@ class Modpacks {
       managedType: 'flame',
     });
     const root = await this.instances.locate(id);
-    // stopped half way: don't leave a broken profile behind
-    if (task && task.onCancel) {
-      task.onCancel(async () => {
-        await fsp.rm(root, { recursive: true, force: true });
-        this.emit('instances:changed', {});
-      });
-    }
+    return this.fillCurse(file, { id, root, task, managed, manifest, skip, packName }).catch(this.unfinished(id, root, { task, group }));
+  }
+
+  // what a CurseForge pack brings, into its new profile
+  async fillCurse(file, { id, root, task, managed, manifest, skip, packName }) {
     const game = gameDirOf(root);
     const blocked = [];
     const failed = [];
@@ -610,22 +632,20 @@ class Modpacks {
         const modIds = [...new Set(files.map((f) => f.projectId))];
         for (let i = 0; i < modIds.length; i += 500) mods.push(...(await curseforge.mods(modIds.slice(i, i + 500))));
         const modById = new Map(mods.map((m) => [String(m.id), m]));
+        failed.push(...packupdate.missingFailed(await packupdate.missingOf(entries, files)));
         let done = 0;
         await http.pool(files, 'downloads', async (fv) => {
           const f = fv.files[0];
           const mod = modById.get(fv.projectId);
-          const type = mod ? CLASS_TYPES[mod.classId] || 'mod' : 'mod';
-          const folder = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' }[type] || 'mods';
-          // its author doesn't let other apps download it: another allowed source, or it's fetched later from CurseForge's own page (blocked.js)
-          const url = f.url || (await alternativeUrl(fv, f));
-          if (!url) {
-            blocked.push(blockedEntry({ version: fv, file: f, mod, folder: path.join(game, folder), title: mod ? mod.title : f.filename, resume: { kind: 'pack', game, folder, version: fv, mod: mod ? { slug: mod.slug, title: mod.title } : null } }));
-          } else {
-            try {
-              await this.placeFile({ game, folder, version: fv, mod, url });
-            } catch (e) {
-              failed.push({ title: f.filename, reason: e.message });
-            }
+          try {
+            const type = mod ? CLASS_TYPES[mod.classId] || 'mod' : 'mod';
+            const folder = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' }[type] || 'mods';
+            // its author doesn't let other apps download it: another allowed source, or it's fetched later from CurseForge's own page (blocked.js)
+            const url = f.url || (await alternativeUrl(fv, f));
+            if (url) await this.placeFile({ game, folder, version: fv, mod, url });
+            else blocked.push(blockedEntry({ version: fv, file: f, mod, folder: path.join(game, folder), title: mod ? mod.title : f.filename, resume: { kind: 'pack', game, folder, version: fv, mod: mod ? { slug: mod.slug, title: mod.title } : null } }));
+          } catch (e) {
+            failed.push({ title: (f && f.filename) || fv.name, reason: textOf(e) });
           }
           done++;
           if (task) task.progress(0.25 + 0.65 * (done / files.length), tr('Descargando mods ({done}/{total})', { done, total: files.length }));
@@ -636,10 +656,10 @@ class Modpacks {
     const overrides = (manifest.overrides || 'overrides').replace(/\/?$/, '/');
     await zip.extractPrefix(file, overrides, game);
     await this.dropExcluded(game, skip, root);
-    await this.instances.writeDefaultOptions(game);
+    await this.instances.writeDefaultOptions(game).catch((e) => console.error('default options', e.message));
     await this.recordPack(root, file, managed);
     await this.adoptPackFiles(id, task);
-    const keys = await this.packKeys(id, file, [overrides], packName);
+    const keys = await this.packKeys(id, file, [overrides], packName).catch(() => null);
     this.emit('instances:changed', {});
     return { id, blocked, failed, keys };
   }
@@ -672,11 +692,16 @@ class Modpacks {
     const names = await zip.listEntries(file);
     if (names.includes('modrinth.index.json') || names.includes('manifest.json')) return [];
     const cfgEntry = names.filter((n) => /(^|\/)instance\.cfg$/.test(n)).sort((a, b) => a.length - b.length)[0];
-    const buf = cfgEntry ? await zip.readEntry(file, cfgEntry) : null;
-    if (!buf) return [];
-    let text = buf.toString('utf8');
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    return riskyLaunchSettings(new IniFile(text));
+    return cfgEntry ? riskyLaunchSettings(await this.archiveCfg(file, cfgEntry)) : [];
+  }
+
+  // Its instance.cfg: what the person is asked about and what is imported are
+  // this same reading of it
+  async archiveCfg(file, entry) {
+    const buf = await zip.readEntry(file, entry);
+    const cfg = new IniFile(buf ? buf.toString('utf8') : '');
+    settleImported(cfg);
+    return cfg;
   }
 
   // launchSettings: 'keep' to keep what archiveLaunchSettings found (the
@@ -696,14 +721,23 @@ class Modpacks {
         const ctx = this.ctxProvider();
         const { primaryInstanceDir } = await ctx.dirs();
         const base = prefix ? prefix.replace(/\/$/, '').split('/').pop() : path.basename(file).replace(/\.zip$/i, '');
-        const id = await uniqueDirName(primaryInstanceDir, safeName(base));
+        const id = await makeUniqueDir(primaryInstanceDir, safeName(base));
+        await this.instances.newId(id);
+        const root = path.join(primaryInstanceDir, id);
+        const failed = this.unfinished(id, root, { task, group });
         task.progress(0.1, tr('Extrayendo…'));
-        await zip.extractPrefix(file, prefix, path.join(primaryInstanceDir, id));
-        const cfg = await IniFile.load(path.join(primaryInstanceDir, id, 'instance.cfg'));
-        cfg.remove('uuid');
-        // what would run something on this computer stays only if the person said so
-        if (launchSettings !== 'keep') dropLaunchSettings(cfg);
-        await cfg.save();
+        try {
+          const cfg = await this.archiveCfg(file, cfgEntry);
+          // (Havi Hub's own notes about a half done update, its copies… are of
+          // the computer they were made on)
+          await zip.extractPrefix(file, prefix, root, { accept: (rel) => share.importable(rel) });
+          cfg.remove('uuid');
+          // what would run something on this computer stays only if the person said so
+          if (launchSettings !== 'keep') dropLaunchSettings(cfg);
+          await cfg.save(path.join(root, 'instance.cfg'));
+        } catch (e) {
+          await failed(e);
+        }
         if (group) await this.instances.setGroup(id, group);
         this.emit('instances:changed', {});
         return { id, blocked: [], failed: [] };
@@ -722,14 +756,13 @@ class Modpacks {
 
   // personalSettings: 'keep' to share this computer's commands, Java and
   // variables as they are; otherwise the exported instance.cfg goes without them
-  async exportZip(id, dest, { includeWorlds = true, includeScreenshots = false, personalSettings: personal = 'drop', choice, name } = {}) {
+  async exportZip(id, dest, { includeWorlds = true, personalSettings: personal = 'drop', choice, name } = {}) {
     const root = await this.instances.locate(id);
     const gameRel = path.relative(root, gameDirOf(root)).split(path.sep).join('/');
     const skip = [`${gameRel}/logs`, `${gameRel}/crash-reports`, 'natives', `${gameRel}/.cache`, `${gameRel}/backups`];
     if (!includeWorlds) skip.push(`${gameRel}/saves`);
-    if (!includeScreenshots) skip.push(`${gameRel}/screenshots`);
     // what the share dialog chose, inside the game folder
-    const picked = share.normalizeChoice(choice);
+    const picked = share.normalizeChoice(choice) || share.legacyChoice(includeWorlds);
     let inGame = null;
     if (picked) {
       picked.metaOut = await share.metadataOut(gameDirOf(root), picked);
@@ -747,7 +780,7 @@ class Modpacks {
         (rel, e) => {
           const own = inGame ? inGame(rel, e) : null;
           if (own !== null) return own;
-          return skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part');
+          return share.OWN_FOLDERS.test(rel) || skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part');
         },
         root,
       );
@@ -786,7 +819,9 @@ class Modpacks {
     const from = url || f.url || (await alternativeUrl(fv, f));
     if (!from) throw new UserError('No hay de dónde descargar {file}', { file: f.filename });
     const get = store.SHARED_DIRS.includes(folder) ? store.download : http.download;
-    await get(from, await resolveInside(path.join(game, folder), fileName || f.filename), { hash: f.hashes.sha1, hashAlgo: 'sha1' });
+    await gamefs.ownDir(game, folder === 'mods' || folder === 'resourcepacks' ? path.join(game, folder, '.index') : path.join(game, folder));
+    const dest = await resolveInside(path.join(game, folder), fileName || f.filename);
+    await get(from, dest, { hash: f.hashes.sha1 || f.hashes.md5, hashAlgo: f.hashes.sha1 ? 'sha1' : 'md5', allowFile: isCaptured(from) });
     if (folder !== 'saves' && this.appConfig.get().writePrismMetadata) {
       const indexDir = folder === 'shaderpacks' ? path.join(game, folder) : path.join(game, folder, '.index');
       await writeMetadata(indexDir, {
@@ -798,7 +833,7 @@ class Modpacks {
         mcVersions: fv.gameVersions,
         releaseType: fv.type.charAt(0).toUpperCase() + fv.type.slice(1),
         versionNumber: fv.name,
-        hash: f.hashes.sha1 || '',
+        hash: f.hashes.sha1 || (await hashFile(dest, 'sha1').catch(() => '')),
         hashFormat: 'sha1',
         provider: 'curseforge',
         projectId: fv.projectId,
@@ -861,7 +896,8 @@ class Modpacks {
       task.progress(0.45, tr('Empaquetando…'));
       const all = await zip.collectFiles(game, 'overrides/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml'), game);
       const overrides = all.filter((it) => it.dir || !handled.has(path.resolve(it.abs)));
-      const loaderId = inst.loader ? `${inst.loader.id}-${inst.loader.version}` : null;
+      // (CurseForge names NeoForge's first versions with their Minecraft)
+      const loaderId = inst.loader ? `${inst.loader.id}-${inst.loader.id === 'neoforge' && inst.mcVersion === '1.20.1' ? '1.20.1-' : ''}${inst.loader.version}` : null;
       const manifest = {
         minecraft: { version: inst.mcVersion, modLoaders: loaderId ? [{ id: loaderId, primary: true }] : [] },
         manifestType: 'minecraftModpack',

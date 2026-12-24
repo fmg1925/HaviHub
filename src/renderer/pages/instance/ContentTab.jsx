@@ -110,6 +110,10 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       if (my !== loadId.current) return;
       setItems(r.items);
       setFolder(r.folder);
+      // a file turned off or on has another name (.disabled) and stays chosen; one that is gone doesn't
+      const names = new Set(r.items.map((i) => i.fileName));
+      const now = new Map(r.items.map((i) => [i.baseName, i.fileName]));
+      setSelected((s) => ([...s].every((n) => names.has(n)) ? s : new Set([...s].map((n) => (names.has(n) ? n : now.get(n.replace(/\.disabled$/i, '')))).filter(Boolean))));
       remember(keyRef.current, { items: r.items, folder: r.folder });
       setError('');
       onCount && onCount(r.items.length);
@@ -305,7 +309,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       else n.delete(fileName);
       return n;
     });
-  const selectBox = (item) => <Checkbox checked={selected.has(item.fileName)} onChange={(v) => setOne(item.fileName, v)} />;
+  const selectBox = (item) => <Checkbox name={item.name} checked={selected.has(item.fileName)} onChange={(v) => setOne(item.fileName, v)} />;
   // what the "Acción" column shows: update it, that it is up to date, or —
   const actionOf = (item) => {
     const upd = updates[item.fileName];
@@ -356,6 +360,17 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       <>
         {toolbarStart ? <div className="content-toolbar">{toolbarStart}</div> : null}
         <Empty icon="layers" title={t('Data Packs')} text={error} />
+      </>
+    );
+  }
+  // a folder that can't be read is not an empty one
+  if (error && !(items && items.length)) {
+    return (
+      <>
+        {toolbarStart ? <div className="content-toolbar">{toolbarStart}</div> : null}
+        <Empty icon="alert" title={t('No se pudo cargar ahora.')} text={error}>
+          <Button onClick={load}>{t('Reintentar')}</Button>
+        </Empty>
       </>
     );
   }
@@ -502,7 +517,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
         >
           <div className="ctable-head">
             <span className="cell-check">
-              <Checkbox checked={allSelected} indeterminate={!allSelected && selected.size > 0} onChange={(v) => setSelected(v ? new Set(visible.map((i) => i.fileName)) : new Set())} />
+              <Checkbox name={t('Seleccionar')} checked={allSelected} indeterminate={!allSelected && selItems.length > 0} onChange={(v) => setSelected(v ? new Set(visible.map((i) => i.fileName)) : new Set())} />
             </span>
             <SortHeader className="cell-name" label={t('Nombre')} k="name" sort={sort} onSort={sortBy} />
             {cols.action ? <SortHeader label={t('Acción')} k="action" sort={sort} onSort={sortBy} /> : null}
@@ -525,7 +540,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
                         role="link"
                         tabIndex={0}
                         onClick={() => openProject(item)}
-                        onKeyDown={(e) => e.key === 'Enter' && openProject(item)}
+                        onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openProject(item)}
                         data-tip={t('Abrir su página')}
                       >
                         <ItemIcon item={{ ...item, icon }} />
@@ -548,7 +563,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
                       ) : null}
                       <span className="cell-toggle">
                         {!item.isDir ? <IconButton className="swap-btn" icon="swap" size={22} title={t('Cambiar versión')} onClick={() => switchVersion(item)} /> : null}
-                        <Toggle checked={item.enabled} onChange={(v) => toggle(item, v)} />
+                        <Toggle label={item.name} checked={item.enabled} onChange={(v) => toggle(item, v)} />
                       </span>
                       <span className="cell-trash">
                         <IconButton className="trash-btn" icon="trash" size={29} title={t('Eliminar')} onClick={() => remove([item])} />
@@ -568,11 +583,11 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
             return (
               <div
                 key={item.fileName}
-                className={`ctile ${item.enabled ? '' : 'disabled'} ${on ? 'selected' : ''} ${selected.size ? 'selecting' : ''} ${opening === item.fileName ? 'opening' : ''}`}
+                className={`ctile ${item.enabled ? '' : 'disabled'} ${on ? 'selected' : ''} ${selItems.length ? 'selecting' : ''} ${opening === item.fileName ? 'opening' : ''}`}
                 role="link"
                 tabIndex={0}
-                onClick={() => (selected.size ? setOne(item.fileName, !on) : openProject(item))}
-                onKeyDown={(e) => e.key === 'Enter' && openProject(item)}
+                onClick={() => (selItems.length ? setOne(item.fileName, !on) : openProject(item))}
+                onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openProject(item)}
                 onContextMenu={(e) => rowMenu.show(e, item)}
                 draggable={fs.on && fs.folders.length > 0}
                 onDragStart={(e) => dragItems(e, item, selItems)}
@@ -670,7 +685,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
                   </div>
                 </div>
                 <div className="clist-actions">
-                  <Toggle checked={item.enabled} onChange={(v) => toggle(item, v)} />
+                  <Toggle label={item.name} checked={item.enabled} onChange={(v) => toggle(item, v)} />
                   <span className="clist-action">{actionOf(item)}</span>
                 </div>
               </div>
