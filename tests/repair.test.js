@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { pathToFileURL } = require('node:url');
 
 const services = {};
 // (the real ones need Electron)
@@ -49,15 +50,16 @@ test('repair: only from the platforms, checked, and a record goes only when its 
   const cf = '[update.curseforge]\nproject-id = 5\nfile-id = 6\n';
   const secret = path.join(dir, 'secret.txt');
   fs.writeFileSync(secret, 'x');
+  const fileUrl = pathToFileURL(secret).href; // (a Windows path's \ would be an escape in the file)
 
   // addresses that are not a platform's, or with nothing to check them with
-  const odd = { a: { url: `file://${secret}`, hash: sha1 }, b: { url: 'http://127.0.0.1:1/x', hash: sha1 }, c: { url: 'https://cdn.modrinth.com.example.org/x', hash: sha1 }, d: { url: 'https://cdn.modrinth.com/x' } };
+  const odd = { a: { url: fileUrl, hash: sha1 }, b: { url: 'http://127.0.0.1:1/x', hash: sha1 }, c: { url: 'https://cdn.modrinth.com.example.org/x', hash: sha1 }, d: { url: 'https://cdn.modrinth.com/x' } };
   assert.deepEqual(await run(odd), { bad: ['a.jar', 'b.jar', 'c.jar', 'd.jar'], gone: [], back: [], left: 4 });
   assert.deepEqual([got, points], [[], 0]);
 
   // the platform's answer in their place
   t.mock.method(modrinth, 'version', async () => ({ projectId: 'P', files: [{ primary: true, url: 'https://cdn.modrinth.com/y', hashes: { sha1 } }] }));
-  assert.deepEqual(await run({ a: { url: `file://${secret}`, update: mr }, b: { url: 'https://cdn.modrinth.com/z', hash: sha1 } }), { bad: [], gone: [], back: ['a.jar', 'b.jar'], left: 2 });
+  assert.deepEqual(await run({ a: { url: fileUrl, update: mr }, b: { url: 'https://cdn.modrinth.com/z', hash: sha1 } }), { bad: [], gone: [], back: ['a.jar', 'b.jar'], left: 2 });
   assert.deepEqual(got.sort(), [['https://cdn.modrinth.com/y', sha1], ['https://cdn.modrinth.com/z', sha1]]);
   assert.equal(points, 1, 'a point of the history first');
 
