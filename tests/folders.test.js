@@ -24,7 +24,11 @@ test.before(async () => {
   content = new Content(new Instances(new PrismContext(data, null), cfg), path.join(tmp, 'cache'));
   game = path.join(data, 'instances', '26.2 Vanilla', 'minecraft');
 });
-test.after(() => fsp.rm(tmp, { recursive: true, force: true }));
+// (a cache about to be saved would be written into the folder being deleted)
+test.after(() => {
+  clearTimeout(content.saveTimer);
+  return fsp.rm(tmp, { recursive: true, force: true });
+});
 
 test('folders: made, named once per kind, renamed and removed', async () => {
   const perf = await folders.create(game, 'mods', '  Rendimiento ');

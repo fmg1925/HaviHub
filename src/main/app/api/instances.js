@@ -12,10 +12,12 @@ const { gameDirOf } = require('../../prism/instances');
 const sharepack = require('../../platforms/sharepack');
 const sharedpacks = require('../../prism/sharedpacks');
 const { createDesktopShortcut } = require('../../prism/shortcuts');
+const { profileFor } = require('../../prism/accounts');
 const { cleanEnv } = require('../../../shared/envvars');
 const { envOverrides } = require('../../prism/envrepair');
 const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
 const { LIMITS, inRange, cleanText } = require('../../../shared/limits.js');
+const { keepCopies } = require('../../prism/worldcopies');
 const { UserError } = require('../../../shared/usertext');
 const state = require('../state');
 const env = require('../env');
@@ -35,7 +37,6 @@ const { resolveRelInside, safeRelPath } = require('../../util/safepath');
 // Starting a profile: its account, then the engine. extraEnv: variables for
 // the game, only from Havi Hub's own code (a benchmark, app/bench.js)
 async function launchInstance(id, opts = {}, { extraEnv } = {}) {
-  let profile = opts.profile;
   // the packs put in every profile, for one made after them (prism/sharedpacks.js)
   if (state.ctx && state.ctx.dataDir) {
     const inst = await need('instances').get(id).catch(() => null);
@@ -47,10 +48,7 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   if (String(instSettings.OverrideConsole) === 'true' && String(instSettings.ShowConsoleOnError) !== 'false') await need('instances').setSettings(id, { ShowConsoleOnError: false }).catch(() => {});
   // (null: they could not be read, which the engine says better)
   const accounts = opts.offline ? [] : await need('accounts').list().catch(() => null);
-  if (!profile && !opts.offline && !ownAccount) {
-    const active = (accounts || []).find((a) => a.active);
-    if (active) profile = active.name;
-  }
+  const { profile, using } = profileFor(accounts, { profile: opts.profile, ownAccount, ownId: String(instSettings.InstanceAccountId || '') });
   // nobody signed in: the engine would only say so in its own window, so Havi
   // Hub asks for the sign-in first (the page starts the game after it)
   if (!opts.offline && !ownAccount && accounts && !accounts.length) {
@@ -60,7 +58,6 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   }
   // an account signed in with another Microsoft app: the engine would refuse
   // it with its own window, so Havi Hub asks for the sign-in first
-  const using = (accounts || []).find((a) => (ownAccount ? a.id === String(instSettings.InstanceAccountId || '') : a.name === profile));
   if (using && using.needsLogin) {
     const e = new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name });
     e.code = 'NEEDS_LOGIN';
@@ -70,6 +67,8 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   // a profile whose games are recorded (what its mods read, write and
   // connect to: activity.js) starts with the agent that records them
   let recording = null;
+  // (already open: its game's record goes on, activity.js has one for each profile)
+  if (need('launcher').isRunning(id)) return { already: true };
   if (!extraEnv && state.services.activity) {
     recording = await state.services.activity.prepare(id, require('../../bench').toolOptions).catch((e) => {
       console.error('activity', e.message);
@@ -230,16 +229,24 @@ const handlers = {
     return newId;
   },
   // Deleted for good, on Linux and Windows alike (not to the trash): the page
-  // asks twice first (dialogs/DeleteProfilesDialog.jsx)
+  // asks twice first (dialogs/DeleteProfilesDialog.jsx). The copies of worlds
+  // the person made are kept (prism/worldcopies.js): gives back where, if any
   'instances.remove': async (id) => {
     if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de eliminar el perfil');
     // a synced instance only loses its link: the shared folder stays for the others
     const root = await need('instances').locate(id);
+    const name = await need('instances').get(id).then((i) => i.name, () => id);
+    const copies = await keepCopies({ game: gameDirOf(root), name, dataDir: state.ctx.dataDir });
     await need('sync').forgetInstance(id, gameDirOf(root)).catch(() => {});
     await need('instances').remove(id);
+    // what it was given in the sandbox, and the changed files let through in it
+    await state.config.forgetProfile(String(id)).catch((e) => console.error('settings', e.message));
+    if (state.services.security) state.services.security.forget(String(id)).catch(() => {});
     // its history, the record of its games and its worlds' restore points go with it
-    for (const name of ['history', 'activity', 'worldpoints']) if (state.services[name]) state.services[name].clear(String(id)).catch(() => {});
+    for (const s of ['history', 'activity', 'worldpoints']) if (state.services[s]) state.services[s].clear(String(id)).catch(() => {});
+    if (state.services.sharedsettings) state.services.sharedsettings.forget(String(id)).catch(() => {});
     emit('instances:changed', {});
+    return { copies };
   },
   // the profile's wrapper command as the person wrote it (without the sandbox)
   // profiles with environment variables of their own (they don't use the general ones)

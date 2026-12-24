@@ -103,7 +103,7 @@ async function buildExport(deps, { home = os.homedir(), now = Date.now(), task =
   const mods = new Map(); // sha1 (or file name) → entry
   const packs = [];
   const signs = jarinfo ? await jarinfo.load().catch(() => ({})) : {};
-  const list = instances ? await instances.list().catch(() => []) : [];
+  const list = instances ? (await instances.list()).instances.filter((i) => !i.broken) : [];
   for (let i = 0; i < list.length; i++) {
     const inst = list[i];
     if (task) task.progress(i / Math.max(1, list.length), cleanText(inst.name, 64));

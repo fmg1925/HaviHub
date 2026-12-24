@@ -190,7 +190,7 @@ for (const [label, old] of [
     const { own, ctx, cfg, imp } = await freshTarget(`HaviMR-${label}`);
     const listed = await imp.listFrom('modrinth', root);
     assert.deepEqual(listed.groups, ['Optimizados']);
-    const r = await imp.runFrom({ source: 'modrinth', srcDir: root, ids: ['Fabric 1.21.1', 'Cobblemon'], groups: true, shared: true });
+    const r = await imp.runFrom({ source: 'modrinth', srcDir: root, ids: ['Fabric 1.21.1', 'Cobblemon'], groups: true, shared: true, launchSettings: 'keep' });
     assert.deepEqual(r.failed, []);
     const fabDir = path.join(own, 'instances', 'Fabric 1.21.1');
     assert.ok(fs.existsSync(path.join(fabDir, 'minecraft', 'mods', 'iris-1.8.0.jar.disabled')));
@@ -223,6 +223,19 @@ for (const [label, old] of [
     assert.equal(mine.find((i) => i.id === 'Fabric 1.21.1').group, 'Optimizados');
     assert.ok(mine.find((i) => i.id === cobId).icon, 'icon copied');
     assert.ok(fs.existsSync(path.join(own, 'libraries', 'org', 'x', 'x.jar')), 'libraries reused');
+
+    // the commands it brings: shown before, and without a yes they stay behind
+    // (the rest comes, the Java installed on this computer too)
+    const asked = await imp.launchSettingsFrom({ source: 'modrinth', srcDir: root, ids: ['Fabric 1.21.1', 'Cobblemon'] });
+    assert.deepEqual(asked, [
+      { key: 'PreLaunchCommand · Fabric 1.21.1', value: 'echo hi' },
+      { key: 'WrapperCommand · Fabric 1.21.1, Cobblemon Official', value: 'gamemoderun' },
+    ]);
+    const other = await freshTarget(`HaviMRno-${label}`);
+    await other.imp.runFrom({ source: 'modrinth', srcDir: root, ids: ['Fabric 1.21.1'] });
+    const without = await IniFile.load(path.join(other.own, 'instances', 'Fabric 1.21.1', 'instance.cfg'));
+    for (const k of ['PreLaunchCommand', 'WrapperCommand', 'PostExitCommand']) assert.equal(without.get(k), undefined, k);
+    assert.deepEqual([without.get('OverrideCommands'), without.get('JavaPath'), without.get('MaxMemAlloc'), without.get('JvmArgs')], ['false', '/opt/jdk21/bin/java', '6144', '-Dfoo=1']);
   });
 }
 
