@@ -144,13 +144,21 @@ function writeNotices(metafiles) {
     const text = licenseFile ? fs.readFileSync(path.join(dir, licenseFile), 'utf8').trim() : `${license}${author ? ` (${author})` : ''}`;
     list.push({ name: meta.name || name, version: meta.version || '', license, homepage: meta.homepage || '', text });
   }
+  // drawn into the interface's own code (scripts/icons), not a package
+  list.push({
+    name: 'Material Symbols',
+    version: '',
+    license: 'Apache-2.0',
+    homepage: 'https://github.com/google/material-design-icons',
+    text: fs.readFileSync(path.join(root, 'scripts/icons/LICENSE-material-symbols.txt'), 'utf8').trim(),
+  });
   list.sort((a, b) => a.name.localeCompare(b.name));
   fs.writeFileSync(path.join(dist, 'renderer', 'licenses.json'), JSON.stringify(list.map(({ text, ...rest }) => rest)));
   const rule = '='.repeat(72);
-  const body = list.map((x) => `${rule}\n${x.name} ${x.version} (${x.license})${x.homepage ? `\n${x.homepage}` : ''}\n${rule}\n\n${x.text}\n`).join('\n');
+  const body = list.map((x) => `${rule}\n${x.name}${x.version ? ` ${x.version}` : ''} (${x.license})${x.homepage ? `\n${x.homepage}` : ''}\n${rule}\n\n${x.text}\n`).join('\n');
   fs.writeFileSync(
     path.join(dist, 'renderer', 'THIRD-PARTY-NOTICES.txt'),
     `Havi Hub ${version} includes the following third-party software. Electron and Chromium ship their own LICENSE and LICENSES.chromium.html files next to the program.\n\n${body}`,
   );
-  console.log(`  notices: ${list.length} packages`);
+  console.log(`  notices: ${list.length}`);
 }

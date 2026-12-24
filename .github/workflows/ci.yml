@@ -63,6 +63,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run e2e -- --part=${{ matrix.part }}/6
+      # inside Electron itself, so neither the unit tests nor the list above run it
+      - name: Redirects, inside Electron
+        if: matrix.part == 1
+        run: xvfb-run -a node_modules/electron/dist/electron --no-sandbox scripts/e2e-redirects.cjs
 
   sandbox:
     name: Game sandbox (${{ matrix.os }})
@@ -108,6 +112,10 @@ jobs:
       - name: The helper's own checks (Windows)
         if: runner.os == 'Windows'
         run: build/helper/test/relay-test.exe
+      # (a step of its own: of two in one step, only the last one's failure counts)
+      - name: The window helper's own checks (Windows)
+        if: runner.os == 'Windows'
+        run: build/helper/test/rewrite-test.exe
       - run: node scripts/sandbox-test.mjs
       # the real game, up to its title screen, inside the sandbox
       - name: Minecraft in the sandbox (Linux)
