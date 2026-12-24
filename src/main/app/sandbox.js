@@ -6,9 +6,9 @@ const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const sandbox = require('../sandbox');
-const { IniFile } = require('../util/ini');
+const { IniFile, qtBool } = require('../util/ini');
 const { UserError } = require('../../shared/usertext');
-const { javaAgents } = require('../prism/launchsettings');
+const { javaAgents, outsideEnv, ownCommands, ownWrapper } = require('../prism/launchsettings');
 const forge = require('../prism/forgeinstall');
 const { effectiveJavaPath } = require('../prism/javacheck');
 const { findJavas } = require('../java');
@@ -68,6 +68,8 @@ async function wrapperFor(exe, { id } = {}) {
   });
   const st = await status();
   if (!st.available) throw unavailableError(st);
+  // (the sites allowed for each profile, as they are in the settings now)
+  await require('./firewall').writeAllowFiles().catch((e) => console.error('firewall', e.message));
   // servers and LAN without web pages: Landlock on Linux (../sandbox.js);
   // on Windows, the firewall's rules for this profile and Havi Hub's proxy
   // (winfirewall.js, ../gamesproxy.js)
@@ -95,6 +97,8 @@ async function wrapperFor(exe, { id } = {}) {
     protect: [app.getPath('userData'), dataDir, engineDir(), ownDir('java'), ownDir('consoles'), ownDir('cache')].filter(Boolean),
     // (Havi Hub's performance meter: the only Java agent a sandboxed game may have, app/bench.js)
     benchDir: path.join(dataDir, 'libraries', 'havihub'),
+    // (where the profiles are: the sandbox starts no other folder as one)
+    profiles: dirs.instanceDirs || [],
     proxies,
   });
 }
@@ -164,15 +168,33 @@ function downloadsDir(dirs) {
 // personalizados) replaces the app-wide wrapper command, sandbox included:
 // the sandbox goes in front of the profile's own wrapper too.
 async function applyToInstance(root, prefix) {
-  const file = path.join(root, 'instance.cfg');
-  const cfg = await IniFile.load(file);
-  const overrides = String(cfg.get('OverrideCommands', '')) === 'true';
-  const current = String(cfg.get('WrapperCommand', '') || '');
-  const want = overrides ? sandbox.withSandbox(current, prefix) : sandbox.stripSandbox(current);
-  if (want === current) return;
-  if (want) cfg.set('WrapperCommand', want);
-  else cfg.remove('WrapperCommand');
-  await cfg.save(file);
+  await IniFile.edit(path.join(root, 'instance.cfg'), (cfg) => {
+    if (!cfg.lines.length) return false;
+    // (what is decided here must be what the engine reads: IniFile.tidy)
+    const odd = cfg.tidy();
+    const current = String(cfg.get('WrapperCommand', '') || '');
+    const want = ownCommands(cfg) && prefix ? sandbox.withSandbox(ownWrapper(cfg), prefix) : sandbox.stripSandbox(current);
+    if (want === current) return odd ? undefined : false;
+    if (want) cfg.set('WrapperCommand', want);
+    else cfg.remove('WrapperCommand');
+  });
+}
+
+// The last look before the engine starts a profile that must be in the
+// sandbox: the wrapper command it is going to use has it, whatever was
+// written in its settings meanwhile (its Java, the person's own changes…),
+// and nothing it starts with goes around it.
+async function checkStart(id, root) {
+  const s = settingsNow();
+  if (!id || !root || !s.enabled || !sandbox.supported() || s.off.includes(id) || !state.ctx) return;
+  const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
+  const gcfg = await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg'));
+  if (!sandbox.hasSandbox(ownWrapper(ownCommands(icfg) ? icfg : gcfg))) {
+    const e = new UserError('El juego no se inició: los ajustes del perfil cambiaron mientras se preparaba y el Sandbox quedó fuera. Vuelve a iniciarlo.');
+    e.code = 'SANDBOX_UNAVAILABLE';
+    throw e;
+  }
+  await checkJavaAgents(id, root);
 }
 
 // A sandboxed game doesn't start with a Java agent (-javaagent, -agentpath,
@@ -187,9 +209,19 @@ async function checkJavaAgents(id, root) {
   if (!id || !root || !s.enabled || !sandbox.supported() || s.off.includes(id) || !state.ctx) return;
   const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
   const gcfg = await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg'));
+  // variables that would change the sandbox itself, from outside it
+  const env = outsideEnv(icfg, gcfg);
+  if (env.length) {
+    const vars = { name: env.map((f) => f.key).join(', ') };
+    const e = env[0].own
+      ? new UserError('El aislamiento no permite la variable {name}: cambia programas que corren fuera de él. Quítala de las variables de entorno en Opciones del perfil, o desactiva ahí el Sandbox.', vars)
+      : new UserError('El aislamiento no permite la variable {name}: cambia programas que corren fuera de él. Quítala de las variables de entorno en Ajustes, o desactiva el Sandbox en Opciones del perfil.', vars);
+    e.code = 'SANDBOX_ENV';
+    throw e;
+  }
   const found = javaAgents(icfg, gcfg);
   if (!found.length) return;
-  const own = found.some((f) => (f.key === 'JvmArgs' ? String(icfg.get('OverrideJavaArgs', '')) === 'true' : String(icfg.get('OverrideEnv', '')) === 'true'));
+  const own = found.some((f) => qtBool(icfg.get(f.key === 'JvmArgs' ? 'OverrideJavaArgs' : 'OverrideEnv', '')));
   const options = [...new Set(found.map((f) => f.value))].join(', ');
   const e = own
     ? new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Opciones del perfil, o desactiva ahí el Sandbox.', { options })
@@ -220,7 +252,7 @@ async function forgeBeforeLaunch(id, root) {
   if (process.platform === 'linux') {
     const text = forge.scriptFile({ java: java || '', classDir: dir, setup });
     // (one path a line: a path with a line break in it can't be written so)
-    if (text.split('\n').length === 8) await fsp.writeFile(file, text, { mode: 0o600 });
+    if (text.split('\n').length === 11) await fsp.writeFile(file, text, { mode: 0o600 });
   }
   if (!java || !(await forge.needsInstall(setup))) return null;
   return forge.runInstall(setup, { java, classDir: dir });
@@ -254,4 +286,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, forgeBeforeLaunch, helperExe, unavailableError };
+module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, checkStart, forgeBeforeLaunch, helperExe, unavailableError };
