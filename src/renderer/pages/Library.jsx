@@ -16,6 +16,7 @@ import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
 import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag, useReorderTarget } from '../lib/instanceDrag.js';
 import DropBar from '../components/DropBar.jsx';
+import StartPanel from '../components/StartPanel.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
 import { LibraryFilterMenu, useLibraryFilters, applyFilters } from '../components/LibraryFilter.jsx';
@@ -243,12 +244,12 @@ export function useInstanceContextMenu() {
   return { show: cm.show, menu };
 }
 
-// "Mis modpacks" in the breadcrumb: also where a profile is dropped to leave its group
+// "Mis perfiles" in the breadcrumb: also where a profile is dropped to leave its group
 function RootCrumb({ onDrop, onClick }) {
   const [props, over] = useDropTarget(onDrop);
   return (
     <button className={`crumb ${over ? 'drop' : ''}`} onClick={onClick} {...props}>
-      {t('Mis modpacks')}
+      {t('Mis perfiles')}
     </button>
   );
 }
@@ -484,16 +485,21 @@ export default function Library() {
           {t('Crear grupo')}
         </Button>
         <span className="spacer" />
-        <ExpandingSearch value={search} onChange={setSearch} placeholder={t('Buscar perfiles…')} />
-        <button ref={sortMenu.anchor} className={`icon-btn tool-btn ${sortMenu.open ? 'active' : ''}`} data-tip={t('Ordenar')} aria-label={t('Ordenar')} onClick={sortMenu.toggle}>
-          <Icon name="sort" size={27} />
-        </button>
-        <button ref={filterMenu.anchor} className={`icon-btn tool-btn ${filterMenu.open || lf.count ? 'active' : ''}`} data-tip={t('Filtrar')} aria-label={t('Filtrar')} data-tour="filter" onClick={filterMenu.toggle}>
-          <Icon name="filter" size={29} />
-          {lf.count ? <span className="badge-dot">{lf.count}</span> : null}
-        </button>
-        {view === 'grid' ? <TileSize size={size} /> : null}
-        <IconButton className="tool-btn" icon={view === 'grid' ? 'list' : 'grid'} size={view === 'grid' ? 30 : 26} title={view === 'grid' ? t('Vista de lista') : t('Vista de cuadrícula')} onClick={() => app.updateConfig({ libraryView: view === 'grid' ? 'list' : 'grid' })} />
+        {/* nothing to look through yet: only what makes the first ones */}
+        {instances.length ? (
+          <>
+            <ExpandingSearch value={search} onChange={setSearch} placeholder={t('Buscar perfiles…')} />
+            <button ref={sortMenu.anchor} className={`icon-btn tool-btn ${sortMenu.open ? 'active' : ''}`} data-tip={t('Ordenar')} aria-label={t('Ordenar')} onClick={sortMenu.toggle}>
+              <Icon name="sort" size={27} />
+            </button>
+            <button ref={filterMenu.anchor} className={`icon-btn tool-btn ${filterMenu.open || lf.count ? 'active' : ''}`} data-tip={t('Filtrar')} aria-label={t('Filtrar')} data-tour="filter" onClick={filterMenu.toggle}>
+              <Icon name="filter" size={29} />
+              {lf.count ? <span className="badge-dot">{lf.count}</span> : null}
+            </button>
+            {view === 'grid' ? <TileSize size={size} /> : null}
+            <IconButton className="tool-btn" icon={view === 'grid' ? 'list' : 'grid'} size={view === 'grid' ? 30 : 26} title={view === 'grid' ? t('Vista de lista') : t('Vista de cuadrícula')} onClick={() => app.updateConfig({ libraryView: view === 'grid' ? 'list' : 'grid' })} />
+          </>
+        ) : null}
         <Popover anchor={sortMenu.anchor} open={sortMenu.open} onClose={sortMenu.close} align="right" className="menu">
           <MenuHeader>{t('Ordenar por')}</MenuHeader>
           {SORTS.map((s) => (
@@ -526,19 +532,7 @@ export default function Library() {
               ))}
             </div>
           ) : instances.length === 0 ? (
-            <Empty icon="cube" title={t('Todavía no tienes perfiles')} text={t('Crea uno, importa un modpack o instala uno desde Descubrir.')}>
-              <div className="row">
-                <Button variant="primary" icon="plus" onClick={openCreate}>
-                  {t('Crear perfil')}
-                </Button>
-                <Button icon="import" onClick={() => app.openDialog(ImportLaunchersDialog, {})}>
-                  {t('Importar desde otro launcher')}
-                </Button>
-                <Button icon="compass" onClick={() => app.navigate({ page: 'discover' })}>
-                  {t('Descubrir modpacks')}
-                </Button>
-              </div>
-            </Empty>
+            <StartPanel onCreate={openCreate} />
           ) : lf.count && !search ? (
             <Empty icon="filter" title={t('Ningún perfil coincide con los filtros')}>
               <Button variant="secondary" icon="x" onClick={lf.clear}>

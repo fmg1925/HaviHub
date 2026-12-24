@@ -18,11 +18,13 @@ const netLabel = (r) => r.label || t('Tu red de casa');
 const LOADER_NAMES = { fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
 
 // what is pasted in Discord: where the game is, and the version to join with
-function inviteText(instance, where, reach) {
+function inviteText(instance, where, reach, net) {
   const loader = instance.loader ? LOADER_NAMES[instance.loader.id] || instance.loader.name || '' : '';
   const version = ['Minecraft', instance.mcVersion, loader].filter(Boolean).join(' ');
   if (reach.length) return [t('¡Vente a jugar! Mi mundo está abierto ({version}):', { version }), ...reach.map((r) => `\`${r.address}\` (${netLabel(r)})`)].join('\n');
   const { host, port } = where.server;
+  // a friend's world: only for who is on that network
+  if (net) return `${t('¡Vente a jugar! Estamos en un mundo abierto a LAN ({version}):', { version })}\n\`${host}:${port}\` (${netLabel(net)})`;
   return t('¡Vente a jugar! Estoy en {server} ({version}).', { server: `\`${host}${port === 25565 ? '' : `:${port}`}\``, version });
 }
 
@@ -46,7 +48,7 @@ export function InviteButton({ instance, layout }) {
   const where = at && at.where;
   const reach = (at && at.reach) || [];
   if (!app.running.has(instance.id) || !where || !(reach.length || where.server)) return null;
-  const invite = () => navigator.clipboard.writeText(inviteText(instance, where, reach)).then(() => app.toast(t('Invitación copiada. Pégala en Discord.'), { type: 'success' }), app.showError);
+  const invite = () => navigator.clipboard.writeText(inviteText(instance, where, reach, at.net)).then(() => app.toast(t('Invitación copiada. Pégala en Discord.'), { type: 'success' }), app.showError);
   return (
     <button className={`pack-update-btn invite-btn ${layout === 'modrinth' ? 'mr' : 'cf'}`} onClick={invite} data-tip={t('Invitar a tus amigos por Discord')} aria-label={t('Invitar a tus amigos por Discord')}>
       <span className="puc-icon">

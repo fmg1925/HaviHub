@@ -10,7 +10,7 @@ import { t } from '../lib/i18n.js';
 export const SHARE_LAUNCHERS = [
   { id: 'curseforge', ext: '.zip', how: () => t('En CurseForge: Importar, junto a Crear perfil, y elige el .zip.'), fields: ['name', 'version', 'author'] },
   { id: 'modrinth', ext: '.mrpack', how: () => t('En la app de Modrinth: Crear instancia → Desde archivo, y elige el .mrpack.'), fields: ['name', 'version', 'summary'], noDisabled: true },
-  { id: 'prism', ext: '.zip', how: () => t('En Prism Launcher o Havi Hub: Agregar instancia → Importar, y elige el .zip.'), fields: ['name'], personal: true },
+  { id: 'prism', ext: '.zip', how: () => t('En Havi Hub: Importar → Desde un archivo. En Prism Launcher: Agregar instancia → Importar. Elige el .zip.'), fields: ['name'], personal: true },
   { id: 'atlauncher', ext: '.mrpack', how: () => t('En ATLauncher: Instancias → Importar, y elige el .mrpack.'), fields: ['name', 'version', 'summary'], noDisabled: true },
   { id: 'ftb', ext: '.zip', how: () => t('En la app de FTB: Importar, y elige el .zip.'), fields: ['name', 'version', 'author'] },
   {

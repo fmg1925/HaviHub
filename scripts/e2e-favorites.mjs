@@ -121,7 +121,7 @@ async function run(layout) {
       await page.locator('.mr-inst', { hasText: '[26.2] Vanilla' }).first().click();
       await page.waitForSelector('.mr-content');
     } else {
-      await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+      await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
       const g = page.locator('.group-card', { hasText: 'Vanilla' });
       if (await g.count()) await g.first().click();
       await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).first().click();

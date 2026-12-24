@@ -81,7 +81,7 @@ try {
       if (LAYOUT === 'modrinth') await page.locator('.mr-navbtn[aria-label="Inicio"]').first().click();
       else {
         await page.locator('.side-game').click();
-        await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+        await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
       }
       await page.waitForTimeout(1500);
     }

@@ -17,6 +17,11 @@ import { SUPPORT } from '../../shared/socials.js';
 // person where the answer points.
 function topics(app) {
   const settings = (section) => () => app.navigate({ page: 'settings', section });
+  const find = (query) => () => app.navigate({ page: 'browse', type: 'mod', query });
+  // the profile played last, on the tab the answer talks about (no button without one)
+  const last = [...app.instances].sort((a, b) => (b.lastLaunch || 0) - (a.lastLaunch || 0))[0];
+  const profile = (icon, where) => (last ? { label: t('Abrir {name}', { name: last.name }), icon, run: () => app.navigate({ page: 'instance', id: last.id, ...where }) } : null);
+  const worlds = app.config.layout === 'modrinth' ? { tab: 'worlds' } : { tab: 'content', sub: 'worlds' };
   return [
     {
       id: 'start',
@@ -26,21 +31,101 @@ function topics(app) {
         {
           q: t('¿Qué es Havi Hub?'),
           a: t('Un launcher de Minecraft que hice para jugar sin anuncios y con todo a mano. Tiene el diseño de CurseForge y el de Modrinth, y no necesitas instalar nada más.'),
-          go: { label: t('Elegir el diseño'), icon: 'palette', run: settings('launcher') },
+          go: { label: t('Elegir el diseño'), icon: 'palette', run: settings('themes') },
+        },
+        {
+          q: t('¿Cómo empiezo a jugar?'),
+          a: t('Crea un perfil con la versión que quieras y presiona «Jugar». Si todavía no iniciaste sesión, te lo pide en ese momento. La primera vez tarda más, porque se descarga el juego.'),
+          go: { label: t('Ir a mis perfiles'), icon: 'cube', run: () => app.navigate({ page: 'library' }) },
+        },
+        {
+          q: t('¿Necesito comprar Minecraft?'),
+          a: t('Sí. Tu cuenta de Microsoft debe tener Minecraft: Java Edition. Bedrock, la edición de consolas y celulares, es otro juego y no se abre desde aquí.'),
+        },
+        {
+          q: t('¿Cómo instalo un modpack?'),
+          a: t('Búscalo en Descubrir y presiona «Instalar». Se crea un perfil aparte, con sus mods ya configurados.'),
+          go: { label: t('Ir a Descubrir'), icon: 'compass', run: () => app.navigate({ page: 'discover' }) },
+        },
+        {
+          q: t('¿Qué cargador de mods elijo?'),
+          a: t('El que pida el mod que quieres usar: Fabric, Forge, NeoForge o Quilt. Los modpacks ya traen el suyo. Vanilla es Minecraft sin mods.'),
         },
         {
           q: t('¿Cómo traigo mis perfiles de otro launcher?'),
-          a: t('Sí, con sus mundos y mods, desde CurseForge, Modrinth, Prism Launcher y otros.'),
+          a: t('Impórtalos con sus mundos y mods desde CurseForge, Modrinth, Prism Launcher y otros.'),
           go: { label: t('Importar desde otro launcher'), icon: 'import', run: () => app.openDialog(ImportLaunchersDialog, {}) },
         },
         {
           q: t('¿Cómo agrego mi cuenta de Microsoft?'),
-          a: t('Abre el menú de la cuenta, elige «Agregar cuenta» e inicia sesión en la página de Microsoft.'),
+          a: t('Presiona «Iniciar sesión» y entra en la página de Microsoft. Para agregar otra, abre el menú de tu cuenta y elige «Agregar cuenta».'),
           go: { label: t('Ir a Cuentas'), icon: 'users', run: settings('accounts') },
         },
         {
           q: t('¿Cómo se actualiza Havi Hub?'),
           a: t('El motor se actualiza solo. Para actualizar el launcher, instala la versión nueva encima: no pierdes nada.'),
+        },
+      ],
+    },
+    {
+      id: 'trouble',
+      icon: 'alert',
+      label: t('Problemas al jugar'),
+      items: [
+        {
+          q: t('El juego se cierra o no abre'),
+          a: t('Al cerrarse verás la causa y, si se puede, un botón para arreglarla. Si no queda claro qué mod fue, ve a Avanzado → Rendimiento → «Encontrar el mod que cierra el juego».'),
+          go: profile('timer', { tab: 'bench' }),
+        },
+        {
+          q: t('El juego va lento o tengo pocos FPS'),
+          a: t('Baja la distancia de renderizado, quita los shaders y cierra otros programas. Un mod como Sodium también ayuda mucho.'),
+          go: { label: t('Buscar {name}', { name: 'Sodium' }), icon: 'search', run: find('Sodium') },
+        },
+        {
+          q: t('¿Cuánta memoria le doy al juego?'),
+          a: t('Para vanilla bastan 4 GB; un modpack grande suele pedir entre 6 y 8 GB. No le des toda la de tu PC: el resto de los programas también la necesita.'),
+          go: { label: t('Ir a Java y memoria'), icon: 'java', run: settings('java') },
+        },
+        {
+          q: t('¿Tengo que instalar Java?'),
+          a: t('No. Cada perfil descarga la versión de Java que necesita. Si elegiste una a mano y el juego no abre, vuelve a dejarla en automático.'),
+          go: { label: t('Ir a Java y memoria'), icon: 'java', run: settings('java') },
+        },
+        {
+          q: t('El servidor dice que mi versión no sirve'),
+          a: t('Con «Outdated client» u «Outdated server», tu perfil y el servidor usan versiones distintas. Crea un perfil con la versión del servidor y entra desde ahí. Si tiene mods, necesitas los mismos.'),
+          go: { label: t('Ir a Servidores'), icon: 'server', run: () => app.navigate({ page: 'servers', tab: 'saved' }) },
+        },
+        {
+          q: t('El servidor dice «Sesión no válida»'),
+          a: t('Cierra el juego, renueva la sesión de tu cuenta y vuelve a entrar. Las cuentas offline no entran a servidores premium.'),
+          go: { label: t('Ir a Cuentas'), icon: 'users', run: settings('accounts') },
+        },
+        {
+          q: t('Mi amigo no puede entrar a mi mundo'),
+          a: t('Abre el mundo a LAN en el menú de pausa. En la misma red aparece en Servidores → En tu red. Si está en otra casa, usen Radmin VPN, Hamachi o ZeroTier. Ambos necesitan la misma versión y los mismos mods.'),
+          go: { label: t('Ver mundos en tu red'), icon: 'server', run: () => app.navigate({ page: 'servers', tab: 'lan' }) },
+        },
+        {
+          q: t('Los shaders no funcionan'),
+          a: t('Necesitan Iris (Fabric, Quilt o NeoForge) u Oculus (Forge) en el perfil. Se activan dentro del juego, en los ajustes de video. Si se ven mal, actualiza el driver de tu tarjeta de video.'),
+          go: { label: t('Buscar {name}', { name: 'Iris' }), icon: 'search', run: find('Iris') },
+        },
+        {
+          q: t('Un mod o una actualización dañó mi perfil'),
+          a: t('En Avanzado → Historial puedes dejarlo como estaba antes. Tus mundos no cambian.'),
+          go: profile('history', { tab: 'history' }),
+        },
+        {
+          q: t('Se dañó mi mundo o perdí mis cosas'),
+          a: t('Al cerrar el juego se guarda un punto de cada mundo que jugaste. En Mundos, abre sus puntos de restauración y elige a cuál volver.'),
+          go: profile('globe', worlds),
+        },
+        {
+          q: t('Las descargas fallan o van muy lentas'),
+          a: t('Elige «Conexión lenta» en Ajustes → Descargas y revisa que tu antivirus no las esté bloqueando.'),
+          go: { label: t('Ir a Descargas'), icon: 'download', run: settings('downloads') },
         },
       ],
     },
@@ -59,7 +144,7 @@ function topics(app) {
         },
         {
           q: t('¿Por qué CurseForge pide una API key?'),
-          a: t('CurseForge pide una API key. Es gratis: créala en console.curseforge.com y pégala en Ajustes → Addons. Sin ella puedes usar Modrinth.'),
+          a: t('La exige para descargar su contenido. Es gratis: créala en console.curseforge.com y pégala en Ajustes → Addons. Sin ella puedes descargar de Modrinth.'),
           go: { label: t('Ir a Addons'), icon: 'puzzle', run: settings('addons') },
         },
         {
@@ -68,8 +153,8 @@ function topics(app) {
         },
         {
           q: t('¿Cómo configuro variables de entorno?'),
-          a: t('Un perfil: Opciones del perfil → Avanzado. Todos: Ajustes → Minecraft → Variables de entorno.'),
-          go: { label: t('Ir a Ajustes de Minecraft'), icon: 'cube', run: settings('minecraft') },
+          a: t('Para un perfil, en Opciones del perfil → Avanzado. Para todos, en Ajustes → Java y memoria.'),
+          go: { label: t('Ir a Java y memoria'), icon: 'java', run: settings('java') },
         },
       ],
     },
@@ -186,7 +271,7 @@ export function Help() {
       .filter((g) => g.items.length);
     // `all` is rebuilt on every render; its texts only change with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, topic, app.langVersion]);
+  }, [query, topic, app.langVersion, app.instances, app.config.layout]);
 
   const searching = Boolean(query.trim());
   const toggle = (key) =>

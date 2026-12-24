@@ -82,7 +82,7 @@ try {
   await page.screenshot({ path: path.join(out, 'capes-blur.png') });
   await page.keyboard.press('Escape');
   // reopening the page does not save it twice
-  await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+  await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
   await page.locator('.top-tab', { hasText: 'Skins' }).click();
   await page.waitForSelector('.skin-card .skin-in-use');
   await page.waitForTimeout(1200);

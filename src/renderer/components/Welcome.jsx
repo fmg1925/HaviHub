@@ -3,7 +3,8 @@
 // do is noted in every profile, Havikun's channels load only when opened; both
 // in Ajustes → Privacidad), and waits for Minecraft's own files, so the game's
 // title and grass block are already there the first time the app behind it
-// shows them. No instance is needed: the guided tour follows. Its last step
+// shows them. No instance is needed: with none, the library asks how to start
+// (StartPanel.jsx); with some, the guided tour follows. Its last step
 // alone also covers any later start that finds no game files to draw those from.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -144,10 +145,13 @@ function Welcome({ onDone, only = null }) {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
+  // the tour starts by itself only with profiles to show; with none, the page
+  // behind asks how to start (StartPanel), and the tour is a click away there
+  const tourPending = !(app.config && app.config.tourDone) && app.instances.length > 0;
   const finish = async () => {
     if (leaving) return;
     setLeaving(true);
-    await app.updateConfig({ welcomeDone: true, tourPending: !(app.config && app.config.tourDone) }).catch(() => {});
+    await app.updateConfig({ welcomeDone: true, tourPending }).catch(() => {});
     setTimeout(onDone, 280);
   };
   // The layout chosen, the rest saved as it comes (a choice made before, in
@@ -160,7 +164,7 @@ function Welcome({ onDone, only = null }) {
     const defaults = {};
     if (!privacy.socialAsked) Object.assign(defaults, WELCOME_DEFAULTS.social);
     if (!privacy.activityAsked) Object.assign(defaults, WELCOME_DEFAULTS.activity);
-    await app.updateConfig({ privacy: defaults, welcomeDone: true, tourPending: !(app.config && app.config.tourDone) }).catch(() => {});
+    await app.updateConfig({ privacy: defaults, welcomeDone: true, tourPending }).catch(() => {});
     if (!brandReady()) await reloadMcTextures().catch(() => {});
     if (brandReady()) finish();
     else setStep('prepare');

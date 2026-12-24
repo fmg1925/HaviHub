@@ -141,7 +141,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
       const g = group === '__new' ? newGroup.trim() : group;
       const imagePng = image ? image.png : await iconPng(recipe);
       const id = await call('instances.create', { name: finalName, group: g, mcVersion: mc, loader, loaderVersion: loader === 'vanilla' ? undefined : loaderVersion, imagePng, iconRecipe: image ? undefined : recipeKey(recipe) });
-      app.toast(t('Instancia creada: {name}', { name: finalName }), { type: 'success' });
+      app.toast(t('Perfil creado: {name}', { name: finalName }), { type: 'success' });
       onResolve(id);
     } catch (e) {
       app.showError(e);
@@ -164,7 +164,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
 
   return (
     <Modal
-      title={t('Crear instancia')}
+      title={t('Crear perfil')}
       icon="plus"
       onClose={() => onResolve(null)}
       width={860}
@@ -198,7 +198,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
             </div>
           </div>
           <label className="label">{t('Nombre')}</label>
-          <Input value={name} maxLength={LIMITS.instanceName} counter placeholder={finalName || t('Mi instancia')} onChange={(e) => setName(e.target.value)} />
+          <Input value={name} maxLength={LIMITS.instanceName} counter placeholder={finalName || t('Mi perfil')} onChange={(e) => setName(e.target.value)} />
           <label className="label">{t('Grupo')}</label>
           <Select value={group} options={groupOptions} onChange={setGroup} />
           {group === '__new' ? <Input value={newGroup} autoFocus placeholder={t('Nombre del grupo')} onChange={(e) => setNewGroup(e.target.value)} /> : null}
@@ -249,6 +249,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
               </button>
             ))}
           </div>
+          {loader === 'vanilla' && !oldOnes && available.length > 1 ? <p className="muted small loader-hint">{t('Vanilla es Minecraft sin mods. Para usarlos, elige el cargador que pidan: casi siempre Fabric, Forge o NeoForge.')}</p> : null}
           {loader === 'cleanroom' ? (
             <p className="version-note test">
               <Icon name="alert" size={16} />

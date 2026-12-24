@@ -352,7 +352,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
           {error ? <div className="form-error">{error}</div> : null}
           <div className="src-more">
             {kinds
-              .filter((k) => !k.more)
+              .filter((k) => !k.more && (sources || []).some((s) => s.source === k.source && s.dir)) // (one not found has its own button)
               .map((k) => (
                 <button key={k.source} className="link-btn" onClick={() => pickFolder(k.source)}>
                   {t('¿Tu {name} está en otra carpeta?', { name: k.name })}

@@ -233,10 +233,10 @@ module.exports = {
   },
   // a friend asked on Discord to join this game: yes or no
   'discord.answerJoin': async (userId, accept) => require('../discord-presence').answerJoin(str(userId, 24), Boolean(accept)),
-  // where an open game is now: { where, reach } (gamestate.js)
+  // where an open game is now: { where, reach, net } (../lanworlds.js)
   'game.where': async (id) => {
     const svc = state.services && state.services.gamestate;
     const where = svc ? svc.get(str(id)) : null;
-    return { where, reach: require('../lanworlds').reachOf(where) };
+    return require('../lanworlds').seen(where);
   },
 };

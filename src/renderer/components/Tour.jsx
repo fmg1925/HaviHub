@@ -8,9 +8,9 @@ import Icon from './Icon.jsx';
 import { useApp } from '../lib/store.jsx';
 import { t } from '../lib/i18n.js';
 
-// layout: 'curseforge' | 'modrinth' (where things are differs, what they do
-// doesn't); inst: a profile to show the inside of one (left out with none)
-const STEPS = (layout, inst) =>
+// inst: a profile to show the inside of one (left out with none); signedIn:
+// with an account, its menu opens; without, the button is where to sign in
+const STEPS = (inst, signedIn) =>
   [
     {
       id: 'discover',
@@ -40,10 +40,10 @@ const STEPS = (layout, inst) =>
       id: 'account',
       route: { page: 'library' },
       // a click on the skin's face opens the account menu: lit up with it
-      open: 'account',
+      open: signedIn ? 'account' : undefined,
       targets: ['account', '.account-menu'],
       icon: 'users',
-      text: t('Cambia de cuenta, agrega una nueva o cambia tu skin.'),
+      text: signedIn ? t('Cambia de cuenta, agrega una nueva o cambia tu skin.') : t('Inicia sesión aquí con tu cuenta de Microsoft.'),
     },
     {
       id: 'layout',
@@ -180,13 +180,12 @@ const onRoute = (route, want) => Object.keys(want).every((k) => route[k] === wan
 export default function Tour() {
   const app = useApp();
   const pending = Boolean(app.config && app.config.tourPending);
-  const layout = (app.config && app.config.layout) || 'curseforge';
   const [i, setI] = useState(0);
   // the profile shown: chosen once when the tour starts, so the steps keep still
   const inst = useRef(null);
   if (pending && !inst.current) inst.current = (app.instances && app.instances[0]) || false;
   if (!pending && inst.current !== null) inst.current = null;
-  const steps = STEPS(layout, inst.current || null);
+  const steps = STEPS(inst.current || null, app.accounts.length > 0);
   const step = steps[i] || steps[0];
   const card = useRef(null);
   const [size, setSize] = useState({ w: 380, h: 200 });

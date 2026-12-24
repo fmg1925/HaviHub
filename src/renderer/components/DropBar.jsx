@@ -16,7 +16,7 @@ function Target({ label, icon, onDrop, hint }) {
   );
 }
 
-// rootLabel: the place without a group ("Mis modpacks" in the CurseForge layout)
+// rootLabel: the place without a group ("Mis perfiles" in the CurseForge layout)
 export default function DropBar({ rootLabel }) {
   const app = useApp();
   const drag = useInstanceDrag();
@@ -33,7 +33,7 @@ export default function DropBar({ rootLabel }) {
   return (
     <div className="dropbar" role="region" aria-label={t('Mover perfil')}>
       <span className="dropbar-label">{t('Suelta para mover')}</span>
-      {drag.group ? <Target label={rootLabel || t('Mis modpacks (sin grupo)')} icon="home" hint={t('Sacarlo del grupo {group}', { group: drag.group })} onDrop={(id) => move(id, '')} /> : null}
+      {drag.group ? <Target label={rootLabel || t('Mis perfiles (sin grupo)')} icon="home" hint={t('Sacarlo del grupo {group}', { group: drag.group })} onDrop={(id) => move(id, '')} /> : null}
       {others.map((g) => (
         <Target key={g} label={g} icon="groupGrid" onDrop={(id) => move(id, g)} />
       ))}

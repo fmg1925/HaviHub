@@ -40,6 +40,10 @@ test('netkinds: each network by its name or its addresses, the virtual ones firs
   assert.equal(netkinds.kindOf('eth0', '203.0.113.9'), 'lan', 'an address of its own');
   assert.equal(netkinds.kindOf('vEthernet (WSL)', '172.20.0.1'), '');
   assert.equal(netkinds.networkFor('26.99.1.1', nets).kind, 'radmin');
+  // a friend's world joined is on one of these; a server of the internet isn't
+  assert.equal(netkinds.networkOfFriend('192.168.1.77', nets).kind, 'lan');
+  assert.equal(netkinds.networkOfFriend('26.99.1.1', nets).label, 'Radmin VPN');
+  for (const h of ['mc.hypixel.net', '203.0.113.9', '26.99.1.1']) assert.equal(netkinds.networkOfFriend(h, h.startsWith('26') ? nets.slice(1) : nets), null, h);
   assert.equal(netkinds.networkFor('192.168.1.77', nets).kind, 'lan');
   assert.equal(netkinds.networkFor('100.80.1.2', nets).label, 'Tailscale');
 });
@@ -86,6 +90,30 @@ test('gamestate: a server stays while playing on it, and only there', () => {
   assert.equal(server(), null);
   g.lines('a', ['[12:08:00] [Render thread/INFO]: Connecting to a.example, 25565', "[12:08:20] [Server Connector #1/ERROR]: Couldn't connect to server"]);
   assert.equal(server(), null);
+});
+
+test('gamestate: every version\'s way of opening a world to LAN and closing it', () => {
+  // the lines each version writes, taken from its own code
+  for (const [mc, open] of [
+    ['1.8.9', '[12:00:00] [Server thread/INFO]: Started on 51234'],
+    ['1.12.2', '[12:00:00] [Client thread/INFO]: Started on 51234'],
+    ['1.13.2 to 26.1.2', '[12:00:00] [Render thread/INFO]: Started serving on 51234'],
+    ['26.2 and later', '[12:00:00] [Render thread/INFO]: Published LAN server on port 51234'],
+    ['26.2 with Fabric', '[12:00:00] [Render thread/INFO] (Minecraft) Published LAN server on port 51234'],
+    ['26.2 with NeoForge', '[23Dec2026 12:00:00.123] [Render thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Published LAN server on port 51234'],
+  ]) {
+    const g = new GameState();
+    g.lines('a', ['[12:00:00] [Server thread/INFO]: Starting integrated minecraft server version x', open]);
+    assert.deepEqual(g.get('a').lan, { port: 51234 }, mc);
+  }
+  // since 26.2 a world can be closed to LAN and go on: nobody can join it now
+  const g = new GameState();
+  g.lines('a', ['[12:00:00] [Server thread/INFO]: Starting integrated minecraft server version 26.4.1', '[12:00:05] [Render thread/INFO]: Published LAN server on port 51234']);
+  g.lines('a', ['[12:09:00] [Render thread/INFO]: Unpublishing integrated server (was on port 51234)']);
+  assert.deepEqual(g.get('a'), { lan: null, server: null, world: true });
+  // a friend's world, joined from the game's own list
+  g.lines('a', ['[12:10:00] [Server thread/INFO]: Stopping server', '[12:10:05] [Render thread/INFO]: Connecting to 192.168.1.77, 40000']);
+  assert.deepEqual(g.get('a').server, { host: '192.168.1.77', port: 40000 });
 });
 
 // a pretend network: what each socket sends, and messages that arrive

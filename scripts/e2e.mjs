@@ -265,7 +265,7 @@ try {
     if (!listed.value.some((x) => x.ip === 'pvp.arenaclub.example')) throw new Error('the server was not added to the multiplayer list');
     await shot('19c-servers-playing');
     // add another one to an instance's list
-    await page.locator('.srv-row', { hasText: 'Reino Técnico' }).locator('.icon-btn[aria-label="Agregar a una instancia"]').click();
+    await page.locator('.srv-row', { hasText: 'Reino Técnico' }).locator('.icon-btn[aria-label="Agregar a un perfil"]').click();
     await page.waitForSelector('.sid-row');
     await shot('19d-servers-add');
     await page.keyboard.press('Escape');
@@ -314,7 +314,7 @@ try {
     if (!/scale\(1\.[1-9]/.test(tf)) throw new Error(`lightbox zoom ${tf}`);
     await page.keyboard.press('Escape');
     await page.locator('.gf-inst').click();
-    await page.locator('.select-menu .menu-item', { hasText: 'Todas las instancias' }).click();
+    await page.locator('.select-menu .menu-item', { hasText: 'Todos los perfiles' }).click();
   }
 
   if (want('settings')) {
@@ -344,7 +344,7 @@ try {
   }
 
   if (want('create')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.toolbar .btn', { hasText: 'Crear' }).first().click();
     await page.waitForSelector('.version-row', { timeout: 15000 });
     await page.locator('.loader-opt', { hasText: 'Fabric' }).click();
@@ -355,7 +355,7 @@ try {
 
   if (want('icons')) {
     // the new instance gets a generated icon; the editor changes it
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.toolbar .btn', { hasText: 'Crear' }).first().click();
     await page.waitForSelector('.version-row', { timeout: 15000 });
     await page.locator('.create-left input').first().fill('Prueba de ícono');
@@ -386,7 +386,7 @@ try {
     const h = png.readUInt32BE(20);
     console.log('icon', key, recipe && recipe[1], `${w}x${h}`, png.length, 'bytes');
     if (!recipe || recipe[1].trim() !== 'purple/mc-oak-door' || w !== 512 || h !== 512) throw new Error('generated icon was not saved as expected');
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.waitForTimeout(600);
     await shot('28f-library-icons');
     // edit it again from the context menu
@@ -427,7 +427,7 @@ try {
     const wide = path.join(work, 'wide-4000x3000.png');
     fs.writeFileSync(wide, make(4000, 3000));
     const upload = async (file) => {
-      await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+      await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
       await page.locator('.inst-card', { hasText: '[1.21.8] PVP' }).click({ button: 'right' });
       await page.locator('.menu-item', { hasText: 'Cambiar ícono…' }).click();
       await page.locator('.icon-editor .btn', { hasText: 'Usar una imagen propia…' }).click();
@@ -448,7 +448,7 @@ try {
     const b = await upload(wide);
     console.log('wide upload', `${b.w}x${b.h}`);
     if (b.w !== 3000 || b.h !== 3000) throw new Error('the wide picture lost resolution');
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await shot('30c-photo-library');
   }
 
@@ -518,7 +518,7 @@ try {
   }
 
   if (want('launch')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.group-card', { hasText: 'Vanilla' }).click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     await page.locator('.play-btn').click();
@@ -555,7 +555,7 @@ try {
     await page.waitForTimeout(500);
     await shot('29-settings-english');
     await page.locator('.settings-close').click();
-    await page.locator('.top-tab', { hasText: 'My Modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'My profiles' }).click();
     await page.locator('.group-card', { hasText: 'Vanilla' }).click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     await page.waitForSelector('.ctable-row');
@@ -573,7 +573,7 @@ try {
     await page.locator('.settings-item', { hasText: 'Temas' }).click();
     await page.locator('.preset').filter({ hasText: /^CurseForge claro/ }).click();
     await page.locator('.settings-close').click();
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.group-card', { hasText: 'Vanilla' }).click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     await page.waitForSelector('.ctable-row');
@@ -585,7 +585,7 @@ try {
   }
 
   if (want('account')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.account-btn').click();
     await page.locator('.account-menu .btn').filter({ hasText: /^Agregar cuenta$/ }).click();
     await page.waitForSelector('.add-account');
@@ -611,7 +611,7 @@ try {
   }
 
   if (want('import')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.toolbar .btn', { hasText: 'Importar' }).click();
     await shot('33a-import-menu');
     await page.locator('.menu-item', { hasText: 'Desde otro launcher' }).click();
@@ -644,7 +644,7 @@ try {
   }
 
   if (want('addcontent')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.group-card', { hasText: 'Vanilla' }).click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     await page.waitForSelector('.ctable-row');
@@ -714,7 +714,7 @@ try {
   }
 
   if (want('tips')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     if (await page.locator('.crumb').count()) await page.locator('.crumb').first().click();
     await page.waitForSelector('.toolbar .btn');
     await page.locator('.side-game').hover();
@@ -728,7 +728,7 @@ try {
   }
 
   if (want('sort')) {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.group-card', { hasText: 'Vanilla' }).click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     await page.waitForSelector('.ctable-row');
@@ -815,7 +815,7 @@ try {
     await page.waitForSelector('.sync-prism', { state: 'detached' });
     if (!(await page.locator('.sync-summary-row', { hasText: 'Prism Launcher' }).count())) throw new Error('the settings do not say the profiles are shared');
     await page.locator('.settings-close').click();
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.waitForTimeout(800);
     await shot('39c-library-shared');
     await page.locator('.side-btn[aria-label="Ajustes"]').click();

@@ -586,6 +586,70 @@
 .empty p {
   max-width: 520px;
 }
+/* with no profile yet: the ways to start (StartPanel) */
+.start {
+  width: min(960px, 100%);
+  margin: 0 auto;
+  padding: 40px 0 28px;
+  text-align: center;
+}
+.start h2 {
+  margin: 0 0 22px;
+  font-size: 24px;
+  font-weight: 600;
+}
+.start-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+.start-way {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 24px 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text2);
+  text-align: center;
+  line-height: 1.4;
+}
+.start-way:hover {
+  background: var(--surface2);
+}
+.start-way.main {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.start-way.main:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.start-way:disabled {
+  opacity: 0.75;
+}
+.start-pic {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  margin-bottom: 6px;
+  color: var(--text);
+}
+.start-way strong {
+  color: var(--text);
+  font-size: 17px;
+}
+.start-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 24px;
+  margin: 22px 0 0;
+}
+.loader-hint {
+  margin: 0;
+}
 .progress {
   height: 6px;
   background: var(--surface3);

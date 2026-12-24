@@ -209,7 +209,7 @@ function ServerRow({ s, ping, busy, onPlay, onAdd, onCopy }) {
       <div className="proj-side srv-side">
         <div className="srv-actions">
           <IconButton icon="tag" title={t('Proponer un aviso')} onClick={() => app.openDialog(ProposeServerNoteDialog, { server: s })} />
-          <IconButton icon="plus" title={t('Agregar a una instancia')} onClick={onAdd} />
+          <IconButton icon="plus" title={t('Agregar a un perfil')} onClick={onAdd} />
           <Button variant="primary" icon="play" loading={busy} onClick={play}>
             {t('Jugar')}
           </Button>
@@ -243,7 +243,7 @@ function ServerInstanceDialog({ server, mode, newVersion, current, onResolve }) 
   );
   return (
     <Modal
-      title={mode === 'play' ? t('¿Con qué instancia entras a {name}?', { name: server.name }) : t('Agregar {name} a una instancia', { name: server.name })}
+      title={mode === 'play' ? t('¿Con qué perfil entras a {name}?', { name: server.name }) : t('Agregar {name} a un perfil', { name: server.name })}
       icon="server"
       onClose={() => onResolve(null)}
       width={560}
@@ -267,12 +267,12 @@ function ServerInstanceDialog({ server, mode, newVersion, current, onResolve }) 
               <Icon name="plus" size={22} />
             </span>
             <span className="sid-text">
-              <strong>{t('Crear una instancia nueva')}</strong>
+              <strong>{t('Crear un perfil nuevo')}</strong>
               <span className="muted">{server.recommended ? t('Vanilla {v}, la versión que recomienda el servidor', { v: version }) : `Vanilla ${version}`}</span>
             </span>
           </button>
         ) : null}
-        {others.length ? <div className="sid-sep">{t('Otras instancias (puede que no sean compatibles)')}</div> : null}
+        {others.length ? <div className="sid-sep">{t('Otros perfiles (puede que no sean compatibles)')}</div> : null}
         {others.map((i) => row(i, true))}
       </div>
     </Modal>
@@ -395,7 +395,7 @@ function DiscoverServers() {
         if (choice === '__new') {
           if (!version) throw new Error(t('Este servidor no dice qué versión de Minecraft usa.'));
           target = await call('instances.create', { name: s.name, mcVersion: version, loader: 'vanilla', iconUrl: s.icon && s.icon.startsWith('https') ? s.icon : undefined });
-          app.toast(t('Instancia creada: {name}', { name: s.name }), { type: 'success' });
+          app.toast(t('Perfil creado: {name}', { name: s.name }), { type: 'success' });
         }
       }
       await call('servers.link', target, s.id);

@@ -6,11 +6,14 @@
 
 // each version of the game says it its own way
 const LAN_OPEN = [
-  /^Started serving on (\d{2,5})\b/, // 1.13 and later
+  /^Published LAN server on port (\d{2,5})\b/, // 26.2 and later
+  /^Started serving on (\d{2,5})\b/, // 1.13 to 26.1
   /^Local game hosted on port (\d{2,5})\b/,
   /^Started on (\d{2,5})\b/, // 1.12 and before
   /^Publish(?:ed|ing) (?:to|on) LAN.*?\bport (\d{2,5})\b/i,
 ];
+// 26.2 and later: closed to LAN, and the world goes on
+const LAN_CLOSED = /^Unpublishing integrated server\b/;
 const JOINING = /^Connecting to ([A-Za-z0-9.\-[\]:]{1,253}), (\d{1,5})\b/;
 const LEFT_SERVER = [/^Client disconnected with reason/, /^Couldn't connect to server/, /^Stopping!/];
 const LEFT_WORLD = [/^Stopping (?:singleplayer )?server\b/, /^Stopping!/];
@@ -67,6 +70,7 @@ class GameState {
           break;
         }
       }
+      if (LAN_CLOSED.test(line)) g.lan = null;
       if ((m = JOINING.exec(line))) {
         const port = Number(m[2]);
         // 1.8 writes a server found through its DNS record with a dot at the end

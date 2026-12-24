@@ -18,6 +18,7 @@ import { LIMITS } from '../../shared/limits.js';
 import { SORTS, sortInstances, reorderInstance, useInstanceContextMenu } from '../pages/Library.jsx';
 import { startInstanceDrag, endInstanceDrag, useDropTarget, useInstanceDrag, useReorderTarget } from '../lib/instanceDrag.js';
 import DropBar from '../components/DropBar.jsx';
+import StartPanel from '../components/StartPanel.jsx';
 import CreateGroupDialog from '../dialogs/CreateGroupDialog.jsx';
 import TileSize, { useTileSize } from '../components/TileSize.jsx';
 import { LibraryFilterMenu, useLibraryFilters, applyFilters } from '../components/LibraryFilter.jsx';
@@ -276,32 +277,37 @@ export default function MrHome() {
       <section className="mr-section" style={size.style}>
         <h2 className="mr-h2">{t('Biblioteca')}</h2>
         <div className="mr-toolbar" data-tour="create">
-          <div className="mr-search">
-            <Icon name="search" size={18} />
-            <input value={search} maxLength={120} placeholder={t('Buscar en tu biblioteca…')} onChange={(e) => setSearch(e.target.value)} />
-            {search ? (
-              <button className="mr-icon-btn quiet" aria-label={t('Borrar')} onClick={() => setSearch('')}>
-                <Icon name="x" size={16} />
+          {/* nothing to look through yet: only what makes the first ones */}
+          {instances.length ? (
+            <>
+              <div className="mr-search">
+                <Icon name="search" size={18} />
+                <input value={search} maxLength={120} placeholder={t('Buscar en tu biblioteca…')} onChange={(e) => setSearch(e.target.value)} />
+                {search ? (
+                  <button className="mr-icon-btn quiet" aria-label={t('Borrar')} onClick={() => setSearch('')}>
+                    <Icon name="x" size={16} />
+                  </button>
+                ) : null}
+              </div>
+              <button ref={sortMenu.anchor} className="mr-combo" onClick={sortMenu.toggle}>
+                <span className="mr-combo-prefix">{t('Ordenar por:')}</span>
+                {(SORTS.find((s) => s.id === sort) || SORTS[0]).label()}
+                <Icon name="chevronDown" size={16} />
               </button>
-            ) : null}
-          </div>
-          <button ref={sortMenu.anchor} className="mr-combo" onClick={sortMenu.toggle}>
-            <span className="mr-combo-prefix">{t('Ordenar por:')}</span>
-            {(SORTS.find((s) => s.id === sort) || SORTS[0]).label()}
-            <Icon name="chevronDown" size={16} />
-          </button>
-          <button ref={groupMenu.anchor} className="mr-combo" onClick={groupMenu.toggle}>
-            <span className="mr-combo-prefix">{t('Agrupar por:')}</span>
-            {{ group: t('Grupo'), loader: t('Cargador'), version: t('Versión'), none: t('Nada') }[groupBy]}
-            <Icon name="chevronDown" size={16} />
-          </button>
-          <button ref={filterMenu.anchor} className={`mr-combo ${lf.count ? 'on' : ''}`} data-tour="filter" onClick={filterMenu.toggle}>
-            <Icon name="filter" size={16} />
-            {t('Filtrar')}
-            {lf.count ? <span className="mr-combo-count">{lf.count}</span> : null}
-            <Icon name="chevronDown" size={16} />
-          </button>
-          <TileSize size={size} variant="mr" />
+              <button ref={groupMenu.anchor} className="mr-combo" onClick={groupMenu.toggle}>
+                <span className="mr-combo-prefix">{t('Agrupar por:')}</span>
+                {{ group: t('Grupo'), loader: t('Cargador'), version: t('Versión'), none: t('Nada') }[groupBy]}
+                <Icon name="chevronDown" size={16} />
+              </button>
+              <button ref={filterMenu.anchor} className={`mr-combo ${lf.count ? 'on' : ''}`} data-tour="filter" onClick={filterMenu.toggle}>
+                <Icon name="filter" size={16} />
+                {t('Filtrar')}
+                {lf.count ? <span className="mr-combo-count">{lf.count}</span> : null}
+                <Icon name="chevronDown" size={16} />
+              </button>
+              <TileSize size={size} variant="mr" />
+            </>
+          ) : null}
           <span className="spacer" />
           <button
             className="mr-btn"
@@ -318,7 +324,7 @@ export default function MrHome() {
           </button>
           <button className="mr-btn brand" onClick={openCreate}>
             <Icon name="plus" size={18} />
-            {t('Crear instancia')}
+            {t('Crear perfil')}
           </button>
           <Popover anchor={sortMenu.anchor} open={sortMenu.open} onClose={sortMenu.close} className="menu mr-pop">
             <MenuHeader>{t('Ordenar por')}</MenuHeader>
@@ -352,25 +358,7 @@ export default function MrHome() {
             <Spinner />
           </div>
         ) : !instances.length ? (
-          <div className="mr-empty">
-            <Icon name="cube" size={40} />
-            <strong>{t('Todavía no tienes perfiles')}</strong>
-            <span>{t('Crea uno, tráelos de otro launcher o instala un modpack.')}</span>
-            <div className="row">
-              <button className="mr-btn brand" onClick={openCreate}>
-                <Icon name="plus" size={18} />
-                {t('Crear instancia')}
-              </button>
-              <button className="mr-btn" onClick={() => app.openDialog(ImportLaunchersDialog, {})}>
-                <Icon name="import" size={18} />
-                {t('Importar desde otro launcher')}
-              </button>
-              <button className="mr-btn" onClick={() => app.navigate({ page: 'browse', type: 'modpack' })}>
-                <Icon name="compass" size={18} />
-                {t('Descubrir modpacks')}
-              </button>
-            </div>
-          </div>
+          <StartPanel onCreate={openCreate} />
         ) : (
           <div className="mr-groups">
             {sections.map((s) => (

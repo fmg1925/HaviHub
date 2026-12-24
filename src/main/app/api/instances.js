@@ -44,14 +44,22 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   const ownAccount = String(instSettings.UseAccountForInstance) === 'true';
   // a crash is shown by Havi Hub (its log), not by the engine's console
   if (String(instSettings.OverrideConsole) === 'true' && String(instSettings.ShowConsoleOnError) !== 'false') await need('instances').setSettings(id, { ShowConsoleOnError: false }).catch(() => {});
-  const accounts = opts.offline ? [] : await need('accounts').list().catch(() => []);
+  // (null: they could not be read, which the engine says better)
+  const accounts = opts.offline ? [] : await need('accounts').list().catch(() => null);
   if (!profile && !opts.offline && !ownAccount) {
-    const active = accounts.find((a) => a.active);
+    const active = (accounts || []).find((a) => a.active);
     if (active) profile = active.name;
+  }
+  // nobody signed in: the engine would only say so in its own window, so Havi
+  // Hub asks for the sign-in first (the page starts the game after it)
+  if (!opts.offline && !ownAccount && accounts && !accounts.length) {
+    const e = new UserError('Inicia sesión con tu cuenta de Microsoft para jugar.');
+    e.code = 'NO_ACCOUNT';
+    throw e;
   }
   // an account signed in with another Microsoft app: the engine would refuse
   // it with its own window, so Havi Hub asks for the sign-in first
-  const using = ownAccount ? accounts.find((a) => a.id === String(instSettings.InstanceAccountId || '')) : accounts.find((a) => a.name === profile);
+  const using = (accounts || []).find((a) => (ownAccount ? a.id === String(instSettings.InstanceAccountId || '') : a.name === profile));
   if (using && using.needsLogin) {
     const e = new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name });
     e.code = 'NEEDS_LOGIN';
@@ -390,7 +398,7 @@ const handlers = {
   // ({ confirm: 'launchSettings' }) and the page asks; the second one says
   // whether those settings stay (launchSettings: 'keep' | 'drop').
   'instances.import': async (opts = {}) => {
-    const files = opts.path ? [opts.path] : await pickFiles({ filters: [{ name: 'Modpacks / instancias', extensions: ['zip', 'mrpack'] }] });
+    const files = opts.path ? [opts.path] : await pickFiles({ filters: [{ name: 'Modpacks / perfiles', extensions: ['zip', 'mrpack'] }] });
     if (!files.length) return null;
     if (opts.launchSettings !== 'keep' && opts.launchSettings !== 'drop') {
       const settings = await need('modpacks').archiveLaunchSettings(files[0]);

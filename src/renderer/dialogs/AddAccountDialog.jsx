@@ -11,7 +11,10 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
 
-export default function AddAccountDialog({ onResolve, relogin, expired = false }) {
+const BUY_PAGE = 'https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc';
+
+// toPlay: the person pressed Play with nobody signed in; the game starts after it
+export default function AddAccountDialog({ onResolve, relogin, expired = false, toPlay = false }) {
   const app = useApp();
   const [state, setState] = useState('idle'); // idle | waiting | error
   const [error, setError] = useState('');
@@ -49,7 +52,7 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false }
   };
 
   return (
-    <Modal title={relogin ? t('Iniciar sesión de nuevo') : t('Agregar cuenta de Microsoft')} onClose={cancel} width={520} closeOnBackdrop={false}>
+    <Modal title={relogin ? t('Iniciar sesión de nuevo') : toPlay ? t('Inicia sesión para jugar') : t('Agregar cuenta de Microsoft')} onClose={cancel} width={520} closeOnBackdrop={false}>
       <div className="add-account">
         {state === 'waiting' ? (
           <>
@@ -79,7 +82,15 @@ export default function AddAccountDialog({ onResolve, relogin, expired = false }
           <>
             {relogin && expired ? <p>{t('La sesión de {name} expiró: tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: relogin })}</p> : null}
             {relogin && !expired ? <p>{t('Cambió el inicio de sesión: {name} tiene que entrar una vez más con la misma cuenta. No pierdes nada.', { name: relogin })}</p> : null}
-            <p>{t('Se abre la ventana de inicio de sesión del motor del juego, aprobada por Microsoft.')}</p>
+            {relogin ? null : (
+              <p>
+                {t('Usa la cuenta de Microsoft con la que compraste Minecraft Java Edition.')}{' '}
+                <button className="link-btn" onClick={() => call('app.openExternal', BUY_PAGE)}>
+                  {t('¿Todavía no lo tienes?')}
+                </button>
+              </p>
+            )}
+            <p className="muted">{toPlay ? t('Se abre una ventana para iniciar sesión. Al terminar, el juego se abre solo.') : t('Se abre una ventana para iniciar sesión y se cierra sola al terminar.')}</p>
             {error ? <div className="form-error">{error}</div> : null}
             <div className="row end">
               <Button variant="ghost" onClick={cancel}>

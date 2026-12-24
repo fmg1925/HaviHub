@@ -2,7 +2,7 @@
 // whole window (nothing of the app shows behind it). It asks only for the
 // layout: what mods do is noted in every profile and Havikun's channels load
 // only when opened, without asking; no instance is needed. Then it waits for
-// the game's files to draw its title and grass block from, and the tour starts.
+// the game's files to draw its title and grass block from, and the library asks how to start (the tour, only with profiles to show).
 //   A: no game on the computer, Mojang out of reach at first, then the
 //      download is retried. A later start, still with no instance: no welcome.
 //   C: a later start that finds no game files: only the welcome's last step.
@@ -138,7 +138,7 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
     check('A: the layout is saved', cfg.layout === 'curseforge');
     check('A: what mods do is noted in every profile', cfg.privacy.activityAll === true && cfg.privacy.activityAsked === true);
     check('A: the channels load only when opened', cfg.privacy.socialAutoload === false && cfg.privacy.socialAsked === true);
-    check('A: the welcome counts as done, the tour comes next', cfg.welcomeDone === true && cfg.tourPending === true);
+    check('A: the welcome counts as done, with no tour over an empty library', cfg.welcomeDone === true && !cfg.tourPending);
     await page.waitForSelector('.welcome-error', { timeout: 20000 });
     await page.waitForTimeout(300);
     await shot('A3-prepare-failed');
@@ -151,7 +151,10 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
     const share = await page.evaluate(() => parseFloat(document.querySelector('.welcome-prepare .progress-bar').style.width));
     check('A: the download shows how far it went', share > 0 && share < 100, `${share}%`);
     await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
-    // then the tour, starting on "Descubrir"; skipped
+    // then the ways to start, and the tour from there; skipped
+    await page.waitForSelector('.start', { timeout: 10000 });
+    check('A: the library asks how to start, with no tour', (await page.locator('.start-way').count()) === 3 && (await page.locator('.tour-card').count()) === 0);
+    await page.locator('.start .link-btn', { hasText: 'Ver el tutorial' }).click();
     await page.waitForSelector('.tour-card', { timeout: 10000 });
     check('A: the tour starts on Descubrir, with CurseForge and Modrinth lit', (await page.locator('.tour-card h3', { hasText: 'CurseForge y Modrinth juntos' }).count()) === 1 && (await page.locator('[data-tour="sources"]').count()) === 1);
     await page.locator('.tour-skip').click();
@@ -184,7 +187,7 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
 
   // ---------------------------------------------------------------- C (the same installation, its game files gone)
   fs.rmSync(path.join(userData, 'cache', 'mc'), { recursive: true, force: true });
-  const c = await launch({ HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_MC_FETCH: '1', HAVIHUB_MOCK_SLOW_MC: '2500' });
+  const c = await launch({ HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_MC_FETCH: '1', HAVIHUB_MOCK_SLOW_MC: '7000' });
   try {
     await c.page.waitForSelector('.welcome-prepare', { timeout: 30000 });
     await c.page.waitForTimeout(600);
@@ -236,11 +239,8 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
     await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
     await run.page.waitForSelector('.welcome', { state: 'detached', timeout: 20000 });
     check('B: the game was already there, so no waiting step', !(await run.page.evaluate(() => window.__sawPrepare)));
-    await run.page.waitForSelector('.tour-card', { timeout: 10000 });
-    await run.page.waitForTimeout(600);
-    await run.shot('B1-tour');
-    await run.page.locator('.tour-skip').click();
-    await run.page.waitForSelector('.tour-card', { state: 'detached', timeout: 10000 });
+    await run.page.waitForSelector('.start', { timeout: 10000 });
+    check('B: the library asks how to start, with no tour', (await run.page.locator('.tour-card').count()) === 0);
     await run.page.waitForTimeout(800);
     await run.shot('B2-after');
     check('B: the game\'s grass block in the app', (await run.page.evaluate(() => {

@@ -60,7 +60,7 @@ try {
   await page.locator('.settings-close').click();
 
   // ---- playing with it asks for the sign-in and does not reach the engine
-  await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+  await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
   await page.locator('.group-card', { hasText: 'Vanilla' }).click();
   await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
   await page.locator('.play-btn').click();
