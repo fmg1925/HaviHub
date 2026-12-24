@@ -25,6 +25,11 @@ const PRISM_KEYS = new Set([
   'InstanceDir', 'IconsDir', 'SkinsDir', 'CentralModsDir', 'JavaDir', 'DownloadsDir',
 ]);
 
+// accounts imported with a game open: its engine would write its own list over them (prism/accounts.js settle)
+async function keepImported(r) {
+  if (r && r.accountIds && r.accountIds.length) await need('accounts').noteAdded(r.accountIds).catch((e) => console.error('accounts', e.message));
+}
+
 const handlers = {
   // ---- profiles shared with Prism Launcher ----
   'share.status': async () => state.sharing.status(),
@@ -82,6 +87,7 @@ const handlers = {
   'import.sizes': async (dir, ids) => need('importer').sizes(dir, ids),
   'import.run': async (opts) => {
     const r = await need('importer').run(opts);
+    await keepImported(r);
     await state.config.update({ importPromptDone: true });
     await setupWatchers();
     emit('instances:changed', {});
@@ -95,8 +101,17 @@ const handlers = {
     return r;
   },
   'import.sizesFrom': async (source, dir, ids) => need('importer').sizesFrom(source, dir, ids),
+  // Profiles of another launcher that would run something else when they start:
+  // the first call returns what it found ({ confirm: 'launchSettings' }) and
+  // the page asks; the second one says whether it comes along
+  // (launchSettings: 'keep' | 'drop'), as in instances.import.
   'import.runFrom': async (opts) => {
+    if (opts.launchSettings !== 'keep' && opts.launchSettings !== 'drop') {
+      const settings = await need('importer').launchSettingsFrom(opts);
+      if (settings.length) return { confirm: 'launchSettings', settings };
+    }
     const r = await need('importer').runFrom(opts);
+    await keepImported(r);
     await state.config.update({ importPromptDone: true });
     await setupWatchers();
     emit('config:changed', state.config.get());
@@ -114,20 +129,20 @@ const handlers = {
   'prism.setSettings': async (patch) => {
     if (!state.ctx) throw Object.assign(new UserError('Prism no configurado'), { code: 'NO_PRISM' });
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new UserError('Ajuste no válido');
-    const cfg = await state.ctx.loadCfg();
-    const sandboxPrefix = prefixOf(cfg.get('WrapperCommand', ''));
     for (const [k, v] of Object.entries(patch)) {
       // only the settings the page offers, and plain values
       if (!PRISM_KEYS.has(k)) throw new UserError('Ajuste no válido');
       if (v !== undefined && v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw new UserError('Ajuste no válido');
     }
-    for (const [k, raw] of Object.entries(patch)) {
-      const v = inRange(k, typeof raw === 'string' && raw.length > LIMITS.textarea ? raw.slice(0, LIMITS.textarea) : raw);
-      if (k === 'WrapperCommand' && sandboxPrefix) cfg.set(k, withSandbox(v || '', sandboxPrefix));
-      else if (v === undefined || v === null) cfg.remove(k);
-      else cfg.set(k, k === 'Env' ? cleanEnv(v) : v); // environment variables: always a clean JSON object
-    }
-    await cfg.save();
+    await state.ctx.editCfg((cfg) => {
+      const sandboxPrefix = prefixOf(cfg.get('WrapperCommand', ''));
+      for (const [k, raw] of Object.entries(patch)) {
+        const v = inRange(k, typeof raw === 'string' && raw.length > LIMITS.textarea ? raw.slice(0, LIMITS.textarea) : raw);
+        if (k === 'WrapperCommand' && sandboxPrefix) cfg.set(k, withSandbox(v || '', sandboxPrefix));
+        else if (v === undefined || v === null) cfg.remove(k);
+        else cfg.set(k, k === 'Env' ? cleanEnv(v) : v); // environment variables: always a clean JSON object
+      }
+    });
     await refreshPrismCfgCache();
     return handlers['prism.getSettings']();
   },

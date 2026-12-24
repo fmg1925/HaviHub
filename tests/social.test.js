@@ -97,6 +97,41 @@ test('what was fetched is kept on disk and answered at once, fresh data follows'
   social.cache.clear();
 });
 
+test('with no internet: what was kept stays, is not told as new, and nobody is said to be live', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  http.setFetch(async () => {
+    throw new TypeError('fetch failed');
+  });
+  const events = [];
+  try {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-soc-')), 'social.json');
+    const kept = { twitch: { at: Date.now() - 60 * 60000, data: { live: { title: 'En vivo' }, videos: [{ id: 'v1' }], details: true } }, linktree: { at: 1, data: { links: [{ title: 'mine', url: 'https://example.com/' }], live: false } } };
+    fs.writeFileSync(file, JSON.stringify(kept));
+    social.cache.clear();
+    social.configure({ file, emit: (c, p) => events.push(p.id) });
+    for (const wait of [false, true]) {
+      const tw = await social.socialFeed('twitch', { wait });
+      assert.equal(tw.live, null);
+      assert.equal(tw.videos[0].id, 'v1');
+      assert.equal((await social.socialFeed('linktree', { wait })).links[0].title, 'mine');
+    }
+    assert.equal((await social.socialFeed('twitch', { cachedOnly: true })).live, null);
+    assert.deepEqual(events, []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), kept);
+    // nothing kept: the empty feed, as always, with nothing extra in it
+    social.cache.clear();
+    social.configure({});
+    const empty = await social.socialFeed('twitch', { wait: true });
+    assert.deepEqual([empty.live, empty.videos, 'unheard' in empty], [null, [], false]);
+  } finally {
+    http.setFetch(mock.fetch);
+    social.configure({});
+    social.cache.clear();
+  }
+});
+
 test('with the automatic loading off: only what is on disk, and nothing connects', async () => {
   const fs = require('node:fs');
   const os = require('node:os');

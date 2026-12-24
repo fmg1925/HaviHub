@@ -71,9 +71,21 @@ function isVideoPlayer(src) {
 export function renderBody(body, format) {
   const html = format === 'markdown' ? marked.parse(body || '', { gfm: true, breaks: false }) : body || '';
   return DOMPurify.sanitize(html, {
+    // (nothing of the page's own look or names, and no sound by itself)
+    FORBID_ATTR: ['class', 'id', 'name', 'autoplay'],
     FORBID_TAGS: ['style', 'script', 'form', 'input', 'button', 'object', 'embed'],
     ADD_TAGS: ['iframe'],
     ADD_ATTR: ['allowfullscreen'],
     ALLOWED_URI_REGEXP: /^(?:https?:|data:image\/)/i,
   }).replace(/<iframe(?![^>]*src="https:\/\/www\.youtube\.com\/embed\/)[^>]*>.*?<\/iframe>/gis, '');
+}
+
+// A click in one of these texts: its links open in the browser (open(url))
+export function openLinks(open) {
+  return (e) => {
+    const a = e.target.closest('a');
+    if (!a || !a.href) return;
+    e.preventDefault();
+    open(a.href);
+  };
 }

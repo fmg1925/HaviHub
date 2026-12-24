@@ -6,6 +6,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const http = require('../../util/http');
 const { exists } = require('../../util/fsx');
+const { insideProgram } = require('../../util/winsys');
 const { sizeOf, safeToDecode, readImage } = require('../../util/image');
 const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = require('../../prism/shortcuts');
 const { UserError } = require('../../../shared/usertext');
@@ -31,6 +32,10 @@ const OPENABLE_FILE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // settings with methods of their own, which take only what the person chose
 // in a dialog (the program to run as the engine, the folder for the data)
 const OWN_METHOD = ['dataDir', 'engineExe'];
+// settings Havi Hub keeps for itself or changes with methods of their own
+// (what a game may reach, the folders shared with other programs): never here
+const NOT_HERE = ['sync', 'sharedInstances', 'previousVersions', 'envRepairDone', 'engineCfKeyMark', 'legacyPrismDir', 'groupImages'];
+const NOT_HERE_SANDBOX = ['folders', 'off', 'allow', 'ack', 'netProfile', 'netAllow', 'netSeen'];
 // what the page sets whole, with app.setConfigKey
 const WHOLE_KEYS = new Set(['palette', 'inGameDefaults', 'envRepairNotice']);
 
@@ -62,6 +67,7 @@ const handlers = {
   },
   'app.updateConfig': async (patch) => {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new UserError('Ajuste no válido');
+    if (NOT_HERE.some((k) => k in patch) || (patch.sandbox && NOT_HERE_SANDBOX.some((k) => k in Object(patch.sandbox)))) throw new UserError('Ajuste no válido');
     patch = { ...patch };
     for (const k of OWN_METHOD) delete patch[k];
     await state.config.update(patch);
@@ -113,6 +119,11 @@ const handlers = {
   // Advanced: use another folder for Havi Hub's data (files are not moved)
   'app.setDataDir': async (dir) => {
     if (dir && !wasPicked(dir)) throw new UserError('Elige la carpeta con «Cambiar».');
+    // (an installed copy: a .zip one is only ever replaced by hand)
+    if (dir && process.platform === 'win32' && installKind() === 'installed') {
+      const [folder, exe] = await Promise.all([dir, process.execPath].map((p) => fsp.realpath(p).catch(() => p)));
+      if (insideProgram(folder, exe)) throw new UserError('Esa es la carpeta del programa, que se borra entera en cada actualización. Elige otra.');
+    }
     if (dir) await fsp.mkdir(dir, { recursive: true });
     await state.config.update({ dataDir: dir || '' });
     await initPrism();
