@@ -53,6 +53,9 @@ test('before playing: a mod changed after it was installed, one replaced since t
     assert.deepEqual((await s.check('p')).changed.map((m) => m.file), ['sodium.jar']);
     // and the mods no platform knows, for the Safety tab
     assert.deepEqual((await s.unknownFiles('p')).map((m) => [m.file, m.risk]), [['mine.jar', 'none'], ['evil.jar', 'high']]);
+    // one that can't be read is said too: it isn't "all well"
+    items.push({ baseName: 'closed.jar', fileName: 'closed.jar', name: 'Closed', path: path.join(mods, 'closed.jar'), enabled: true, meta: null });
+    assert.deepEqual((await s.unknownFiles('p')).filter((m) => m.unread).map((m) => m.file), ['closed.jar']);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

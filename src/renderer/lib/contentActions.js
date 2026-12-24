@@ -7,6 +7,7 @@
 import { call } from './api.js';
 import { t } from './i18n.js';
 import { checkModPerms } from './sandboxPerms.js';
+import { toTrash, askForever } from './trash.js';
 import { namesList } from '../components/DepTag.jsx';
 
 // what Modrinth / CurseForge add about an item (content.enrich): author, icon, categories, env
@@ -78,7 +79,9 @@ export async function shareOnlyHere(app, instance, item) {
   });
   if (!ok) return false;
   try {
-    const r = await call('content.unshareAll', instance.id, item.shared.id);
+    const done = await toTrash(app, (opts) => call('content.unshareAll', instance.id, item.shared.id, opts));
+    if (!done) return true; // (some may be out already)
+    const r = done.value;
     app.toast(r.removed ? (r.removed === 1 ? t('Se quitó de 1 perfil.') : t('Se quitó de {n} perfiles.', { n: r.removed })) : t('Listo: ahora está solo en este perfil.'), { type: 'success' });
     return true;
   } catch (e) {
@@ -92,6 +95,18 @@ export async function setEnabled(app, instance, list, enabled, scope = {}) {
   for (const g of groups(list, scope)) {
     await Promise.all(g.items.map((i) => call('content.setEnabled', instance.id, g.kind, i.fileName, enabled, g.opts).catch((e) => app.showError(e))));
   }
+}
+
+// Out of the profile: to the trash, or for good if it doesn't take them and
+// the person says so. Gives back the mods nothing needs after it.
+async function removeFiles(app, instance, kind, files, opts) {
+  const r = await call('content.remove', instance.id, kind, files, opts);
+  const orphans = (r && r.orphans) || [];
+  if (r && r.noTrash && r.noTrash.length && (await askForever(app))) {
+    const again = await call('content.remove', instance.id, kind, r.noTrash, { ...opts, forever: true });
+    orphans.push(...((again && again.orphans) || []));
+  }
+  return orphans;
 }
 
 // To the trash, once the person confirms; false when they didn't. When a mod
@@ -117,14 +132,15 @@ export async function removeItems(app, instance, list, scope = {}) {
   const orphans = [];
   for (const g of groups(list, scope)) {
     try {
-      const r = await call(
-        'content.remove',
-        instance.id,
-        g.kind,
-        g.items.map((i) => i.fileName),
-        g.opts,
+      orphans.push(
+        ...(await removeFiles(
+          app,
+          instance,
+          g.kind,
+          g.items.map((i) => i.fileName),
+          g.opts,
+        )),
       );
-      if (r && Array.isArray(r.orphans)) orphans.push(...r.orphans);
     } catch (e) {
       app.showError(e);
     }
@@ -140,9 +156,9 @@ export async function removeItems(app, instance, list, scope = {}) {
       cancelLabel: t('Dejarlas'),
     });
     if (more) {
-      await call(
-        'content.remove',
-        instance.id,
+      await removeFiles(
+        app,
+        instance,
         'mods',
         orphans.map((o) => o.fileName),
         {},

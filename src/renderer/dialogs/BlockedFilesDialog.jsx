@@ -8,10 +8,15 @@ import { Button, Spinner, Progress } from '../components/ui.jsx';
 import { call, on } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
 
+// a download that wasn't it, or that was cut: its page is still there to try again
+const AGAIN = {
+  'wrong-file': () => t('Ese no era el archivo: prueba otra vez'),
+  interrupted: () => t('La descarga se cortó: prueba otra vez'),
+};
 const stateText = (it) =>
   ({
     waiting: t('En espera'),
-    opening: t('Abriendo su página…'),
+    opening: AGAIN[it.reason] ? AGAIN[it.reason]() : t('Abriendo su página…'),
     downloading: `${Math.round((it.progress || 0) * 100)}%`,
     installing: t('Instalando…'),
     done: t('Instalado'),

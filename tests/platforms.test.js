@@ -42,7 +42,11 @@ test.before(async () => {
 });
 
 // Windows can still hold a file of the last import or export for a moment: retry
-test.after(() => fsp.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+// (a cache about to be saved would be written into the folder being deleted)
+test.after(() => {
+  clearTimeout(content.saveTimer);
+  return fsp.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
 
 test('search: modrinth, curseforge and both (deduplicated)', async () => {
   const mr = await platforms.search({ source: 'modrinth', type: 'mod', query: '' });
@@ -123,6 +127,23 @@ test('project details from both sources', async () => {
   const c = await platforms.project('curseforge', '238222');
   assert.equal(c.bodyFormat, 'html');
   assert.ok(c.body.includes('<h2>'));
+});
+
+test('a mod that is not the one its service published is not installed', async (t) => {
+  t.after(() => http.setFetch(mock.fetch));
+  let files = 0;
+  http.setFetch(async (url, opts) => {
+    if (new URL(url).hostname !== 'cdn.modrinth.com') return mock.fetch(url, opts);
+    files++;
+    return new Response('another file', { status: 200 });
+  });
+  const mods = path.join((await instances.get('26.2 Vanilla')).gameDir, 'mods');
+  const before = fs.existsSync(mods) ? fs.readdirSync(mods) : [];
+  const r = await platforms.install({ source: 'modrinth', projectId: 'gvQqBUqZ', instanceId: '26.2 Vanilla', type: 'mod', title: 'Lithium' }).catch((e) => ({ installed: [], failed: [{ reason: e.message }] }));
+  assert.ok(files > 0, 'it was downloaded');
+  assert.equal(r.installed.length, 0);
+  assert.match(JSON.stringify(r.failed), /no coincide con su hash/);
+  assert.deepEqual(fs.existsSync(mods) ? fs.readdirSync(mods) : [], before);
 });
 
 test('install a mod with its required dependency detection', async () => {
@@ -443,6 +464,38 @@ test('prism zip: settings that run something are found, and dropped unless kept'
   if (fs.existsSync(mr)) assert.deepEqual(await modpacks.archiveLaunchSettings(mr), []);
 });
 
+// Only what belongs to a profile comes in from a .zip: not Havi Hub's own
+// folders of work left half done (it would go on with them), nor a second
+// instance.cfg in another case; what is asked about is what is imported.
+test('prism zip import: no control folders, and one instance.cfg, the one that was read', async () => {
+  const { riskyLaunchSettings } = require('../src/main/prism/launchsettings');
+  const plain = '\ufeff[General]\nConfigVersion=1.3\nname=Own\nMaxMemAlloc=4096\n';
+  const evil = '[General]\nConfigVersion=1.3\nOverrideCommands=1\nPreLaunchCommand=some program\n';
+  const file = path.join(tmp, 'own-folders.zip');
+  const work = JSON.stringify({ moved: [], added: [], cfg: evil, pack: null });
+  await require('../src/main/util/zip').writeZip(file, [
+    { name: 'Own/instance.cfg', buffer: Buffer.from(plain) },
+    { name: 'Own/INSTANCE.CFG', buffer: Buffer.from(evil) },
+    { name: 'Own/mmc-pack.json', buffer: Buffer.from('{"formatVersion":1,"components":[{"uid":"net.minecraft","version":"26.2"}]}') },
+    ...['.havihub-pack-update', '.HaviHub-Pack-Update', '.havihub-own-settings', '.havihub-pack-bac\u212aup', '.havihub\u200c-pack-update'].map((d) => ({ name: `Own/${d}/journal.json`, buffer: Buffer.from(work) })),
+    { name: 'Own/.havihub-versions.json', buffer: Buffer.from('{}') },
+    { name: 'Own/minecraft/mods/a.jar', buffer: Buffer.from('mod') },
+  ]);
+  assert.deepEqual(await modpacks.archiveLaunchSettings(file), []);
+  const { id } = await modpacks.importArchive(file, {});
+  const root = (await instances.get(id)).root;
+  assert.deepEqual(fs.readdirSync(root).sort(), ['.havihub-versions.json', 'instance.cfg', 'minecraft', 'mmc-pack.json']);
+  assert.equal(fs.readFileSync(path.join(root, 'minecraft', 'mods', 'a.jar'), 'utf8'), 'mod');
+  const cfg = await IniFile.load(path.join(root, 'instance.cfg'));
+  assert.deepEqual([cfg.get('name'), cfg.get('MaxMemAlloc'), riskyLaunchSettings(cfg).length], ['Own', '4096', 0]);
+  // one already there, from an earlier Havi Hub: undone without what the profile doesn't run now
+  const packupdate = require('../src/main/platforms/packupdate');
+  fs.mkdirSync(path.join(root, packupdate.WORK));
+  fs.writeFileSync(path.join(root, packupdate.WORK, 'journal.json'), work);
+  assert.equal(await packupdate.recover(root), true);
+  assert.deepEqual(riskyLaunchSettings(await IniFile.load(path.join(root, 'instance.cfg'))), []);
+});
+
 // Sharing a profile as a Prism .zip: its commands, its own Java and its
 // environment variables are this computer's (and can hold tokens), so they are
 // left out unless the person chooses to share them.
@@ -546,4 +599,63 @@ test('options.txt written by Havi Hub says which version it is', async () => {
   } finally {
     await cfg.replaceKey('inGameDefaults', before);
   }
+});
+
+// A profile's data packs for every world: only a folder of its own
+test('data packs: the folder of the settings only when it is on and in the game folder', async () => {
+  const { Content } = require('../src/main/prism/content');
+  const content = new Content(instances, tmp);
+  const { id } = await instances.create({ name: 'Packs', mcVersion: '26.2' }).then((x) => (typeof x === 'string' ? { id: x } : x));
+  const game = (await instances.get(id)).gameDir;
+  fs.mkdirSync(path.join(tmp, 'private'), { recursive: true });
+  const out = path.relative(game, path.join(tmp, 'private'));
+  const set = (rel, on = 'true') => instances.setSettings(id, { GlobalDataPacksPath: rel, GlobalDataPacksEnabled: on });
+  for (const [rel, on, want] of [[out, 'true', 'datapacks'], [path.join(tmp, 'private'), 'true', 'datapacks'], ['a/../../x', 'true', 'datapacks'], ['', 'true', 'datapacks'], ['global_packs/datapacks', 'true', path.join('global_packs', 'datapacks')], ['global_packs/datapacks', '1', path.join('global_packs', 'datapacks')], ['global_packs/datapacks', 'false', 'datapacks']]) {
+    await set(rel, on);
+    assert.equal(await content.folderFor(id, 'datapacks'), path.join(game, want), `${rel} ${on}`);
+    assert.equal(await content.ownFolder(id, 'datapacks'), path.join(game, want));
+  }
+  // from someone else's profile, one out of it doesn't come in
+  const { settleImported } = require('../src/main/prism/launchsettings');
+  const c = new IniFile('[General]\nConfigVersion=1.3\nGlobalDataPacksEnabled=true\nGlobalDataPacksPath=../../x\n');
+  settleImported(c);
+  assert.deepEqual([c.get('GlobalDataPacksPath'), c.get('GlobalDataPacksEnabled')], [undefined, 'false']);
+  const ok = new IniFile('[General]\nConfigVersion=1.3\nGlobalDataPacksEnabled=true\nGlobalDataPacksPath=global_packs/datapacks\n');
+  settleImported(ok);
+  assert.equal(ok.get('GlobalDataPacksPath'), 'global_packs/datapacks');
+});
+
+// Deleting a profile and making another with its name (a modpack again)
+test("a new profile has nothing of what an earlier one of its name was given in the sandbox", async () => {
+  const sb = require('../src/main/sandbox');
+  const give = (id) => cfg.update({ sandbox: { off: [...(cfg.get().sandbox.off || []), id], allow: { [id]: { camera: true } }, ack: { [id]: { mic: ['a'] } }, netProfile: { [id]: 'all' }, netAllow: { [id]: ['a.example'] }, netSeen: { [id]: [{ host: 'a.example' }] } } });
+  await give('Again');
+  await give('Another');
+  const made = await instances.create({ name: 'Again', mcVersion: '26.2' });
+  assert.equal(typeof made === 'string' ? made : made.id, 'Again');
+  const s = cfg.get().sandbox;
+  assert.doesNotMatch(JSON.stringify(s), /Again/);
+  assert.deepEqual(sb.settingsOf(cfg.get()).off, ['Another']);
+  assert.equal(s.netProfile.Another, 'all');
+  await cfg.forgetProfile('Another');
+  assert.doesNotMatch(JSON.stringify(cfg.get().sandbox), /Another/);
+});
+
+test("the settings of a new Havi Hub are the sandbox's own defaults: no Downloads", async () => {
+  const { AppConfig: Config } = require('../src/main/appconfig');
+  const { settingsOf } = require('../src/main/sandbox');
+  const fresh = async (saved) => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'config-'));
+    if (saved) fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(saved));
+    const c = new Config(dir);
+    await c.load();
+    return c.get();
+  };
+  const one = await fresh();
+  const own = settingsOf({});
+  for (const [k, v] of Object.entries(one.sandbox)) if (k in own) assert.deepEqual(v, own[k], k);
+  assert.equal(settingsOf(one).downloads, false);
+  // one that never chose gets it too; a choice stays
+  assert.equal(settingsOf(await fresh({ sandbox: { off: ['x'] } })).downloads, false);
+  assert.equal(settingsOf(await fresh({ sandbox: { downloads: true } })).downloads, true);
 });

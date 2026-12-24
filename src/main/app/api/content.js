@@ -59,10 +59,11 @@ const handlers = {
     return shared.share(root, { kind, from: id, gameDir: await gameOf(id), fileName, name: item ? item.name : fileName }, await allGames());
   },
   // "Dejar solo en este perfil": out of the others (to the trash)
-  'content.unshareAll': async (id, packId) => {
+  // forever: the page asked again, after NO_TRASH (util/trash.js)
+  'content.unshareAll': async (id, packId, opts) => {
     const root = dataRoot();
     if (!root) throw new Error('no data dir');
-    return shared.unshare(root, String(packId), await allGames(), trash, id);
+    return shared.unshare(root, String(packId), await allGames(), trash, id, { forever: Boolean(opts && opts.forever === true) });
   },
   'content.sharedCount': async () => {
     const root = dataRoot();
@@ -82,7 +83,9 @@ const handlers = {
     return locked;
   },
   // Returns the mods that came with another and that, after this, nothing
-  // needs (orphans), so the page can offer to remove them too
+  // needs (orphans), so the page can offer to remove them too, and the files
+  // the trash didn't take (noTrash), which stay unless the page asks again and
+  // calls with opts.forever
   'content.remove': async (id, kind, files, opts) => {
     const content = need('content');
     const list = [].concat(files);
@@ -90,14 +93,22 @@ const handlers = {
     const before = await unusedNow();
     const gone = new Set(list.map((f) => String(f).toLowerCase()));
     const wasUnused = new Set(before.filter((i) => i.unused).map((i) => i.fileName));
-    for (const f of list) await content.remove(id, kind, f, opts, trash);
+    const noTrash = [];
+    for (const f of list) {
+      await content.remove(id, kind, f, opts, trash).catch((e) => {
+        if (e.code !== 'NO_TRASH') throw e;
+        noTrash.push(f);
+        gone.delete(String(f).toLowerCase());
+      });
+    }
+    const removedNow = list.filter((f) => !noTrash.includes(f));
     // a pack that was in every profile: here it stays removed
-    if (dataRoot() && shared.KINDS.includes(kind)) await shared.forget(dataRoot(), id, kind, list).catch(() => {});
-    if (kind !== 'mods') return { orphans: [] };
+    if (dataRoot() && shared.KINDS.includes(kind)) await shared.forget(dataRoot(), id, kind, removedNow).catch(() => {});
+    if (kind !== 'mods') return { orphans: [], noTrash };
     const removed = before.filter((i) => gone.has(i.fileName.toLowerCase()));
     if (removed.length) await autodeps.forgetAuto(path.dirname(path.dirname(removed[0].path)), removed.map(autodeps.keyOf)).catch(() => {});
     const orphans = (await unusedNow()).filter((i) => i.unused && !wasUnused.has(i.fileName)).map((i) => ({ fileName: i.fileName, name: i.name, autoFor: i.autoFor }));
-    return { orphans };
+    return { orphans, noTrash };
   },
   // Folders to sort what a profile has (prism/folders.js)
   'content.folders': async (id, kind) => folders.forKind(await folders.read(await gameOf(id)), kind).folders,
@@ -127,7 +138,11 @@ const handlers = {
   'content.enrich': async (items) => need('platforms').enrich(items),
   'content.projectOf': async (id, kind, fileName, opts) => need('platforms').projectOf(id, kind, fileName, opts || {}),
   'content.versions': async (id, kind, fileName, opts) => need('platforms').versionsFor(id, kind, fileName, opts || {}),
-  'content.switchVersion': async (id, kind, fileName, target, opts) => need('platforms').switchVersion(id, kind, fileName, target, opts || {}),
+  'content.switchVersion': async (id, kind, fileName, target, opts) => {
+    // (a world's data packs aren't in the history)
+    if (!(opts && opts.world)) await need('history').snapshot(String(id || ''), { reason: 'update' }).catch((e) => console.error('history', e.message));
+    return need('platforms').switchVersion(id, kind, fileName, target, opts || {});
+  },
   'content.previousVersions': async (id) => need('platforms').previousVersions(id),
   'platforms.changelog': async (source, projectId, versionId) => need('platforms').changelog(source, projectId, versionId),
 };

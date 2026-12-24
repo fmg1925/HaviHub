@@ -6,7 +6,7 @@
 // (<game>/.havihub/autodeps.json), so that one nobody needs anymore can be
 // shown and offered to remove.
 const path = require('node:path');
-const fsp = require('node:fs/promises');
+const { readList, editList } = require('../util/gamejson');
 const TOML = require('smol-toml');
 
 // what every mod "needs" that isn't a mod of the folder
@@ -79,43 +79,32 @@ function ownDeps(entries) {
 // or, without one, by file
 const autoFile = (game) => path.join(game, '.havihub', 'autodeps.json');
 
-async function readAuto(game) {
-  try {
-    const j = JSON.parse(await fsp.readFile(autoFile(game), 'utf8'));
-    return j && typeof j.mods === 'object' && j.mods ? j : { mods: {} };
-  } catch {
-    return { mods: {} };
-  }
-}
-
-async function writeAuto(game, data) {
-  await fsp.mkdir(path.dirname(autoFile(game)), { recursive: true });
-  const tmp = `${autoFile(game)}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(data, null, 2));
-  await fsp.rename(tmp, autoFile(game));
-}
+const cleanAuto = (j) => (j && typeof j.mods === 'object' && j.mods ? j : { mods: {} });
+const readAuto = async (game) => cleanAuto((await readList(game, autoFile(game))).value);
+const editAuto = (game, change) => editList(game, autoFile(game), cleanAuto, change);
 
 // key: "provider:projectId" (or a file name); forName: the mod it came for
 async function markAuto(game, key, { name, forName } = {}) {
-  const data = await readAuto(game);
-  const prev = data.mods[key];
-  const forList = new Set(prev ? prev.for : []);
-  if (forName) forList.add(String(forName).slice(0, 120));
-  data.mods[key] = { name: String(name || (prev && prev.name) || '').slice(0, 120), for: [...forList].slice(0, 50), at: prev ? prev.at : Date.now() };
-  await writeAuto(game, data);
+  await editAuto(game, (data) => {
+    const prev = data.mods[key];
+    const forList = new Set(prev && Array.isArray(prev.for) ? prev.for : []);
+    if (forName) forList.add(String(forName).slice(0, 120));
+    data.mods[key] = { name: String(name || (prev && prev.name) || '').slice(0, 120), for: [...forList].slice(0, 50), at: prev ? prev.at : Date.now() };
+  });
 }
 
 // the person installed it themselves: no longer "came with another"
 async function forgetAuto(game, keys) {
-  const data = await readAuto(game);
-  let changed = false;
-  for (const k of keys) {
-    if (k && data.mods[k]) {
-      delete data.mods[k];
-      changed = true;
+  await editAuto(game, (data) => {
+    let changed = false;
+    for (const k of keys) {
+      if (k && data.mods[k]) {
+        delete data.mods[k];
+        changed = true;
+      }
     }
-  }
-  if (changed) await writeAuto(game, data);
+    return changed;
+  });
 }
 
 const keyOf = (item) => (item.meta && item.meta.provider && item.meta.projectId ? `${item.meta.provider}:${item.meta.projectId}` : `file:${String(item.baseName || item.fileName || '').toLowerCase()}`);
@@ -156,7 +145,7 @@ function relations(items, auto) {
   return items.map((it) => {
     const a = mods[keyOf(it)];
     const requiredBy = [...needs.get(it)].sort((x, y) => x.localeCompare(y));
-    return { fileName: it.fileName, requiredBy, auto: a ? a.for : null, unused: Boolean(a) && requiredBy.length === 0 };
+    return { fileName: it.fileName, requiredBy, auto: a && Array.isArray(a.for) ? a.for : null, unused: Boolean(a) && requiredBy.length === 0 };
   });
 }
 

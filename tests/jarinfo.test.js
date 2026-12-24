@@ -194,3 +194,44 @@ test("Chrome's password file is a file name, not words in a sentence", async () 
     assert.ok((await inspect(f)).signs.includes('stealer'), s);
   }
 });
+
+test('a jar that hides from being read is told, with what was seen of it', async () => {
+  const bad = classFile('a/B', { strings: ['https://discord.com/api/webhooks/1/x'] });
+  // a damaged class: the others are still read
+  const cut = path.join(tmp, 'cut.jar');
+  await jar(cut, { 'a/A.class': bad.subarray(0, 40), 'a/B.class': bad });
+  const c = await inspect(cut);
+  assert.ok(c.signs.includes('webhook') && !c.signs.includes('unreadable'), String(c.signs));
+  // an entry named outside the jar's own folder (yazl refuses to make one: its
+  // name, as long, is put in afterwards)
+  const out = path.join(tmp, 'outside.jar');
+  await jar(out, { 'a/B.class': bad, 'zz/x': 'x' });
+  fs.writeFileSync(out, Buffer.from(fs.readFileSync(out).toString('latin1').replaceAll('zz/x', '../x'), 'latin1'));
+  const o = await inspect(out);
+  assert.equal(o.risk, 'high');
+  assert.ok(o.signs.includes('unreadable') && o.signs.includes('webhook'), String(o.signs));
+  // and inside another one
+  const nest = path.join(tmp, 'nest.jar');
+  await jar(nest, { 'META-INF/jars/in.jar': fs.readFileSync(out) });
+  assert.ok((await inspect(nest)).signs.includes('unreadable'));
+  // not a jar at all
+  const no = path.join(tmp, 'no.jar');
+  fs.writeFileSync(no, 'hello');
+  assert.deepEqual((await inspect(no)).signs, ['unreadable']);
+  // one that can't be opened now isn't remembered as such
+  const cache = new JarInfoCache(path.join(tmp, 'c2'));
+  assert.equal((await cache.get(path.join(tmp, 'later.jar'), 'k1')).risk, 'high');
+  await jar(path.join(tmp, 'later.jar'), { 'a.txt': 'x' });
+  assert.equal((await cache.get(path.join(tmp, 'later.jar'), 'k1')).risk, 'none');
+});
+
+test("a mod's own description takes no time to read, whatever is in it", async () => {
+  const f = path.join(tmp, 'blank.jar');
+  await jar(f, { 'fabric.mod.json': `{${'\n'.repeat(128000)}x` });
+  const t = Date.now();
+  assert.equal((await inspect(f)).risk, 'none');
+  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
+  // comments and commas at the end still are fine
+  await jar(f, { 'fabric.mod.json': '{\n  // a comment\n  "id": "x",\n}' });
+  assert.equal((await inspect(f)).mods[0].id, 'x');
+});

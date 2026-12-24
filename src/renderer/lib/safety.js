@@ -13,6 +13,7 @@ export const SIGN_TEXT = {
   attach: () => t('Puede cambiar el código de Java mientras se ejecuta'),
   obfuscated: () => t('Su código está hecho para que no se entienda'),
   blob: () => t('Lleva muchos datos codificados'),
+  unreadable: () => t('No se pudo leer entero'),
 };
 
 export const RISK_LABEL = {

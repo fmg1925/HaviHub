@@ -5,6 +5,8 @@
 const crypto = require('node:crypto');
 const http = require('../util/http');
 const { setKeyProvider, setMirrorProvider } = require('../platforms/curseforge');
+const { setModrinthFallback } = require('../platforms/blocked');
+const { asBool } = require('../util/ini');
 const { CF_BUILD_KEY } = require('../buildinfo');
 const { UserError } = require('../../shared/usertext');
 const state = require('./state');
@@ -37,6 +39,11 @@ function install() {
   setKeyProvider(curseforgeKey);
   // with no key, CurseForge's data through the mirror, unless turned off in Ajustes → Addons
   setMirrorProvider(() => Boolean(state.config) && state.config.get().curseforgeMirror !== false);
+  // Ajustes → Descargas (kept with the engine's settings): on unless turned off
+  setModrinthFallback(async () => {
+    const cfg = state.ctx ? await state.ctx.loadCfg().catch(() => null) : null;
+    return !cfg || asBool(cfg.get('FallbackMRBlockedMods'), true);
+  });
   http.setHostRules({
     headers: (url) => {
       const key = isForgeCdn(url) ? curseforgeKey() : '';

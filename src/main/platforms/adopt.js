@@ -115,7 +115,9 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
   }
 
   const write = appConfig && appConfig.get().writePrismMetadata !== false;
-  const indexDir = write ? (await content.metadataFor(instanceId, kind, { world })).indexDir : null;
+  // (nothing is written where the profile's folder leads somewhere else: the files are still known)
+  const own = write && (await content.ownFolder(instanceId, kind, { world }).then(() => true, () => false));
+  const indexDir = own ? (await content.metadataFor(instanceId, kind, { world })).indexDir : null;
   for (const it of todo) {
     const f = found.get(it);
     if (!f) {
@@ -126,7 +128,7 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
     const v = f.version;
     const p = projects.get(`${f.source}:${v.projectId}`) || null;
     const id = { source: f.source, projectId: String(v.projectId), versionId: String(v.id), versionNumber: v.versionNumber || '' };
-    if (write) {
+    if (own) {
       try {
         await writeMetadata(indexDir, {
           slug: (p && p.slug) || it.baseName.replace(/\.[^.]+$/, ''),

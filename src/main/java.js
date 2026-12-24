@@ -43,7 +43,6 @@ async function findJavas(prismJavaDir) {
     roots.push('/usr/lib/jvm', '/usr/lib64/jvm', '/opt/java', '/opt/jdk');
   }
   if (prismJavaDir) roots.unshift(prismJavaDir);
-  if (process.env.JAVA_HOME) roots.push(path.dirname(process.env.JAVA_HOME));
 
   const found = new Map();
   // search depth up to 4 under each root for bin/java(w)
@@ -60,11 +59,18 @@ async function findJavas(prismJavaDir) {
     }
     const macHome = path.join(dir, 'Contents', 'Home');
     if (await exists(path.join(macHome, 'bin', 'java'))) return scan(macHome, 0);
+    if (depth < 1) return;
     for (const ent of await listDir(dir)) {
       if (ent.isDirectory() && !ent.name.startsWith('.')) await scan(path.join(dir, ent.name), depth - 1);
     }
   }
   for (const r of roots) await scan(r, 4);
+  // JAVA_HOME itself and the ones beside it, no deeper: it may be directly in
+  // the person's folder, or in C:\
+  if (process.env.JAVA_HOME) {
+    await scan(process.env.JAVA_HOME, 1);
+    for (const ent of await listDir(path.dirname(process.env.JAVA_HOME))) if (ent.isDirectory() && !ent.name.startsWith('.')) await scan(path.join(path.dirname(process.env.JAVA_HOME), ent.name), 0);
+  }
   return [...found.values()].sort((a, b) => b.major - a.major);
 }
 

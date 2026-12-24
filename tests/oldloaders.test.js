@@ -160,6 +160,29 @@ test('a Cleanroom profile: its components and empty jars, nothing else; out agai
   );
 });
 
+test('a loader that can not be fetched leaves the profile as it was', async () => {
+  const id = await instances.create({ name: 'Sin red', mcVersion: '1.12.2', loader: 'cleanroom', loaderVersion: '0.7.21-alpha' });
+  const root = await instances.locate(id);
+  const all = async () => {
+    const out = {};
+    for (const n of ['mmc-pack.json', ...(await fsp.readdir(path.join(root, 'patches'))).map((f) => `patches/${f}`), ...(await fsp.readdir(path.join(root, 'libraries'))).map((f) => `libraries/${f}`)]) out[n] = await fsp.readFile(path.join(root, n), 'utf8');
+    return out;
+  };
+  const was = await all();
+  http.setFetch(async () => new Response('gone', { status: 404 }));
+  try {
+    await assert.rejects(instances.setVersion(id, { loader: 'legacy-fabric', loaderVersion: '0.99.0' }));
+    await assert.rejects(instances.setVersion(id, { loader: 'cleanroom', loaderVersion: '0.7.20-alpha' }));
+  } finally {
+    http.setFetch(fakeFetch);
+  }
+  assert.deepEqual(await all(), was);
+  assert.deepEqual((await fsp.readdir(root)).filter((n) => n.startsWith('.havihub-loader')), []);
+  // and one Cleanroom over another: the new one's files are there
+  await instances.setVersion(id, { loader: 'cleanroom', loaderVersion: '0.7.21-alpha' });
+  assert.deepEqual(await all(), was);
+});
+
 test('searches ask for the mods each loader runs', () => {
   assert.deepEqual(loadersRun('legacy-fabric'), ['legacy-fabric', 'fabric']);
   assert.deepEqual(loadersRun('cleanroom'), ['forge']);

@@ -101,7 +101,11 @@ test.before(async () => {
   content = new Content(instances, path.join(tmp, 'cache'));
   platforms = new Platforms({ instances, content, tasks: new TaskManager(() => {}), appConfig: cfg, emit: () => {} });
 });
-test.after(() => fsp.rm(tmp, { recursive: true, force: true }));
+// (a cache about to be saved would be written into the folder being deleted)
+test.after(() => {
+  clearTimeout(content.saveTimer);
+  return fsp.rm(tmp, { recursive: true, force: true });
+});
 
 test('deps: installing a mod writes down the dependency that came with it, and the list says so', async () => {
   const id = await instances.create({ name: 'Deps', mcVersion: '26.2', loader: 'fabric', loaderVersion: '0.20.1' });

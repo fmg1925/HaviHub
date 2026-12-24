@@ -8,14 +8,15 @@ function norm(s) {
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/\((fabric|forge|neoforge|quilt)[^)]*\)|\[(fabric|forge|neoforge|quilt)[^\]]*\]/g, '')
-    .replace(/[^a-z0-9]+/g, '');
+    // letters and digits of any alphabet (a title in Chinese or Russian is one too)
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, '');
 }
 
 function words(s) {
   return new Set(
     String(s || '')
       .toLowerCase()
-      .split(/[^a-z0-9áéíóúñ]+/)
+      .split(/[^\p{L}\p{N}]+/u)
       .filter((w) => w.length > 3),
   );
 }
@@ -28,7 +29,7 @@ function jaccard(a, b) {
 }
 
 function isSameProject(a, b) {
-  if (norm(a.title) !== norm(b.title)) return false;
+  if (!norm(a.title) || norm(a.title) !== norm(b.title)) return false;
   if (a.slug && b.slug && norm(a.slug) === norm(b.slug)) return true;
   if (a.author && b.author && norm(a.author) === norm(b.author)) return true;
   return jaccard(words(a.description), words(b.description)) >= 0.25;

@@ -12,11 +12,9 @@
 const fsp = require('node:fs/promises');
 const { execFile } = require('node:child_process');
 const path = require('node:path');
-const { IniFile } = require('../util/ini');
+const { IniFile, qtBool: on } = require('../util/ini');
 const { majorAt } = require('../java');
 const { exists } = require('../util/fsx');
-
-const on = (v) => v === true || v === 'true';
 
 // a name from the profile's own files, used as a part of a path: kept plain
 const plain = (s) => typeof s === 'string' && /^[\w.+-]+$/.test(s) && !s.includes('..');
@@ -68,10 +66,28 @@ function effectiveJvmArgs(icfg, gcfg) {
   return { args, own };
 }
 
-// Left out when trying a Java with the arguments: what loads code or runs a
-// command (an agent, a file of more options), and the memory (8 GB touched
-// for nothing). An option Java doesn't know is enough to make it stop.
-const NOT_TRIED = /^(-javaagent|-agentpath|-agentlib|-Xbootclasspath|-XX:OnError|-XX:OnOutOfMemoryError|-XX:Flags=|-XX:VMOptionsFile=|@)|^-X(ms|mx|ss|mn)|^-XX:[+-]AlwaysPreTouch$/i;
+// The arguments a Java is tried with: only options that can't make it load
+// code, run a command or write a file, and not the memory (8 GB touched for
+// nothing). So no class to start nor place to load one from
+// (-cp, -jar, a module path, a bare name), no agent, no file of more options
+// and no property (-D: Java takes any of them). An option Java doesn't know
+// is enough to make it stop.
+const NOT_TRIED =
+  /^-{1,2}(D|cp$|classpath|class-path|p$|m$|jar$|module(-path)?(=|$)|upgrade-module-path|patch-module|source|splash|javaagent|agentpath|agentlib|version:|jre)|^-X(ms|mx|ss|mn|log|run|bootclasspath|share:dump)|^-XX:[+-]AlwaysPreTouch$/i;
+// (-XX:Name=value that names a file, a library or a command)
+const NOT_TRIED_XX = /^-XX:(\w*(File|Path|Lib|Log|Archive|AOT|JVMCI|Dump|Command|Flags|Options|Record|OnError|OnOutOfMemory|Agent)\w*=|.*=.*[\\/])/i;
+// options whose value is the next argument
+const TAKES_VALUE = /^--(add-modules|limit-modules|add-opens|add-exports|add-reads|enable-native-access|illegal-native-access)$/;
+function triedArgs(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!/^-./.test(a) || NOT_TRIED.test(a) || NOT_TRIED_XX.test(a)) continue;
+    if (!TAKES_VALUE.test(a)) out.push(a);
+    else if (i + 1 < args.length && !/^[-@]/.test(args[i + 1])) out.push(a, args[++i]);
+  }
+  return out;
+}
 
 function runJava(java, argv) {
   return new Promise((resolve) => {
@@ -110,7 +126,7 @@ async function javaProblem(root, dataDir, { run = runJava } = {}) {
     if (accepted.length && have && !accepted.includes(have)) return { kind: 'incompatible', java, have, accepted };
   }
   const { args, own } = effectiveJvmArgs(icfg, gcfg);
-  const tried = args.filter((a) => !NOT_TRIED.test(a));
+  const tried = triedArgs(args);
   if (!tried.length) return null;
   const option = refusedOption(await run(java, [...tried, '-version']).catch(() => ''));
   return option ? { kind: 'vmOption', java, have: have || 0, option, own } : null;
@@ -160,12 +176,13 @@ async function dropRefusedOptions(root, dataDir, { run = runJava, max = 5 } = {}
     const left = withoutOption(args, why.option);
     if (left.length === args.length) break; // (not one Havi Hub can find in them)
     if (!why.own) own = false;
-    icfg.set('OverrideJavaArgs', true);
-    icfg.set('JvmArgs', joinArgs(left));
-    await icfg.save(file);
+    await IniFile.edit(file, (cfg) => {
+      cfg.set('OverrideJavaArgs', true);
+      cfg.set('JvmArgs', joinArgs(left));
+    });
     removed.push(why.option);
   }
   return { removed, own };
 }
 
-module.exports = { acceptedJavaMajors, skipsJavaCheck, effectiveJavaPath, effectiveJvmArgs, javaProblem, withoutOption, dropRefusedOptions };
+module.exports = { acceptedJavaMajors, skipsJavaCheck, effectiveJavaPath, effectiveJvmArgs, triedArgs, javaProblem, withoutOption, dropRefusedOptions };

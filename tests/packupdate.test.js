@@ -292,3 +292,149 @@ test('a newer version is offered only when there is one, of the same kind', asyn
     modrinth.versions = before;
   }
 });
+
+// what a profile has, without Havi Hub's own folders for the update
+function snapshot(dir, out = {}, rel = '') {
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const at = rel ? `${rel}/${e.name}` : e.name;
+    if (at.startsWith('.havihub-pack') || at.endsWith('.tmp')) continue;
+    if (e.isDirectory()) snapshot(dir, out, at);
+    else out[at] = fs.readFileSync(path.join(dir, at), 'utf8');
+  }
+  return out;
+}
+
+test('an update stopped at any point is undone whole, even when the undoing is stopped too', async () => {
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async () => ({});
+  // from the nth thing done on the disk on, nothing works: Havi Hub is gone
+  const OPS = ['rename', 'rm', 'writeFile', 'copyFile', 'mkdir', 'open'];
+  const real = Object.fromEntries(OPS.map((k) => [k, fsp[k]]));
+  const createWriteStream = fs.createWriteStream;
+  let done = 0;
+  let limit = Infinity;
+  const gone = () => ++done > limit;
+  for (const k of OPS) fsp[k] = (...a) => (gone() ? Promise.reject(Object.assign(new Error('gone'), { code: 'GONE' })) : real[k].apply(fsp, a));
+  fs.createWriteStream = (...a) => createWriteStream.apply(fs, gone() ? [path.join(os.tmpdir(), 'havihub-none', 'x')] : a);
+  const errors = console.error;
+  console.error = () => {};
+  // false: the update went through before that point
+  const run = async (stopAt, undoStopAt) => {
+    limit = Infinity;
+    const { work, root, game, mp } = await setup();
+    write(path.join(root, 'instance.cfg'), '[General]\nConfigVersion=1.3\nname=P\n');
+    write(path.join(root, 'mmc-pack.json'), '{}');
+    // a file of the pack that keeps its name and changes, and one the pack's folders bring over the person's
+    write(path.join(game, 'mods/d-1.jar'), 'mine too');
+    mp.instances.setSettings = async () => fsp.writeFile(path.join(root, 'instance.cfg'), '[General]\nConfigVersion=1.3\nname=New\n');
+    const was = snapshot(root);
+    done = 0;
+    limit = stopAt;
+    const failed = await packupdate.update(mp, 'p', 'v2').then(
+      () => false,
+      () => true,
+    );
+    if (failed) {
+      if (undoStopAt) {
+        done = 0;
+        limit = undoStopAt;
+        await packupdate.recover(root).catch(() => {});
+      }
+      limit = Infinity;
+      await packupdate.recover(root);
+      assert.deepEqual(snapshot(root), was, `stopped at ${stopAt}${undoStopAt ? `, and at ${undoStopAt} while undoing` : ''}`);
+    }
+    limit = Infinity;
+    await fsp.rm(work, { recursive: true, force: true });
+    return failed;
+  };
+  try {
+    let points = 0;
+    while (await run(points)) points++;
+    assert.ok(points > 20, `${points} points`);
+    for (let at = 12; at < points; at += 5) for (const undoAt of [1, 3, 6, 10]) await run(at, undoAt);
+  } finally {
+    limit = Infinity;
+    Object.assign(fsp, real);
+    fs.createWriteStream = createWriteStream;
+    console.error = errors;
+    modrinth.versionsByHash = before;
+  }
+});
+
+test('a mod turned off stays off with Modrinth out of reach too', async () => {
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async () => {
+    throw new Error('offline');
+  };
+  const { work, game, root, mp } = await setup();
+  // nothing pinned: only the mod that is off
+  await fsp.rm(path.join(game, 'mods/.index'), { recursive: true });
+  try {
+    await packupdate.update(mp, 'p', 'v2');
+    assert.equal(read(path.join(game, 'mods/b-2.jar.disabled')), 'b2');
+    assert.equal(read(path.join(game, 'mods/b-2.jar')), null);
+    assert.equal(read(path.join(game, 'mods/a-2.jar')), 'a2');
+    assert.ok(fs.existsSync(path.join(root, packupdate.BACKUP, 'mods/b-1.jar.disabled')));
+  } finally {
+    modrinth.versionsByHash = before;
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});
+
+test('a mod that was pinned is still the pack’s: once free, the next update replaces it', async () => {
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async (hashes) => Object.fromEntries(hashes.filter((h) => PROJECT[h]).map((h) => [h, { projectId: PROJECT[h] }]));
+  const { work, game, root, mp } = await setup();
+  try {
+    await packupdate.update(mp, 'p', 'v2');
+    const rec = JSON.parse(read(path.join(root, packupdate.RECORD)));
+    assert.ok(rec.files.some((f) => f.rel === 'mods/c-1.jar'));
+    await fsp.rm(path.join(game, 'mods/.index'), { recursive: true });
+    const get = mp.instances.get;
+    mp.instances.get = async () => {
+      const i = await get();
+      return { ...i, managed: { ...i.managed, versionId: 'v2' } };
+    };
+    await packupdate.update(mp, 'p', 'v2');
+    assert.equal(read(path.join(game, 'mods/c-1.jar')), null);
+    assert.equal(read(path.join(game, 'mods/c-2.jar')), 'c2');
+  } finally {
+    modrinth.versionsByHash = before;
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});
+
+test('a game folder on another disk: files are copied whole, and nothing is lost when that disk is full', async () => {
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async () => ({});
+  const { rename, copyFile } = fsp;
+  const { work, root, game, mp } = await setup();
+  const disk = (p) => (path.resolve(String(p)).startsWith(game + path.sep) ? 'game' : 'profile');
+  fsp.rename = async (a, b) => {
+    if (disk(a) !== disk(b)) throw Object.assign(new Error('other disk'), { code: 'EXDEV' });
+    return rename(a, b);
+  };
+  try {
+    const was = snapshot(root);
+    let copies = 0;
+    fsp.copyFile = async (a, b, m) => {
+      if (disk(b) === 'profile' && ++copies === 2) {
+        fs.writeFileSync(b, 'h');
+        throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+      }
+      return copyFile(a, b, m);
+    };
+    await assert.rejects(packupdate.update(mp, 'p', 'v2'), (e) => e.code === 'ENOSPC');
+    assert.deepEqual(snapshot(root), was);
+    fsp.copyFile = copyFile;
+    await packupdate.update(mp, 'p', 'v2');
+    assert.equal(read(path.join(game, 'mods/a-2.jar')), 'a2');
+    assert.equal(read(path.join(game, 'mods/a-1.jar')), null);
+    assert.equal(read(path.join(root, packupdate.BACKUP, 'mods/a-1.jar')), 'a1');
+  } finally {
+    Object.assign(fsp, { rename, copyFile });
+    modrinth.versionsByHash = before;
+    await fsp.rm(work, { recursive: true, force: true });
+  }
+});

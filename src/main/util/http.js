@@ -7,6 +7,7 @@ const { fileURLToPath } = require('node:url');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const { renameOver } = require('./gamefs');
 const { currentSignal, currentTask, throwIfCancelled, cancelledError, pausedError } = require('./cancel');
 const { UserError } = require('../../shared/usertext');
 
@@ -108,6 +109,49 @@ class HttpError extends Error {
   }
 }
 
+// a wait that ends when the work is cancelled
+function pause(ms, stop) {
+  return new Promise((resolve, reject) => {
+    if (stop && stop.aborted) return reject(cancelledError());
+    const onStop = () => {
+      clearTimeout(timer);
+      reject(cancelledError());
+    };
+    const timer = setTimeout(() => {
+      if (stop) stop.removeEventListener('abort', onStop);
+      resolve();
+    }, ms);
+    if (stop) stop.addEventListener('abort', onStop, { once: true });
+  });
+}
+
+// A server that said "too many requests": until when nobody asks it anything
+// (a retry each on its own would only make it say so for longer)
+const MAX_WAIT = 60000;
+const restUntil = new Map(); // host → time
+const hostOf = (url) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+};
+// how long it asks to wait, in ms: retry-after (seconds or a date), or
+// x-ratelimit-reset (seconds left; some send the time itself, and Modrinth
+// sends it with every answer: only a 429 is about it); 0: it doesn't say
+function askedWait(res) {
+  const after = res.headers.get('retry-after');
+  const reset = res.status === 429 ? Number(res.headers.get('x-ratelimit-reset')) : 0;
+  let ms = Number(after) * 1000 || (after ? Date.parse(after) - Date.now() : 0);
+  if (!(ms > 0) && reset > 0) ms = reset > 1e9 ? reset * 1000 - Date.now() : reset * 1000;
+  return ms > 0 ? Math.min(ms, MAX_WAIT) : 0;
+}
+async function hostRest(url, stop) {
+  const host = hostOf(url);
+  for (let left = (restUntil.get(host) || 0) - Date.now(); left > 0; left = (restUntil.get(host) || 0) - Date.now()) await pause(left, stop);
+  restUntil.delete(host);
+}
+
 async function request(url, { method = 'GET', headers = {}, body, json, timeout = 30000, retries = 2, signal, redirect } = {}) {
   // requests made by a task stop when the task is cancelled
   const stop = signal || currentSignal();
@@ -120,6 +164,7 @@ async function request(url, { method = 'GET', headers = {}, body, json, timeout 
   }
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    await hostRest(url, stop);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
     const onStop = () => ctrl.abort();
@@ -144,10 +189,11 @@ async function request(url, { method = 'GET', headers = {}, body, json, timeout 
       clearTimeout(timer);
       if (stop) stop.removeEventListener('abort', onStop);
       if (res.status === 429 || res.status >= 500) {
-        lastErr = new HttpError(res.status, url, await res.text().catch(() => ''));
+        lastErr = new HttpError(res.status, url, await textOf(res, stop));
+        const wait = askedWait(res) || 800 * (attempt + 1);
+        if (res.status === 429) restUntil.set(hostOf(url), Math.max(restUntil.get(hostOf(url)) || 0, Date.now() + wait));
         if (attempt < retries) {
-          const wait = Number(res.headers.get('retry-after')) * 1000 || 800 * (attempt + 1);
-          await new Promise((r) => setTimeout(r, Math.min(wait, 5000)));
+          if (res.status !== 429) await pause(Math.min(wait, 5000), stop);
           continue;
         }
         throw lastErr;
@@ -158,9 +204,9 @@ async function request(url, { method = 'GET', headers = {}, body, json, timeout 
       if (stop) stop.removeEventListener('abort', onStop);
       if (stop && stop.aborted) throw cancelledError();
       lastErr = e;
-      if (e instanceof HttpError) throw e;
+      if (e instanceof HttpError || (e && e.code === 'CANCELLED')) throw e;
       if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        await pause(600 * (attempt + 1), stop);
         continue;
       }
     }
@@ -170,32 +216,66 @@ async function request(url, { method = 'GET', headers = {}, body, json, timeout 
   throw err;
 }
 
+// An answer's body, whole: `max` bytes at most, given up when nothing arrives
+// for `idle` ms, and at once when the task is cancelled (request's own timer
+// ends with the headers)
+const MAX_JSON = 64 * 1024 * 1024;
+const MAX_BODY = 256 * 1024 * 1024;
+async function readBody(res, { max = MAX_BODY, idle = 30000, signal, url = '' } = {}) {
+  if (!res.body || typeof res.body.getReader !== 'function') return Buffer.from(await res.arrayBuffer());
+  const stop = signal || currentSignal();
+  const reader = res.body.getReader();
+  let fail;
+  const broken = new Promise((_, reject) => (fail = reject));
+  broken.catch(() => {});
+  const onStop = () => fail(cancelledError());
+  let timer;
+  try {
+    if (stop && stop.aborted) throw cancelledError();
+    if (stop) stop.addEventListener('abort', onStop, { once: true });
+    const parts = [];
+    let got = 0;
+    for (;;) {
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: 'timeout' }), { code: 'NETWORK' })), idle);
+      const { done, value } = await Promise.race([reader.read(), broken]);
+      if (done) return Buffer.concat(parts);
+      got += value.length;
+      if (got > max) throw new UserError('El archivo es demasiado grande');
+      parts.push(Buffer.from(value));
+    }
+  } catch (e) {
+    reader.cancel().catch(() => {}); // drops the connection
+    if (e instanceof UserError) throw e;
+    // cut half way: said like any other failed request
+    throw Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: (e && e.message) || '' }), { code: 'NETWORK' });
+  } finally {
+    clearTimeout(timer);
+    if (stop) stop.removeEventListener('abort', onStop);
+  }
+}
+const textOf = async (res, signal) => (await readBody(res, { max: 1024 * 1024, idle: 5000, signal }).catch(() => Buffer.alloc(0))).toString('utf8');
+const bodyOpts = (url, { timeout = 30000, signal } = {}, max) => ({ url, signal, max, idle: Math.min(timeout, 30000) });
+const parse = (buf) => JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''));
+
 async function getJson(url, opts = {}) {
   const res = await request(url, opts);
-  if (!res.ok) throw new HttpError(res.status, url, await res.text().catch(() => ''));
-  return res.json();
+  if (!res.ok) throw new HttpError(res.status, url, await textOf(res, opts.signal));
+  return parse(await readBody(res, bodyOpts(url, opts, MAX_JSON)));
 }
 
 async function postJson(url, json, opts = {}) {
   const res = await request(url, { ...opts, method: opts.method || 'POST', json });
-  if (!res.ok) throw new HttpError(res.status, url, await res.text().catch(() => ''));
-  const txt = await res.text();
-  return txt ? JSON.parse(txt) : null;
+  if (!res.ok) throw new HttpError(res.status, url, await textOf(res, opts.signal));
+  const buf = await readBody(res, bodyOpts(url, opts, MAX_JSON));
+  return buf.length ? parse(buf) : null;
 }
 
 // max: the most bytes it may have (a picture's address can lead to anything)
 async function getBuffer(url, { max = 0, ...opts } = {}) {
   const res = await request(url, opts);
   if (!res.ok) throw new HttpError(res.status, url);
-  if (!max || !res.body) return Buffer.from(await res.arrayBuffer());
-  const parts = [];
-  let got = 0;
-  for await (const chunk of res.body) {
-    got += chunk.length;
-    if (got > max) throw new UserError('El archivo es demasiado grande'); // (leaving the loop drops the connection)
-    parts.push(Buffer.from(chunk));
-  }
-  return Buffer.concat(parts);
+  return readBody(res, bodyOpts(url, opts, max || MAX_BODY));
 }
 const MAX_PICTURE = 32 * 1024 * 1024;
 
@@ -239,71 +319,146 @@ function getLimits() {
   return { downloads: limits.downloads, writes: limits.writes, stallSeconds: limits.stallMs / 1000 };
 }
 
-// Download to a file with progress and optional hash verification. Waits for
-// a free download slot; a download that receives nothing for a while
-// (limits.stallMs) is started again, twice at most. Inside a task it can be
-// paused: it stops where it is, keeps what it received and asks the server for
-// the rest when the task goes on (from the start if the server can't do that).
-async function download(url, dest, opts = {}) {
-  const signal = opts.signal || currentSignal();
-  const task = opts.signal ? null : currentTask();
-  if (task && task.markPausable) task.markPausable();
-  let resume = false;
-  for (let attempt = 0; ; ) {
-    try {
-      if (task && task.waitIfPaused) await task.waitIfPaused();
-      return await downloadSlot(() => downloadOnce(url, dest, { ...opts, signal, task, resume }));
-    } catch (e) {
-      if (e && e.code === 'PAUSED') {
-        resume = true;
-        continue;
-      }
-      if (e && e.code === 'CANCELLED') await fsp.rm(`${dest}.part`, { force: true }).catch(() => {});
-      if (!(e && e.code === 'STALLED') || attempt >= 2 || (signal && signal.aborted)) throw e;
-      attempt++;
-      resume = false;
-    }
+// The part file of each download going on: two downloads of the same file at
+// once never share one. A name an earlier run left is used again (emptied).
+const parts = new Set();
+function takePart(dest) {
+  const base = path.resolve(dest);
+  for (let n = 1; ; n++) {
+    const file = n === 1 ? `${base}.part` : `${base}.${n}.part`;
+    const key = file.toLowerCase();
+    if (parts.has(key)) continue;
+    parts.add(key);
+    return { file, key };
   }
 }
 
-async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal: own, task = null, resume = false } = {}) {
-  const signal = own || currentSignal();
+// A finished file takes the place of `dest` in one step: until then what was
+// there stays, whatever fails. Windows can refuse for a moment while another
+// program has the file open: a few tries.
+async function putInPlace(from, dest) {
+  try {
+    await fsp.rename(from, dest);
+  } catch (e) {
+    if (!['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+    // (nor over a read-only file, which is one that could be deleted)
+    if (process.platform === 'win32' && (await fsp.lstat(dest).then((st) => st.isFile(), () => false))) await fsp.chmod(dest, 0o666).catch(() => {});
+    await renameOver(from, dest);
+  }
+  // two hard links to one file (contentStore.js): rename does nothing and both names stay
+  await fsp.rm(from, { force: true }).catch(() => {});
+}
+
+// what the disk says no to: asking the server again would not help
+const DISK = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS', 'EIO', 'EMFILE', 'ENFILE', 'ENOENT', 'EEXIST', 'EISDIR', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'EFBIG', 'EBUSY']);
+
+// Download to a file with progress and optional hash verification: into a
+// part file beside it, checked, then put in place in one step. Waits for a
+// free download slot; one that receives nothing for a while (limits.stallMs)
+// or is cut half way is started again, twice at most. Inside a task it can be
+// paused: it stops where it is, keeps what it received and asks the server for
+// the rest when the task goes on (from the start if the server can't do that).
+// allowFile: url may be a file: address (only for one Havi Hub itself fetched)
+async function download(url, dest, opts = {}) {
+  if (!/^https:/i.test(url) && !(opts.allowFile && /^file:/i.test(url))) throw new UserError('Dirección de descarga no válida');
+  const signal = opts.signal || currentSignal();
+  const task = opts.signal ? null : currentTask();
+  if (task && task.markPausable) task.markPausable();
+  const part = takePart(dest);
+  // what the server said of the file being received, to go on with that one
+  const seen = { tag: '', total: 0 };
+  let resume = false;
+  try {
+    for (let attempt = 0; ;) {
+      try {
+        if (task && task.waitIfPaused) await task.waitIfPaused();
+        return await downloadSlot(() => downloadOnce(url, dest, { ...opts, signal, task, resume, tmp: part.file, seen }));
+      } catch (e) {
+        if (e && e.code === 'PAUSED') {
+          resume = true;
+          continue;
+        }
+        if (signal && signal.aborted) throw cancelledError();
+        const again = e && (e.code === 'STALLED' || e.code === 'CUT' || e.code === 'RESTART');
+        if (!again || attempt >= 2) throw e;
+        if (e.code === 'CUT') await pause(600 * (attempt + 1), signal);
+        attempt++;
+        resume = false;
+      }
+    }
+  } finally {
+    await fsp.rm(part.file, { force: true }).catch(() => {});
+    parts.delete(part.key);
+  }
+}
+
+const mismatch = (dest) => new UserError('El archivo descargado no coincide con su hash ({file})', { file: path.basename(dest) }, { code: 'HASH_MISMATCH' });
+
+async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal, task = null, resume = false, tmp, seen }) {
+  const check = () => {
+    if (signal && signal.aborted) throw cancelledError();
+  };
+  check();
   // paused while it waited for a free slot: give the slot back
   if (task && task.paused && task.paused()) throw pausedError();
   await fsp.mkdir(path.dirname(dest), { recursive: true });
-  // a file that is already on this computer (platforms/blocked.js): copied, with the same hash check
+  // a file that is already on this computer (platforms/blocked.js): copied, and the copy checked
   if (/^file:/i.test(url)) {
-    const src = fileURLToPath(url);
-    if (hash) {
-      const hasher = crypto.createHash(hashAlgo);
-      await pipeline(fs.createReadStream(src), hasher);
-      if (hasher.digest('hex').toLowerCase() !== String(hash).toLowerCase()) throw new UserError('El archivo no coincide con su hash ({file})', { file: path.basename(dest) }, { code: 'HASH_MISMATCH' });
-    }
+    await fsp.rm(tmp, { force: true });
     await writeSlot(async () => {
-      await fsp.rm(dest, { force: true });
-      await fsp.copyFile(src, dest);
+      await fsp.copyFile(fileURLToPath(url), tmp, fs.constants.COPYFILE_EXCL);
+      if (hash) {
+        const hasher = crypto.createHash(hashAlgo);
+        await pipeline(fs.createReadStream(tmp), hasher);
+        if (hasher.digest('hex').toLowerCase() !== String(hash).toLowerCase()) throw mismatch(dest);
+      }
+      check();
+      await putInPlace(tmp, dest);
     });
     const { size } = await fsp.stat(dest);
     if (onProgress) onProgress(size, size);
     return { size };
   }
-  const tmp = `${dest}.part`;
-  // after a pause: what was already received stays, the server is asked for the rest
+  // after a pause: what was already received stays, the server is asked for the
+  // rest of that same file (told by its ETag or date, or checked by its hash)
   let have = 0;
-  if (resume) have = await fsp.lstat(tmp).then((st) => (st.isFile() ? st.size : 0), () => 0);
+  if (resume && (hash || seen.tag))
+    have = await fsp.lstat(tmp).then(
+      (st) => (st.isFile() ? st.size : 0),
+      () => 0,
+    );
   if (!have) await fsp.rm(tmp, { force: true });
-  const res = await request(url, { headers: have ? { ...(headers || {}), Range: `bytes=${have}-` } : headers, timeout: 120000, signal });
-  if (!res.ok) throw hostRules.explain(res.status, url) || new HttpError(res.status, url);
-  const going = have > 0 && res.status === 206;
+  const range = have ? { Range: `bytes=${have}-`, ...(seen.tag ? { 'If-Range': seen.tag } : {}) } : null;
+  const res = await request(url, { headers: range ? { ...(headers || {}), ...range } : headers, timeout: 120000, signal });
+  // the rest it sends is not the one asked for (or it says there is none): from the start
+  const at = /^bytes (\d+)-\d+\/(\d+|\*)$/i.exec(res.headers.get('content-range') || '');
+  const tag = res.headers.get('etag') || '';
+  const other = /^"/.test(seen.tag) && tag && tag !== seen.tag; // another file by now
+  const fits = !other && res.status === 206 && have > 0 && at && Number(at[1]) === have && (at[2] === '*' || !seen.total || Number(at[2]) === seen.total);
+  // it had all arrived when it was paused
+  const whole = !other && res.status === 416 && have > 0 && (!seen.total || seen.total === have) && res.headers.get('content-range') === `bytes */${have}`;
+  if (have && !fits && !whole && (res.status === 206 || res.status === 416)) {
+    if (res.body) await res.body.cancel().catch(() => {});
+    throw Object.assign(new Error('range'), { code: 'RESTART' });
+  }
+  if (whole && res.body) await res.body.cancel().catch(() => {});
+  if (!whole && (!res.ok || (res.status === 206 && !have))) throw hostRules.explain(res.status, url) || new HttpError(res.status, url);
+  const going = Boolean(fits || whole);
   if (!going && have) {
     have = 0; // the server sends it all again
     await fsp.rm(tmp, { force: true });
   }
-  const total = (Number(res.headers.get('content-length')) || 0) + (going ? have : 0);
+  const packed = Boolean(res.headers.get('content-encoding')); // its length is not the file's
+  const length = packed ? 0 : Number(res.headers.get('content-length')) || 0;
+  const total = whole ? have : fits ? seen.total || Number(at[2]) || (length && length + have) : length; // 0: it doesn't say
+  if (!going) {
+    seen.tag = packed ? '' : (/^"/.test(tag) && tag) || res.headers.get('last-modified') || '';
+    seen.total = total;
+  }
   const hasher = hash ? crypto.createHash(hashAlgo) : null;
   if (hasher && going) for await (const c of fs.createReadStream(tmp, { end: have - 1 })) hasher.update(c);
-  let received = going ? have : 0;
-  const body = Readable.fromWeb(res.body);
+  let received = have;
+  const body = whole || !res.body ? Readable.from([]) : Readable.fromWeb(res.body);
   // paused: stop here, keeping the part on disk
   let paused = false;
   const offPause =
@@ -336,7 +491,11 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
     if (hasher) hasher.update(chunk);
     if (onProgress) onProgress(received, total);
   });
-  if (signal) signal.addEventListener('abort', () => body.destroy(cancelledError()), { once: true });
+  const onAbort = () => body.destroy(cancelledError());
+  if (signal) {
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort();
+  }
   try {
     // a new file: never written through something left at its name (a
     // link a game put in its mods folder; removed before the body flows)
@@ -345,29 +504,21 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
     const flags = going ? fs.constants.O_WRONLY | fs.constants.O_APPEND | NOFOLLOW : fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW;
     await pipeline(body, fs.createWriteStream(tmp, { flags }));
   } catch (e) {
-    if (signal && signal.aborted) {
-      await fsp.rm(tmp, { force: true }).catch(() => {});
-      throw cancelledError();
-    }
+    if (signal && signal.aborted) throw cancelledError();
     if (paused) throw pausedError();
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw e;
+    if ((e && e.code === 'STALLED') || DISK.has(e && e.code)) throw e;
+    throw Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: (e && e.message) || '' }), { code: 'CUT' });
   } finally {
     clearTimeout(stall);
     if (offPause) offPause();
+    if (signal) signal.removeEventListener('abort', onAbort);
   }
-  if (hasher) {
-    const got = hasher.digest('hex');
-    if (got.toLowerCase() !== String(hash).toLowerCase()) {
-      await fsp.rm(tmp, { force: true });
-      const err = new UserError('El archivo descargado no coincide con su hash ({file})', { file: path.basename(dest) });
-      err.code = 'HASH_MISMATCH';
-      throw err;
-    }
-  }
+  // fewer bytes than it said, and nothing else to tell it by
+  if (total && !hasher && received !== total) throw Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: `${received}/${total}` }), { code: 'CUT' });
+  if (hasher && hasher.digest('hex').toLowerCase() !== String(hash).toLowerCase()) throw mismatch(dest);
   await writeSlot(async () => {
-    await fsp.rm(dest, { force: true });
-    await fsp.rename(tmp, dest);
+    check();
+    await putInPlace(tmp, dest);
   });
   return { size: received };
 }
@@ -389,4 +540,4 @@ async function pool(items, limit, fn) {
   return results;
 }
 
-module.exports = { request, getJson, postJson, getBuffer, MAX_PICTURE, download, pool, HttpError, USER_AGENT, setFetch, setHostRules, setLimits, getLimits, writeSlot };
+module.exports = { request, getJson, postJson, getBuffer, readBody, MAX_PICTURE, download, putInPlace, pool, HttpError, USER_AGENT, setFetch, setHostRules, setLimits, getLimits, writeSlot };
