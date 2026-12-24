@@ -1,10 +1,23 @@
 // Basic UI building blocks.
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { Popover, MenuItem } from './Menu.jsx';
 import { t } from '../lib/i18n.js';
 import { LIMITS } from '../../shared/limits.js';
 import BrandLogo from './BrandLogo.jsx';
+
+// The name a Field gives to the controls inside it (its label), and its hint
+const FieldCtx = createContext(null);
+// the same for controls with no Field: what is around them names them (id: of its title)
+export function NamedBy({ id, children }) {
+  return <FieldCtx.Provider value={{ label: id }}>{children}</FieldCtx.Provider>;
+}
+export function useFieldName(own) {
+  const f = useContext(FieldCtx);
+  if (own) return { 'aria-label': own };
+  if (!f) return {};
+  return { 'aria-labelledby': f.label, 'aria-describedby': f.hint };
+}
 
 // Bold icons whose glyph is small for its box get a bigger box in buttons
 const BUTTON_ICON = { plus: 1.25, x: 1.2, check: 1.1, play: 1.2, import: 1.15 };
@@ -53,7 +66,12 @@ export function ExpandingSearch({ value, onChange, placeholder, size = 25, width
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => e.key === 'Escape' && close()}
+          aria-label={placeholder || t('Buscar')}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault(); // used here: whatever is below stays open
+            close();
+          }}
           onBlur={() => !value && setOpen(false)}
         />
         <IconButton icon="x" size={16} tabIndex={open ? 0 : -1} onMouseDown={(e) => e.preventDefault()} onClick={close} title={t('Cerrar búsqueda')} />
@@ -74,12 +92,14 @@ export function ExpandingSearch({ value, onChange, placeholder, size = 25, width
   );
 }
 
-export function Toggle({ checked, onChange, disabled, title }) {
+export function Toggle({ checked, onChange, disabled, title, label }) {
+  const name = useFieldName(label);
   return (
     <button
       type="button"
       role="switch"
       aria-checked={Boolean(checked)}
+      {...name}
       title={title}
       className={`toggle ${checked ? 'on' : ''}`}
       disabled={disabled}
@@ -93,10 +113,19 @@ export function Toggle({ checked, onChange, disabled, title }) {
   );
 }
 
-export function Checkbox({ checked, onChange, indeterminate, label, disabled }) {
+// name: what it says to a screen reader when no label is drawn beside it
+export function Checkbox({ checked, onChange, indeterminate, label, name, disabled }) {
+  const own = useFieldName(name);
   return (
     <label className={`checkbox ${disabled ? 'disabled' : ''}`} onClick={(e) => e.stopPropagation()}>
-      <input type="checkbox" checked={Boolean(checked)} disabled={disabled} onChange={(e) => onChange && onChange(e.target.checked)} />
+      <input
+        ref={(el) => el && (el.indeterminate = Boolean(indeterminate) && !checked)}
+        type="checkbox"
+        {...(label ? {} : own)}
+        checked={Boolean(checked)}
+        disabled={disabled}
+        onChange={(e) => onChange && onChange(e.target.checked)}
+      />
       <span className={`checkbox-box ${checked ? 'checked' : ''} ${indeterminate ? 'indeterminate' : ''}`}>{checked ? <Icon name="check" size={14} stroke={3} /> : indeterminate ? <Icon name="minus" size={14} stroke={3} /> : null}</span>
       {label ? <span className="checkbox-label">{label}</span> : null}
     </label>
@@ -104,7 +133,8 @@ export function Checkbox({ checked, onChange, indeterminate, label, disabled }) 
 }
 
 // Slider with the current value shown above the thumb (like the reference UI)
-export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit, format, disabled, showValue = true }) {
+export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit, format, disabled, showValue = true, label }) {
+  const name = useFieldName(label);
   const pct = ((Number(value) - min) / (max - min || 1)) * 100;
   return (
     <div className={`slider ${disabled ? 'disabled' : ''}`}>
@@ -115,6 +145,8 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit
       ) : null}
       <input
         type="range"
+        {...name}
+        aria-valuetext={format ? String(format(value)) : undefined}
         min={min}
         max={max}
         step={step}
@@ -143,13 +175,14 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit
 // Every field has a maximum length (see shared/limits.js); `counter` shows
 // "52/64" once the text gets close to it.
 export function Input({ className = '', icon, right, counter, maxLength, ...rest }) {
+  const name = useFieldName();
   const max = maxLength || (rest.type === 'number' ? undefined : LIMITS.generic);
   const len = typeof rest.value === 'string' ? rest.value.length : 0;
   const near = counter && max && len >= Math.floor(max * 0.75);
   return (
     <div className={`input ${className} ${rest.disabled ? 'disabled' : ''}`}>
       {icon ? <Icon name={icon} size={18} className="input-icon" /> : null}
-      <input spellCheck={false} maxLength={max} {...rest} />
+      <input spellCheck={false} maxLength={max} {...(rest.id || rest['aria-label'] ? {} : name)} {...rest} />
       {near ? <span className={`input-count ${len >= max ? 'full' : ''}`}>{`${len}/${max}`}</span> : null}
       {right}
     </div>
@@ -157,7 +190,8 @@ export function Input({ className = '', icon, right, counter, maxLength, ...rest
 }
 
 export function TextArea({ className = '', maxLength, ...rest }) {
-  return <textarea className={`textarea ${className}`} spellCheck={false} maxLength={maxLength || LIMITS.textarea} {...rest} />;
+  const name = useFieldName();
+  return <textarea {...(rest.id || rest['aria-label'] ? {} : name)} className={`textarea ${className}`} spellCheck={false} maxLength={maxLength || LIMITS.textarea} {...rest} />;
 }
 
 export function SearchInput({ value, onChange, placeholder, autoFocus, onEnter, className = '' }) {
@@ -165,13 +199,17 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, onEnter, 
     <Input
       className={`search ${className}`}
       icon="search"
+      aria-label={placeholder || t('Buscar…')}
       value={value}
       placeholder={placeholder || t('Buscar…')}
       autoFocus={autoFocus}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && onEnter) onEnter(e.target.value);
-        if (e.key === 'Escape') onChange('');
+        if (e.key === 'Escape' && value) {
+          e.preventDefault(); // clears it; the dialog it is in stays (Modal.jsx)
+          onChange('');
+        }
       }}
       right={value ? <IconButton icon="x" size={16} className="input-clear" title={t('Limpiar')} onClick={() => onChange('')} /> : null}
     />
@@ -179,15 +217,29 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, onEnter, 
 }
 
 // Custom select (native select popups look out of place in a dark UI)
-export function Select({ value, options, onChange, placeholder, className = '', disabled, icon, maxHeight = 320, renderOption }) {
+export function Select({ value, options, onChange, placeholder, className = '', disabled, icon, maxHeight = 320, renderOption, label }) {
+  const name = useFieldName(label);
+  const id = useId();
   const anchor = useRef(null);
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
+  const shown = current ? current.label : placeholder || t('Elegir…');
   return (
     <>
-      <button ref={anchor} type="button" className={`select ${className} ${open ? 'open' : ''}`} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={anchor}
+        type="button"
+        id={id}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        // its name and then the value it shows: a name alone would hide the value
+        {...(name['aria-labelledby'] ? { ...name, 'aria-labelledby': `${name['aria-labelledby']} ${id}` } : label ? { 'aria-label': `${label}: ${shown}` } : {})}
+        className={`select ${className} ${open ? 'open' : ''}`}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
         {icon ? <Icon name={icon} size={18} /> : null}
-        <span className="select-label">{current ? current.label : placeholder || t('Elegir…')}</span>
+        <span className="select-label">{shown}</span>
         <Icon name="chevronDown" size={18} className="select-chevron" />
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} matchWidth className="menu select-menu" maxHeight={maxHeight}>
@@ -250,7 +302,7 @@ export function Pills({ options, value, onChange, className = '', tour }) {
   return (
     <div className={`pills ${className}`} data-tour={tour}>
       {options.map((o) => (
-        <button key={o.value} className={`pill ${o.value === value ? 'active' : ''}`} onClick={() => onChange(o.value)} title={o.title}>
+        <button key={o.value} aria-pressed={o.value === value} className={`pill ${o.value === value ? 'active' : ''}`} onClick={() => onChange(o.value)} title={o.title}>
           {o.logo ? <BrandLogo brand={o.logo} size={16} title="" /> : o.dot ? <span className="pill-dot" style={{ background: o.dot }} /> : null}
           {o.icon ? <Icon name={o.icon} size={16} /> : null}
           {o.label}
@@ -277,33 +329,33 @@ export function Empty({ icon = 'box', title, text, children }) {
 
 export function Progress({ value, indeterminate }) {
   return (
-    <div className={`progress ${indeterminate ? 'indeterminate' : ''}`}>
+    <div className={`progress ${indeterminate ? 'indeterminate' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={indeterminate ? undefined : Math.round((value || 0) * 100)}>
       <div className="progress-bar" style={{ width: indeterminate ? undefined : `${Math.round((value || 0) * 100)}%` }} />
     </div>
   );
 }
 
 // A "?" beside a title: the details, for whoever wants them, out of the way
-export function Help({ text, size = 16 }) {
+export function Help({ text, size = 16, id }) {
   return (
-    <span className="field-hint" data-tip={text} aria-label={text} tabIndex={0}>
+    <span id={id} className="field-hint" data-tip={text} role="img" aria-label={text} tabIndex={0}>
       <Icon name="help" size={size} />
     </span>
   );
 }
 
 export function Field({ label, hint, children, row = true, className = '' }) {
+  const id = useId();
+  const tip = typeof hint === 'string' ? hint : '';
   return (
     <div className={`field ${row ? 'field-row' : ''} ${className}`}>
       <div className="field-label">
-        <span>{label}</span>
-        {hint ? (
-          <span className="field-hint" data-tip={hint}>
-            <Icon name="help" size={16} />
-          </span>
-        ) : null}
+        <span id={id}>{label}</span>
+        {hint ? <Help text={hint} id={`${id}-hint`} /> : null}
       </div>
-      <div className="field-control">{children}</div>
+      <div className="field-control">
+        <FieldCtx.Provider value={{ label: id, hint: tip ? `${id}-hint` : undefined }}>{children}</FieldCtx.Provider>
+      </div>
     </div>
   );
 }

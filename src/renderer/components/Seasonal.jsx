@@ -9,6 +9,7 @@ import Icon from "./Icon.jsx";
 import { useApp } from "../lib/store.jsx";
 import { t, getLanguage } from "../lib/i18n.js";
 import { now, todayKey } from "../lib/clock.js";
+import { useLessMotion } from "../lib/motion.js";
 import { Fireworks } from "../lib/fireworks.js";
 import { scareSound, audio } from "../lib/sfx.js";
 import { seasonYear, seasonEnd, nextNewYear } from "../../shared/seasons.js";
@@ -797,7 +798,9 @@ export function triggerScare() {
 
 let midnightShown = false;
 
-function FireworksLayer({ season }) {
+// less motion: no lights and no bangs (the countdown beside the tabs says the
+// new year has come, NewYearChip)
+function FireworksLayer({ season, reduce }) {
   const [show, setShow] = useState(null); // { ms, key }
   const ref = useRef(null);
 
@@ -832,14 +835,30 @@ function FireworksLayer({ season }) {
   }, [season]);
 
   useEffect(() => {
-    if (!show || !ref.current) return undefined;
+    if (reduce) setShow(null);
+  }, [reduce, show]);
+  // a show of a minute over the app: Escape ends it (a dialog or a menu goes first)
+  const running = Boolean(show) && !reduce;
+  useEffect(() => {
+    if (!running) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".modal-backdrop, .popover, .lightbox")) return;
+      e.preventDefault();
+      setShow(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [running]);
+
+  useEffect(() => {
+    if (!show || reduce || !ref.current) return undefined;
     const fw = new Fireworks(ref.current);
     fw.onEnd = () => setShow(null);
     fw.show(show.ms);
     return () => fw.destroy();
-  }, [show]);
+  }, [show, reduce]);
 
-  if (!show) return null;
+  if (!running) return null;
   return (
     <>
       <canvas ref={ref} className="fx-canvas" aria-hidden="true" />
@@ -1184,7 +1203,7 @@ function useSnowShield(on) {
 export default function SeasonLayer() {
   const app = useApp();
   const { season, seasonPreview, config } = app;
-  const reduce = Boolean(config && config.reduceMotion);
+  const reduce = useLessMotion(config);
   const [notice, setNotice] = useState(null);
   // how much the snow shows (Ajustes → Temas, during Christmas); the slider
   // there changes the same variable while it is dragged
@@ -1239,7 +1258,7 @@ export default function SeasonLayer() {
       {season === "halloween" && !reduce ? <Bats /> : null}
       {season === "christmas" && !reduce ? <Snow /> : null}
       {season === "christmas" && !reduce ? <Sleigh /> : null}
-      <FireworksLayer season={seasonPreview ? null : season} />
+      <FireworksLayer season={seasonPreview ? null : season} reduce={reduce} />
       <Scare armed={scaresArmed} />
       <ScareNotice />
       {seasonPreview ? (

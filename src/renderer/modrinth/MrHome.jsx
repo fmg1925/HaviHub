@@ -40,7 +40,7 @@ export function MrInstanceCard({ inst, onContext, compact = false, onReorder }) 
       role="button"
       tabIndex={0}
       onClick={open}
-      onKeyDown={(e) => e.key === 'Enter' && open()}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open()}
       onContextMenu={(e) => onContext && onContext(e, inst)}
       draggable
       onDragStart={(e) => startInstanceDrag(e, inst)}
@@ -56,7 +56,7 @@ export function MrInstanceCard({ inst, onContext, compact = false, onReorder }) 
           data-tip={running ? t('Detener') : t('Jugar')}
           onClick={(e) => {
             e.stopPropagation();
-            if (running) call('instances.stop', inst.id);
+            if (running) actions.stopGame(app, inst.id);
             else app.launch(inst.id);
           }}
         >
@@ -91,7 +91,7 @@ function JumpBackIn() {
         {recent.map((inst) => {
           const running = app.running.has(inst.id);
           return (
-            <div key={inst.id} className="mr-card mr-jump-item" role="button" tabIndex={0} onClick={() => app.navigate({ page: 'instance', id: inst.id })} onKeyDown={(e) => e.key === 'Enter' && app.navigate({ page: 'instance', id: inst.id })}>
+            <div key={inst.id} className="mr-card mr-jump-item" role="button" tabIndex={0} onClick={() => app.navigate({ page: 'instance', id: inst.id })} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && app.navigate({ page: 'instance', id: inst.id })}>
               <InstanceImage instance={inst} res={128} />
               <span className="mr-jump-text">
                 <strong>{inst.name}</strong>
@@ -104,7 +104,7 @@ function JumpBackIn() {
                 className={`mr-btn ${running ? 'danger' : 'brand'}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (running) call('instances.stop', inst.id);
+                  if (running) actions.stopGame(app, inst.id);
                   else app.launch(inst.id);
                 }}
               >
@@ -226,7 +226,7 @@ export default function MrHome() {
     try {
       const r = how === 'packwiz' ? await actions.importPackwiz(app, {}) : await actions.importArchive(app, {});
       if (r) {
-        if (r.blocked && r.blocked.length) await actions.showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked, failed: r.failed || [] }, t('Importación'));
+        await actions.showPackResult(app, r, t('Importación'));
         app.navigate({ page: 'instance', id: r.id });
       }
     } catch (e) {

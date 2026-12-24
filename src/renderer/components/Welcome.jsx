@@ -13,6 +13,7 @@ import { call, on } from '../lib/api.js';
 import { t, getLanguage } from '../lib/i18n.js';
 import { brandReady, mcSettled, reloadMcTextures, useMcTextures } from '../lib/mc-textures.js';
 import { needsWelcome, WELCOME_DEFAULTS } from '../lib/welcome.js';
+import { useDialogFocus } from '../lib/focus.js';
 import Icon from './Icon.jsx';
 import { Progress, Spinner } from './ui.jsx';
 import { Logo } from './Shell.jsx';
@@ -71,6 +72,9 @@ function StepBar({ step }) {
   );
 }
 
+// (nothing was answered about the download: the same as one that failed)
+const NOT_ANSWERED = { error: true, canFetch: true };
+
 // Minecraft's own files (its title, its blocks): downloaded once from Mojang
 // when the computer has no game yet, or only one from before 1.13. Tried again
 // on its own every little while after a failure.
@@ -82,7 +86,7 @@ function PrepareStep({ onDone }) {
     let alive = true;
     call('mc.status')
       .then((s) => alive && setSt(s))
-      .catch(() => {});
+      .catch(() => alive && setSt(NOT_ANSWERED));
     const off = on('mc:fetch', (s) => setSt(s));
     return () => {
       alive = false;
@@ -105,7 +109,7 @@ function PrepareStep({ onDone }) {
       alive = false;
     };
   }, [filesThere]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the files arrive
-  const retry = () => call('mc.fetch').then(setSt).catch(() => {});
+  const retry = () => call('mc.fetch').then(setSt).catch(() => setSt({ ...NOT_ANSWERED }));
   const failed = Boolean(st && st.error && !st.active && !st.ready);
   useEffect(() => {
     if (!failed) return undefined;
@@ -126,6 +130,10 @@ function PrepareStep({ onDone }) {
             <Go icon="refresh" onClick={retry}>
               {t('Reintentar')}
             </Go>
+            {/* Havi Hub opens anyway, with its own drawings */}
+            <button className="link-btn" onClick={onDone}>
+              {t('Entrar sin esperar')}
+            </button>
           </>
         ) : (
           <>
@@ -144,6 +152,8 @@ function Welcome({ onDone, only = null }) {
   const [layout, setLayout] = useState((app.config && app.config.layout) || 'curseforge');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const box = useRef(null);
+  useDialogFocus(box);
 
   // the tour starts by itself only with profiles to show; with none, the page
   // behind asks how to start (StartPanel), and the tour is a click away there
@@ -204,7 +214,7 @@ function Welcome({ onDone, only = null }) {
   }
 
   return createPortal(
-    <div className={`welcome ${leaving ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div ref={box} tabIndex={-1} className={`welcome ${leaving ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="welcome-title">
       <WindowBar />
       <div className="welcome-body">
         <div className={`welcome-step welcome-${step}`} key={step}>

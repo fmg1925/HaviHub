@@ -58,6 +58,8 @@ export default function MrContent({ instance }) {
   keyRef.current = key;
   const seen = recall(key);
   const [lists, setLists] = useState(seen ? seen.lists : null); // kind -> items
+  const [unread, setUnread] = useState({}); // kind -> why its folder can't be read: that is not an empty one
+  const [dpError, setDpError] = useState('');
   const [extra, setExtra] = useState(seen && seen.extra ? seen.extra : {});
   const [updates, setUpdates] = useState(seen && seen.updates ? seen.updates : {}); // key -> update
   const [checking, setChecking] = useState(false);
@@ -81,17 +83,20 @@ export default function MrContent({ instance }) {
   const load = useCallback(async () => {
     const my = ++loadId.current;
     const out = {};
+    const bad = {};
     await Promise.all(
       KINDS.map(async (k) => {
         try {
           out[k] = (await call('content.list', instance.id, k)).items.map((i) => ({ ...i, kind: k }));
-        } catch {
+        } catch (e) {
           out[k] = [];
+          bad[k] = e.message || String(e);
         }
       }),
     );
     if (my !== loadId.current) return;
     setLists(out);
+    setUnread(bad);
     remember(keyRef.current, { lists: out });
     const all = Object.values(out).flat();
     const missing = all.filter((i) => i.meta && (!i.authors.length || !i.icon));
@@ -103,9 +108,11 @@ export default function MrContent({ instance }) {
       const r = await call('content.list', instance.id, 'datapacks', world ? { world } : {});
       const items = r.items.map((i) => ({ ...i, kind: 'datapacks', world }));
       setDpItems(items);
+      setDpError('');
       remember(memoKey(instance, 'mr-dp', world), { items });
-    } catch {
+    } catch (e) {
       setDpItems([]);
+      setDpError(world ? e.message || String(e) : ''); // (with no world there is nothing to read)
     }
   }, [instance, world]);
 
@@ -181,6 +188,7 @@ export default function MrContent({ instance }) {
     if (folderView !== 'all' && folderView !== 'none' && !fs.folders.some((f) => f.id === folderView)) setFolderView('all');
   }, [fs.folders, folderView]);
 
+  const notRead = filter === 'all' ? kinds.map((k) => unread[k]).find(Boolean) : filter === 'datapacks' ? dpError : unread[filter];
   const all = useMemo(() => (filter === 'datapacks' ? dpItems || [] : lists ? kinds.flatMap((k) => (filter === 'all' || filter === k ? lists[k] || [] : [])) : []), [lists, kinds, filter, dpItems]);
   const exOf = (i) => act.extraOf(extra, i);
   const iconOf = (i) => act.iconOf(extra, i);
@@ -417,7 +425,7 @@ export default function MrContent({ instance }) {
       <div className="mr-table">
         <div className="mr-tr mr-th">
           <span className="mr-td-check">
-            <Checkbox checked={allSel} indeterminate={!allSel && sel.length > 0} onChange={(v) => setSelected(new Set(v ? visible.map(keyOf) : []))} label="" />
+            <Checkbox name={t('Seleccionar')} checked={allSel} indeterminate={!allSel && sel.length > 0} onChange={(v) => setSelected(new Set(v ? visible.map(keyOf) : []))} />
           </span>
           <span>{t('Proyecto')}</span>
           <span className="mr-th-version">{t('Versión')}</span>
@@ -430,8 +438,16 @@ export default function MrContent({ instance }) {
         ) : !visible.length ? (
           <div className="mr-empty small">
             <Icon name={KIND_ICON[filter] || 'puzzle'} size={34} />
-            <strong>{all.length ? t('Sin resultados') : t('No hay nada aquí todavía')}</strong>
-            {!all.length ? (
+            <strong>{all.length ? t('Sin resultados') : notRead ? t('No se pudo cargar ahora.') : t('No hay nada aquí todavía')}</strong>
+            {!all.length && notRead ? (
+              <>
+                <span>{notRead}</span>
+                <button className="mr-btn" onClick={() => (load(), filter === 'datapacks' && loadDatapacks())}>
+                  {t('Reintentar')}
+                </button>
+              </>
+            ) : null}
+            {!all.length && !notRead ? (
               <>
                 <span>{t('Explora contenido o arrastra archivos a esta lista.')}</span>
                 <button className="mr-btn brand" onClick={browse}>
@@ -448,9 +464,9 @@ export default function MrContent({ instance }) {
             return (
               <div key={k} className={`mr-tr ${i.enabled ? '' : 'disabled'} ${selected.has(k) ? 'selected' : ''}`} onContextMenu={(e) => rowMenu.show(e, i)} draggable={fs.on && fs.folders.length > 0} onDragStart={(e) => dragItems(e, i, sel)}>
                 <span className="mr-td-check">
-                  <Checkbox checked={selected.has(k)} onChange={(v) => setOne(i, v)} label="" />
+                  <Checkbox name={i.name} checked={selected.has(k)} onChange={(v) => setOne(i, v)} />
                 </span>
-                <span className="mr-td-project" role="link" tabIndex={0} onClick={() => openProject(i)} onKeyDown={(e) => e.key === 'Enter' && openProject(i)} data-tip={t('Abrir su página')}>
+                <span className="mr-td-project" role="link" tabIndex={0} onClick={() => openProject(i)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openProject(i)} data-tip={t('Abrir su página')}>
                   <ItemIcon src={iconOf(i)} kind={i.kind} />
                   <span className="mr-td-text">
                     <strong>
@@ -488,7 +504,7 @@ export default function MrContent({ instance }) {
                       <Icon name="swap" size={18} />
                     </button>
                   ) : null}
-                  <Toggle checked={i.enabled} onChange={(v) => toggle(i, v)} />
+                  <Toggle label={i.name} checked={i.enabled} onChange={(v) => toggle(i, v)} />
                   <button className="mr-icon-btn quiet" onClick={() => remove([i])} aria-label={t('Eliminar')} data-tip={t('Eliminar')}>
                     <Icon name="trash" size={18} />
                   </button>

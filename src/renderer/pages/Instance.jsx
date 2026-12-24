@@ -164,8 +164,8 @@ export default function InstancePage() {
             <div className="play-split">
               <button
                 className={`play-btn ${running && !launching ? 'running' : ''} ${launching ? 'launching' : ''}`}
-                title={launching ? t('Cancelar el inicio') : undefined}
-                onClick={() => (running ? call('instances.stop', instance.id) : app.launch(instance.id))}
+                title={launching && running ? t('Cancelar el inicio') : undefined}
+                onClick={() => (running ? actions.stopGame(app, instance.id) : app.launch(instance.id))}
               >
                 {launching ? (
                   <>

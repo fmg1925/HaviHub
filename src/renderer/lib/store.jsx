@@ -1,10 +1,11 @@
 // Global app state and actions (React context).
+import { toastClocks, toastMs } from './toasts.js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { call, on, saved } from './api.js';
 import { applyTheme } from './theme.js';
 import { now, setClockOffset } from './clock.js';
 import { activeSeason, seasonColorsOn } from '../../shared/seasons.js';
-import { setLanguage, t } from './i18n.js';
+import { setLanguage, t, tm } from './i18n.js';
 import { ConfirmDialog, PromptDialog } from '../components/Modal.jsx';
 import ModpackKeysDialog from '../dialogs/ModpackKeysDialog.jsx';
 import CrashDoctorDialog from '../dialogs/CrashDoctorDialog.jsx';
@@ -118,17 +119,23 @@ export function AppProvider({ children }) {
   }, []);
 
   // ---- toasts ----
-  const dismissToast = useCallback((id) => setToasts((l) => l.filter((x) => x.id !== id)), []);
+  const clocks = useRef(null);
+  if (!clocks.current) clocks.current = toastClocks((id) => setToasts((l) => l.filter((x) => x.id !== id)));
+  const dismissToast = useCallback((id) => {
+    clocks.current.drop(id);
+    setToasts((l) => l.filter((x) => x.id !== id));
+  }, []);
+  const holdToast = useCallback((id, on) => (on ? clocks.current.hold(id) : clocks.current.release(id)), []);
   const toast = useCallback(
     (message, opts = {}) => {
       const id = toastId++;
       const type = opts.type || 'info';
       // the same notice already on screen is not shown twice
       setToasts((l) => (l.some((x) => x.message === message && x.type === type) ? l : [...l.slice(-4), { id, message, type, action: opts.action, title: opts.title }]));
-      setTimeout(() => dismissToast(id), opts.duration || (opts.type === 'error' ? 8000 : 4500));
+      clocks.current.start(id, toastMs(opts));
       return id;
     },
-    [dismissToast],
+    [],
   );
 
   useEffect(() => {
@@ -306,10 +313,10 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!envNotice || !envNotice.profiles) return;
     setConfigKey('envRepairNotice', null).catch(() => {});
-    toast(t('{n} perfiles traían variables de entorno de otro launcher. Puedes verlas o quitarlas en Ajustes → Minecraft.', { n: envNotice.profiles }), {
+    toast(envNotice.profiles === 1 ? t('1 perfil traía variables de entorno de otro launcher. Puedes verlas o quitarlas en Ajustes → Java y memoria.') : t('{n} perfiles traían variables de entorno de otro launcher. Puedes verlas o quitarlas en Ajustes → Java y memoria.', { n: envNotice.profiles }), {
       type: 'info',
       duration: 20000,
-      action: { label: t('Ver'), onClick: () => navigate({ page: 'settings', section: 'minecraft' }) },
+      action: { label: t('Ver'), onClick: () => navigate({ page: 'settings', section: 'java' }) },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [envNotice && envNotice.profiles]);
@@ -373,7 +380,7 @@ export function AppProvider({ children }) {
           else n.delete(id);
           return n;
         });
-        if (error) toast(t('No se pudo iniciar el juego: {e}', { e: error }), { type: 'error', duration: 10000 });
+        if (error) toast(t('No se pudo iniciar el juego: {e}', { e: tm(error) }), { type: 'error', duration: 10000 });
         if (!isRunning) refreshInstances();
         if (crashed) window.dispatchEvent(new CustomEvent('havihub:crashed', { detail: { id, crash, failed, why } }));
       }),
@@ -415,8 +422,17 @@ export function AppProvider({ children }) {
         if (await signIn({ toPlay: true })) launch(id, opts);
         return;
       }
+      // said at once: what is checked first can take seconds with many mods
       launchingNow.current.add(id);
-      setTimeout(() => launchingNow.current.delete(id), 4000);
+      setLaunching((prev) => new Set(prev).add(id));
+      const notStarting = () => {
+        launchingNow.current.delete(id);
+        setLaunching((prev) => {
+          const n = new Set(prev);
+          n.delete(id);
+          return n;
+        });
+      };
       // a mod that won't work in its isolated profile is said before it starts
       // (loaded here: it uses the dialogs, which use this store)
       try {
@@ -428,34 +444,37 @@ export function AppProvider({ children }) {
       // its mods, still what was installed (src/main/security.js); a check
       // that takes long doesn't hold the game
       if (!opts.skipCheck) {
-        const found = await Promise.race([call('security.check', id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 10000))]);
-        if (found && (found.changed.length || found.since.length || found.suspicious.length)) {
-          const inst = latest.current.instances.find((i) => i.id === id);
-          const { default: ModCheckDialog } = await import('../dialogs/ModCheckDialog.jsx');
-          const answer = await openDialog(ModCheckDialog, { name: inst ? inst.name : id, found });
-          if (answer === 'history') navigate({ page: 'instance', id, tab: 'history' });
-          if (answer !== 'play') {
-            launchingNow.current.delete(id);
-            return;
+        try {
+          const found = await Promise.race([call('security.check', id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 10000))]);
+          if (found && (found.changed.length || found.since.length || found.suspicious.length)) {
+            const inst = latest.current.instances.find((i) => i.id === id);
+            const { default: ModCheckDialog } = await import('../dialogs/ModCheckDialog.jsx');
+            const answer = await openDialog(ModCheckDialog, { name: inst ? inst.name : id, found });
+            if (answer === 'history') navigate({ page: 'instance', id, tab: 'history' });
+            if (answer !== 'play') {
+              notStarting();
+              return;
+            }
+            await call('security.accept', id, [...found.changed, ...found.since, ...found.suspicious].map((m) => m.sha1)).catch(() => {});
           }
-          await call('security.accept', id, [...found.changed, ...found.since, ...found.suspicious].map((m) => m.sha1)).catch(() => {});
+        } catch (e) {
+          notStarting();
+          showError(e);
+          return;
         }
       }
-      setLaunching((prev) => new Set(prev).add(id));
       const inst = latest.current.instances.find((i) => i.id === id);
       const name = inst ? inst.name : id;
       // the first start of a profile downloads its Minecraft: said, or it looks stuck
       if (inst && inst.lastLaunch) toast(t('Iniciando {name}…', { name }), { type: 'success' });
       else toast(t('Iniciando {name}… La primera vez descarga el juego y puede tardar unos minutos.', { name }), { type: 'success', duration: 12000 });
       try {
-        await call('instances.launch', id, opts);
+        const r = await call('instances.launch', id, opts);
+        // from here the main process says how it goes (nothing, when that game was open already)
+        if (r && r.already) notStarting();
+        else launchingNow.current.delete(id);
       } catch (e) {
-        launchingNow.current.delete(id);
-        setLaunching((prev) => {
-          const n = new Set(prev);
-          n.delete(id);
-          return n;
-        });
+        notStarting();
         if (e.code === 'NO_ENGINE') {
           toast(e.message, { type: 'error', duration: 10000, action: { label: t('Abrir ajustes'), onClick: () => navigate({ page: 'settings', section: 'launcher' }) } });
         } else if (e.code === 'NEEDS_FIREWALL') {
@@ -552,6 +571,7 @@ export function AppProvider({ children }) {
       patchRoute,
       toast,
       dismissToast,
+      holdToast,
       showError,
       confirm,
       prompt,
@@ -568,7 +588,7 @@ export function AppProvider({ children }) {
       seasonPreview,
       setSeasonPreview,
     }),
-    [season, seasonColors, seasonPreview, appState, config, engineStatus, launching, instances, groups, groupImages, instancesLoaded, accounts, activeAccount, tasks, running, toasts, route, history, maximized, langVersion, contentVersion, skinsVersion, navigate, back, forward, patchRoute, toast, dismissToast, showError, confirm, prompt, openDialog, refreshState, refreshInstances, refreshAccounts, updateConfig, setConfigKey, setLayout, launch],
+    [season, seasonColors, seasonPreview, appState, config, engineStatus, launching, instances, groups, groupImages, instancesLoaded, accounts, activeAccount, tasks, running, toasts, route, history, maximized, langVersion, contentVersion, skinsVersion, navigate, back, forward, patchRoute, toast, dismissToast, holdToast, showError, confirm, prompt, openDialog, refreshState, refreshInstances, refreshAccounts, updateConfig, setConfigKey, setLayout, launch],
   );
 
   return (

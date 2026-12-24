@@ -67,6 +67,26 @@ if (process.platform === 'linux' && !xvfb && !env.DISPLAY) {
   process.exit(2);
 }
 
+// each test is a group of its own (not on Windows): the app and the virtual
+// screen it started end with it, also when it is stopped for taking too long.
+// Ctrl+C doesn't reach those groups by itself.
+const groups = process.platform !== 'win32';
+const running = new Set();
+function stop(child) {
+  try {
+    if (groups) return process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    /* no group: the test alone */
+  }
+  child.kill('SIGKILL');
+}
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    for (const child of running) stop(child);
+    process.exit(130);
+  });
+}
+
 function run(file, lane) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `havihub-${file.replace(/\.mjs$/, '')}-`));
   const args = [path.join(dir, file)];
@@ -74,7 +94,8 @@ function run(file, lane) {
   const [cmd, argv] = xvfb ? ['xvfb-run', ['-n', String(100 + lane * 20), '-a', '-s', '-screen 0 1920x1080x24', process.execPath, ...args]] : [process.execPath, args];
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(cmd, argv, { cwd: root, env: { ...env, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, argv, { cwd: root, env: { ...env, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, stdio: ['ignore', 'pipe', 'pipe'], detached: groups });
+    running.add(child);
     let out = '';
     const collect = (d) => {
       out += d;
@@ -84,12 +105,19 @@ function run(file, lane) {
     child.stderr.on('data', collect);
     const timer = setTimeout(() => {
       out += `\n(stopped after ${Math.round(TIMEOUT / 1000)} s)`;
-      child.kill('SIGKILL');
+      stop(child);
     }, TIMEOUT);
     child.on('close', (code) => {
       clearTimeout(timer);
+      running.delete(child);
       if (keep) out += `\n(its files: ${tmp})`;
-      else fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
+      else {
+        try {
+          fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10 });
+        } catch {
+          /* something just stopped was still writing there: it stays */
+        }
+      }
       resolve({ file, ok: code === 0, secs: Math.round((Date.now() - t0) / 1000), out });
     });
   });

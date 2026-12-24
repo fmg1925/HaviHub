@@ -2,13 +2,14 @@
 // reposition, slider to zoom). It keeps its full resolution: a square image
 // left as it is is saved untouched (same file, same format), anything else is
 // cut at the photo's own pixel size and saved as lossless PNG.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Slider, Pills } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { readPicture } from '../lib/skin.js';
+import { baseScale, clampOffset } from '../lib/crop.js';
 
 const VIEW = 320;
 const MAX_OUT = 8192; // biggest square saved (64 megapixels)
@@ -20,7 +21,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
   const [file, setFile] = useState(null);
   const [mode, setMode] = useState('cover');
   const [zoom, setZoom] = useState(1);
-  const [off, setOff] = useState({ x: 0, y: 0 });
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [bg, setBg] = useState('#202020');
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef(null);
@@ -34,17 +35,16 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
       setImg(im);
       setFile(file);
       setZoom(1);
-      setOff({ x: 0, y: 0 });
+      setPan({ x: 0, y: 0 });
     } catch (e) {
       showError(e);
     }
   }, [showError]);
 
-  // base scale so that the image covers / fits the square
-  const baseScale = (size) => {
-    if (!img) return 1;
-    return mode === 'cover' ? Math.max(size / img.width, size / img.height) : Math.min(size / img.width, size / img.height);
-  };
+  // where it was moved to, as far as this zoom lets it: with less zoom it comes
+  // back by itself, and the square never shows (nor saves) an empty side
+  const inSquare = (o) => (img ? clampOffset(o, { w: img.width, h: img.height, view: VIEW, zoom, mode }) : o);
+  const off = useMemo(() => inSquare(pan), [img, pan, zoom, mode]); // eslint-disable-line react-hooks/exhaustive-deps -- inSquare is made of these
 
   const draw = useCallback(
     (ctx, size) => {
@@ -54,7 +54,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
         ctx.fillRect(0, 0, size, size);
       }
       if (!img) return;
-      const s = baseScale(size) * zoom;
+      const s = baseScale({ w: img.width, h: img.height, view: size, mode }) * zoom;
       const w = img.width * s;
       const h = img.height * s;
       const k = size / VIEW;
@@ -62,7 +62,6 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
       ctx.imageSmoothingEnabled = !(img.width <= 64 && img.height <= 64);
       ctx.drawImage(img, (size - w) / 2 + off.x * k, (size - h) / 2 + off.y * k, w, h);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [img, zoom, off, mode, bg],
   );
 
@@ -71,15 +70,6 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
     if (!cv) return;
     draw(cv.getContext('2d'), VIEW);
   }, [draw]);
-
-  // keep the image covering the square while panning
-  const clampOffset = (o) => {
-    if (!img || mode !== 'cover') return o;
-    const s = baseScale(VIEW) * zoom;
-    const maxX = Math.max(0, (img.width * s - VIEW) / 2);
-    const maxY = Math.max(0, (img.height * s - VIEW) / 2);
-    return { x: Math.max(-maxX, Math.min(maxX, o.x)), y: Math.max(-maxY, Math.min(maxY, o.y)) };
-  };
 
   // The square that is visible, measured in the photo's own pixels
   const outputSize = () => {
@@ -120,6 +110,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
       icon="image"
       onClose={() => onResolve(null)}
       width={620}
+      closeOnBackdrop={false}
       footer={
         <>
           {allowReset && current ? (
@@ -154,7 +145,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
           onMouseDown={(e) => {
             if (!img) return fileRef.current.click();
             drag.current = { x: e.clientX, y: e.clientY, ox: off.x, oy: off.y };
-            const move = (ev) => setOff(clampOffset({ x: drag.current.ox + ev.clientX - drag.current.x, y: drag.current.oy + ev.clientY - drag.current.y }));
+            const move = (ev) => setPan(inSquare({ x: drag.current.ox + ev.clientX - drag.current.x, y: drag.current.oy + ev.clientY - drag.current.y }));
             const up = () => {
               window.removeEventListener('mousemove', move);
               window.removeEventListener('mouseup', up);
@@ -190,7 +181,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
               value={mode}
               onChange={(m) => {
                 setMode(m);
-                setOff({ x: 0, y: 0 });
+                setPan({ x: 0, y: 0 });
               }}
               options={[
                 { value: 'cover', label: t('Recortar') },
@@ -200,12 +191,12 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
           </div>
           <div className="stack">
             <span className="label">{t('Zoom')}</span>
-            <Slider value={zoom} min={1} max={4} step={0.01} showValue={false} onChange={(z) => (setZoom(z), setOff((o) => clampOffset(o)))} disabled={!img} />
+            <Slider value={zoom} min={1} max={4} step={0.01} showValue={false} onChange={setZoom} label={t('Zoom')} disabled={!img} />
           </div>
           {mode === 'contain' ? (
             <div className="stack">
               <span className="label">{t('Color de fondo')}</span>
-              <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="color-native" />
+              <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="color-native" aria-label={t('Color de fondo')} />
             </div>
           ) : null}
           {img ? <p className="muted small">{t('Se guarda en {w}×{h}.', { w: outputSize(), h: outputSize() })}</p> : null}

@@ -56,6 +56,7 @@ export default function CreateGroupDialog({ onResolve, groups = [] }) {
     <Modal
       title={t('Crear grupo')}
       icon="groupAdd"
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       width={520}
       footer={

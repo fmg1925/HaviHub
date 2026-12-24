@@ -1,14 +1,14 @@
 // Settings, laid out like the reference: General (Launcher, Addons, Languages,
 // Themes, Privacy, Advanced) and Game Specific (Minecraft, Java, Accounts),
 // plus the Prism Launcher options that the reference app doesn't have.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, Toggle, Slider, Select, Input, TextArea, Field, ColorInput, Pills, Progress } from '../components/ui.jsx';
+import { Button, Toggle, Slider, Select, Input, TextArea, Field, ColorInput, Pills, Progress, NamedBy } from '../components/ui.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import SyncProfilesDialog from '../dialogs/SyncProfilesDialog.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 import { Modal } from '../components/Modal.jsx';
-import { timeAgo, formatDate, formatSize, compareVersions } from '../lib/format.js';
+import { timeAgo, formatDate, formatSize, compareVersions, shownName } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { call, platform, on } from '../lib/api.js';
 import { t, LANGUAGES, getLanguage } from '../lib/i18n.js';
@@ -19,7 +19,7 @@ import { BINDS, CATEGORIES } from '../lib/mckeys.js';
 import { UNBOUND } from '../lib/keys.js';
 import KeyCapture from '../components/KeyCapture.jsx';
 import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette, hasPreset, themeColors } from '../lib/theme.js';
-import { inRange } from '../../shared/limits.js';
+import { LIMITS, inRange } from '../../shared/limits.js';
 import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
@@ -28,6 +28,8 @@ import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/
 import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
 import { exportDiagnostics } from '../lib/actions.js';
+import { radio } from '../lib/focus.js';
+import { useLessMotion } from '../lib/motion.js';
 import JavaArgsWarning from '../components/JavaArgsWarning.jsx';
 import ModReviewSection from '../components/ModReviewSection.jsx';
 import { ACTIVITY_TEXT, ACTIVITY_NEEDS } from '../lib/activityText.js';
@@ -89,14 +91,18 @@ function MicrosoftAppSection() {
       desc={t('Solo si registraste tu propia aplicación en Microsoft y Mojang la aprobó. Vacío: se usa la de Havi Hub.')}
     >
       <div className="row">
-        <Input className="grow" value={value} onChange={setValue} maxLength={36} placeholder="00000000-0000-0000-0000-000000000000" />
+        <Input className="grow" aria-label={t('Inicio de sesión de Microsoft')} value={value} onChange={(e) => setValue(e.target.value)} maxLength={36} placeholder="00000000-0000-0000-0000-000000000000" />
         <Button
           variant="primary"
           disabled={!valid || clean === saved}
           onClick={async () => {
-            await app.updateConfig({ msaClientId: clean });
-            app.toast(clean ? t('ID guardado. Vuelve a agregar tus cuentas de Microsoft para usarlo.') : t('Se usará la aplicación de Havi Hub. Vuelve a agregar tus cuentas de Microsoft.'), { type: 'success' });
-            app.refreshAccounts();
+            try {
+              await app.updateConfig({ msaClientId: clean });
+              app.toast(clean ? t('ID guardado. Vuelve a agregar tus cuentas de Microsoft para usarlo.') : t('Se usará la aplicación de Havi Hub. Vuelve a agregar tus cuentas de Microsoft.'), { type: 'success' });
+              app.refreshAccounts();
+            } catch (e) {
+              app.showError(e);
+            }
           }}
         >
           {t('Guardar')}
@@ -238,11 +244,12 @@ function EnvOverrides() {
 }
 
 function Section({ title, children, desc }) {
+  const id = useId();
   return (
     <section className="set-section">
-      {title ? <h3>{title}</h3> : null}
+      {title ? <h3 id={id}>{title}</h3> : null}
       {desc ? <p className="muted set-desc">{desc}</p> : null}
-      {children}
+      {title ? <NamedBy id={id}>{children}</NamedBy> : children}
     </section>
   );
 }
@@ -500,7 +507,7 @@ export default function Settings() {
           {section === 'privacy' ? (
             <>
               <h1>{t('Privacidad')}</h1>
-              <Section desc={t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar), GitHub y Prism Launcher (el motor y, una vez al día, los avisos sobre mods), los servidores que agregas y las redes de Havikun en Inicio.')}>
+              <Section desc={t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar; sin key, CurseForge va por el mirror MCIM), GitHub y Prism Launcher (el motor y, una vez al día, los avisos sobre mods), Adoptium (Java), Fabric, Forge y los otros cargadores, los servidores que agregas, Discord (lo que juegas y las invitaciones, con la dirección de tu servidor o mundo en LAN), mclo.gs (los logs que subes) y las redes de Havikun en Inicio.')}>
                 <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
                   {t('Ver la política de privacidad')}
                 </button>
@@ -564,7 +571,8 @@ export default function Settings() {
                 <Field label={t('Personalizar los ajustes del juego')}>
                   <Toggle checked={igd.enabled} onChange={(v) => setIgd({ enabled: v })} />
                 </Field>
-                <div className={igd.enabled ? '' : 'disabled-block'}>
+                {/* inert: nor with the keyboard (React 18 needs the empty text) */}
+                <div className={igd.enabled ? '' : 'disabled-block'} inert={igd.enabled ? undefined : ''}>
                   <h4 className="set-sub">{t('Video')}</h4>
                   <Field label={t('Pantalla completa')}>
                     <Toggle checked={igd.fullscreen || igd.forceFullscreen} disabled={igd.forceFullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
@@ -655,22 +663,24 @@ export default function Settings() {
               </Section>
               <SharedGameSettings app={app} config={config} cset={cset} />
               <Section title={t('Resolución del juego')}>
-                <div className={`radio-row ${pbool('LaunchMaximized') ? 'active' : ''}`} onClick={() => pset('LaunchMaximized', true)}>
-                  <span className="radio" />
-                  {t('Usar la resolución del escritorio (ventana maximizada)')}
-                </div>
-                <div className={`radio-row ${!pbool('LaunchMaximized') ? 'active' : ''}`} onClick={() => pset('LaunchMaximized', false)}>
-                  <span className="radio" />
-                  {t('Usar una resolución personalizada')}
+                <div className="radio-rows" role="radiogroup" aria-label={t('Resolución del juego')}>
+                  <div className={`radio-row ${pbool('LaunchMaximized') ? 'active' : ''}`} {...radio(pbool('LaunchMaximized'), () => pset('LaunchMaximized', true))} onClick={() => pset('LaunchMaximized', true)}>
+                    <span className="radio" />
+                    {t('Usar la resolución del escritorio (ventana maximizada)')}
+                  </div>
+                  <div className={`radio-row ${!pbool('LaunchMaximized') ? 'active' : ''}`} {...radio(!pbool('LaunchMaximized'), () => pset('LaunchMaximized', false))} onClick={() => pset('LaunchMaximized', false)}>
+                    <span className="radio" />
+                    {t('Usar una resolución personalizada')}
+                  </div>
                 </div>
                 <div className="row res-row">
                   <div className="stack grow">
                     <span className="label">{t('Ancho')}</span>
-                    <Input type="number" disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinWidth', 854)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinWidth: e.target.value }))} onBlur={(e) => pset('MinecraftWinWidth', inRange('MinecraftWinWidth', e.target.value) || 854)} />
+                    <Input type="number" aria-label={t('Ancho')} disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinWidth', 854)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinWidth: e.target.value }))} onBlur={(e) => pset('MinecraftWinWidth', inRange('MinecraftWinWidth', e.target.value) || 854)} />
                   </div>
                   <div className="stack grow">
                     <span className="label">{t('Alto')}</span>
-                    <Input type="number" disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinHeight', 480)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinHeight: e.target.value }))} onBlur={(e) => pset('MinecraftWinHeight', inRange('MinecraftWinHeight', e.target.value) || 480)} />
+                    <Input type="number" aria-label={t('Alto')} disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinHeight', 480)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinHeight: e.target.value }))} onBlur={(e) => pset('MinecraftWinHeight', inRange('MinecraftWinHeight', e.target.value) || 480)} />
                   </div>
                 </div>
               </Section>
@@ -717,13 +727,15 @@ export default function Settings() {
                 </Field>
                 <span className="label">{t('Java por defecto')}</span>
                 <div className="row">
-                  <CommitInput className="grow" mono value={pget('JavaPath', '')} placeholder={t('Automático')} onCommit={(v) => pset('JavaPath', v)} />
+                  <CommitInput className="grow" mono label={t('Java por defecto')} value={pget('JavaPath', '')} placeholder={t('Automático')} onCommit={(v) => pset('JavaPath', v)} />
                   <Button variant="outline" icon="search" onClick={async () => setJavas(await call('prism.findJava'))}>
                     {t('Detectar')}
                   </Button>
                   <Button
                     variant="outline"
                     icon="folderOpen"
+                    title={t('Elegir…')}
+                    aria-label={t('Elegir…')}
                     onClick={async () => {
                       const f = await call('app.pickFiles', { filters: platform === 'win32' ? [{ name: 'Java', extensions: ['exe'] }] : undefined });
                       if (f[0]) pset('JavaPath', f[0]);
@@ -752,11 +764,11 @@ export default function Settings() {
               </Section>
               <Section title={t('Comandos personalizados')} desc={t('Variables disponibles: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
                 <span className="label">{t('Antes de iniciar')}</span>
-                <CommitInput mono value={pget('PreLaunchCommand')} onCommit={(v) => pset('PreLaunchCommand', v)} />
+                <CommitInput mono label={t('Antes de iniciar')} value={pget('PreLaunchCommand')} onCommit={(v) => pset('PreLaunchCommand', v)} />
                 <span className="label">{t('Comando envoltorio (wrapper)')}</span>
-                <CommitInput mono value={pget('WrapperCommand')} onCommit={(v) => pset('WrapperCommand', v)} />
+                <CommitInput mono label={t('Comando envoltorio (wrapper)')} value={pget('WrapperCommand')} onCommit={(v) => pset('WrapperCommand', v)} />
                 <span className="label">{t('Después de cerrar')}</span>
-                <CommitInput mono value={pget('PostExitCommand')} onCommit={(v) => pset('PostExitCommand', v)} />
+                <CommitInput mono label={t('Después de cerrar')} value={pget('PostExitCommand')} onCommit={(v) => pset('PostExitCommand', v)} />
               </Section>
               <Section title={t('Variables de entorno')} desc={t('Van a todos los perfiles. Cada uno puede tener las suyas en sus opciones.')}>
                 <EnvVarsEditor lazy value={pget('Env', '{}')} onChange={(text) => pset('Env', text)} />
@@ -819,7 +831,7 @@ function SharedGameSettings({ app, config, cset }) {
       <Field label={t('Llevar los ajustes del juego a todos los perfiles')}>
         <Toggle checked={Boolean(sgs.enabled)} onChange={(v) => set({ enabled: v })} />
       </Field>
-      <div className={sgs.enabled ? '' : 'disabled-block'}>
+      <div className={sgs.enabled ? '' : 'disabled-block'} inert={sgs.enabled ? undefined : ''}>
         <Field label={t('Opciones y teclas')} hint={t('Los packs de recursos de cada perfil no se tocan.')}>
           <Toggle checked={sgs.options !== false} disabled={!sgs.enabled} onChange={(v) => set({ options: v })} />
         </Field>
@@ -837,11 +849,13 @@ function SharedGameSettings({ app, config, cset }) {
   );
 }
 
-function CommitInput({ value, onCommit, mono, area, className = '', placeholder }) {
+// (its limit is a path's: every use is a path, a command or an address)
+function CommitInput({ value, onCommit, mono, area, className = '', placeholder, maxLength = LIMITS.path, label }) {
+  const name = label ? { 'aria-label': label } : {}; // (in a Field or a Section, theirs)
   const [v, setV] = useState(value || '');
   useEffect(() => setV(value || ''), [value]);
-  if (area) return <TextArea className={`${mono ? 'mono' : ''} ${className}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value || '') && onCommit(v)} />;
-  return <Input className={`${mono ? 'mono' : ''} ${className}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value || '') && onCommit(v)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
+  if (area) return <TextArea {...name} className={`${mono ? 'mono' : ''} ${className}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value || '') && onCommit(v)} />;
+  return <Input {...name} className={`${mono ? 'mono' : ''} ${className}`} value={v} maxLength={maxLength} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value || '') && onCommit(v)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
 }
 
 function ApiKeyInput({ value, onSave, placeholder }) {
@@ -850,7 +864,7 @@ function ApiKeyInput({ value, onSave, placeholder }) {
   useEffect(() => setV(value || ''), [value]);
   return (
     <div className="row">
-      <Input className="grow mono" type={show ? 'text' : 'password'} value={v} placeholder={placeholder || '$2a$10$…'} onChange={(e) => setV(e.target.value)} right={<button className="icon-btn" onClick={() => setShow((s) => !s)}><Icon name={show ? 'eyeOff' : 'eye'} size={18} /></button>} />
+      <Input className="grow mono" type={show ? 'text' : 'password'} value={v} placeholder={placeholder || '$2a$10$…'} onChange={(e) => setV(e.target.value)} right={<button className="icon-btn" aria-label={show ? t('Ocultar') : t('Mostrar')} onClick={() => setShow((s) => !s)}><Icon name={show ? 'eyeOff' : 'eye'} size={18} /></button>} />
       <Button variant="primary" disabled={v === (value || '')} onClick={() => onSave(v)}>
         {t('Guardar')}
       </Button>
@@ -1038,18 +1052,6 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
         </Field>
         <h4 className="set-sub">{t('Al iniciar el juego')}</h4>
         <LaunchBehavior config={config} cset={cset} canMinimize={appState.canMinimize !== false} />
-        <h4 className="set-sub">{t('Perfiles')}</h4>
-        <Field label={t('Al renombrar un perfil, renombrar también su carpeta')}>
-          <Select
-            value={pget('InstRenamingMode', 'AskEverytime')}
-            onChange={(v) => pset('InstRenamingMode', v)}
-            options={[
-              { value: 'AskEverytime', label: t('Preguntar') },
-              { value: 'PhysicalDir', label: t('Siempre') },
-              { value: 'MetadataOnly', label: t('Nunca') },
-            ]}
-          />
-        </Field>
       </Section>
       {platform === 'linux' ? <LinuxMenuSection app={app} /> : null}
     </>
@@ -1295,6 +1297,34 @@ function ownThemePatch(app) {
   return { seasonColorsOff: { [app.season]: String(seasonYear(now(), app.season)) } };
 }
 
+// Another theme takes away the colours the person chose one by one: the notice puts them back
+async function changeTheme(app, config, patch) {
+  const palette = config.palette || {};
+  const season = ownThemePatch(app);
+  const back = { themePreset: config.themePreset };
+  if (season.seasonColorsOff) back.seasonColorsOff = { [app.season]: (config.seasonColorsOff || {})[app.season] || '' };
+  try {
+    await app.setConfigKey('palette', {});
+    await app.updateConfig({ ...patch, ...season });
+    if (!Object.keys(palette).length) return;
+    app.toast(t('Se quitaron tus colores.'), {
+      action: {
+        label: t('Deshacer'),
+        onClick: async () => {
+          try {
+            await app.setConfigKey('palette', palette);
+            await app.updateConfig(back);
+          } catch (e) {
+            app.showError(e);
+          }
+        },
+      },
+    });
+  } catch (e) {
+    app.showError(e);
+  }
+}
+
 // the season's own colors are the ones showing now (not a preview)
 function seasonThemeShown(app) {
   return Boolean(app.season && !app.seasonPreview && app.seasonColors);
@@ -1360,7 +1390,7 @@ function ThemeSection({ app, config, cset }) {
         <SeasonThemeChoice app={app} config={config} cset={cset} />
         <div className="preset-grid">
           {PRESET_ORDER.filter((key) => PRESETS[key]).map((key) => [key, PRESETS[key]]).map(([key, p]) => (
-            <button key={key} className={`preset ${config.themePreset === key && !seasonThemeShown(app) ? 'active' : ''}`} onClick={() => app.setConfigKey('palette', {}).then(() => cset({ themePreset: key, ...ownThemePatch(app) }))}>
+            <button key={key} className={`preset ${config.themePreset === key && !seasonThemeShown(app) ? 'active' : ''}`} onClick={() => changeTheme(app, config, { themePreset: key })}>
               <span className="preset-preview" style={{ background: p.colors.bg }}>
                 <span style={{ background: p.colors.sidebar }} className="pp-side" />
                 <span style={{ background: p.colors.surface }} className="pp-card" />
@@ -1375,7 +1405,7 @@ function ThemeSection({ app, config, cset }) {
       <SeasonsSection app={app} config={config} cset={cset} />
       <Section title={t('Paleta de colores')}>
         <div className="row wrap">
-          <Button variant="secondary" icon="history" onClick={() => app.setConfigKey('palette', {}).then(() => cset(ownThemePatch(app)))}>
+          <Button variant="secondary" icon="history" onClick={() => changeTheme(app, config, {})}>
             {t('Restablecer al tema base')}
           </Button>
           <Button
@@ -1458,6 +1488,7 @@ function ThemeSection({ app, config, cset }) {
 // off or previewed here.
 function SeasonsSection({ app, config, cset }) {
   const ref = useRef(null);
+  const lessMotion = useLessMotion(config);
   const seasons = config.seasons || {};
   useEffect(() => {
     if (app.route.focus === 'seasons' && ref.current) ref.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1492,17 +1523,18 @@ function SeasonsSection({ app, config, cset }) {
                 >
                   {t('Vista previa')}
                 </Button>
-                <Toggle checked={on} title={on ? t('Apagar') : t('Encender')} onChange={(v) => set({ [r.id]: v })} />
+                <Toggle label={r.name} checked={on} title={on ? t('Apagar') : t('Encender')} onChange={(v) => set({ [r.id]: v })} />
                 {r.id === 'halloween' ? (
                   <div className="season-sub">
                     <div className="season-text">
                       <strong>{t('Sustos ocultos')}</strong>
                       <span className="muted">{t('Muy de vez en cuando aparece algo. Solo en Halloween y nunca con “Reducir animaciones”.')}</span>
+                      <span className="muted">{t('Es una figura de golpe, con un sonido fuerte y la imagen parpadeando: apágalos si tienes epilepsia fotosensible, problemas del corazón o ansiedad.')}</span>
                     </div>
-                    <Button size="sm" variant="secondary" onClick={triggerScare}>
+                    <Button size="sm" variant="secondary" disabled={lessMotion} onClick={triggerScare}>
                       {t('Probar')}
                     </Button>
-                    <Toggle checked={seasons.scares !== false} disabled={!on} onChange={(v) => set({ scares: v })} />
+                    <Toggle label={t('Sustos ocultos')} checked={seasons.scares !== false} disabled={!on} onChange={(v) => set({ scares: v })} />
                   </div>
                 ) : null}
                 {r.id === app.season && !app.seasonPreview ? (
@@ -1510,7 +1542,7 @@ function SeasonsSection({ app, config, cset }) {
                     <div className="season-text">
                       <strong>{t('Colores de la temporada')}</strong>
                     </div>
-                    <Toggle checked={Boolean(app.seasonColors)} disabled={!on} onChange={(v) => cset({ seasonColorsOff: { [r.id]: v ? '' : String(seasonYear(now(), r.id)) } })} />
+                    <Toggle label={t('Colores de la temporada')} checked={Boolean(app.seasonColors)} disabled={!on} onChange={(v) => cset({ seasonColorsOff: { [r.id]: v ? '' : String(seasonYear(now(), r.id)) } })} />
                   </div>
                 ) : null}
                 {r.id === 'christmas' && app.season === 'christmas' && !app.seasonPreview ? (
@@ -1552,6 +1584,7 @@ function SeasonOpacity({ title, desc, value, usual, cssVar, none, onCommit }) {
         {desc ? <span className="muted">{desc}</span> : null}
       </div>
       <Slider
+        label={title}
         value={shown}
         min={0}
         max={100}
@@ -1663,7 +1696,7 @@ function SandboxSection({ app, config, cset }) {
           <p className="muted small">
             {platform === 'win32'
               ? t('Un juego aislado no puede entrar a servidores de este mismo PC (localhost).')
-              : t('En escritorios X11 (no en Wayland), un mod todavía podría ver lo que escribes en otras ventanas.')}
+              : t('Con X11 o Xwayland (lo que suele usar Minecraft), un mod todavía podría ver lo que escribes en otras ventanas.')}
           </p>
         </>
       ) : null}
@@ -1737,10 +1770,6 @@ function DiagnosticsSection({ app }) {
 }
 
 function AdvancedSection({ app, pget, pbool, pset }) {
-  const [dirs, setDirs] = useState(null);
-  useEffect(() => {
-    setDirs({ InstanceDir: pget('InstanceDir', 'instances'), CentralModsDir: pget('CentralModsDir', 'mods'), IconsDir: pget('IconsDir', 'icons'), SkinsDir: pget('SkinsDir', 'skins'), JavaDir: pget('JavaDir', 'java') });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once: what the person writes afterwards stays
   return (
     <>
       <h1>{t('Avanzado')}</h1>
@@ -1813,19 +1842,18 @@ function AdvancedSection({ app, pget, pbool, pset }) {
       <DiagnosticsSection app={app} />
       <MicrosoftAppSection />
       <Section title={t('Carpetas')} desc={t('Rutas completas, o relativas a la carpeta de datos. Cambiarlas no mueve tus archivos.')}>
-        {dirs
-          ? [
-              ['InstanceDir', t('Perfiles')],
-              ['IconsDir', t('Imágenes de perfiles')],
-              ['SkinsDir', t('Skins')],
-              ['CentralModsDir', t('Mods compartidos')],
-              ['JavaDir', t('Java descargado')],
-            ].map(([k, l]) => (
-              <Field key={k} label={l}>
-                <CommitInput value={dirs[k]} onCommit={(v) => pset(k, v)} />
-              </Field>
-            ))
-          : null}
+        {[
+          ['InstanceDir', 'instances', t('Perfiles')],
+          ['IconsDir', 'icons', t('Imágenes de perfiles')],
+          ['SkinsDir', 'skins', t('Skins')],
+          ['CentralModsDir', 'mods', t('Mods compartidos')],
+          ['JavaDir', 'java', t('Java descargado')],
+        ].map(([k, usual, l]) => (
+          <Field key={k} label={l}>
+            {/* what is saved now, so writing the first folder again changes it back */}
+            <CommitInput value={pget(k, usual)} onCommit={(v) => pset(k, v)} />
+          </Field>
+        ))}
       </Section>
       <Section title={t('Proxy')}>
         <Field label={t('Tipo')}>
@@ -1856,10 +1884,10 @@ function AdvancedSection({ app, pget, pbool, pset }) {
       </Section>
       <Section title={t('Servidores alternativos')} desc={t('Déjalos vacíos para usar los oficiales.')}>
         <Field label={t('Servidor de versiones (meta)')}>
-          <CommitInput value={pget('MetaURLOverride', '')} placeholder="https://meta.prismlauncher.org/v1/" onCommit={(v) => pset('MetaURLOverride', v)} />
+          <CommitInput maxLength={LIMITS.url} value={pget('MetaURLOverride', '')} placeholder="https://meta.prismlauncher.org/v1/" onCommit={(v) => pset('MetaURLOverride', v)} />
         </Field>
         <Field label={t('Servidor de recursos del juego')}>
-          <CommitInput value={pget('ResourceURLOverride', '')} placeholder="https://resources.download.minecraft.net/" onCommit={(v) => pset('ResourceURLOverride', v)} />
+          <CommitInput maxLength={LIMITS.url} value={pget('ResourceURLOverride', '')} placeholder="https://resources.download.minecraft.net/" onCommit={(v) => pset('ResourceURLOverride', v)} />
         </Field>
       </Section>
       <Section title={t('Consola del motor')}>
@@ -1886,7 +1914,7 @@ function AccountsSection({ app }) {
             <div key={a.id} className={`account-item ${a.active ? 'active' : ''}`}>
               <AccountAvatar account={a} size={40} />
               <div className="grow">
-                <strong>{a.name}</strong>
+                <strong>{shownName(a, app.config)}</strong>
                 <small className="muted">
                   {a.type === 'Offline' ? t('Cuenta offline') : t('Cuenta de Microsoft')} · {a.needsLogin || a.renewRefused ? t('tiene que iniciar sesión de nuevo') : a.tokenValid ? (a.renews ? t('sesión activa (se renueva sola)') : t('sesión activa')) : a.renews ? t('sesión vencida: se renueva sola al conectarte a internet') : t('sesión expirada (se renueva al jugar)')}
                 </small>
@@ -1907,8 +1935,10 @@ function AccountsSection({ app }) {
                 size="sm"
                 variant="ghost"
                 icon="trash"
+                title={t('Quitar cuenta')}
+                aria-label={t('Quitar cuenta')}
                 onClick={async () => {
-                  const ok = await app.confirm({ title: t('Quitar cuenta'), message: t('¿Quitar {name} de Havi Hub?', { name: a.name }), confirmLabel: t('Quitar'), danger: true });
+                  const ok = await app.confirm({ title: t('Quitar cuenta'), message: t('¿Quitar {name} de Havi Hub?', { name: shownName(a, app.config) }), confirmLabel: t('Quitar'), danger: true });
                   if (ok) call('accounts.remove', a.id).then(app.refreshAccounts).catch(app.showError);
                 }}
               />
