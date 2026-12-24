@@ -76,4 +76,11 @@ function networkFor(address, nets = networks()) {
   return kind ? { kind, label: labelOf(kind), name: '', address: '' } : null;
 }
 
-module.exports = { networks, networkFor, kindOf, labelOf, inNet, isPrivate, KINDS };
+// the network of a friend's world joined at this address, or null (a server
+// of the internet)
+function networkOfFriend(host, nets = networks()) {
+  const n = /^\d+(\.\d+){3}$/.test(String(host)) ? networkFor(host, nets) : null;
+  return n && (isPrivate(host) || (n.kind !== 'lan' && n.address)) ? { kind: n.kind, label: n.label } : null;
+}
+
+module.exports = { networks, networkFor, networkOfFriend, kindOf, labelOf, inNet, isPrivate, KINDS };

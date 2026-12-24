@@ -215,7 +215,7 @@ class Instances {
       const root = path.join(d, id);
       if (await exists(path.join(root, 'instance.cfg'))) return root;
     }
-    const err = new UserError('No se encontró la instancia "{id}"', { id });
+    const err = new UserError('No se encontró el perfil "{id}"', { id });
     err.code = 'NOT_FOUND';
     throw err;
   }

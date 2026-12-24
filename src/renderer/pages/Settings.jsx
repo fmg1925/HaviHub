@@ -1812,7 +1812,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
       <Section title={t('Carpetas')} desc={t('Rutas completas, o relativas a la carpeta de datos. Cambiarlas no mueve tus archivos.')}>
         {dirs
           ? [
-              ['InstanceDir', t('Perfiles (instancias)')],
+              ['InstanceDir', t('Perfiles')],
               ['IconsDir', t('Imágenes de perfiles')],
               ['SkinsDir', t('Skins')],
               ['CentralModsDir', t('Mods compartidos')],

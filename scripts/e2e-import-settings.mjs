@@ -75,8 +75,8 @@ try {
   let cfgs = instanceCfgs();
   check('"Importar sin ellos" imports the profile without the command', cfgs.length === 1 && !/PreLaunchCommand/.test(cfgs[0]) && /MaxMemAlloc=4096/.test(cfgs[0]));
 
-  // the import opens the new profile: back to "Mis modpacks"
-  await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click();
+  // the import opens the new profile: back to "Mis perfiles"
+  await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
   await page.waitForSelector('.toolbar');
   await importIt();
   await page.locator('.modal button', { hasText: 'Importar con ellos' }).click();

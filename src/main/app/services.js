@@ -239,7 +239,7 @@ async function initPrism() {
   // where each open game is (a world opened to LAN, a server): for the
   // "open in your network" notice and Discord's "Unirse" (gamestate.js)
   services.gamestate = new (require('../gamestate').GameState)((id, where) => {
-    events.emit('game:where', { id, where, reach: require('./lanworlds').reachOf(where) });
+    events.emit('game:where', { id, ...require('./lanworlds').seen(where) });
     require('./discord-presence').onWhere(id, where);
   });
   // the same game settings in every profile (Ajustes → Minecraft)

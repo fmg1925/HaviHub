@@ -291,7 +291,7 @@ export function useInstaller() {
           const r = await call('platforms.installModpack', { source: project.source, projectId: project.id, versionId, name: project.title, icon: project.icon && project.icon.startsWith('https') ? project.icon : null, exclude });
           await app.refreshInstances();
           if (r.blocked.length || r.failed.length) await showInstallResult(app, { installed: [], skipped: [], blocked: r.blocked, failed: r.failed }, t('Modpack instalado con avisos'));
-          else app.toast(t('Modpack instalado: {name}', { name: project.title }), { type: 'success', action: { label: t('Abrir'), onClick: () => app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' }) } });
+          else app.toast(t('Modpack instalado: {name}', { name: project.title }), { type: 'success', duration: 20000, action: { label: t('Jugar'), onClick: () => (app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' }), app.launch(r.id)) } });
         } catch (e) {
           app.showError(e);
         } finally {

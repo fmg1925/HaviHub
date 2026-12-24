@@ -124,7 +124,7 @@ const openProfile = async () => {
     await page.locator('.mr-inst', { hasText: '[26.2] Vanilla' }).first().click();
     await page.waitForSelector('.mr-content');
   } else {
-    await page.locator('.top-tab', { hasText: 'Mis modpacks' }).click().catch(() => {});
+    await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click().catch(() => {});
     const group = page.locator('.group-card', { hasText: 'Vanilla' });
     if (await group.count()) await group.first().click();
     await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).first().click();

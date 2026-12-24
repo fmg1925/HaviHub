@@ -262,6 +262,23 @@ export async function importPackwiz(app, opts = {}) {
   return r;
 }
 
+// The newest Minecraft, without mods, in a profile of its own, and started:
+// the first game of someone new (StartPanel)
+const START_ICON = { bg: 'sky', symbol: 'grass-block' };
+export async function playNewest(app) {
+  try {
+    const newest = (await call('meta.minecraft')).find((v) => v.type === 'release');
+    if (!newest) return;
+    const recipe = START_ICON;
+    const id = await call('instances.create', { name: `Minecraft ${newest.version}`, group: '', mcVersion: newest.version, loader: 'vanilla', imagePng: await iconPng(recipe), iconRecipe: recipeKey(recipe) });
+    await app.refreshInstances();
+    app.navigate({ page: 'instance', id });
+    app.launch(id);
+  } catch (e) {
+    app.showError(e);
+  }
+}
+
 // Import a modpack or an exported instance (.mrpack / .zip) chosen by the
 // person. A Prism instance that would run something on this computer when it
 // starts is shown first (LaunchSettingsDialog). Returns the result, or null.

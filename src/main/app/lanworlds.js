@@ -2,6 +2,7 @@
 // looks at them (Servidores → En tu red) or while a game started here is
 // open (to say its world again on Radmin VPN, Hamachi and ZeroTier).
 const { LanWorlds } = require('../lanworlds');
+const netkinds = require('../netkinds');
 const { isHere } = require('../joinsecret');
 const state = require('./state');
 const { emit } = require('./events');
@@ -71,10 +72,18 @@ function reachOf(where) {
   return where.server && isHere(where.server.host) ? reachAt(where.server.port) : [];
 }
 
+// what the page shows of an open game: where it is, the addresses friends
+// reach it at when it is on this computer, and the network of a friend's
+// world joined
+function seen(where) {
+  const server = where && where.server;
+  return { where, reach: reachOf(where), net: server && !isHere(server.host) ? netkinds.networkOfFriend(server.host) : null };
+}
+
 function shutdown() {
   watchers = 0;
   games.clear();
   ensure();
 }
 
-module.exports = { watch, unwatch, list, onRunning, reachOf, shutdown };
+module.exports = { watch, unwatch, list, onRunning, seen, shutdown };

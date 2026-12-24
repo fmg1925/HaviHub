@@ -114,7 +114,7 @@ async function run(layout) {
       await page.waitForSelector('.mr-tabs');
       await page.locator('.mr-btn', { hasText: 'Explorar contenido' }).first().click();
     } else {
-      await page.locator('button, a', { hasText: /^Mis modpacks$/ }).first().click();
+      await page.locator('button, a', { hasText: /^Mis perfiles$/ }).first().click();
       await page.locator('.group-card', { hasText: 'Vanilla' }).click();
       await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
       await page.locator('.add-content').click();

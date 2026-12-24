@@ -2,11 +2,12 @@
 import Socials from "../modrinth/MrSocials.jsx";
 import Icon from "../components/Icon.jsx";
 import ImportLaunchersDialog from "../dialogs/ImportLaunchersDialog.jsx";
-import { Button, Empty } from "../components/ui.jsx";
+import { Button } from "../components/ui.jsx";
 import InstanceImage, { LoaderIcon } from "../components/InstanceImage.jsx";
 import { useApp } from "../lib/store.jsx";
 import { t } from "../lib/i18n.js";
 import { formatPlaytime, timeAgo } from "../lib/format.js";
+import StartPanel from "../components/StartPanel.jsx";
 import { InstanceCard, useInstanceContextMenu } from "./Library.jsx";
 
 export default function Home() {
@@ -100,73 +101,50 @@ export default function Home() {
               </div>
             </>
           ) : null}
-          {!app.instances.length ? (
-            <Empty
-              icon="cube"
-              title={t("Bienvenido a Havi Hub")}
-              text={t(
-                "Crea tu primer perfil o instala un modpack para empezar.",
-              )}
-            >
-              <div className="row">
-                <Button
-                  variant="primary"
-                  icon="plus"
-                  onClick={() => (
-                    app.navigate({ page: "library" }),
-                    setTimeout(
-                      () =>
-                        window.dispatchEvent(
-                          new CustomEvent("havihub:create-instance"),
-                        ),
-                      50,
-                    )
-                  )}
-                >
-                  {t("Crear perfil")}
-                </Button>
-                <Button
-                  icon="compass"
+          {!app.instances.length && app.instancesLoaded ? (
+            <StartPanel
+              onCreate={() => {
+                app.navigate({ page: "library" });
+                setTimeout(() => window.dispatchEvent(new CustomEvent("havihub:create-instance")), 50);
+              }}
+            />
+          ) : (
+            <>
+              <h3 className="home-title">{t("Accesos rápidos")}</h3>
+              <div className="quick-grid">
+                <button
+                  className="quick"
                   onClick={() => app.navigate({ page: "discover" })}
                 >
-                  {t("Descubrir modpacks")}
-                </Button>
+                  <Icon name="compass" size={24} />
+                  <strong>{t("Descubrir modpacks")}</strong>
+                </button>
+                <button
+                  className="quick"
+                  onClick={() => app.navigate({ page: "skins" })}
+                >
+                  <Icon name="shirt" size={24} />
+                  <strong>{t("Cambiar skin")}</strong>
+                </button>
+                <button
+                  className="quick"
+                  onClick={() =>
+                    app.navigate({ page: "settings", section: "themes" })
+                  }
+                >
+                  <Icon name="palette" size={24} />
+                  <strong>{t("Personalizar colores")}</strong>
+                </button>
+                <button
+                  className="quick"
+                  onClick={() => app.openDialog(ImportLaunchersDialog, {})}
+                >
+                  <Icon name="import" size={24} />
+                  <strong>{t("Importar desde otro launcher")}</strong>
+                </button>
               </div>
-            </Empty>
-          ) : null}
-          <h3 className="home-title">{t("Accesos rápidos")}</h3>
-          <div className="quick-grid">
-            <button
-              className="quick"
-              onClick={() => app.navigate({ page: "discover" })}
-            >
-              <Icon name="compass" size={24} />
-              <strong>{t("Descubrir modpacks")}</strong>
-            </button>
-            <button
-              className="quick"
-              onClick={() => app.navigate({ page: "skins" })}
-            >
-              <Icon name="shirt" size={24} />
-              <strong>{t("Cambiar skin")}</strong>
-            </button>
-            <button
-              className="quick"
-              onClick={() =>
-                app.navigate({ page: "settings", section: "themes" })
-              }
-            >
-              <Icon name="palette" size={24} />
-              <strong>{t("Personalizar colores")}</strong>
-            </button>
-            <button
-              className="quick"
-              onClick={() => app.openDialog(ImportLaunchersDialog, {})}
-            >
-              <Icon name="import" size={24} />
-              <strong>{t("Importar desde otro launcher")}</strong>
-            </button>
-          </div>
+            </>
+          )}
         </div>
         {socialHidden ? null : <Socials variant="curseforge" />}
       </div>

@@ -1254,8 +1254,8 @@ export default function SeasonLayer() {
           </button>
         </div>
       ) : null}
-      {/* not over the welcome or the tour: it waits until they end */}
-      {notice && notice.season === season && config && !config.tourPending && !needsWelcome(config) ? (
+      {/* not over the welcome or the tour, nor before the first profile: someone new has to find how to play first */}
+      {notice && notice.season === season && config && !config.tourPending && !needsWelcome(config) && app.instances.length ? (
         <SeasonNotice season={season} onClose={closeNotice} />
       ) : null}
     </>

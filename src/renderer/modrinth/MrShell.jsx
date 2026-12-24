@@ -10,11 +10,13 @@ import { Progress, Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.jsx';
 import { Logo, AccountAvatar, AccountMenuContent, DownloadsPanel } from '../components/Shell.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
+import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
+import { playNewest } from '../lib/actions.js';
 import MrSocials from './MrSocials.jsx';
 import { useDropTarget } from '../lib/instanceDrag.js';
 import { capturingInput } from '../lib/inputCapture.js';
@@ -241,7 +243,7 @@ function NavBar() {
       ))}
       <NavButton
         icon="plus"
-        label={t('Crear instancia')}
+        label={t('Crear perfil')}
         className="mr-create"
         onClick={() => {
           if (page !== 'library' && page !== 'home') navigate({ page: 'library' });
@@ -252,7 +254,7 @@ function NavBar() {
       <NavButton icon="bug" tour="report" label={t('Reportar errores / bugs')} className="mr-report" onClick={() => app.openDialog(ReportBugDialog)} />
       <NavButton icon="help" tour="help" label={t('Ayuda')} active={page === 'help'} onClick={() => navigate({ page: 'help' })} />
       <NavButton icon="settings" tour="settings" label={t('Ajustes')} active={page === 'settings'} onClick={() => navigate({ page: 'settings', section: 'launcher' })} />
-      <NavButton tour="account" label={activeAccount ? activeAccount.name : t('Iniciar sesión')} anchorRef={acc.anchor} active={acc.open} onClick={acc.toggle} className="mr-account">
+      <NavButton tour="account" label={activeAccount ? activeAccount.name : t('Iniciar sesión')} anchorRef={acc.anchor} active={acc.open} onClick={activeAccount ? acc.toggle : () => app.openDialog(AddAccountDialog, {})} className="mr-account">
         {activeAccount ? <AccountAvatar account={activeAccount} size={32} /> : <Icon name="logIn" size={24} className="mr-login" />}
       </NavButton>
       <Popover anchor={acc.anchor} open={acc.open} onClose={acc.close} side="right" className="menu account-menu mr-pop">
@@ -271,13 +273,13 @@ function PlayingAs() {
   return (
     <section className="mr-side-section">
       <h3>{t('Jugando como')}</h3>
-      <button ref={acc.anchor} className="mr-account-card" onClick={acc.toggle}>
+      <button ref={acc.anchor} className="mr-account-card" onClick={a ? acc.toggle : () => app.openDialog(AddAccountDialog, {})}>
         <AccountAvatar account={a} size={36} />
         <span className="mr-account-text">
-          <strong>{a ? (streamer ? '••••••' : a.name) : t('Sin cuenta')}</strong>
-          <small>{a ? (a.type === 'Offline' ? t('Cuenta offline') : t('Cuenta de Microsoft')) : t('Agrega una para jugar online')}</small>
+          <strong>{a ? (streamer ? '••••••' : a.name) : t('Iniciar sesión')}</strong>
+          <small>{a ? (a.type === 'Offline' ? t('Cuenta offline') : t('Cuenta de Microsoft')) : t('Con tu cuenta de Microsoft')}</small>
         </span>
-        <Icon name={acc.open ? 'chevronUp' : 'chevronDown'} size={18} />
+        {a ? <Icon name={acc.open ? 'chevronUp' : 'chevronDown'} size={18} /> : null}
       </button>
       <Popover anchor={acc.anchor} open={acc.open} onClose={acc.close} align="right" matchWidth className="menu account-menu mr-pop">
         <AccountMenuContent onClose={acc.close} />
@@ -290,9 +292,9 @@ function FirstSteps() {
   const app = useApp();
   const [open, setOpen] = useState(true);
   const steps = [
-    { done: app.instances.length > 0, label: t('Crear tu primera instancia'), go: () => window.dispatchEvent(new CustomEvent('havihub:create-instance')) },
-    { done: app.accounts.some((a) => a.type !== 'Offline'), label: t('Iniciar sesión en Minecraft'), go: () => app.navigate({ page: 'settings', section: 'accounts' }) },
-    { done: app.instances.some((i) => i.lastLaunch), label: t('Jugar por primera vez'), go: () => app.navigate({ page: 'library' }) },
+    { done: app.instances.length > 0, label: t('Crear tu primer perfil'), go: () => window.dispatchEvent(new CustomEvent('havihub:create-instance')) },
+    { done: app.accounts.some((a) => a.type !== 'Offline'), label: t('Iniciar sesión en Minecraft'), go: () => app.openDialog(AddAccountDialog, {}) },
+    { done: app.instances.some((i) => i.lastLaunch), label: t('Jugar por primera vez'), go: () => (app.instances.length ? app.launch([...app.instances].sort((x, y) => (y.created || 0) - (x.created || 0))[0].id) : playNewest(app)) },
   ];
   if (steps.every((s) => s.done) || (app.config && app.config.firstStepsHidden)) return null;
   return (

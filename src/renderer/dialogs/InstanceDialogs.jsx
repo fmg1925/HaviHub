@@ -39,7 +39,7 @@ export function CloneDialog({ instance, onResolve }) {
               setBusy(true);
               try {
                 const id = await call('instances.clone', instance.id, { name, copyWorlds, copyScreenshots, keepPlaytime });
-                app.toast(t('Instancia clonada'), { type: 'success' });
+                app.toast(t('Perfil clonado'), { type: 'success' });
                 onResolve(id);
               } catch (e) {
                 app.showError(e);
@@ -491,16 +491,18 @@ export function InstallTargetDialog({ project, version, onResolve }) {
       width={660}
       footer={
         <>
-          <Button variant="ghost" icon="plus" onClick={createCompatible}>
+          <Button variant={ok.length ? 'ghost' : 'primary'} icon="plus" onClick={createCompatible}>
             {t('Crear un perfil compatible')}
           </Button>
           <span className="spacer" />
           <Button variant="ghost" onClick={() => onResolve(null)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="primary" disabled={!selected} onClick={() => onResolve(selected)}>
-            {t('Instalar')}
-          </Button>
+          {ok.length ? (
+            <Button variant="primary" disabled={!selected} onClick={() => onResolve(selected)}>
+              {t('Instalar')}
+            </Button>
+          ) : null}
         </>
       }
     >

@@ -101,7 +101,7 @@ for (const layout of ['curseforge', 'modrinth']) {
           await page.locator(`.mr-ct-bar .refresh-btn[aria-label="${L('Recargar')}"]`).click();
           await page.waitForSelector('.mr-textbtn.brand:not(:disabled)');
         } else {
-          await page.locator('.top-tab', { hasText: L('Mis modpacks') }).click();
+          await page.locator('.top-tab', { hasText: L('Mis perfiles') }).click();
           await page.locator('.group-card', { hasText: 'Vanilla' }).click();
           await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
           await page.waitForSelector('.ctable-row');

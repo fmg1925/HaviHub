@@ -40,6 +40,9 @@ export function AppProvider({ children }) {
   const [groupImages, setGroupImages] = useState({});
   const [instancesLoaded, setInstancesLoaded] = useState(false);
   const [accounts, setAccounts] = useState([]);
+  // what was read last, for launch(): it may be called right after a profile
+  // is made or someone signs in, before the page is drawn again
+  const latest = useRef({ instances: [], accounts: null });
   const [tasks, setTasks] = useState([]);
   const [running, setRunning] = useState(new Set());
   const [launching, setLaunching] = useState(new Set());
@@ -190,6 +193,7 @@ export function AppProvider({ children }) {
   const refreshInstances = useCallback(async () => {
     try {
       const r = await call('instances.list');
+      latest.current.instances = r.instances;
       setInstances(r.instances);
       setGroups(r.groups);
       setGroupImages(r.groupImages || {});
@@ -205,7 +209,9 @@ export function AppProvider({ children }) {
 
   const refreshAccounts = useCallback(async () => {
     try {
-      setAccounts(await call('accounts.list'));
+      const list = await call('accounts.list');
+      latest.current.accounts = list;
+      setAccounts(list);
     } catch {
       setAccounts([]);
     }
@@ -398,13 +404,23 @@ export function AppProvider({ children }) {
   const launch = useCallback(
     async (id, opts = {}) => {
       if (launchingNow.current.has(id) || launching.has(id)) return; // a double click starts it once
+      // nobody signed in yet: that first, and then straight into the game
+      const signIn = async (props) => {
+        // loaded here: the dialog itself uses this store
+        const { default: AddAccountDialog } = await import('../dialogs/AddAccountDialog.jsx');
+        return openDialog(AddAccountDialog, props);
+      };
+      if (!opts.offline && latest.current.accounts && !latest.current.accounts.length) {
+        if (await signIn({ toPlay: true })) launch(id, opts);
+        return;
+      }
       launchingNow.current.add(id);
       setTimeout(() => launchingNow.current.delete(id), 4000);
       // a mod that won't work in its isolated profile is said before it starts
       // (loaded here: it uses the dialogs, which use this store)
       try {
         const { checkModPerms } = await import('./sandboxPerms.js');
-        await checkModPerms({ config, instances, confirm, showError }, id);
+        await checkModPerms({ config, instances: latest.current.instances, confirm, showError }, id);
       } catch {
         // starts all the same
       }
@@ -413,7 +429,7 @@ export function AppProvider({ children }) {
       if (!opts.skipCheck) {
         const found = await Promise.race([call('security.check', id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 10000))]);
         if (found && (found.changed.length || found.since.length || found.suspicious.length)) {
-          const inst = instances.find((i) => i.id === id);
+          const inst = latest.current.instances.find((i) => i.id === id);
           const { default: ModCheckDialog } = await import('../dialogs/ModCheckDialog.jsx');
           const answer = await openDialog(ModCheckDialog, { name: inst ? inst.name : id, found });
           if (answer === 'history') navigate({ page: 'instance', id, tab: 'history' });
@@ -425,8 +441,11 @@ export function AppProvider({ children }) {
         }
       }
       setLaunching((prev) => new Set(prev).add(id));
-      const inst = instances.find((i) => i.id === id);
-      toast(t('Iniciando {name}…', { name: inst ? inst.name : id }), { type: 'success' });
+      const inst = latest.current.instances.find((i) => i.id === id);
+      const name = inst ? inst.name : id;
+      // the first start of a profile downloads its Minecraft: said, or it looks stuck
+      if (inst && inst.lastLaunch) toast(t('Iniciando {name}…', { name }), { type: 'success' });
+      else toast(t('Iniciando {name}… La primera vez descarga el juego y puede tardar unos minutos.', { name }), { type: 'success', duration: 12000 });
       try {
         await call('instances.launch', id, opts);
       } catch (e) {
@@ -450,14 +469,14 @@ export function AppProvider({ children }) {
           if (done) launch(id, opts);
           else if (done === false) toast(t('El juego no se inició: faltó el permiso de administrador para crear las reglas del firewall.'), { type: 'error', duration: 10000 });
         } else if (e.code === 'NEEDS_LOGIN') {
-          // loaded here: the dialog itself uses this store
-          const { default: AddAccountDialog } = await import('../dialogs/AddAccountDialog.jsx');
           const name = (e.data && e.data.account) || '';
-          if (await openDialog(AddAccountDialog, { relogin: name })) launch(id, opts);
+          if (await signIn({ relogin: name })) launch(id, opts);
+        } else if (e.code === 'NO_ACCOUNT') {
+          if (await signIn({ toPlay: true })) launch(id, opts);
         } else showError(e);
       }
     },
-    [config, instances, launching, toast, showError, confirm, navigate, openDialog],
+    [config, launching, toast, showError, confirm, navigate, openDialog],
   );
 
   // A game that crashed: Havi Hub comes to the front (main process) and opens

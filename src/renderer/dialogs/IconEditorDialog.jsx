@@ -1,7 +1,7 @@
 // Icon editor: build an instance icon from a background color and a symbol.
 // Left: the preview at three sizes, "Aleatorio" and the recent icons.
-// Right: the backgrounds (one scrolling row) and the symbols (blocks, objects
-// items and creatures, one kind at a time, or the ones searched for by name).
+// Right: the backgrounds (one scrolling row) and the symbols (all, or only the
+// blocks, objects, gear or creatures, or the ones searched for by name).
 // Resolves { recipe } or null.
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
@@ -13,7 +13,7 @@ import { useMcTextures } from '../lib/mc-textures.js';
 import { t, getLanguage } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 
-const GROUP_NAME = { blocks: () => t('Bloques'), objects: () => t('Objetos'), items: () => t('Equipo y tesoros'), mobs: () => t('Criaturas') };
+const GROUP_NAME = { all: () => t('Todos'), blocks: () => t('Bloques'), objects: () => t('Objetos'), items: () => t('Equipo y tesoros'), mobs: () => t('Criaturas') };
 const plain = (s) =>
   s
     .normalize('NFD')
@@ -37,13 +37,12 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
   const lang = getLanguage();
   useMcTextures();
   const symbols = symbolList();
-  const groups = SYMBOL_GROUPS.filter((g) => symbols.some((s) => s.group === g));
-  const [group, setGroup] = useState(null);
+  const groups = ['all', ...SYMBOL_GROUPS.filter((g) => symbols.some((s) => s.group === g))];
+  const [group, setGroup] = useState('all');
   const [query, setQuery] = useState('');
-  // the kind of the symbol chosen first
-  const shown = groups.includes(group) ? group : (symbols.find((s) => s.id === recipe.symbol) || symbols[0]).group;
+  const shown = groups.includes(group) ? group : 'all';
   const q = plain(query);
-  const list = q ? symbols.filter((s) => plain(`${s.es} ${s.en}`).includes(q)) : symbols.filter((s) => s.group === shown);
+  const list = q ? symbols.filter((s) => plain(`${s.es} ${s.en}`).includes(q)) : symbols.filter((s) => shown === 'all' || s.group === shown);
 
   // the selected background scrolls into view when the dialog opens
   useEffect(() => {

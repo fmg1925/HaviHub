@@ -97,7 +97,7 @@ export default function Gallery() {
     }
     const insts = [...count.keys()].map((id) => byId.get(id)).sort((a, b) => a.name.localeCompare(b.name));
     return {
-      insts: [{ value: '', label: t('Todas las instancias') }, ...insts.map((i) => ({ value: i.id, label: i.name, hint: String(count.get(i.id)) }))],
+      insts: [{ value: '', label: t('Todos los perfiles') }, ...insts.map((i) => ({ value: i.id, label: i.name, hint: String(count.get(i.id)) }))],
       versions: [{ value: '', label: t('Todas las versiones') }, ...[...versions].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map((v) => ({ value: v, label: `Minecraft ${v}` }))],
       groups: groups.size ? [{ value: '', label: t('Todos los grupos') }, ...[...groups].sort().map((g) => ({ value: g, label: g }))] : null,
       dates: [
@@ -242,7 +242,7 @@ export default function Gallery() {
             return (
               <button
                 className="lightbox-inst"
-                title={t('Abrir instancia')}
+                title={t('Abrir perfil')}
                 onClick={() => {
                   setView(-1);
                   app.navigate({ page: 'instance', id: s.instanceId, tab: 'screenshots' });

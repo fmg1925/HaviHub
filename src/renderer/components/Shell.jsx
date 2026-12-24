@@ -112,7 +112,7 @@ export function Sidebar() {
         <GameTile active={gamePages.includes(route.page)} onClick={() => navigate({ page: 'library' })} />
         <SideButton
           icon="plus"
-          label={t('Crear instancia')}
+          label={t('Crear perfil')}
           onClick={() => {
             if (route.page !== 'library') navigate({ page: 'library' });
             setTimeout(() => window.dispatchEvent(new CustomEvent('havihub:create-instance')), route.page === 'library' ? 0 : 80);
@@ -250,7 +250,7 @@ export function AccountMenuContent({ onClose }) {
 }
 
 export function GameHeader() {
-  const { activeAccount, navigate, route, config } = useApp();
+  const { activeAccount, navigate, route, config, openDialog } = useApp();
   const [q, setQ] = useState(route.page === 'browse' ? route.query || '' : '');
   const acc = useMenu();
   const more = useMenu();
@@ -274,10 +274,10 @@ export function GameHeader() {
         />
       </div>
       <div className="header-sep" />
-      <button ref={acc.anchor} className={`account-btn ${acc.open ? 'open' : ''}`} onClick={acc.toggle} data-tour="account">
+      <button ref={acc.anchor} className={`account-btn ${acc.open ? 'open' : ''}`} onClick={activeAccount ? acc.toggle : () => openDialog(AddAccountDialog, {})} data-tour="account">
         <AccountAvatar account={activeAccount} />
-        <span className="account-name">{activeAccount ? (streamer ? '••••••' : activeAccount.name) : t('Sin cuenta')}</span>
-        <Icon name={acc.open ? 'chevronUp' : 'chevronDown'} size={18} />
+        <span className="account-name">{activeAccount ? (streamer ? '••••••' : activeAccount.name) : t('Iniciar sesión')}</span>
+        {activeAccount ? <Icon name={acc.open ? 'chevronUp' : 'chevronDown'} size={18} /> : null}
       </button>
       <button ref={more.anchor} className={`icon-btn header-more ${more.open ? 'active' : ''}`} title={t('Más opciones')} onClick={more.toggle}>
         <Icon name="more" size={22} />
@@ -293,7 +293,7 @@ export function GameHeader() {
   );
 }
 
-// "Mis modpacks" also takes a dragged profile out of its group
+// "Mis perfiles" also takes a dragged profile out of its group
 function LibraryTab({ active, label, onClick }) {
   const app = useApp();
   const [props, over] = useDropTarget(async (id) => {
@@ -337,10 +337,10 @@ export function OfflineAccountButton({ onDone, className = 'menu-pad' }) {
 
 export function TopTabs() {
   const { route, navigate } = useApp();
-  // adding content to a profile (and its project pages) belongs to "Mis modpacks"
+  // adding content to a profile (and its project pages) belongs to "Mis perfiles"
   const page = route.page === 'instance' || ((route.page === 'browse' || route.page === 'project') && route.instanceId) ? 'library' : route.page === 'project' ? 'browse' : route.page;
   const tabs = [
-    { id: 'library', label: t('Mis modpacks') },
+    { id: 'library', label: t('Mis perfiles') },
     { id: 'discover', label: t('Descubrir') },
     { id: 'browse', label: t('Explorar') },
     { id: 'servers', label: t('Servidores') },
