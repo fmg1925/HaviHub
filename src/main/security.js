@@ -68,6 +68,15 @@ class Security {
     await fsp.rename(`${this.file()}.tmp`, this.file());
   }
 
+  // (a profile that is deleted)
+  async forget(id) {
+    const d = await this.accepted();
+    if (!Object.hasOwn(d, id)) return;
+    delete d[id];
+    await fsp.writeFile(`${this.file()}.tmp`, JSON.stringify(d));
+    await fsp.rename(`${this.file()}.tmp`, this.file());
+  }
+
   async hashIn(file, format) {
     const f = String(format || '').toLowerCase();
     if (f === 'murmur2') return String(await curseFingerprint(file));
@@ -121,7 +130,8 @@ class Security {
   }
 
   // Every mod a profile has that no platform knows, with what its code shows
-  // (the "Seguridad" tab): [{ file, name, sha1, risk, signs }]
+  // (the "Seguridad" tab): [{ file, name, sha1, risk, signs }]; one that
+  // couldn't be read has unread: true, it isn't left out as if all were well
   async unknownFiles(id) {
     const { items } = await this.content.list(id, 'mods');
     const found = await this.adopt(id, items).catch(() => new Map());
@@ -129,7 +139,10 @@ class Security {
     for (const it of items) {
       if (it.isDir || it.meta || found.has(it.baseName) || !/\.jar$/i.test(it.baseName)) continue;
       const sha1 = await this.sha1(it.path);
-      if (!sha1) continue;
+      if (!sha1) {
+        out.push({ file: it.fileName, name: it.name || it.baseName, sha1: '', enabled: it.enabled, risk: 'none', signs: [], unread: true });
+        continue;
+      }
       const info = this.cache ? await this.cache.get(it.path, sha1).catch(() => null) : null;
       out.push({ file: it.fileName, name: it.name || it.baseName, sha1, enabled: it.enabled, risk: info ? info.risk : 'none', signs: info ? info.signs : [] });
     }

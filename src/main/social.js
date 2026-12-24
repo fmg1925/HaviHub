@@ -141,11 +141,13 @@ function parseTwitch(json) {
 
 async function twitch(s) {
   const out = { live: null, videos: [], details: false };
+  let heard = false;
   const preview = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${s.login}-440x248.jpg`;
   // Live or not: Twitch's own preview picture exists only while the channel is
   // live (offline channels are sent to a placeholder). Needs no key.
   try {
     const res = await http.request(preview, { redirect: 'manual', retries: 0, timeout: 10000, headers: BROWSER });
+    heard = true;
     if (res.status === 200) out.live = { title: '', viewers: 0, since: '', game: '' };
   } catch {
     /* unknown: treated as offline */
@@ -156,6 +158,7 @@ async function twitch(s) {
   try {
     const parsed = parseTwitch(await http.postJson('https://gql.twitch.tv/gql', { query: TWITCH_QUERY, variables: { login: s.login } }, { headers: { 'Client-Id': TWITCH_WEB }, timeout: 12000, retries: 0 }));
     if (parsed) {
+      heard = true;
       out.live = parsed.live || null;
       out.videos = parsed.videos;
       out.details = true;
@@ -163,6 +166,7 @@ async function twitch(s) {
   } catch {
     /* only the live mark */
   }
+  if (!heard) out.unheard = true; // nothing answered: not the same as nothing there
   if (out.live) out.live.thumbnail = `${preview}?t=${Math.floor(Date.now() / 60000)}`;
   return out;
 }
@@ -208,7 +212,7 @@ async function linktree(s) {
   } catch {
     /* the last known list */
   }
-  return { links: LINKTREE_KNOWN, live: false };
+  return { links: LINKTREE_KNOWN, live: false, unheard: true };
 }
 
 const FEEDS = { youtube, twitch, linktree };
@@ -242,10 +246,16 @@ function save() {
     .catch(() => {});
 }
 
+// what is kept, shown after its 15 minutes: nobody knows if it's still live
+const old = (data) => (data && data.live && typeof data.live === 'object' ? { ...data, live: null } : data);
+
 function refresh(id, s) {
   if (pending.has(id)) return pending.get(id);
   const job = FEEDS[id](s)
-    .then((data) => {
+    .then(({ unheard, ...data }) => {
+      // what was kept is better than an answer that never came
+      const kept = unheard && cache.get(id);
+      if (kept) return old(kept.data);
       cache.set(id, { at: Date.now(), data });
       save();
       if (store && store.emit) store.emit('social:feed', { id, data });
@@ -266,17 +276,17 @@ async function socialFeed(id, { force = false, wait = false, cachedOnly = false 
   if (!s || !FEEDS[id]) return null;
   load();
   const hit = cache.get(id);
-  if (cachedOnly) return hit ? hit.data : null;
   const fresh = hit && Date.now() - hit.at < TTL;
+  if (cachedOnly) return hit ? (fresh ? hit.data : old(hit.data)) : null;
   if (hit && fresh && !force) return hit.data;
   if (hit && !wait && !force) {
     refresh(id, s).catch(() => {});
-    return hit.data;
+    return fresh ? hit.data : old(hit.data);
   }
   try {
     return await refresh(id, s);
   } catch (e) {
-    if (hit) return hit.data; // what was shown before beats nothing
+    if (hit) return old(hit.data); // what was shown before beats nothing
     throw e;
   }
 }

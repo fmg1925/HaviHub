@@ -1,15 +1,13 @@
 // Redirects that Havi Hub follows itself, checked inside real Electron
 // (its net.fetch cannot stop at a redirect, so util/http.js uses net.request
 // there; the unit tests run on Node and cannot see the difference):
-//  - a download that carries a server's own header (CurseForge's API key)
-//    follows its redirects, and the header reaches that server and no other;
+//  - a request that carries a server's own header (CurseForge's API key)
+//    follows its redirects, and the header reaches that server and no other
+//    (downloads are made of these, but only over https: not from this one);
 //  - request(…, { redirect: 'manual' }) returns the redirect itself.
 //   xvfb-run -a node_modules/electron/dist/electron --no-sandbox scripts/e2e-redirects.cjs
 const { app } = require('electron');
 const nodeHttp = require('node:http');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const http = require('../src/main/util/http');
 
 let failed = 0;
@@ -35,13 +33,12 @@ app.whenReady().then(async () => {
   http.setHostRules({ headers: (u) => (new URL(u).hostname === '127.0.0.1' ? { 'x-api-key': 'KEY' } : null) });
 
   try {
-    const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-redirects-')), 'a.jar');
-    await http.download(`${base}/files/a.jar`, dest);
-    check('a download with a server header follows two redirects', fs.readFileSync(dest, 'utf8') === 'JAR');
+    const res = await http.request(`${base}/files/a.jar`, { retries: 0 });
+    check('a request with a server header follows two redirects', (await res.text()) === 'JAR');
     const keys = seen.map((s) => `${s.host}${s.url}:${s.key || '-'}`).join(' ');
     check('the header goes to that server only', keys === '127.0.0.1/files/a.jar:KEY 127.0.0.1/files/b.jar:KEY localhost/cdn/a.jar:-', keys);
   } catch (e) {
-    check('a download with a server header follows two redirects', false, e.message);
+    check('a request with a server header follows two redirects', false, e.message);
   }
 
   try {
