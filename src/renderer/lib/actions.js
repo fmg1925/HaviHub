@@ -279,6 +279,30 @@ export async function playNewest(app) {
   }
 }
 
+// A profile with a friend's Minecraft and loader, to join their game with
+// (JoinGameDialog). Returns its id
+export async function profileLike(app, { mc, loader }) {
+  const modded = loader && loader !== 'vanilla';
+  let loaderVersion;
+  if (modded) {
+    const list = await call('meta.loaderVersions', loader, mc);
+    const v = list.find((x) => x.recommended) || list.find((x) => x.type === 'release') || list[0];
+    if (!v) throw new Error(t('No hay {loader} para Minecraft {v}', { loader, v: mc }));
+    loaderVersion = v.version;
+  }
+  const id = await call('instances.create', { name: `Minecraft ${mc}`, group: '', mcVersion: mc, loader: modded ? loader : 'vanilla', loaderVersion, imagePng: await iconPng(START_ICON), iconRecipe: recipeKey(START_ICON) });
+  await app.refreshInstances();
+  return id;
+}
+
+// What JoinGameDialog answered: the game started in that server, or, when
+// that profile's game is already open, the address to join with from there
+export async function enterWith(app, { id, server, open }) {
+  if (!open) return app.launch(id, { server });
+  await navigator.clipboard.writeText(server).catch(() => {});
+  return app.toast(t('Ese perfil ya está abierto. Copié la dirección: entra desde Multijugador → Conexión directa.'), { duration: 15000 });
+}
+
 // Import a modpack or an exported instance (.mrpack / .zip) chosen by the
 // person. A Prism instance that would run something on this computer when it
 // starts is shown first (LaunchSettingsDialog). Returns the result, or null.

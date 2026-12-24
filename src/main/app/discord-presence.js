@@ -5,15 +5,19 @@
 // With a world opened to LAN or a server joined (gamestate.js), friends can
 // join: the person invites from any chat's "+" in Discord, and their friends
 // see "Pedir unirse", which is answered yes or no here
-// (discord:joinRequest), and the friend's Havi Hub gets where the game is
-// (discord:join) and starts theirs there. Havi Hub stays connected to
-// Discord while it is open (not only while playing) to hear that.
+// and the friend's Havi Hub gets where the game is and starts theirs there
+// (both wait in takePending until the page asks for them: discord:pending).
+// Havi Hub stays connected to Discord while it is open (not only while
+// playing) to hear that.
 const { DiscordIpc, fitText } = require('../discord');
 const { DISCORD_APP_ID } = require('../buildinfo');
 const joinsecret = require('../joinsecret');
 const netkinds = require('../netkinds');
 const state = require('./state');
 const { emit } = require('./events');
+const tray = require('./tray');
+const applog = require('../applog');
+const { registerWithDiscord } = require('./discord-register');
 
 const where = new Map(); // instance id -> gamestate's { lan, server }
 // a party per game: the same while it stays open
@@ -21,6 +25,11 @@ const parties = new Map();
 // how many Discord says fit (a world opened to LAN takes 8 players)
 const PARTY_MAX = 8;
 let listening = false;
+// what Discord said that the page still has to ask about: the window may be
+// put away in the tray, or just opening (Discord opens Havi Hub for a "Unirse")
+const PENDING_MS = 30 * 60 * 1000;
+let pendingJoin = null; // { to, at }
+let pendingAsks = []; // [{ userId, name, at }]
 
 const LOADER = { fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge', liteloader: 'LiteLoader' };
 const playing = new Map(); // instance id -> { startedAt, at }
@@ -104,11 +113,42 @@ async function connect() {
 function onDiscordEvent(evt, data) {
   if (evt === 'ACTIVITY_JOIN') {
     const to = joinsecret.decode(data.secret);
-    if (to) emit('discord:join', to);
+    applog.write('INFO', [`[discord] a friend's game to join${to ? '' : ' (not understood)'}`]);
+    if (!to) return;
+    pendingJoin = { to, at: Date.now() };
+    emit('discord:pending', {});
+    tray.bringToFront();
   } else if (evt === 'ACTIVITY_JOIN_REQUEST' && data.user && /^\d{1,24}$/.test(String(data.user.id))) {
     const u = data.user;
-    emit('discord:joinRequest', { userId: String(u.id), name: fitText(String(u.global_name || u.username || ''), '').slice(0, 64) });
+    const ask = { userId: String(u.id), name: fitText(String(u.global_name || u.username || ''), '').slice(0, 64).trim(), at: Date.now() };
+    pendingAsks = [...pendingAsks.filter((a) => a.userId !== ask.userId), ask].slice(-20);
+    emit('discord:pending', {});
+    tellAsk(ask.name);
   }
+}
+
+// a friend asks to join while the game covers Havi Hub: the desktop says it too
+function tellAsk(name) {
+  if (state.win && !state.win.isDestroyed() && state.win.isFocused()) return;
+  try {
+    const { Notification } = require('electron');
+    if (!Notification.isSupported()) return;
+    const es = tray.uiSpanish();
+    const n = new Notification({ title: es ? `${name || 'Alguien'} quiere unirse a tu partida` : `${name || 'Someone'} wants to join your game`, body: es ? 'Haz clic para responder.' : 'Click to answer.' });
+    n.on('click', tray.showWindow);
+    n.show();
+  } catch {
+    /* only a heads-up */
+  }
+}
+
+// what waits for the page, taken once: { join, asks }
+function takePending() {
+  const fresh = (x) => x && Date.now() - x.at < PENDING_MS;
+  const r = { join: fresh(pendingJoin) ? pendingJoin.to : null, asks: pendingAsks.filter(fresh).map(({ userId, name }) => ({ userId, name })) };
+  pendingJoin = null;
+  pendingAsks = [];
+  return r;
 }
 
 // the answer to a friend who asked to join
@@ -119,12 +159,12 @@ async function answerJoin(userId, accept) {
 }
 
 // Discord opened after the game: try again now and then while one is open
-function scheduleRetry() {
+function scheduleRetry(ms = 30000) {
   if (retry || (!playing.size && !settings().joinable)) return;
   retry = setTimeout(() => {
     retry = null;
     update();
-  }, 30000);
+  }, ms);
   retry.unref();
 }
 
@@ -143,9 +183,12 @@ function update() {
       return;
     }
     if (!(await connect())) return scheduleRetry();
-    // more than one game: the last one started
-    const [id, p] = [...playing.entries()].sort((a, b) => b[1].at - a[1].at)[0];
-    await client.setActivity(await activityFor(id, p.startedAt)).catch((e) => console.error('discord', e.message));
+    // more than one game: one friends can join, or the last one started
+    const [id, p] = [...playing.entries()].sort((a, b) => Number(where.has(b[0])) - Number(where.has(a[0])) || b[1].at - a[1].at)[0];
+    await client.setActivity(await activityFor(id, p.startedAt)).catch((e) => {
+      console.error('discord', e.message);
+      scheduleRetry(5000); // it didn't take it: told again
+    });
   });
   return busy;
 }
@@ -171,12 +214,37 @@ function onWhere(id, w) {
   const before = JSON.stringify(where.get(id) || null);
   if (w && (w.lan || w.server)) where.set(id, { lan: w.lan, server: w.server });
   else where.delete(id);
-  if (JSON.stringify(where.get(id) || null) !== before && playing.has(id)) update();
+  if (JSON.stringify(where.get(id) || null) === before) return;
+  // (where exactly is not for a log)
+  applog.write('INFO', [`[game] ${id}: ${!w ? 'closed' : w.server ? 'in a server' : w.lan ? 'open to LAN' : 'not in a server'}`]);
+  if (playing.has(id)) update();
 }
 
 // Ajustes changed (on/off, profile name, app id)
 function refresh() {
+  register();
   return update();
+}
+
+// Discord opens Havi Hub for a friend's "Unirse" when it is closed (discord-register.js)
+function register() {
+  const s = settings();
+  registerWithDiscord(s.appId, s.enabled && s.joinable).catch((e) => console.error('discord register', e.message));
+}
+
+function start() {
+  register();
+  return update();
+}
+
+// Discord opened Havi Hub ("discord-<id>://"): a friend's game comes next,
+// through its socket
+function openedByDiscord(argv) {
+  const { appId } = settings();
+  if (!appId || !(argv || []).slice(1).some((a) => String(a).toLowerCase().startsWith(`discord-${appId}:`))) return false;
+  tray.showWindow();
+  update();
+  return true;
 }
 
 function shutdown() {
@@ -184,4 +252,4 @@ function shutdown() {
   client = null;
 }
 
-module.exports = { onRunning, onWhere, answerJoin, refresh, shutdown, settings, activityFor, start: update };
+module.exports = { onRunning, onWhere, answerJoin, takePending, openedByDiscord, refresh, shutdown, settings, activityFor, start };

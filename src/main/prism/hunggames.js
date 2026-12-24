@@ -181,4 +181,17 @@ async function closeHungGames({ instancesDir, gameDir, grace = GRACE_WATCH, skip
   return closed;
 }
 
-module.exports = { closeHungGames, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };
+// The games open in a profiles' folder: [{ id, pid, started }], without the
+// ones the player already quit (they are closing, or hung)
+async function openGames({ instancesDir, gameDir, sys = system } = {}) {
+  const out = [];
+  if (!instancesDir) return out;
+  for (const g of await sys.games(instancesDir).catch(() => [])) {
+    if (out.some((o) => o.id === g.id)) continue;
+    const dir = await Promise.resolve(gameDir(g.id)).catch(() => null);
+    if (dir && (await quitAt(dir, g.started - 2000)) === null) out.push(g);
+  }
+  return out;
+}
+
+module.exports = { closeHungGames, openGames, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };

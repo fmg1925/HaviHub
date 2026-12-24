@@ -10,6 +10,7 @@ import { Modal } from '../components/Modal.jsx';
 import InstanceImage, { LoaderIcon, loaderLabel } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
+import { enterWith } from '../lib/actions.js';
 import { t } from '../lib/i18n.js';
 import { maskIp, formatCount } from '../lib/format.js';
 import { CATEGORY_GROUPS, categoriesOf, categoryLabel, REGION_IDS, regionLabel, LANGUAGES } from '../lib/server-tags.js';
@@ -685,7 +686,7 @@ function LanWorlds() {
   const join = async (w) => {
     const { default: JoinGameDialog } = await import('../dialogs/JoinGameDialog.jsx');
     const r = await app.openDialog(JoinGameDialog, { to: { title: t('Unirse a {name}', { name: w.motd || w.address }), port: w.port, addresses: [w.address] } });
-    if (r) app.launch(r.id, { server: r.server });
+    if (r) enterWith(app, r);
   };
   const virtual = nets.filter((n) => n.kind !== 'lan');
   return (

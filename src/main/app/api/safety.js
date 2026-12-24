@@ -231,6 +231,8 @@ module.exports = {
     const found = await Promise.all(list.map(tryOne));
     return found.find(Boolean) || '';
   },
+  // what Discord said and the page has to ask about: { join, asks }, taken once
+  'discord.takePending': async () => require('../discord-presence').takePending(),
   // a friend asked on Discord to join this game: yes or no
   'discord.answerJoin': async (userId, accept) => require('../discord-presence').answerJoin(str(userId, 24), Boolean(accept)),
   // where an open game is now: { where, reach, net } (../lanworlds.js)

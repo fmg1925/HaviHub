@@ -2659,7 +2659,7 @@ export default {
  "{n} perfiles comparten {o} ajustes y {s} servidores.": "{n} profiles share {o} settings and {s} servers.",
  "Un perfil puede usar los suyos en Opciones del perfil → Opciones del juego.": "A profile can use its own in Profile Options → Game options.",
  "Listo: {o} ajustes y {s} servidores. Pasan a tus otros perfiles al abrirlos.": "Done: {o} settings and {s} servers. They go to your other profiles when you open them.",
- "En un servidor o con tu mundo en LAN, invita desde el + de cualquier chat de Discord. Tu amigo necesita Havi Hub abierto.": "On a server or with your world open to LAN, invite from the + in any Discord chat. Your friend needs Havi Hub open.",
+ "En un servidor o con tu mundo en LAN, invita desde el + de cualquier chat de Discord. Tu amigo necesita tener Havi Hub.": "On a server or with your world open to LAN, invite from the + in any Discord chat. Your friend needs to have Havi Hub.",
  "Los perfiles de \"{g}\" no se eliminan: quedan sin grupo.": "The profiles in \"{g}\" aren't deleted: they're left ungrouped.",
  "Busca en los dos; si algo está en ambos, muestra el más actualizado": "Searches both; if something is on both, shows the most up to date",
  "Para ver CurseForge necesitas una API key gratis.": "To see CurseForge you need a free API key.",
@@ -3068,5 +3068,8 @@ export default {
  "Las descargas fallan o van muy lentas": "Downloads fail or are very slow",
  "Elige «Conexión lenta» en Ajustes → Descargas y revisa que tu antivirus no las esté bloqueando.": "Choose “Slow connection” in Settings → Downloads and check that your antivirus isn't blocking them.",
  "Para un perfil, en Opciones del perfil → Avanzado. Para todos, en Ajustes → Java y memoria.": "For one profile, in Profile Options → Advanced. For all of them, in Settings → Java & memory.",
- "La exige para descargar su contenido. Es gratis: créala en console.curseforge.com y pégala en Ajustes → Addons. Sin ella puedes descargar de Modrinth.": "It requires one to download its content. It's free: create it at console.curseforge.com and paste it in Settings → Addons. Without it you can download from Modrinth."
+ "La exige para descargar su contenido. Es gratis: créala en console.curseforge.com y pégala en Ajustes → Addons. Sin ella puedes descargar de Modrinth.": "It requires one to download its content. It's free: create it at console.curseforge.com and paste it in Settings → Addons. Without it you can download from Modrinth.",
+ "Ese perfil ya está abierto. Copié la dirección: entra desde Multijugador → Conexión directa.": "That profile is already open. I copied the address: join from Multiplayer → Direct Connection.",
+ "No hay {loader} para Minecraft {v}": "There is no {loader} for Minecraft {v}",
+ "Servidor: {server}": "Server: {server}"
 };

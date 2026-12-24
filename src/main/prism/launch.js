@@ -4,6 +4,7 @@
 // The engine shows no window of its own except a short progress dialog while
 // it prepares the game files (styled with Havi Hub's colors).
 const { spawn } = require('node:child_process');
+const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { killTree } = require('../engine');
@@ -88,12 +89,49 @@ class Launcher {
       /* only cosmetic */
     }
     const startedAt = Date.now();
-    const entry = { child, startedAt, stopped: false, preparing: true };
+    const entry = { child, startedAt, stopped: false, preparing: true, adopted: false };
     this.starting.delete(id);
     this.running.set(id, entry);
     // "Starting…" until the game itself writes its log
     this.emit('instance:running', { id, running: true, preparing: true, startedAt });
     this.watchGameStart(id, entry);
+    this.follow(id, entry);
+    child.unref();
+    return { pid: child.pid };
+  }
+
+  // A game left open by an earlier run of Havi Hub (it goes on when Havi Hub
+  // closes): its own again, until it ends. pid: its Java
+  async adopt(id, { pid, startedAt }) {
+    if (this.running.has(id) || this.starting.has(id)) return false;
+    const child = Object.assign(new EventEmitter(), { pid, exitCode: null });
+    const entry = { child, startedAt: startedAt || Date.now(), stopped: false, preparing: false, adopted: true };
+    this.running.set(id, entry);
+    this.follow(id, entry);
+    const timer = setInterval(() => {
+      if (alive(pid)) return;
+      clearInterval(timer);
+      child.exitCode = 0;
+      child.emit('exit', null);
+    }, 1500);
+    timer.unref();
+    this.emit('instance:running', { id, running: true, preparing: false, startedAt: entry.startedAt });
+    if (this.console) await this.console.resume(id, entry.startedAt).catch((e) => console.error('console', e.message));
+    return true;
+  }
+
+  // the game wrote to its log: it is running, whatever its file's date says
+  // (Windows can be late with the date of a file that stays open)
+  heard(id) {
+    const entry = this.running.get(id);
+    if (!entry || !entry.preparing) return;
+    entry.preparing = false;
+    this.emit('instance:running', { id, running: true, preparing: false, startedAt: entry.startedAt });
+  }
+
+  // how a game goes on, until it ends
+  follow(id, entry) {
+    const { child, startedAt } = entry;
     const idle = () => {
       if (!this.anyEngineRunning()) Promise.resolve().then(() => this.engineIdle()).catch(() => {});
     };
@@ -104,7 +142,7 @@ class Launcher {
       this.closeConsole(id, { kind: 'failed', error: String(err.message || err) });
     });
     child.on('exit', (code) => {
-      const quick = Date.now() - startedAt < 5000;
+      const quick = !entry.adopted && Date.now() - startedAt < 5000;
       // A quick exit with code 0: the request went to an engine that was
       // already running another game; follow that process instead.
       if (quick && code === 0) {
@@ -133,8 +171,6 @@ class Launcher {
           .then(async (end) => (end.kind === 'failed' ? { ...end, why: await this.whyFailed(id).catch(() => null) } : end))
           .then(done, () => done({ kind: 'closed' }));
     });
-    child.unref();
-    return { pid: child.pid };
   }
 
   // How a game ended: 'crash' (with the file that tells why), 'failed' (it
@@ -166,9 +202,7 @@ class Launcher {
     let timer = null;
     const started = () => {
       clearInterval(timer);
-      if (!entry.preparing || this.running.get(id) !== entry) return;
-      entry.preparing = false;
-      this.emit('instance:running', { id, running: true, preparing: false, startedAt: entry.startedAt });
+      if (this.running.get(id) === entry) this.heard(id);
     };
     const check = async () => {
       if (this.running.get(id) !== entry || !entry.preparing) return clearInterval(timer);
@@ -185,7 +219,7 @@ class Launcher {
   // the console never stands in the way of a game
   async openConsole(id, opts) {
     if (!this.console) return;
-    await this.console.start(id, opts).catch(() => {});
+    await this.console.start(id, opts).catch((e) => console.error('console', e.message));
   }
 
   closeConsole(id, end) {
@@ -215,6 +249,16 @@ class Launcher {
     r.stopped = true;
     killTree(r.child.pid);
     return true;
+  }
+}
+
+// a process still there (one of another user, or isolated, can't be signalled but is)
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
   }
 }
 

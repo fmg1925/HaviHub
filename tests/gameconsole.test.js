@@ -119,3 +119,62 @@ test('the game can not make it write or read elsewhere through links', { skip: p
     await fsp.rm(base, { recursive: true, force: true });
   }
 });
+
+test('Havi Hub opened again with the game open: its log goes on from where it was left', async () => {
+  const { GameState } = require('../src/main/gamestate');
+  const { base, data, game, gc } = await fixture();
+  const log = path.join(game, 'logs', 'latest.log');
+  const opened = (state) => new GameConsole({ instances: gc.instances, dir: gc.dir, dataDir: () => data, language: () => 'es', onGameLines: (id, l) => state.lines(id, l), where: { get: (id) => state.get(id), set: (id, w) => state.set(id, w) } });
+  try {
+    const before = opened(new GameState());
+    const started = Date.now();
+    await before.start('pack', {});
+    await fsp.rm(log);
+    await fsp.writeFile(log, '[23:50:00] [main/INFO]: Loading Minecraft\n[23:51:00] [Render thread/INFO]: Connecting to mc.hypixel.net, 25565\n');
+    await wait(1000);
+    // Havi Hub closes, and the game goes on; its log starts again at midnight
+    for (const s of before.sessions.values()) clearInterval(s.timer);
+    await fsp.rename(log, path.join(game, 'logs', 'old.log'));
+    await fsp.writeFile(log, '[00:00:01] [Render thread/INFO]: a new day\n');
+    const seen = [];
+    const state = new GameState((id, w) => seen.push(w));
+    const after = opened(state);
+    await after.resume('pack', started);
+    assert.deepStrictEqual(state.get('pack').server, { host: 'mc.hypixel.net', port: 25565 });
+    await wait(1000);
+    assert.strictEqual(state.get('pack').server.host, 'mc.hypixel.net');
+    await fsp.appendFile(log, '[00:01:00] [Render thread/WARN]: Client disconnected with reason: bye\n');
+    await wait(1000);
+    assert.strictEqual(state.get('pack').server, null);
+    await after.end('pack', { kind: 'closed', code: 0 });
+    const all = fs.readFileSync(await after.fileFor('pack'), 'utf8');
+    for (const once of ['Loading Minecraft', 'Connecting to mc', 'a new day']) assert.strictEqual(all.split(once).length, 2, once);
+    // another game's note (or none): its log from the start
+    await fsp.writeFile((await after.fileFor('pack')).replace(/\.log$/, '.json'), JSON.stringify({ at: 1, offset: 9999, head: 'x', where: { server: { host: 'old.example.net', port: 1 } } }));
+    await fsp.appendFile(log, '[00:02:00] [Render thread/INFO]: Connecting to my_server.example.net, 25570\n');
+    const third = new GameState();
+    const again = opened(third);
+    await again.resume('pack', Date.now() - 1000);
+    await wait(1000);
+    assert.deepStrictEqual(third.get('pack').server, { host: 'my_server.example.net', port: 25570 });
+    await again.end('pack', { kind: 'closed', code: 0 });
+  } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
+test("the engine's log out of reach doesn't hide what the game says", async () => {
+  const { base, game, gc } = await fixture();
+  const got = [];
+  gc.onGameLines = (id, l) => got.push(...l);
+  try {
+    await gc.start('pack', {});
+    gc.sessions.get('pack').engine.file = game; // a folder: it can't be read
+    await fsp.appendFile(path.join(game, 'logs', 'latest.log'), '[10:00:01] [Render thread/INFO]: Connecting to a.b, 25565\n');
+    await wait(1000);
+    assert.deepStrictEqual(got, ['[10:00:01] [Render thread/INFO]: Connecting to a.b, 25565']);
+    await gc.end('pack', { kind: 'closed', code: 0 });
+  } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});

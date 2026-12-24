@@ -72,7 +72,7 @@ if (!app.requestSingleInstanceLock()) {
     if (late > 2000) applog.write('WARN', [`[main] busy for ${(late / 1000).toFixed(1)} s`]);
   }, 1000).unref();
   app.on('second-instance', (event, argv) => {
-    if (launchFromArgs(argv) || openPackFromArgs(argv)) return;
+    if (launchFromArgs(argv) || openPackFromArgs(argv) || require('./app/discord-presence').openedByDiscord(argv)) return;
     // opened again with nothing to do: ask whether to keep this one or start a new one
     secondLaunch.handleSecondLaunch().catch((e) => {
       console.error('second launch', e);
@@ -111,7 +111,7 @@ if (!app.requestSingleInstanceLock()) {
     // Havikun's channels: what was fetched is kept on disk, and fetched again shortly after start
     social.configure({ file: path.join(ownDir('cache'), 'social.json'), emit: events.emit });
     if (!process.env.HAVIHUB_MOCK_NET) setTimeout(() => socialAutoload() && social.warm(), 6000);
-    if (!launchFromArgs(process.argv)) openPackFromArgs(process.argv);
+    if (!launchFromArgs(process.argv) && !openPackFromArgs(process.argv)) require('./app/discord-presence').openedByDiscord(process.argv);
     // tests: the social networks' pages are served by a stand-in on this computer
     if (process.env.HAVIHUB_SOCIAL_TEST) {
       session.fromPartition('persist:social').webRequest.onBeforeRequest({ urls: ['https://*/*'] }, (d, cb) => cb({ redirectURL: `${process.env.HAVIHUB_SOCIAL_TEST}/embed?u=${encodeURIComponent(d.url)}` }));

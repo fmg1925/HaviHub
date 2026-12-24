@@ -261,6 +261,29 @@ async function registerMrpackType() {
   });
 }
 
+// A program for addresses of its own ("discord-123://…"), without a menu
+// entry: ~/.local/share/applications/<scheme>.desktop
+async function installSchemeEntry({ scheme, exe, preArgs = [] }) {
+  const apps = linuxAppsDir();
+  const file = path.join(apps, `${scheme}.desktop`);
+  const content = desktopEntry({ name: 'Havi Hub', comment: 'Discord', exec: `${[exe, ...preArgs].map(desktopArg).join(' ')} %u`, icon: APP_ICON, extra: ['NoDisplay=true', `MimeType=x-scheme-handler/${scheme};`] });
+  if ((await fsp.readFile(file, 'utf8').catch(() => '')) === content) return false;
+  await fsp.mkdir(apps, { recursive: true });
+  await fsp.writeFile(file, content, { mode: 0o755 });
+  refreshMenus(apps);
+  await new Promise((resolve) => {
+    execFile('xdg-mime', ['default', `${scheme}.desktop`, `x-scheme-handler/${scheme}`], { timeout: 5000 }, () => resolve());
+  });
+  return true;
+}
+
+async function removeSchemeEntry(scheme) {
+  const file = path.join(linuxAppsDir(), `${scheme}.desktop`);
+  if (!(await fsp.access(file).then(() => true, () => false))) return;
+  await fsp.rm(file, { force: true });
+  refreshMenus(linuxAppsDir());
+}
+
 async function removeUserMenuEntry() {
   const apps = linuxAppsDir();
   await fsp.rm(path.join(apps, APP_DESKTOP), { force: true });
@@ -364,6 +387,8 @@ module.exports = {
   desktopEntry,
   installUserMenuEntry,
   removeUserMenuEntry,
+  installSchemeEntry,
+  removeSchemeEntry,
   userMenuEntryState,
   installSystemMenuEntry,
   appDesktopEntry,

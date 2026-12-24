@@ -48,3 +48,28 @@ test('a profile shortcut that shows Havi Hub\'s icon by its old name gets the cu
   assert.match(out, new RegExp(`^Exec=${exe.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} --launch p$`, 'm'), 'a program that still exists is kept');
   assert.equal(await repairLinuxShortcuts({ dirs: [dir], exe, preArgs: [] }), 0);
 });
+
+test('Discord opens Havi Hub: registered and taken back (Linux), and the uninstaller knows its id', async () => {
+  const sh = require('../src/main/prism/shortcuts');
+  const { DISCORD_APP_ID } = require('../src/main/buildinfo');
+  const read = (f) => require('node:fs').readFileSync(f, 'utf8');
+  assert.ok(read(require('node:path').join(__dirname, '../build/installer.nsh')).includes(`"Software\\Classes\\discord-${DISCORD_APP_ID}"`));
+  if (process.platform !== 'linux') return;
+  const dir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'hh-scheme-'));
+  const old = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = dir;
+  try {
+    const file = require('node:path').join(dir, 'applications', 'discord-123.desktop');
+    assert.strictEqual(await sh.installSchemeEntry({ scheme: 'discord-123', exe: '/opt/Havi Hub/havihub' }), true);
+    assert.match(read(file), /^Exec="\/opt\/Havi Hub\/havihub" %u$/m);
+    assert.match(read(file), /^MimeType=x-scheme-handler\/discord-123;$/m);
+    assert.match(read(file), /^NoDisplay=true$/m);
+    assert.strictEqual(await sh.installSchemeEntry({ scheme: 'discord-123', exe: '/opt/Havi Hub/havihub' }), false);
+    await sh.removeSchemeEntry('discord-123');
+    assert.ok(!require('node:fs').existsSync(file));
+  } finally {
+    if (old === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = old;
+    require('node:fs').rmSync(dir, { recursive: true, force: true });
+  }
+});
