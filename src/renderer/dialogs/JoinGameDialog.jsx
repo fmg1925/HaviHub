@@ -79,6 +79,7 @@ export default function JoinGameDialog({ to, onResolve }) {
     >
       <p className="sid-note">
         {to.server ? `${t('Servidor: {server}', { server: `${to.server.host}${to.server.port === 25565 ? '' : `:${to.server.port}`}` })}. ` : ''}
+        {!to.server && to.addresses && to.addresses.length ? `${t('Servidor: {server}', { server: `${to.addresses[0]}:${to.port}` })}. ` : ''}
         {wanted ? t('Tu amigo juega en Minecraft {v}. Elige un perfil igual.', { v: anyLoader ? to.mc : wanted }) : t('Elige un perfil con la misma versión y los mismos mods.')}
       </p>
       <div className="sid-list" role="radiogroup">

@@ -146,6 +146,7 @@ async function answer(app, { userId, name }) {
     message: t('Si aceptas, Discord le pasa la dirección de tu partida.'),
     confirmLabel: t('Aceptar'),
     cancelLabel: t('Rechazar'),
+    cautious: true, // it comes while the person types elsewhere: nothing they press by habit says yes
     icon: 'users',
   });
   call('discord.answerJoin', userId, Boolean(yes)).catch(app.showError);
