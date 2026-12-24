@@ -567,3 +567,156 @@ test('the per-profile network runs for real: the wrapper is valid shell for each
   const r = spawnSync('sh', ['-n'], { input: sh });
   assert.equal(r.status, 0, String(r.stderr));
 });
+
+// ---- the script run for real, with a stand-in for bubblewrap that says how it was called
+const { spawnSync: runSync } = require('node:child_process');
+const real = { skip: process.platform !== 'linux' };
+function stage() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-script-'));
+  const root = path.join(dir, 'instances', "it's mine");
+  const mc = path.join(root, 'minecraft');
+  fs.mkdirSync(mc, { recursive: true });
+  const bwrap = path.join(dir, 'bwrap');
+  fs.writeFileSync(bwrap, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+  const run = (opts = {}, env = {}) => {
+    const script = path.join(dir, 'run.sh');
+    fs.writeFileSync(script, sb.linuxScript({ bwrap, args: [], profiles: [path.join(dir, 'instances')], path: process.env.PATH, ...opts }), { mode: 0o755 });
+    return runSync('sh', [script, '--', 'java'], { env: { PATH: process.env.PATH, INST_ID: "it's mine", INST_DIR: root, INST_MC_DIR: mc, ...env }, encoding: 'utf8' });
+  };
+  return { dir, root, mc, run };
+}
+
+test('the Linux script starts only a profile: its folder, its name and its game folder go together', real, () => {
+  const { dir, root, mc, run } = stage();
+  try {
+    assert.equal(run().status, 0);
+    const other = path.join(dir, 'instances', 'Other');
+    fs.mkdirSync(path.join(other, 'minecraft'), { recursive: true });
+    for (const env of [{ INST_ID: '' }, { INST_ID: 'Other' }, { INST_MC_DIR: dir }, { INST_MC_DIR: `${mc}/..` }, { INST_MC_DIR: path.join(other, 'minecraft') }, { INST_DIR: dir, INST_ID: path.basename(dir), INST_MC_DIR: path.join(dir, 'minecraft') }, { INST_ID: '..', INST_DIR: `${root}/..`, INST_MC_DIR: `${root}/../minecraft` }]) {
+      const r = run({ off: ['Other'] }, env);
+      assert.equal(r.status, 1, JSON.stringify(env));
+      assert.equal(r.stdout, '', JSON.stringify(env));
+    }
+    // the profiles' folder behind a link is the same one
+    fs.symlinkSync(path.join(dir, 'instances'), path.join(dir, 'link'));
+    const via = path.join(dir, 'link', "it's mine");
+    assert.equal(run({}, { INST_DIR: via, INST_MC_DIR: path.join(via, 'minecraft') }).status, 0);
+    assert.equal(run({ profiles: [path.join(dir, 'link')] }).status, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the script goes by Havi Hub's PATH; the game gets the one of its profile", real, () => {
+  const { dir, mc, run } = stage();
+  try {
+    fs.writeFileSync(path.join(mc, 'readlink'), '#!/bin/sh\necho bad >&2\n', { mode: 0o755 });
+    const r = run({}, { PATH: `${mc}:${process.env.PATH}` });
+    assert.equal(r.status, 0);
+    assert.doesNotMatch(r.stderr, /bad/);
+    assert.ok(r.stdout.includes(`--setenv\nPATH\n${mc}:${process.env.PATH}\n`));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the programs the script calls look for their settings where Havi Hub's do; the game, where its profile says", real, () => {
+  const { dir, mc, run } = stage();
+  try {
+    const session = { HOME: "/home/o'neil", XDG_RUNTIME_DIR: dir };
+    const env = { XDG_CONFIG_HOME: `${mc}/a "b" $c`, XDG_DATA_DIRS: '/usr/share', HOME: session.HOME, XDG_RUNTIME_DIR: mc };
+    // (what bubblewrap itself is started with, after what it is given)
+    fs.appendFileSync(path.join(dir, 'bwrap'), 'echo "outside:$HOME|${XDG_CONFIG_HOME-none}|${XDG_DATA_DIRS-none}|$XDG_RUNTIME_DIR"\n');
+    const r = run({ session }, env);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes(`outside:${session.HOME}|none|none|${dir}\n`), r.stdout);
+    assert.ok(r.stdout.includes(`--setenv\nXDG_CONFIG_HOME\n${env.XDG_CONFIG_HOME}\n`));
+    assert.ok(r.stdout.includes('--setenv\nXDG_DATA_DIRS\n/usr/share\n'));
+    assert.ok(!/--setenv\n(HOME|XDG_RUNTIME_DIR)\n/.test(r.stdout), 'the same value is not set again');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file shared with other profiles is read-only in its folder, and a copy of its own anywhere else', real, () => {
+  const { dir, mc, run } = stage();
+  try {
+    const store = path.join(dir, 'store');
+    fs.writeFileSync(store, 'shared');
+    const at = (rel) => {
+      fs.mkdirSync(path.dirname(path.join(mc, rel)), { recursive: true });
+      fs.linkSync(store, path.join(mc, rel));
+      return path.join(mc, rel);
+    };
+    const kept = at('mods/a b.jar');
+    const copied = ['mods/1.20/sub.jar', 'mods/.dot.jar', "old 'mods'/x\ny.jar", 'x.jar', '.x/a', 'Mods/a.jar'].map(at);
+    // a mods folder that leads somewhere else brings nothing from there
+    fs.symlinkSync(dir, path.join(mc, 'shaderpacks'));
+    const r = run();
+    assert.equal(r.status, 0, r.stderr);
+    for (const f of copied) assert.deepEqual([fs.statSync(f).nlink, fs.readFileSync(f, 'utf8')], [1, 'shared'], f);
+    assert.equal(fs.statSync(kept).ino, fs.statSync(store).ino);
+    assert.ok(r.stdout.includes(`--ro-bind\n${kept}\n${kept}\n`));
+    assert.ok(!r.stdout.includes('shaderpacks'));
+    assert.deepEqual(fs.readdirSync(path.join(mc, 'mods')).sort(), ['.dot.jar', '1.20', 'a b.jar'], 'nothing left behind');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('links the game opens: none without network, only what the game may reach without web pages', real, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-open-'));
+  try {
+    for (const d of ['ask', 'allow']) fs.mkdirSync(path.join(dir, d));
+    fs.writeFileSync(path.join(dir, 'allow', 'P.txt'), 'allowed.example\n');
+    // the script's own functions, with an xdg-open that only says what it was given
+    const fake = path.join(dir, 'bin');
+    fs.mkdirSync(fake);
+    fs.writeFileSync(path.join(fake, 'xdg-open'), `#!/bin/sh\necho "$1" >>'${dir}/opened'\n`, { mode: 0o755 });
+    // (nobody is there to answer: a question ends at once)
+    fs.writeFileSync(path.join(fake, 'sleep'), `#!/bin/sh\nfor f in '${dir}'/ask/*.req; do cat "$f" >>'${dir}/asked'; echo >>'${dir}/asked'; echo "$ANSWER" >"\${f%.req}.ans"; done\n`, { mode: 0o755 });
+    const opened = (netMode, answer, ...urls) => {
+      fs.rmSync(path.join(dir, 'opened'), { force: true });
+      const script = sb.linuxScript({ args: [], netMode, netDir: dir, guard: '/g', proxy: '/p' });
+      const mode = /^netmode=.*$/m.exec(script)[0];
+      const body = script.slice(script.indexOf('inside() {'), script.indexOf('# Sound: a sound server'));
+      const calls = urls.map((u) => `open_for_game '${u}'`).join('\n');
+      const r = runSync('sh', ['-c', `${mode}\nmreal=/m\nireal=/i\n${body}\n${calls}\nwait\n`], { env: { PATH: `${fake}:${process.env.PATH}`, INST_ID: 'P', ANSWER: answer }, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      return fs.existsSync(path.join(dir, 'opened')) ? fs.readFileSync(path.join(dir, 'opened'), 'utf8').trim().split('\n').sort() : [];
+    };
+    const site = 'https://site.example/?q=1';
+    assert.deepEqual(opened('all', '', site), [site]);
+    assert.deepEqual(opened('none', 'always', site, 'https://www.minecraft.net/a'), []);
+    const good = ['HTTPS://x', 'https://www.minecraft.net/a', 'https://minecraft.net?x', 'http://allowed.example:80/a'];
+    assert.deepEqual(opened('games', 'deny', ...good), good.slice(1).sort());
+    assert.deepEqual(opened('games', 'deny', site, 'https://minecraft.net@site.example/', 'https://minecraft.net.site.example/', 'https://xminecraft.net/', 'https://localhost/', 'https://a.example:8443/'), []);
+    assert.match(fs.readFileSync(path.join(dir, 'asked'), 'utf8'), /^\{"profile":"P","host":"site\.example","port":443,"at":\d+\}$/m);
+    assert.deepEqual(opened('games', 'once', site), [site]);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'ask')), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('of /dev/input, the controllers only: never a keyboard or a mouse', () => {
+  const caps = {
+    // a keyboard, a mouse, an Xbox gamepad, a joystick, a keyboard with a gamepad in it, one that can't be read
+    event0: { key: '402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe', abs: '0' },
+    event1: { key: '1f0000 0 0 0 0', abs: '0' },
+    event2: { key: '7cdb000000000000 0 0 0 0', abs: '3003f' },
+    event3: { key: 'fff00000000 0 0 0 0', abs: '3' },
+    event4: { key: '7cdb000000000000 0 0 fffffffffffffffe', abs: '3003f' },
+    event6: { key: '7cdb000000000000 0 0 0 0', abs: '0' },
+  };
+  const readFile = (p) => {
+    const m = /^\/sys\/class\/input\/(\w+)\/device\/capabilities\/(key|abs)$/.exec(p);
+    return m && caps[m[1]] ? `${caps[m[1]][m[2]]}\n` : '';
+  };
+  const readdir = (d) => (d === '/dev/input' ? ['by-id', 'by-path', 'event0', 'event1', 'event2', 'event3', 'event4', 'event5', 'event6', 'js0', 'mice', 'mouse0'] : []);
+  assert.deepEqual(sb.controllers({ readdir, readFile, wordBits: 64 }), ['/dev/input/event2', '/dev/input/event3', '/dev/input/js0']);
+  const args = sb.linuxArgs({ ro: [], rw: [], network: true, env: {}, home: '/h', lstat: () => null, readdir, realpath: () => '', readFile });
+  assert.ok(!args.includes('/dev/input') && !args.includes('/dev/input/event0') && args.includes('/dev/input/js0'));
+  // written in words of 32 bits
+  assert.deepEqual(sb.controllers({ readdir: () => ['event2'], readFile: (p) => (p.endsWith('key') ? '7cdb0000 0 0 0 0 0 0 0 0 0' : '3003f'), wordBits: 32 }), ['/dev/input/event2']);
+});

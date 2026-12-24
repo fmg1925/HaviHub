@@ -6,15 +6,16 @@ import { Button, Tabs, Pills, Select, Spinner, Empty, SourceBadge, Checkbox, use
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
+import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, timeAgo } from '../lib/format.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
 import TrustMark from '../components/TrustMark.jsx';
 
 export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, actionLabel, profile, onProfile }) {
   return (
-    <div className="proj-row" onClick={onOpen} onContextMenu={onContext}>
+    <div className="proj-row" role="link" tabIndex={0} onKeyDown={onOwnEnter(onOpen)} onClick={onOpen} onContextMenu={onContext}>
       <SafeImg className="proj-icon" src={p.icon} loading="lazy" fallback={<span className="proj-icon placeholder"><Icon name="box" size={30} /></span>} />
       <div className="proj-main">
         <div className="proj-title-row">
@@ -105,7 +106,7 @@ function Explore() {
   const [gameVersions, setGameVersions] = useState([]);
   const { install, busy } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
-  const { hasMore, loading, errors, loadMore } = search;
+  const { hasMore, loading, errors, failed, loadMore } = search;
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
   const [favOnly, setFavOnly] = useState(false);
@@ -247,6 +248,7 @@ function Explore() {
               </Button>
             </div>
           ) : null}
+          {!favOnly && results && results.length && failed ? <LoadFailed loading={loading} onRetry={loadMore} /> : null}
         </section>
       </div>
     </div>

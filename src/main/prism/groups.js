@@ -1,7 +1,7 @@
 // instgroups.json handling (same format Prism Launcher uses).
 const path = require('node:path');
 const fsp = require('node:fs/promises');
-const { writeJson, exists, parseLenientJson } = require('../util/fsx');
+const { writeJson, exists, parseLenientJson, readJsonState, withFile, setAside } = require('../util/fsx');
 const { UserError } = require('../../shared/usertext');
 
 // Prism Launcher keeps instgroups.json inside the instances folder (so it is
@@ -22,19 +22,16 @@ function oldGroupsFile(ctx) {
 async function loadGroups(ctx) {
   let file = await groupsFile(ctx);
   if (!(await exists(file)) && (await exists(oldGroupsFile(ctx)))) file = oldGroupsFile(ctx);
-  let data = null;
-  if (await exists(file)) {
-    const text = await fsp.readFile(file, 'utf8');
-    if (text.trim()) {
-      try {
-        data = parseLenientJson(text);
-      } catch {
-        const e = new UserError('No se pudieron leer los grupos (instgroups.json). Prueba en unos segundos.');
-        e.code = 'GROUPS_UNREADABLE';
-        throw e;
-      }
-    }
+  const r = await readJsonState(file, (t) => (t.trim() ? parseLenientJson(t) : null)).catch((e) => {
+    console.error('groups', e.message);
+    return { state: 'damaged' };
+  });
+  if (r.state === 'damaged' && !r.value) {
+    const e = new UserError('No se pudieron leer los grupos (instgroups.json). Prueba en unos segundos.');
+    e.code = 'GROUPS_UNREADABLE';
+    throw e;
   }
+  const data = r.value;
   const map = new Map(); // instanceId -> group
   const hidden = new Set();
   const order = [];
@@ -46,7 +43,7 @@ async function loadGroups(ctx) {
       for (const id of g.instances) map.set(String(id), name);
     }
   }
-  return { map, hidden, order, ungroupedHidden: Boolean(data && data.ungrouped && data.ungrouped.hidden) };
+  return { map, hidden, order, ungroupedHidden: Boolean(data && data.ungrouped && data.ungrouped.hidden), damaged: r.state === 'damaged' ? file : null };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,7 +68,7 @@ async function loadGroupsSafe(ctx) {
   }
 }
 
-async function saveGroups(ctx, { map, hidden, ungroupedHidden }) {
+async function saveGroups(ctx, { map, hidden, ungroupedHidden, damaged }) {
   // (no prototype: a group can be called "constructor")
   const groups = Object.create(null);
   for (const [id, g] of map) {
@@ -83,38 +80,38 @@ async function saveGroups(ctx, { map, hidden, ungroupedHidden }) {
   if (ungroupedHidden) out.ungrouped = { hidden: true };
   const file = await groupsFile(ctx);
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  await writeJson(file, out, 4);
+  if (damaged) await setAside(damaged);
+  await writeJson(file, out, 4, { durable: true });
   const old = oldGroupsFile(ctx);
   if (path.resolve(old) !== path.resolve(file) && (await exists(old))) await fsp.rm(old, { force: true }).catch(() => {});
 }
 
-async function setInstanceGroup(ctx, id, group) {
-  const g = await loadGroupsForWrite(ctx);
-  if (group) g.map.set(id, group);
-  else g.map.delete(id);
-  await saveGroups(ctx, g);
+// Reads, changes and writes the groups as one step; change(g) false: nothing to save
+async function edit(ctx, change) {
+  return withFile(await groupsFile(ctx), async () => {
+    const g = await loadGroupsForWrite(ctx);
+    if (change(g) !== false) await saveGroups(ctx, g);
+  });
 }
 
-async function renameGroup(ctx, from, to) {
-  const g = await loadGroupsForWrite(ctx);
-  for (const [id, name] of g.map) if (name === from) g.map.set(id, to);
-  if (g.hidden.has(from)) {
-    g.hidden.delete(from);
-    g.hidden.add(to);
-  }
-  await saveGroups(ctx, g);
-}
+const setInstanceGroup = (ctx, id, group) =>
+  edit(ctx, (g) => {
+    if (group) g.map.set(id, group);
+    else g.map.delete(id);
+  });
 
-async function deleteGroup(ctx, name) {
-  const g = await loadGroupsForWrite(ctx);
-  for (const [id, n] of [...g.map]) if (n === name) g.map.delete(id);
-  g.hidden.delete(name);
-  await saveGroups(ctx, g);
-}
+const renameGroup = (ctx, from, to) =>
+  edit(ctx, (g) => {
+    for (const [id, name] of g.map) if (name === from) g.map.set(id, to);
+    if (g.hidden.delete(from)) g.hidden.add(to);
+  });
 
-async function removeInstance(ctx, id) {
-  const g = await loadGroupsForWrite(ctx);
-  if (g.map.delete(id)) await saveGroups(ctx, g);
-}
+const deleteGroup = (ctx, name) =>
+  edit(ctx, (g) => {
+    for (const [id, n] of [...g.map]) if (n === name) g.map.delete(id);
+    g.hidden.delete(name);
+  });
+
+const removeInstance = (ctx, id) => edit(ctx, (g) => g.map.delete(id));
 
 module.exports = { loadGroups, loadGroupsSafe, loadGroupsForWrite, saveGroups, setInstanceGroup, renameGroup, deleteGroup, removeInstance, groupsFile };

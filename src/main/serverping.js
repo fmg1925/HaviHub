@@ -53,21 +53,34 @@ async function resolve(address) {
   if (!p) throw new UserError('Dirección no válida');
   if (p.port || net.isIP(p.host)) return { host: p.host, port: p.port || 25565 };
   try {
-    const srv = await dns.resolveSrv(`_minecraft._tcp.${p.host}`);
-    if (srv && srv.length) return { host: srv[0].name, port: srv[0].port };
+    // (a network that drops these questions: not half a minute for each server)
+    const r = new dns.Resolver({ timeout: 1200, tries: 2 });
+    const srv = await r.resolveSrv(`_minecraft._tcp.${p.host}`);
+    // an answer with no name ("."): the service isn't there
+    if (srv && srv.length && srv[0].name && srv[0].name !== '.') return { host: srv[0].name, port: srv[0].port };
   } catch {
     // no SRV record
   }
   return { host: p.host, port: 25565 };
 }
 
-// motd as plain text (the status JSON uses chat components)
+// motd as plain text (the status JSON uses chat components: a text, a list of
+// them or an object with more inside). It comes from any server: only so deep
+// and so long
+const MAX_MOTD = 2048;
 function chatText(c) {
-  if (!c) return '';
-  if (typeof c === 'string') return c.replace(/§./g, '');
-  let s = c.text || '';
-  for (const x of c.extra || []) s += chatText(x);
-  return s.replace(/§./g, '');
+  let out = '';
+  const walk = (x, depth) => {
+    if (depth > 16 || out.length >= MAX_MOTD || x === null || x === undefined) return;
+    if (typeof x === 'string' || typeof x === 'number') out += x;
+    else if (Array.isArray(x)) for (const y of x) walk(y, depth + 1);
+    else if (typeof x === 'object') {
+      walk(typeof x.text === 'object' ? '' : x.text, depth + 1);
+      if (Array.isArray(x.extra)) walk(x.extra, depth);
+    }
+  };
+  walk(c, 0);
+  return out.slice(0, MAX_MOTD).replace(/§./g, '');
 }
 
 // ------------------------------------------------------------ modded servers
@@ -177,11 +190,18 @@ function forgeMods(status) {
   return out;
 }
 
+// the longest answer taken (the game's own limit is 32767 characters; Forge's lists of mods are longer)
+const MAX_PACKET = 2 * 1024 * 1024;
+const MAX_ICON = 128 * 1024;
+const bad = () => new UserError('Respuesta no válida');
+
 async function ping(address, { timeout = 3500 } = {}) {
   const { host, port } = await resolve(address);
   return new Promise((resolveP, reject) => {
     const sock = net.createConnection({ host, port });
-    let buf = Buffer.alloc(0);
+    let chunks = [];
+    let have = 0;
+    let want = 1; // bytes needed to go on
     let status = null;
     let sentAt = 0;
     let askedAt = 0;
@@ -189,14 +209,15 @@ async function ping(address, { timeout = 3500 } = {}) {
     let finished = false;
     const result = (latency) => {
       const players = status.players || {};
+      const version = status.version || {};
       return {
         latency: Math.max(1, latency),
         online: Number(players.online) || 0,
         max: Number(players.max) || 0,
-        version: (status.version && status.version.name) || '',
-        protocol: (status.version && status.version.protocol) || 0,
+        version: typeof version.name === 'string' ? version.name.slice(0, 64) : '',
+        protocol: Number(version.protocol) || 0,
         motd: chatText(status.description),
-        favicon: typeof status.favicon === 'string' && status.favicon.startsWith('data:image/') ? status.favicon : null,
+        favicon: typeof status.favicon === 'string' && status.favicon.startsWith('data:image/') && status.favicon.length <= MAX_ICON ? status.favicon : null,
         // a modded server's mods, when it says them
         modded: forgeMods(status),
       };
@@ -209,10 +230,20 @@ async function ping(address, { timeout = 3500 } = {}) {
       if (err) reject(err);
       else resolveP(value);
     };
+    // what a server says can be anything: an answer that can't be read ends the ping
+    const answer = (latency) => {
+      let value;
+      try {
+        value = result(latency);
+      } catch {
+        return done(bad());
+      }
+      return done(null, value);
+    };
     // some servers answer the status but never the ping: their status time counts
-    const timer = setTimeout(() => (status ? done(null, result(statusRtt)) : done(new UserError('Sin respuesta'))), timeout);
-    sock.on('error', (e) => (status ? done(null, result(statusRtt)) : done(e)));
-    sock.on('close', () => (status ? done(null, result(statusRtt)) : done(new UserError('Conexión cerrada'))));
+    const timer = setTimeout(() => (status ? answer(statusRtt) : done(new UserError('Sin respuesta'))), timeout);
+    sock.on('error', (e) => (status ? answer(statusRtt) : done(e)));
+    sock.on('close', () => (status ? answer(statusRtt) : done(new UserError('Conexión cerrada'))));
     sock.on('connect', () => {
       const portBuf = Buffer.alloc(2);
       portBuf.writeUInt16BE(port);
@@ -220,30 +251,45 @@ async function ping(address, { timeout = 3500 } = {}) {
       sock.write(packet(0x00, varint(767), str(host), portBuf, varint(1)));
       sock.write(packet(0x00));
     });
-    sock.on('data', (chunk) => {
-      buf = Buffer.concat([buf, chunk]);
+    const read = (chunk) => {
+      chunks.push(chunk);
+      have += chunk.length;
+      if (have < want) return undefined;
+      let buf = chunks.length === 1 ? chunk : Buffer.concat(chunks);
       for (;;) {
         const len = readVarint(buf, 0);
-        if (!len || buf.length < len.size + len.value) return;
+        if (len && (len.value < 1 || len.value > MAX_PACKET)) throw bad();
+        if (!len || buf.length < len.size + len.value) {
+          chunks = [buf];
+          have = buf.length;
+          want = len ? len.size + len.value : have + 1;
+          return undefined;
+        }
         const body = buf.subarray(len.size, len.size + len.value);
         buf = buf.subarray(len.size + len.value);
         const id = readVarint(body, 0);
+        if (!id) throw bad();
         if (!status && id.value === 0x00) {
           const slen = readVarint(body, id.size);
-          const json = body.subarray(id.size + slen.size, id.size + slen.size + slen.value).toString('utf8');
-          try {
-            status = JSON.parse(json);
-          } catch {
-            return done(new UserError('Respuesta no válida'));
-          }
+          if (!slen) throw bad();
+          const json = JSON.parse(body.subarray(id.size + slen.size, id.size + slen.size + slen.value).toString('utf8'));
+          if (!json || typeof json !== 'object' || Array.isArray(json)) throw bad();
+          status = json;
           statusRtt = Date.now() - askedAt;
           const payload = Buffer.alloc(8);
           payload.writeBigInt64BE(BigInt(Date.now()));
           sentAt = Date.now();
           sock.write(packet(0x01, payload));
-        } else if (status && id.value === 0x01) {
-          return done(null, result(Date.now() - sentAt));
-        }
+        } else if (status && id.value === 0x01) return answer(Date.now() - sentAt);
+      }
+    };
+    sock.on('data', (chunk) => {
+      if (finished) return;
+      try {
+        read(chunk);
+      } catch {
+        if (status) answer(statusRtt);
+        else done(bad());
       }
     });
   });

@@ -52,7 +52,7 @@ test('ini: parse and format like QSettings', () => {
   assert.equal(formatValue('x\ny'), 'x\\ny');
   assert.equal(formatValue(true), 'true');
   assert.equal(formatValue([]), '@Invalid()');
-  const ini = new IniFile('[General]\nname=Hola\nnotes=a\\nb\n\n[UI]\nfoo\\bar=1\n');
+  const ini = new IniFile('[General]\nConfigVersion=1.3\nname=Hola\nnotes=a\\nb\n\n[UI]\nfoo\\bar=1\n');
   assert.equal(ini.get('name'), 'Hola');
   assert.equal(ini.get('notes'), 'a\nb');
   assert.equal(ini.get('UI/foo/bar'), '1');
@@ -155,8 +155,40 @@ test('instances: create, rename, group, image, version, clone, remove', async ()
   assert.match(cfgText, /InstanceType=OneSix/);
 });
 
-test('content: mods with metadata, icons, env and disabled state', async () => {
+test('a copy of a synced profile has a folder of its own', async () => {
+  const id = await instances.clone('26.2 Vanilla', { name: 'Sincronizado' });
+  const dir = (await instances.get(id)).gameDir;
+  const store = path.join(tmp, 'synced', 'Sincronizado');
+  fs.mkdirSync(path.dirname(store), { recursive: true });
+  fs.renameSync(dir, store);
+  fs.symlinkSync(store, dir, 'junction');
+  for (const f of ['saves/Mundo/level.dat', '.havihub/folders.json', '.havihub/respaldo-2026-12-01/curseforge/options.txt']) {
+    fs.mkdirSync(path.dirname(path.join(store, f)), { recursive: true });
+    fs.writeFileSync(path.join(store, f), 'x');
+  }
+  const copy = await instances.get(await instances.clone(id, { name: 'Copia' }));
+  assert.equal(fs.lstatSync(copy.gameDir).isSymbolicLink(), false);
+  assert.ok(fs.existsSync(path.join(copy.gameDir, 'mods')));
+  assert.ok(fs.existsSync(path.join(copy.gameDir, '.havihub', 'folders.json')));
+  assert.deepEqual(fs.readdirSync(path.join(copy.gameDir, '.havihub')), ['folders.json']);
+  // what is deleted in one stays in the other
+  fs.rmSync(path.join(copy.gameDir, 'saves', 'Mundo'), { recursive: true });
+  assert.ok(fs.existsSync(path.join(store, 'saves', 'Mundo', 'level.dat')));
+  const noWorlds = await instances.get(await instances.clone(id, { name: 'Copia sin mundos', copyWorlds: false }));
+  assert.ok(!fs.existsSync(path.join(noWorlds.gameDir, 'saves')));
+  assert.ok(fs.existsSync(path.join(noWorlds.gameDir, 'mods')));
+  // the shared folder gone: said, and no half copy is left
+  fs.rmSync(store, { recursive: true });
+  const before = fs.readdirSync(path.join(data, 'instances')).length;
+  await assert.rejects(instances.clone(id, { name: 'Rota' }), /carpeta compartida/);
+  assert.equal(fs.readdirSync(path.join(data, 'instances')).length, before);
+  for (const x of [id, copy.id, noWorlds.id]) await instances.remove(x);
+});
+
+test('content: mods with metadata, icons, env and disabled state', async (t) => {
   const content = new Content(instances, path.join(tmp, 'cache'));
+  // (a cache about to be saved would be written into the folder deleted at the end)
+  t.after(() => clearTimeout(content.saveTimer));
   const { items } = await content.list('26.2 Vanilla', 'mods');
   assert.equal(items.length, 10);
   const sodium = items.find((i) => i.name === 'Sodium Extra');
@@ -198,6 +230,40 @@ test('metadata writer produces files Prism (and we) can read', async () => {
   assert.equal(m.get('sodium.jar').name, "Sodium's");
   assert.equal(m.get('jei.jar').provider, 'curseforge');
   assert.equal(m.get('jei.jar').fileId, '5101366');
+});
+
+test('a folder that cannot be read is an error, one that is not there is empty', async () => {
+  const fsp = require('node:fs/promises');
+  const id = '26.2 Vanilla';
+  const content = new Content(instances, path.join(tmp, 'cache'));
+  const worlds = new Worlds(instances);
+  const { readFolder } = require('../src/main/util/fsx');
+  assert.deepEqual(await readFolder(path.join(tmp, 'not-there')), []);
+  const real = fsp.readdir;
+  fsp.readdir = (p, ...rest) => (/^(mods|saves)$/.test(path.basename(String(p))) ? Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' })) : real(p, ...rest));
+  try {
+    await assert.rejects(content.list(id, 'mods'), (e) => e.i18n && e.i18n.vars.name === 'mods' && e.code === 'EACCES');
+    await assert.rejects(worlds.list(id), (e) => e.i18n && e.i18n.vars.name === 'saves');
+  } finally {
+    fsp.readdir = real;
+  }
+  assert.equal((await worlds.list(id)).length, 3);
+});
+
+test('a server that is no longer in its place is neither changed nor removed', async () => {
+  const id = '26.2 Vanilla';
+  const worlds = new Worlds(instances);
+  const before = await worlds.listServers(id);
+  const [a, b] = before;
+  const changed = (e) => /cambió/.test(e.message);
+  // the page still shows them the other way round
+  await assert.rejects(worlds.editServer(id, 0, { name: 'X' }, { name: b.name, ip: b.ip }), changed);
+  await assert.rejects(worlds.removeServer(id, 0, { name: b.name, ip: b.ip }), changed);
+  assert.deepEqual(await worlds.listServers(id), before);
+  // and with the one it shows, it works
+  await worlds.editServer(id, 0, { name: 'X' }, { name: a.name, ip: a.ip });
+  await worlds.editServer(id, 0, { name: a.name }, { name: 'X', ip: a.ip });
+  assert.deepEqual(await worlds.listServers(id), before);
 });
 
 test('worlds and servers', async () => {

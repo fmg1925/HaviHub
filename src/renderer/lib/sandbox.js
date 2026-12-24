@@ -150,7 +150,7 @@ export const NET_LABEL = {
 };
 export const NET_HINTS = {
   all: () => t('Se conecta a lo que quiera, como sin aislamiento.'),
-  games: () => (platform === 'win32' ? t('Entra a servidores y LAN, pero ningún mod puede enviar tus datos a una web. La primera vez, Windows pide permiso de administrador.') : t('Entra a servidores y LAN, pero ningún mod puede enviar tus datos a una web. Necesita Linux 6.7+ y Python 3.')),
+  games: () => (platform === 'win32' ? t('Entra a servidores y LAN, y frena a la mayoría de los mods que envían datos a una web, no a uno hecho para saltárselo. La primera vez, Windows pide permiso de administrador.') : t('Entra a servidores y LAN, y frena a la mayoría de los mods que envían datos a una web, no a uno hecho para saltárselo. Necesita Linux 6.7+ y Python 3.')),
   none: () => t('Sin internet: no podrás entrar a servidores ni ver skins.'),
 };
 const NET_MODES = ['all', 'games', 'none'];

@@ -6,8 +6,8 @@ name: Release
 # published, unless "publish" is ticked, by hand, on main: then, once every check of ci.yml (the tests,
 # the interface end to end and the game sandbox) has passed, they go out as a
 # release named after the commit's version (node scripts/version.cjs). A tag
-# such as v1.7.2 pushed by hand is published too, and must be its commit's
-# version. A release that already exists is never built again.
+# such as v1.7.2 pushed by hand is published too: it must be on a commit of
+# main, and be that commit's version. A release that already exists is never built again.
 on:
   push:
     branches: [main]
@@ -20,7 +20,9 @@ on:
         default: false
 
 concurrency:
-  group: release-${{ github.ref }}
+  # (publishing waits in a line of its own: in one line, a later push would take
+  # the place of the one waiting)
+  group: release-${{ github.ref }}-${{ inputs.publish && 'publish' || 'build' }}
   cancel-in-progress: false
 
 permissions:
@@ -53,6 +55,7 @@ jobs:
           build=true
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is v$v."; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tag $GITHUB_REF_NAME is not on main."; exit 1; }
             publish=true
           elif [ "$ASKED_TO_PUBLISH" = true ]; then
             { [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_REPOSITORY" = havihub/HaviHub ]; } || { echo "::error::Only main of havihub/HaviHub is published."; exit 1; }
@@ -86,10 +89,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0 # the version is counted from the history
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
+      - name: The version is the planned one
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          v="$(node scripts/version.cjs)"
+          test "$v" = "$VERSION" || { echo "::error::This would build $v, not $VERSION."; exit 1; }
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -106,6 +118,10 @@ jobs:
         run: npm run dist:win
         env:
           HAVIHUB_CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+      # (the build goes on without it when there is no JDK)
+      - name: The benchmark agent is in it
+        shell: bash
+        run: test -s dist/bench/havihub-bench.jar
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: HaviHub-Windows-Setup
@@ -132,10 +148,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0 # the version is counted from the history
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
+      - name: The version is the planned one
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          v="$(node scripts/version.cjs)"
+          test "$v" = "$VERSION" || { echo "::error::This would build $v, not $VERSION."; exit 1; }
       # javac for the benchmark agent (scripts/build-agent.mjs)
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -147,6 +172,10 @@ jobs:
         run: npm run dist:linux
         env:
           HAVIHUB_CF_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+      # (the build goes on without it when there is no JDK)
+      - name: The benchmark agent is in it
+        shell: bash
+        run: test -s dist/bench/havihub-bench.jar
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: HaviHub-Linux-AppImage

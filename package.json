@@ -159,7 +159,8 @@
       ]
     },
     "appImage": {
-      "artifactName": "HaviHub-${version}-linux-${arch}.${ext}"
+      "artifactName": "HaviHub-${version}-linux-${arch}.${ext}",
+      "executableArgs": []
     }
   },
   "devDependencies": {

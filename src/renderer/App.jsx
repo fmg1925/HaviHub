@@ -6,7 +6,7 @@ import { t } from './lib/i18n.js';
 import SocialsDialog from './dialogs/SocialsDialog.jsx';
 import CloseTasksDialog from './dialogs/CloseTasksDialog.jsx';
 import OpenPackDialog from './dialogs/OpenPackDialog.jsx';
-import { importArchive } from './lib/actions.js';
+import { importArchive, showPackResult } from './lib/actions.js';
 import { on } from './lib/api.js';
 import { Titlebar, Sidebar, GameHeader, TopTabs } from './components/Shell.jsx';
 import Icon from './components/Icon.jsx';
@@ -36,11 +36,19 @@ import MrBrowse from './modrinth/MrBrowse.jsx';
 import PlayTogether from './components/PlayTogether.jsx';
 
 function Toasts() {
-  const { toasts, dismissToast } = useApp();
+  const { toasts, dismissToast, holdToast } = useApp();
   return (
-    <div className="toasts">
+    // always there: a screen reader only says what is added to a region it already knows
+    <div className="toasts" role="status" aria-live="polite" aria-atomic="false">
       {toasts.map((x) => (
-        <div key={x.id} className={`toast ${x.type}`}>
+        <div
+          key={x.id}
+          className={`toast ${x.type}`}
+          onMouseEnter={() => holdToast(x.id, true)}
+          onMouseLeave={() => holdToast(x.id, false)}
+          onFocus={() => holdToast(x.id, true)}
+          onBlur={() => holdToast(x.id, false)}
+        >
           <Icon name={x.type === 'error' ? 'xCircle' : x.type === 'success' ? 'checkCircle' : x.type === 'warning' ? 'alert' : 'info'} size={20} />
           <div className="toast-text">
             {x.title ? <strong>{x.title}</strong> : null}
@@ -59,7 +67,7 @@ function Toasts() {
               </div>
             ) : null}
           </div>
-          <button className="icon-btn" onClick={() => dismissToast(x.id)}>
+          <button className="icon-btn" aria-label={t('Cerrar')} onClick={() => dismissToast(x.id)}>
             <Icon name="x" size={16} />
           </button>
         </div>
@@ -208,7 +216,10 @@ function PackRequests() {
       }
       if (!(await a.openDialog(OpenPackDialog, { info }))) return;
       const r = await importArchive(a, { path: info.path });
-      if (r && r.id) a.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
+      if (r && r.id) {
+        await showPackResult(a, r, t('Importación'));
+        a.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
+      }
     } catch (e) {
       ref.current.showError(e);
     } finally {

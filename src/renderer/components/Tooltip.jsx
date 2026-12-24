@@ -51,6 +51,18 @@ export default function TooltipLayer() {
       current = null;
       setTip(null);
     };
+    let byKey = false;
+    // the keyboard's own way in: only for a focus that moved with Tab or the
+    // arrows (a dialog that gives the focus back shows no tip)
+    const focus = (e) => byKey && over(e);
+    const keyed = (e) => {
+      byKey = e.key === 'Tab' || /^Arrow/.test(e.key);
+      hide();
+    };
+    const pressed = () => {
+      byKey = false;
+      hide();
+    };
     const over = (e) => {
       const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
       if (el === current) return;
@@ -74,8 +86,9 @@ export default function TooltipLayer() {
     document.addEventListener('mouseover', over);
     document.addEventListener('mousemove', move, { passive: true });
     document.addEventListener('mouseout', leaveWindow);
-    document.addEventListener('mousedown', hide, true);
-    document.addEventListener('keydown', hide, true);
+    document.addEventListener('focusin', focus);
+    document.addEventListener('mousedown', pressed, true);
+    document.addEventListener('keydown', keyed, true);
     window.addEventListener('scroll', hide, true);
     window.addEventListener('blur', hide);
     return () => {
@@ -83,8 +96,9 @@ export default function TooltipLayer() {
       document.removeEventListener('mouseover', over);
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseout', leaveWindow);
-      document.removeEventListener('mousedown', hide, true);
-      document.removeEventListener('keydown', hide, true);
+      document.removeEventListener('focusin', focus);
+      document.removeEventListener('mousedown', pressed, true);
+      document.removeEventListener('keydown', keyed, true);
       window.removeEventListener('scroll', hide, true);
       window.removeEventListener('blur', hide);
     };

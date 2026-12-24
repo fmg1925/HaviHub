@@ -9,7 +9,7 @@ Before opening an issue, please check that it has not been reported already. A u
 - the Havi Hub version (shown at the bottom of Settings) and how it was installed (installer, portable, AppImage or .deb);
 - the operating system and its version;
 - the steps that lead to the problem, what you expected and what happened instead;
-- if the game is involved, a link to the profile's log: open the profile, go to Logs and press the up arrow ("Upload to mclo.gs and copy the link").
+- if the game is involved, a link to the profile's log: open the profile, go to Console → Saved logs and press the up arrow ("Upload to mclo.gs and copy the link").
 
 Do not paste passwords, account tokens or API keys in an issue, and check any log for personal information before sharing it.
 

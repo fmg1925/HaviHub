@@ -60,6 +60,8 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
   const [loaderVersions, setLoaderVersions] = useState([]);
   const [loaderVersion, setLoaderVersion] = useState('');
   const [loadingLoader, setLoadingLoader] = useState(false);
+  const [loaderFailed, setLoaderFailed] = useState(false);
+  const [again, setAgain] = useState(0);
   const [busy, setBusy] = useState(false);
   const wantedLoader = useRef(preset && preset.loader && preset.loader !== 'vanilla' ? preset.loader : null);
 
@@ -86,11 +88,11 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
   }, [mc]);
 
   useEffect(() => {
-    if (!mc || loader === 'vanilla') {
-      setLoaderVersions([]);
-      setLoaderVersion('');
-      return;
-    }
+    // (the version chosen before was another loader's, or another Minecraft's)
+    setLoaderVersions([]);
+    setLoaderVersion('');
+    setLoaderFailed(false);
+    if (!mc || loader === 'vanilla') return undefined;
     let alive = true;
     setLoadingLoader(true);
     call('meta.loaderVersions', loader, mc)
@@ -100,12 +102,12 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
         const rec = list.find((x) => x.recommended) || list.find((x) => x.type === 'release') || list[0];
         setLoaderVersion(rec ? rec.version : '');
       })
-      .catch(() => alive && setLoaderVersions([]))
+      .catch(() => alive && setLoaderFailed(true))
       .finally(() => alive && setLoadingLoader(false));
     return () => {
       alive = false;
     };
-  }, [mc, loader]);
+  }, [mc, loader, again]);
 
   useEffect(() => {
     // the loader asked for, once the version's loaders are known
@@ -166,6 +168,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
     <Modal
       title={t('Crear perfil')}
       icon="plus"
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       width={860}
       footer={
@@ -267,6 +270,15 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
                 onChange={setLoaderVersion}
                 options={loaderVersions.slice(0, 200).map((v) => ({ value: v.version, label: v.version, hint: v.recommended ? t('Recomendada') : v.type !== 'release' ? v.type : undefined }))}
               />
+            </div>
+          ) : null}
+          {loaderFailed ? (
+            <div className="banner err">
+              <Icon name="xCircle" size={20} />
+              <span>{t('No se pudieron cargar las versiones del cargador.')}</span>
+              <Button size="sm" variant="secondary" onClick={() => setAgain((n) => n + 1)}>
+                {t('Reintentar')}
+              </Button>
             </div>
           ) : null}
         </div>

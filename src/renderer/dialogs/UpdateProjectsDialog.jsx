@@ -38,7 +38,7 @@ function UpdateRow({ entry, checked, onCheck, target, onTarget, instance, kind, 
   return (
     <>
       <div className={`up-row ${checked ? '' : 'off'}`}>
-        {single ? null : <Checkbox checked={checked} onChange={onCheck} label="" />}
+        {single ? null : <Checkbox name={item.name} checked={checked} onChange={onCheck} />}
         <span className="up-name">
           <SafeImg loading="lazy" decoding="async" src={icon} fallback={<span className="up-icon-ph"><Icon name="box" size={20} /></span>} />
           <strong title={item.name}>{item.name}</strong>
@@ -122,7 +122,7 @@ export default function UpdateProjectsDialog({ instance, kind, world, entries, o
     >
       <div className={`up-table ${single ? 'single' : ''}`}>
         <div className="up-head">
-          {single ? null : <Checkbox checked={all} indeterminate={!all && checked.size > 0} onChange={(v) => setChecked(new Set(v ? entries.map((e) => e.item.fileName) : []))} label="" />}
+          {single ? null : <Checkbox name={t('Seleccionar')} checked={all} indeterminate={!all && checked.size > 0} onChange={(v) => setChecked(new Set(v ? entries.map((e) => e.item.fileName) : []))} />}
           <span>{t('Proyecto')}</span>
           <span className="up-head-ver">{t('Versión actual → nueva')}</span>
           <span />

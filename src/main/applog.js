@@ -58,7 +58,7 @@ function install(logDir, { version = '' } = {}) {
       const from = path.join(dir, i === 1 ? 'havihub.log' : `havihub-${i - 1}.log`);
       if (fs.existsSync(from)) fs.renameSync(from, path.join(dir, `havihub-${i}.log`));
     }
-    fd = fs.openSync(path.join(dir, 'havihub.log'), 'w');
+    fd = fs.openSync(path.join(dir, 'havihub.log'), 'w', 0o600);
   } catch {
     fd = null;
     return;

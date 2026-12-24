@@ -2,7 +2,10 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const { renameOver } = require('./gamefs');
 const { throwIfCancelled } = require('./cancel');
+const { UserError } = require('../../shared/usertext');
 
 async function exists(p) {
   try {
@@ -98,22 +101,159 @@ function parseLenientJson(text) {
   return JSON.parse(out);
 }
 
-// Atomic write: write to a temp file next to the destination, then rename.
-async function writeFileAtomic(p, data) {
-  await fsp.mkdir(path.dirname(p), { recursive: true });
-  const tmp = `${p}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, data);
-  try {
-    await fsp.rename(tmp, p);
-  } catch (e) {
-    // On Windows rename can fail if the target is locked; fall back to copy.
-    await fsp.copyFile(tmp, p);
-    await fsp.rm(tmp, { force: true });
+// ---- one thing at a time per file ----
+// Two queues that never mix: 'write' (inside writeFileAtomic) and 'edit' (read,
+// change and write, withFile). An edit may write; a write never waits for an edit.
+const queues = new Map();
+function inTurn(key, fn) {
+  const run = (queues.get(key) || Promise.resolve()).then(fn, fn);
+  const settled = run.catch(() => {});
+  queues.set(key, settled);
+  settled.then(() => queues.get(key) === settled && queues.delete(key));
+  return run;
+}
+const fileKey = (p) => (process.platform === 'linux' ? path.resolve(p) : path.resolve(p).toLowerCase());
+const withFile = (p, fn) => inTurn(`edit|${fileKey(p)}`, fn);
+
+// not there (ENOTDIR: a file where one of its folders should be)
+const isMissing = (e) => Boolean(e) && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+const PASSING = new Set(['EBUSY', 'EPERM', 'EACCES', 'EMFILE', 'ENFILE', 'EAGAIN']);
+
+// A file's contents. One that can't be read a moment (locked by an antivirus,
+// or on Windows being replaced or deleted right then) is tried again, then thrown.
+async function readPatiently(p, encoding) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fsp.readFile(p, encoding);
+    } catch (e) {
+      if (i >= 3 || !PASSING.has(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 40 * (i + 1)));
+    }
   }
 }
 
-async function writeJson(p, obj, indent = 4) {
-  await writeFileAtomic(p, JSON.stringify(obj, null, indent) + '\n');
+// A file's text, or null when there is none
+async function readTextOrNull(p) {
+  try {
+    return stripBom(await readPatiently(p, 'utf8'));
+  } catch (e) {
+    if (isMissing(e)) return null;
+    throw e;
+  }
+}
+
+// The first whole JSON value of a text that has something after it: what two
+// saves at once left (the new file, and the end of the old, longer one)
+function firstJson(text) {
+  let depth = 0;
+  let str = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (str) {
+      if (c === '\\') i++;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === '{' || c === '[') depth++;
+    else if ((c === '}' || c === ']') && --depth === 0) {
+      try {
+        return JSON.parse(text.slice(0, i + 1));
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+// { state: 'missing' | 'ok' | 'damaged', value, text }: a damaged file may still
+// have a value (firstJson). One that can't be read is an error.
+async function readJsonState(p, parse = JSON.parse) {
+  const text = await readTextOrNull(p);
+  if (text === null) return { state: 'missing', value: undefined, text: '' };
+  try {
+    return { state: 'ok', value: parse(text), text };
+  } catch {
+    return { state: 'damaged', value: firstJson(text), text };
+  }
+}
+
+// a copy of a damaged file next to it, before anything is written over it (the last 3 stay)
+async function setAside(p) {
+  const st = await fsp.stat(p).catch(() => null);
+  if (!st || !st.size) return null;
+  const to = `${p}.damaged-${new Date().toISOString().replace(/[-:.Z]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
+  try {
+    await fsp.copyFile(p, to, fs.constants.COPYFILE_EXCL);
+  } catch (e) {
+    await fsp.rm(to, { force: true }).catch(() => {}); // (a full disk: half a copy is none)
+    throw e;
+  }
+  // the one just made and the two before it, whatever the clock says
+  const base = `${path.basename(p)}.damaged-`;
+  const old = (await fsp.readdir(path.dirname(p)).catch(() => [])).filter((n) => n.startsWith(base) && n !== path.basename(to)).sort();
+  for (const n of old.slice(0, -2)) await fsp.rm(path.join(path.dirname(p), n), { force: true }).catch(() => {});
+  return to;
+}
+
+const tmpName = (p) => path.join(path.dirname(p), `.${path.basename(p).slice(0, 60)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+
+// Atomic write: a new file next to it, renamed over it; writes to one file go
+// in the order they were asked. data: text, bytes, or a function that gives
+// them when its turn comes. durable: on the disk before it takes its name.
+// mode: who may read it (0o600: only this person)
+function writeFileAtomic(p, data, { durable = false, mode = 0o666 } = {}) {
+  return inTurn(`write|${fileKey(p)}`, async () => {
+    await fsp.mkdir(path.dirname(p), { recursive: true });
+    const tmp = tmpName(p);
+    try {
+      const fh = await fsp.open(tmp, 'wx', mode);
+      try {
+        await fh.writeFile(typeof data === 'function' ? data() : data);
+        if (durable) await fh.sync();
+      } finally {
+        await fh.close();
+      }
+      try {
+        await renameOver(tmp, p);
+      } catch (e) {
+        // Windows: held open all along by a program that lets it be written but not replaced
+        if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+        await fsp.copyFile(tmp, p);
+      }
+    } finally {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+    }
+  });
+}
+
+// The same for the start (migrate.js), before anything else runs: no queue
+function writeFileAtomicSync(p, data) {
+  const tmp = tmpName(p);
+  try {
+    const fd = fs.openSync(tmp, 'wx');
+    try {
+      fs.writeFileSync(fd, data);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    for (let i = 0; ; i++) {
+      try {
+        fs.renameSync(tmp, p);
+        break;
+      } catch (e) {
+        // Windows, as in renameOver: a file that is open a moment
+        if (i >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40 * (i + 1));
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+async function writeJson(p, obj, indent = 4, opts) {
+  await writeFileAtomic(p, JSON.stringify(obj, null, indent) + '\n', opts);
 }
 
 async function listDir(p) {
@@ -121,6 +261,18 @@ async function listDir(p) {
     return await fsp.readdir(p, { withFileTypes: true });
   } catch {
     return [];
+  }
+}
+
+// A folder's entries: none when it isn't there, but one that can't be read is
+// an error (no permission, a disk that fails), never "empty". For the lists
+// that a person reads; listDir for the rest, which goes on without.
+async function readFolder(p) {
+  try {
+    return await fsp.readdir(p, { withFileTypes: true });
+  } catch (e) {
+    if (isMissing(e)) return [];
+    throw new UserError('No se pudo leer {name}', { name: path.basename(p) }, { code: e.code });
   }
 }
 
@@ -193,11 +345,26 @@ async function uniqueDirName(parent, base) {
   if (/^instgroups\.json$/i.test(base) || base in Object.prototype) base = `${base}_`;
   let candidate = base;
   let n = 1;
-  while (await exists(path.join(parent, candidate))) {
+  // (lstat: a link that leads nowhere has the name too)
+  while (await fsp.lstat(path.join(parent, candidate)).then(() => true, () => false)) {
     n++;
     candidate = `${base} (${n})`;
   }
   return candidate;
+}
+
+// The same, taken at once: the folder is made here, so two at a time get two
+async function makeUniqueDir(parent, base) {
+  await fsp.mkdir(parent, { recursive: true });
+  for (;;) {
+    const name = await uniqueDirName(parent, base);
+    try {
+      await fsp.mkdir(path.join(parent, name));
+      return name;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
 }
 
 function isInside(child, parent) {
@@ -206,6 +373,16 @@ function isInside(child, parent) {
 }
 
 module.exports = {
+  inTurn,
+  withFile,
+  isMissing,
+  readPatiently,
+  readTextOrNull,
+  readJsonState,
+  firstJson,
+  setAside,
+  writeFileAtomicSync,
+  makeUniqueDir,
   exists,
   existsSync,
   isDir,
@@ -214,6 +391,7 @@ module.exports = {
   writeFileAtomic,
   writeJson,
   listDir,
+  readFolder,
   statSafe,
   dirSize,
   copyDir,

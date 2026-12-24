@@ -117,11 +117,11 @@ Se ponen solos en su fecha, en los dos diseños.
 
 ## Detalles técnicos
 
-- **Aislamiento.** Usa [bubblewrap](https://github.com/containers/bubblewrap) en Linux y un AppContainer en Windows. El micrófono, la cámara y el USB se permiten por perfil, y la red puede ser completa, solo servidores y LAN (Linux) o ninguna. Sus límites están en la [guía de uso](LEEME.md).
+- **Aislamiento.** Usa [bubblewrap](https://github.com/containers/bubblewrap) en Linux y un AppContainer en Windows. El micrófono, la cámara y el USB se permiten por perfil, y la red puede ser completa, solo servidores y LAN o ninguna. Sus límites están en la [guía de uso](LEEME.md).
 - **Revisión de mods.** Compara cada archivo con el hash con el que se instaló y busca señales de malware en los mods que ni CurseForge ni Modrinth conocen.
 - **Avisos.** Mods y servidores pueden llevar etiquetas escritas a mano (telemetría, anuncios, pagar para ganar, estafas), cada una con su fuente.
 - **Rendimiento.** Mide FPS, tiempo de tick, memoria y CPU dentro del juego (Java 9 o superior), cuánto cuesta cada mod y qué Java da menos tirones.
-- **Ajustes por perfil.** Java, memoria, variables de entorno y comandos de inicio. Los perfiles nuevos parten con tus opciones y teclas.
+- **Ajustes por perfil.** Java, memoria, variables de entorno y comandos de inicio. Tus opciones y teclas por defecto van a todos los perfiles al jugar.
 - **Espacio en disco.** Los archivos que comparten varios perfiles se guardan una sola vez.
 - **Cuentas offline.** Se pueden agregar después de iniciar sesión con una cuenta de Microsoft que tenga el juego.
 - **Diagnóstico.** Ajustes → Avanzado exporta los registros sin contraseñas, tokens ni nombres de cuenta.

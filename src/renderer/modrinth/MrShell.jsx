@@ -5,6 +5,7 @@
 // layout, arranged the way the Modrinth app arranges them.
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogFocus } from '../lib/focus.js';
 import Icon from '../components/Icon.jsx';
 import { Progress, Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.jsx';
@@ -16,7 +17,8 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
-import { playNewest } from '../lib/actions.js';
+import { shownName } from '../lib/format.js';
+import { playNewest, stopGame } from '../lib/actions.js';
 import MrSocials from './MrSocials.jsx';
 import { useDropTarget } from '../lib/instanceDrag.js';
 import { capturingInput } from '../lib/inputCapture.js';
@@ -107,21 +109,15 @@ function TitleBar() {
       <div className="mr-tb-drag" />
       <div className="mr-tb-actions">
         {playing.length ? (
-          <button className="mr-playing" onClick={() => app.navigate({ page: 'instance', id: playing[0].id })} data-tip={t('Jugando')}>
-            <span className="mr-playing-dot" />
-            <span className="mr-playing-name">{playing[0].name}</span>
-            <span
-              className="mr-playing-stop"
-              role="button"
-              aria-label={t('Detener')}
-              onClick={(e) => {
-                e.stopPropagation();
-                call('instances.stop', playing[0].id);
-              }}
-            >
+          <div className="mr-playing">
+            <button className="mr-playing-open" onClick={() => app.navigate({ page: 'instance', id: playing[0].id })} data-tip={t('Jugando')}>
+              <span className="mr-playing-dot" />
+              <span className="mr-playing-name">{playing[0].name}</span>
+            </button>
+            <button className="mr-playing-stop" aria-label={t('Detener')} onClick={() => stopGame(app, playing[0].id)}>
               <Icon name="stop" size={14} />
-            </span>
-          </button>
+            </button>
+          </div>
         ) : null}
         <button ref={dl.anchor} className={`mr-tb-btn ${dl.open ? 'on' : ''}`} onClick={dl.toggle} aria-label={t('Descargas')} data-tip={t('Descargas')}>
           {running.length ? <span className="mr-ring" style={{ '--p': `${Math.round(progress * 100)}%` }} /> : null}
@@ -254,7 +250,7 @@ function NavBar() {
       <NavButton icon="bug" tour="report" label={t('Reportar errores / bugs')} className="mr-report" onClick={() => app.openDialog(ReportBugDialog)} />
       <NavButton icon="help" tour="help" label={t('Ayuda')} active={page === 'help'} onClick={() => navigate({ page: 'help' })} />
       <NavButton icon="settings" tour="settings" label={t('Ajustes')} active={page === 'settings'} onClick={() => navigate({ page: 'settings', section: 'launcher' })} />
-      <NavButton tour="account" label={activeAccount ? activeAccount.name : t('Iniciar sesión')} anchorRef={acc.anchor} active={acc.open} onClick={activeAccount ? acc.toggle : () => app.openDialog(AddAccountDialog, {})} className="mr-account">
+      <NavButton tour="account" label={activeAccount ? shownName(activeAccount, app.config) : t('Iniciar sesión')} anchorRef={acc.anchor} active={acc.open} onClick={activeAccount ? acc.toggle : () => app.openDialog(AddAccountDialog, {})} className="mr-account">
         {activeAccount ? <AccountAvatar account={activeAccount} size={32} /> : <Icon name="logIn" size={24} className="mr-login" />}
       </NavButton>
       <Popover anchor={acc.anchor} open={acc.open} onClose={acc.close} side="right" className="menu account-menu mr-pop">
@@ -269,14 +265,13 @@ function PlayingAs() {
   const app = useApp();
   const acc = useMenu();
   const a = app.activeAccount;
-  const streamer = app.config && app.config.privacy && app.config.privacy.streamerMode;
   return (
     <section className="mr-side-section">
       <h3>{t('Jugando como')}</h3>
       <button ref={acc.anchor} className="mr-account-card" onClick={a ? acc.toggle : () => app.openDialog(AddAccountDialog, {})}>
         <AccountAvatar account={a} size={36} />
         <span className="mr-account-text">
-          <strong>{a ? (streamer ? '••••••' : a.name) : t('Iniciar sesión')}</strong>
+          <strong>{a ? shownName(a, app.config) : t('Iniciar sesión')}</strong>
           <small>{a ? (a.type === 'Offline' ? t('Cuenta offline') : t('Cuenta de Microsoft')) : t('Con tu cuenta de Microsoft')}</small>
         </span>
         {a ? <Icon name={acc.open ? 'chevronUp' : 'chevronDown'} size={18} /> : null}
@@ -355,6 +350,22 @@ function RightSidebar({ setSlot }) {
   );
 }
 
+// the settings, as a window over the page
+function SettingsWindow({ onClose, children }) {
+  const box = useRef(null);
+  useDialogFocus(box);
+  return (
+    <div className="mr-settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} tabIndex={-1} className="mr-settings-window" role="dialog" aria-modal="true" aria-label={t('Ajustes')}>
+        <button className="mr-settings-close" onClick={onClose} aria-label={t('Cerrar')}>
+          <Icon name="x" size={20} />
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- shell
 export default function MrShell({ pages }) {
   const app = useApp();
@@ -405,16 +416,11 @@ export default function MrShell({ pages }) {
           {withSidebar ? <RightSidebar setSlot={setSlot} /> : null}
         </div>
         {settingsOpen && appState ? (
-          <div className="mr-settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && app.back()}>
-            <div className="mr-settings-window" role="dialog" aria-modal="true" aria-label={t('Ajustes')}>
-              <button className="mr-settings-close" onClick={app.back} aria-label={t('Cerrar')}>
-                <Icon name="x" size={20} />
-              </button>
-              <ErrorBoundary resetKey={JSON.stringify(route)}>
-                <pages.Settings key={langVersion} />
-              </ErrorBoundary>
-            </div>
-          </div>
+          <SettingsWindow onClose={app.back}>
+            <ErrorBoundary resetKey={JSON.stringify(route)}>
+              <pages.Settings key={langVersion} />
+            </ErrorBoundary>
+          </SettingsWindow>
         ) : null}
       </div>
     </SlotCtx.Provider>

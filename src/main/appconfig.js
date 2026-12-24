@@ -1,7 +1,7 @@
 // Havi Hub's own settings (palette, language, sources, defaults...). Stored as
 // JSON in Electron's userData folder. Prism's own settings stay in prismlauncher.cfg.
 const path = require('node:path');
-const { readJson, writeJson } = require('./util/fsx');
+const { readJsonState, setAside, writeFileAtomic } = require('./util/fsx');
 const { seasonYear, activeSeason } = require('../shared/seasons.js');
 
 const DEFAULTS = {
@@ -79,13 +79,13 @@ const DEFAULTS = {
   sync: { groups: [] }, // profiles synced with CurseForge / Modrinth (sync.js)
   sharedInstances: { enabled: false, prismDir: '' }, // use Prism Launcher's profiles folder
   // the game runs isolated from the rest of the computer (sandbox.js): network,
-  // the Downloads folder (read-only), folders added here ({ path, write }), and
+  // the Downloads folder (read-only, off: people keep personal documents there), folders added here ({ path, write }), and
   // profiles left out of it (instance ids). On for everyone; off only when
   // the person turns it off past the warning (optedOut). allow: what each
   // profile may use besides ({ [id]: { mic, camera, usb, disks, screen,
   // identity } }, modperms.js); ack: mods the person was told need one of
   // those and chose to leave without it ({ [id]: { [perm]: [files] } })
-  sandbox: { enabled: true, optedOut: false, network: true, downloads: true, folders: [], off: [], allow: {}, ack: {} },
+  sandbox: { enabled: true, optedOut: false, network: true, downloads: false, folders: [], off: [], allow: {}, ack: {} },
   privacy: {
     maskServerIps: true,
     streamerMode: false,
@@ -147,8 +147,67 @@ class AppConfig {
     this.listeners = new Set();
   }
 
+  // config.json; a damaged one is kept aside, and what can be got back comes
+  // from it, or from the copy of the save before (config.json.bak).
+  // this.recovered: { from: 'file' | 'backup' | '', aside } for the notice.
+  async read() {
+    const plain = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+    const r = await readJsonState(this.file);
+    if (r.state === 'missing') return {};
+    if (r.state === 'ok' && plain(r.value)) {
+      this.lastText = r.text;
+      return r.value;
+    }
+    const aside = await setAside(this.file).catch((e) => {
+      this.keepFirst = true; // (no room for the copy: nothing is written over the file until there is one)
+      console.error('settings', e.message);
+      return null;
+    });
+    let from = plain(r.value) ? 'file' : '';
+    let value = from ? r.value : {};
+    if (!from) {
+      const b = await readJsonState(`${this.file}.bak`).catch(() => null);
+      if (b && plain(b.value)) [value, from] = [b.value, 'backup'];
+    }
+    this.recovered = { from, aside };
+    this.migrated = true; // written again at once
+    return value;
+  }
+
+  // Writes what the settings are when its turn comes: changes made while
+  // another save waits go in that one
+  save() {
+    if (!this.pending) this.pending = this.last = (this.last || Promise.resolve()).catch(() => {}).then(() => this.write());
+    return this.pending;
+  }
+
+  async write() {
+    if (this.keepFirst) {
+      try {
+        await setAside(this.file);
+      } catch (e) {
+        this.pending = null;
+        throw e;
+      }
+      this.keepFirst = false;
+    }
+    // the settings as the last save left them (or as they were read), for read()
+    if (this.lastText) await writeFileAtomic(`${this.file}.bak`, this.lastText, { mode: 0o600 }).catch(() => {});
+    let text;
+    await writeFileAtomic(
+      this.file,
+      () => {
+        this.pending = null; // from here on, a change needs another save
+        text = JSON.stringify(this.data, null, 2) + '\n';
+        return text;
+      },
+      { durable: true, mode: 0o600 }, // (it may hold keys)
+    ).finally(() => text === undefined && (this.pending = null));
+    this.lastText = text;
+  }
+
   async load() {
-    const saved = await readJson(this.file, {});
+    const saved = await this.read();
     // A config that pointed Havi Hub at Prism Launcher's own folder: Havi Hub
     // now has its own folder and offers to import from that one.
     if (saved && saved.prismDataDir) {
@@ -192,7 +251,8 @@ class AppConfig {
     if (process.env.HAVIHUB_MOCK_NET && !process.env.HAVIHUB_SOCIAL_ASK && !(saved && saved.privacy && 'socialAsked' in saved.privacy)) this.data.privacy.socialAsked = true;
     // and about noting what mods do (HAVIHUB_ACTIVITY_ASK: asked, scripts/e2e-welcome.mjs)
     if (process.env.HAVIHUB_MOCK_NET && !process.env.HAVIHUB_ACTIVITY_ASK && !(saved && saved.privacy && 'activityAsked' in saved.privacy)) this.data.privacy.activityAsked = true;
-    if (this.migrated) await writeJson(this.file, this.data, 2);
+    // (a full disk: the settings are right in memory, and go in the next save)
+    if (this.migrated) await this.save().catch((e) => console.error('settings', e.message));
     return this.data;
   }
 
@@ -209,7 +269,7 @@ class AppConfig {
   async update(patch) {
     this.rev = (this.rev || 0) + 1;
     this.data = deepMerge(this.data, patch);
-    await writeJson(this.file, this.data, 2);
+    await this.save();
     for (const l of this.listeners) l(this.data);
     return this.data;
   }
@@ -217,9 +277,30 @@ class AppConfig {
   async replaceKey(key, value) {
     this.rev = (this.rev || 0) + 1;
     this.data[key] = value;
-    await writeJson(this.file, this.data, 2);
+    await this.save();
     for (const l of this.listeners) l(this.data);
     return this.data;
+  }
+
+  // What the game sandbox keeps for a profile: out of it, given a permission,
+  // a network and sites of its own… A profile that is deleted takes them with
+  // it, or the next one with its name would have them.
+  async forgetProfile(id) {
+    const fold = (x) => (process.platform === 'linux' ? String(x) : String(x).toLowerCase());
+    const mine = (x) => fold(x) === fold(id);
+    const sandbox = { ...(this.data.sandbox || {}) };
+    let changed = false;
+    if (Array.isArray(sandbox.off) && sandbox.off.some(mine)) {
+      sandbox.off = sandbox.off.filter((x) => !mine(x));
+      changed = true;
+    }
+    for (const key of ['allow', 'ack', 'netProfile', 'netAllow', 'netSeen']) {
+      const all = sandbox[key];
+      if (!all || typeof all !== 'object' || !Object.keys(all).some(mine)) continue;
+      sandbox[key] = Object.fromEntries(Object.entries(all).filter(([k]) => !mine(k)));
+      changed = true;
+    }
+    if (changed) await this.replaceKey('sandbox', sandbox);
   }
 
   onChange(fn) {

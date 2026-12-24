@@ -94,6 +94,17 @@ test('starting a profile first closes the games left open after quitting', async
   await assert.rejects(l2.launch('y'), /engine/);
 });
 
+test('a start that fails says why with a text the interface can translate', async () => {
+  const { UserError } = require('../src/shared/usertext');
+  const sent = [];
+  const l = new Launcher(() => ({ dataDir: os.tmpdir() }), (channel, p) => sent.push([channel, p]), {
+    engine: { ensure: async () => { throw new UserError('No se pudo descargar el motor: {e}', { e: 'x' }); } },
+  });
+  await assert.rejects(l.launch('x'), /No se pudo descargar el motor: x/);
+  const [channel, last] = sent.pop();
+  assert.deepEqual([channel, last.running, last.error], ['instance:running', false, { text: 'No se pudo descargar el motor: {e}', vars: { e: 'x' } }]);
+});
+
 test('a game left open by an earlier run: playing until it ends', async () => {
   const { spawn } = require('node:child_process');
   const java = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
@@ -108,4 +119,109 @@ test('a game left open by an earlier run: playing until it ends', async () => {
   await new Promise((r) => setTimeout(r, 50));
   assert.strictEqual(l.isRunning('pack'), false);
   assert.deepStrictEqual([said.at(-1).running, said.at(-1).crashed], [false, false]);
+});
+
+// ---------------------------------------------------------------- stopping
+const engineOf = (exe = path.join(tmp, 'no-such-engine')) => ({ ensure: async () => exe });
+
+test('stopped while it is being prepared: no engine starts, and it is no error', async () => {
+  for (const at of ['closeHung', 'ensureJava', 'beforeStart', 'beforeEngine']) {
+    const said = [];
+    let l;
+    let idle = 0;
+    let engines = 0;
+    const step = async (name) => {
+      if (name === at) assert.equal(l.stop('x'), true);
+      return null;
+    };
+    l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(p), {
+      engine: engineOf(),
+      closeHung: () => step('closeHung'),
+      ensureJava: () => step('ensureJava'),
+      beforeStart: () => step('beforeStart'),
+      beforeEngine: () => step('beforeEngine'),
+      engineIdle: () => idle++,
+      onEngineStart: () => engines++,
+    });
+    await assert.rejects(l.launch('x'), (e) => e.code === 'CANCELLED', at);
+    assert.equal(engines, 0, at);
+    assert.equal(l.isRunning('x'), false, at);
+    assert.equal(l.engineInUse(), false, at);
+    assert.deepEqual([said.at(-1).running, said.at(-1).error], [false, undefined], at);
+    // the accounts taken out for the engine are put away again
+    assert.equal(idle, at === 'beforeEngine' ? 1 : 0, at);
+  }
+});
+
+test('two games in one engine: stopping one leaves the other open', async () => {
+  const { spawn } = require('node:child_process');
+  const { EventEmitter } = require('node:events');
+  const java = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  let engineEnded = 0;
+  // (the engine of both: ending it would end this test's own process group)
+  const child = Object.assign(new EventEmitter(), { pid: 0, exitCode: null });
+  child.on('exit', () => engineEnded++);
+  const said = [];
+  const l = new Launcher(() => null, (channel, p) => said.push(p), { gameDir: async () => null, gamePid: async (id) => (id === 'B' ? java.pid : 0) });
+  for (const id of ['A', 'B']) {
+    const entry = { child, startedAt: Date.now() - 60000, stopped: false, preparing: false, adopted: false };
+    l.running.set(id, entry);
+    l.follow(id, entry);
+  }
+  assert.equal(await l.stop('B'), true);
+  assert.deepEqual(l.runningIds(), ['A']);
+  assert.equal(engineEnded, 0);
+  assert.deepEqual([said.at(-1).id, said.at(-1).running], ['B', false]);
+  // B open again, in an engine of its own: the old one ending is not its end
+  l.running.set('B', { child: Object.assign(new EventEmitter(), { pid: 0, exitCode: null }), startedAt: Date.now() });
+  child.exitCode = 0;
+  child.emit('exit', 0);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(l.runningIds(), ['B']);
+});
+
+test('two games in one engine and no way to tell which is which: nothing is closed', async () => {
+  const child = { pid: 0, exitCode: null };
+  const l = new Launcher(() => null, () => {}, {});
+  for (const id of ['A', 'B']) l.running.set(id, { child, startedAt: Date.now() });
+  await assert.rejects(l.stop('A'), /más de un juego abierto/);
+  assert.deepEqual(l.runningIds(), ['A', 'B']);
+});
+
+test('an engine version that waited for the games to close goes in at the next start, not under another', async () => {
+  const { EngineManager, exeRelPath } = require('../src/main/engine');
+  const dir = path.join(tmp, 'engine');
+  for (const v of ['1.0', '2.0']) {
+    fs.mkdirSync(path.dirname(path.join(dir, 'versions', v, exeRelPath())), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'versions', v, exeRelPath()), '');
+  }
+  fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ version: '1.0', pending: '2.0' }));
+  let l;
+  const engine = await new EngineManager({ dir, isRunning: () => l.engineInUse() }).load();
+  engine.brand = async () => {};
+  const seen = [];
+  l = new Launcher(() => ({ dataDir: tmp }), () => {}, {
+    engine,
+    prepare: async (exe) => {
+      seen.push(engine.state.version);
+      throw new Error('enough');
+    },
+  });
+  // another profile is past choosing its engine
+  l.starting.add('other');
+  l.using.add('other');
+  await assert.rejects(l.launch('x'), /enough/);
+  l.starting.delete('other');
+  l.using.delete('other');
+  await assert.rejects(l.launch('x'), /enough/);
+  assert.deepEqual(seen, ['1.0', '2.0']);
+});
+
+test('a game does not start while one of its worlds goes back to a point', async () => {
+  let restoring = true;
+  const l = new Launcher(() => ({}), () => {}, { engine: { ensure: async () => Promise.reject(new Error('reached')) }, restoring: () => restoring });
+  await assert.rejects(l.launch('A'), /Espera a que el mundo/);
+  assert.equal(l.isRunning('A'), false);
+  restoring = false;
+  await assert.rejects(l.launch('A'), /reached/);
 });

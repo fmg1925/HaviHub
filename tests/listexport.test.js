@@ -65,10 +65,11 @@ test('the export: notes, every mod once with its code and what it did, the modpa
   };
   const deps = {
     instances: {
-      list: async () => [
+      // (as prism/instances.js gives it)
+      list: async () => ({ groups: [], groupImages: {}, instances: [
         { id: 'p1', name: 'Mi perfil secreto', managed: { type: 'modrinth', id: 'PACK', name: 'Pack', versionName: '1.2', versionId: 'v12' } },
         { id: 'p2', name: 'Otro de Ana', managed: null },
-      ],
+      ] }),
     },
     content: { list: async (id) => ({ items: mods[id] }) },
     activity: {

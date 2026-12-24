@@ -15,7 +15,7 @@
   --text-muted: #999999;
   --success: #3fb950;
   --warning: #e3a33b;
-  --danger: #e5484d;
+  --danger: #e75559;
   --info: #4ea1f3;
   --log-time: #5aa9f5;
   --log-warn: #f0a33b;
@@ -332,8 +332,8 @@ img {
   border-width: 13px 13px 13px 0;
   border-color: transparent var(--surface2) transparent transparent;
 }
-.side-btn:hover .side-tip,
-.side-game:hover .side-tip {
+.side-btn:is(:hover, :focus-visible) .side-tip,
+.side-game:is(:hover, :focus-visible) .side-tip {
   opacity: 1;
   transform: none;
   transition-delay: 0.08s;

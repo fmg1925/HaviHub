@@ -60,6 +60,7 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
       title={t('Editor de ícono')}
       onClose={() => onResolve(null)}
       width={820}
+      closeOnBackdrop={false}
       className="icon-editor"
       footer={
         <>

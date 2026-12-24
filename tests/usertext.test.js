@@ -74,3 +74,16 @@ test('every text of the main process has an English translation', () => {
   }
   assert.deepEqual(missing, []);
 });
+
+// The lists of what could not be done (an install, an update, an import) keep
+// each error's template: its message alone is already in Spanish.
+test('a reason given to the interface can be translated', () => {
+  const root = path.join(__dirname, '..', 'src', 'main');
+  const lost = [];
+  for (const f of ['platforms/unified.js', 'platforms/modpacks.js', 'platforms/packupdate.js', 'platforms/blocked.js', 'importer.js', 'sync.js']) {
+    for (const [i, line] of fs.readFileSync(path.join(root, f), 'utf8').split('\n').entries()) {
+      if (/(failed|problems|modrinth)\.push\(.*\be\.message|\.reason = .*\be\.message/.test(line)) lost.push(`${f}:${i + 1}`);
+    }
+  }
+  assert.deepEqual(lost, []);
+});

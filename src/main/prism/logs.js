@@ -8,6 +8,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { listDir, statSafe, isInside } = require('../util/fsx');
+const { toTrash } = require('../util/trash');
 const gamefs = require('../util/gamefs');
 const { gameDirOf } = require('./instances');
 const zip = require('../util/zip');
@@ -20,6 +21,8 @@ const MAX_BYTES = 6 * 1024 * 1024;
 const { CONSOLE_FILE, headOf } = require('./gameconsole');
 const CONSOLE = `logs/${CONSOLE_FILE}`;
 
+const UPLOAD_MAX = 10 * 1024 * 1024; // mclo.gs takes no more
+
 class Logs {
   // consoleFile(id): the game's console of a profile (gameconsole.js)
   constructor(instances, emit, consoleFile = null) {
@@ -27,6 +30,7 @@ class Logs {
     this.emit = emit;
     this.consoleFile = consoleFile;
     this.watchers = new Map(); // id -> { watcher, offset, file }
+    this.turns = new Map(); // id -> the watch that counts
   }
 
   async list(id) {
@@ -99,6 +103,10 @@ class Logs {
   // 'logs/havihub-console.log') while the game is running
   async watch(id, rel) {
     this.unwatch(id);
+    // (another watch, or unwatch, while this one opens the file: it's not to go on)
+    const turn = Symbol(id);
+    this.turns.set(id, turn);
+    const current = () => this.turns.get(id) === turn;
     const game = gameDirOf(await this.instances.locate(id));
     const own = rel === CONSOLE && this.consoleFile;
     const file = own ? await this.consoleFile(id) : path.join(game, 'logs', 'latest.log');
@@ -108,9 +116,10 @@ class Logs {
     const statOf = (f) => (root ? gamefs.stat(root, f) : statSafe(f));
     const st = await statOf(file);
     const state = { offset: st ? st.size : 0, file, timer: null, head: st ? await headOf(file, root) : '' };
-    const poll = async () => {
+    let busy = false;
+    const look = async () => {
       const s = await statOf(file);
-      if (!s) return;
+      if (!s || !current()) return;
       // a file made anew (a new start of the game) can be longer than the old one: its first bytes tell
       const head = await headOf(file, root);
       const renewed = state.head && head && head.slice(0, state.head.length) !== state.head.slice(0, head.length);
@@ -134,15 +143,24 @@ class Logs {
         } finally {
           await fh.close();
         }
+        if (!current()) return;
         state.offset = s.size;
         this.emit('logs:append', { id, rel, text: buf.toString('utf8') });
       }
     };
-    state.timer = setInterval(() => poll().catch(() => {}), 1000);
+    const poll = async () => {
+      if (busy) return;
+      busy = true;
+      await look().catch(() => {});
+      busy = false;
+    };
+    if (!current()) return;
+    state.timer = setInterval(poll, 1000);
     this.watchers.set(id, state);
   }
 
   unwatch(id) {
+    this.turns.delete(id);
     const w = this.watchers.get(id);
     if (w) clearInterval(w.timer);
     this.watchers.delete(id);
@@ -162,14 +180,14 @@ class Logs {
 
   // Upload to mclo.gs (the default paste service in Prism Launcher)
   async upload(text) {
-    const body = new URLSearchParams({ content: text.slice(-10 * 1024 * 1024) });
+    const body = new URLSearchParams({ content: text.slice(-UPLOAD_MAX) });
     const res = await http.request('https://api.mclo.gs/1/log', {
       method: 'POST',
       body: body.toString(),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     const j = await res.json();
-    if (!j.success) throw new Error(j.error || 'No se pudo subir el log');
+    if (!j.success) throw j.error ? new Error(j.error) : new UserError('No se pudo subir el log');
     return j.url;
   }
 }
@@ -232,11 +250,11 @@ class Screenshots {
     return out;
   }
 
-  async remove(id, name, trashFn) {
+  // forever: without the trash (util/trash.js)
+  async remove(id, name, trashFn, opts) {
     const full = path.join(await this.dir(id), path.basename(name));
-    if (trashFn) await trashFn(full).catch(() => fsp.rm(full, { force: true }));
-    else await fsp.rm(full, { force: true });
+    await toTrash(full, trashFn, opts);
   }
 }
 
-module.exports = { Logs, Screenshots, fs };
+module.exports = { Logs, Screenshots, UPLOAD_MAX, fs };

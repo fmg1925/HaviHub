@@ -11,6 +11,7 @@ import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatDateTime, formatSize, timeAgo } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
+import { toTrash } from '../lib/trash.js';
 
 const KIND = {
   auto: { icon: 'history', label: () => t('Al cerrar el juego') },
@@ -56,7 +57,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   };
 
   const saveNow = async () => {
-    const name = await app.prompt({ title: t('Guardar un punto'), label: t('Nombre (opcional)'), placeholder: t('Antes de la base nueva'), confirmLabel: t('Guardar'), maxLength: 60 });
+    const name = await app.prompt({ title: t('Guardar un punto'), label: t('Nombre (opcional)'), placeholder: t('Antes de la base nueva'), confirmLabel: t('Guardar'), maxLength: 60, optional: true });
     if (name === null || name === undefined) return;
     const p = await run('save', () => call('worlds.savePoint', instance.id, world.folder, name));
     if (p) {
@@ -100,14 +101,14 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   };
 
   const rename = async (p) => {
-    const name = await app.prompt({ title: t('Ponerle nombre'), label: t('Nombre'), value: p.name || '', confirmLabel: t('Guardar'), maxLength: 60 });
+    const name = await app.prompt({ title: t('Ponerle nombre'), label: t('Nombre'), value: p.name || '', confirmLabel: t('Guardar'), maxLength: 60, optional: true });
     if (name === null || name === undefined) return;
     await run(p.id, () => call('worlds.renamePoint', instance.id, world.folder, p.id, name));
   };
 
   const remove = async (p) => {
     const ok = await app.confirm({ title: t('Eliminar punto'), message: t('¿Eliminar el punto del {when}? Se moverá a la papelera.', { when: formatDateTime(p.at) }), confirmLabel: t('Eliminar'), danger: true });
-    if (ok) await run(p.id, () => call('worlds.removePoint', instance.id, world.folder, p.id));
+    if (ok) await run(p.id, () => toTrash(app, (opts) => call('worlds.removePoint', instance.id, world.folder, p.id, opts)));
   };
 
   return (
@@ -120,7 +121,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
       footer={
         <>
           <label className="wp-auto">
-            <Toggle checked={auto} onChange={(v) => app.updateConfig({ worldPoints: v }).catch(app.showError)} />
+            <Toggle label={t('Guardar un punto al cerrar el juego')} checked={auto} onChange={(v) => app.updateConfig({ worldPoints: v }).catch(app.showError)} />
             <span>{t('Guardar un punto al cerrar el juego')}</span>
           </label>
           <span className="spacer" />

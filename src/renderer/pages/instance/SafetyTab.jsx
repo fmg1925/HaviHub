@@ -29,11 +29,13 @@ export default function SafetyTab({ instance }) {
 
 function UnknownMods({ instance }) {
   const [list, setList] = useState(null);
+  const [error, setError] = useState('');
   useEffect(() => {
     setList(null);
+    setError('');
     call('security.unknown', instance.id)
       .then(setList)
-      .catch(() => setList([]));
+      .catch((e) => setError(e.message || String(e))); // never "all well" for what could not be looked at
   }, [instance.id]);
   return (
     <section className="bench-card">
@@ -42,7 +44,9 @@ function UnknownMods({ instance }) {
         <Help text={t('Busca trucos típicos del malware en su código, sin ejecutarlo. Una señal no significa que el mod sea malo.')} />
       </h3>
       <p className="bench-text">{t('Mods que no están en Modrinth ni en CurseForge, revisados por dentro.')}</p>
-      {list === null ? (
+      {error ? (
+        <Empty icon="alert" title={t('No se pudo cargar ahora.')} text={error} />
+      ) : list === null ? (
         <Spinner />
       ) : !list.length ? (
         <Empty icon="checkCircle" title={t('Todo en orden')} text={t('Todos sus mods vienen de Modrinth o CurseForge.')} />
@@ -51,7 +55,7 @@ function UnknownMods({ instance }) {
           {list.map((m) => (
             <li key={m.file} className={`risk-${m.risk}`}>
               <div className="safety-row">
-                <span className={`risk-badge risk-${m.risk}`}>{RISK_LABEL[m.risk] ? RISK_LABEL[m.risk]() : m.risk}</span>
+                <span className={`risk-badge risk-${m.risk}`}>{m.unread ? t('No se pudo leer') : RISK_LABEL[m.risk] ? RISK_LABEL[m.risk]() : m.risk}</span>
                 <b>{m.name}</b>
                 <small className="muted">{m.file}</small>
               </div>
@@ -122,7 +126,7 @@ function Activity({ instance }) {
           <Icon name="eye" size={20} /> {t('Vigilar lo que hacen los mods')}
           <Help text={t('Casi no afecta al rendimiento. Necesita Java 14 o más nueva.')} />
         </h3>
-        {enabled !== null ? <Toggle checked={enabled} onChange={toggle} /> : null}
+        {enabled !== null ? <Toggle label={t('Vigilar lo que hacen los mods')} checked={enabled} onChange={toggle} /> : null}
       </div>
       <p className="bench-text">{t('Qué archivos tocan, a qué se conectan y qué programas abren. Solo queda en tu PC.')}</p>
       {runs === null ? (

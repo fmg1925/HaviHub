@@ -15,7 +15,7 @@
 //   - optionally: the network (all of it by default; or, on Linux, servers
 //     and LAN without web pages: Landlock closes the web ports and a proxy
 //     outside lets through only Mojang's and Microsoft's), the Downloads folder
-//     (read-only, on by default) and folders the person adds;
+//     (read-only, off by default) and folders the person adds;
 //   - sound through a sound server of its own that can't record, and no
 //     camera, USB devices, disks or the computer's identity: each of them
 //     only for a profile given it (by the person in its options, or a
@@ -164,10 +164,10 @@ const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // Rich Presence), the folders allowed for every game, and nothing of the
 // home folder. What the system has is looked up as it is now, so nothing a
 // driver or a distribution keeps in its own place is left out.
-// env/home/lstat/readdir/realpath are injectable for the tests; protect: the
+// env/home/lstat/readdir/realpath/readFile are injectable for the tests; protect: the
 // folders no path given here may contain (Havi Hub's own data); files: what
 // the game sees instead of the system's own (see sandboxFiles).
-function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.homedir(), lstat = safeLstat, readdir = safeReaddir, realpath = safeRealpath, readlink = safeReadlink, protect = [], files = null }) {
+function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.homedir(), lstat = safeLstat, readdir = safeReaddir, realpath = safeRealpath, readlink = safeReadlink, readFile = safeReadFile, protect = [], files = null }) {
   const a = [];
   const add = (...x) => a.push(...x);
   // a path, and the real one behind its links (Java and the mods often
@@ -228,7 +228,9 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   // microphones); the wrapper adds them for a voice chat mod. No cameras
   // (/dev/video*, /dev/media*)
   for (const n of readdir('/dev/snd').filter((n) => !/^pcmC\d+D\d+c$/.test(n)).sort()) add('--dev-bind-try', `/dev/snd/${n}`, `/dev/snd/${n}`);
-  add('--dev-bind-try', '/dev/input', '/dev/input');
+  // the game controllers, not the keyboards nor the mice: those have what the
+  // person types in every window (the game gets its own keys from the screen)
+  for (const d of controllers({ readdir, readFile })) add('--dev-bind-try', d, d);
   // what drivers and Java read about the hardware (the card, its driver's
   // settings in /sys/module, the processor, huge pages)
   for (const d of ['/sys/dev', '/sys/devices', '/sys/bus', '/sys/module', '/sys/kernel/mm/transparent_hugepage']) add('--ro-bind-try', d, d);
@@ -296,6 +298,32 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   // no way to talk to the desktop session or the person's keys
   for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'DBUS_SYSTEM_BUS_ADDRESS', 'PIPEWIRE_REMOTE', 'SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'SESSION_MANAGER', 'TMPDIR', 'GNOME_KEYRING_CONTROL']) add('--unsetenv', v);
   return a;
+}
+
+// The controllers' devices in /dev/input: js* (only joysticks have one) and,
+// of the event* ones, those that say they have a controller's buttons and
+// sticks and none of a keyboard's keys (their bits, as the kernel writes them
+// in /sys: words in hexadecimal, the highest first). One that can't be read
+// is not given.
+function controllers({ readdir = safeReaddir, readFile = safeReadFile, wordBits = ['ia32', 'arm'].includes(process.arch) ? 32 : 64 } = {}) {
+  const bits = (text) => {
+    const words = /^[0-9a-f]+(\s+[0-9a-f]+)*$/i.test(text.trim()) ? text.trim().split(/\s+/).reverse() : [];
+    const value = words.reduce((v, w, i) => v | (BigInt(`0x${w}`) << BigInt(i * wordBits)), 0n);
+    return (from, to = from) => ((value >> BigInt(from)) & ((1n << BigInt(to - from + 1)) - 1n)) !== 0n;
+  };
+  const isController = (n) => {
+    const at = `/sys/class/input/${n}/device/capabilities`;
+    const key = bits(readFile(`${at}/key`));
+    const abs = bits(readFile(`${at}/abs`));
+    // (keys 2 to 88: numbers, letters, the numeric keypad; 0x120 to 0x13f: a
+    // joystick's and a gamepad's buttons; 0x220 to 0x223: the D-pad; axes: the
+    // stick's X and Y, and the hat's)
+    return !key(2, 88) && key(0x120, 0x13f) && (abs(0, 1) || abs(16, 17) || key(0x220, 0x223));
+  };
+  return readdir('/dev/input')
+    .filter((n) => /^js\d+$/.test(n) || (/^event\d+$/.test(n) && isController(n)))
+    .sort()
+    .map((n) => `/dev/input/${n}`);
 }
 
 // The device classes a game uses (/sys/class): the screen, sound, controllers
@@ -477,6 +505,14 @@ function safeReadlink(p) {
   }
 }
 
+function safeReadFile(p) {
+  try {
+    return fs.readFileSync(p, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
 function safeReaddir(p) {
   try {
     return fs.readdirSync(p);
@@ -495,15 +531,20 @@ function safeReaddir(p) {
 // the engine has downloaded what it needs. Havi Hub writes, for each profile
 // that starts through ForgeWrapper, the paths it takes (prism/forgeinstall.js
 // scriptFile): the Java, Havi Hub's class, ForgeWrapper, the installer, the
-// libraries folder, the game's jar and the jar it makes.
+// libraries folder, the game's jar and the jar it makes; then the SHA-1 of
+// ForgeWrapper, the installer and the game's jar, without which it isn't done.
 const FORGE_SH = (forgeDir) => `ff=${shq(forgeDir)}/"\${INST_ID:-}"
 if [ -n "\${INST_ID:-}" ] && [ -f "$ff" ]; then
-  { IFS= read -r fj; IFS= read -r fc; IFS= read -r fw; IFS= read -r fi; IFS= read -r fl; IFS= read -r fm; IFS= read -r fo; } < "$ff"
-  if [ -n "$fo" ] && [ ! -f "$fo" ] && [ -f "$fw" ] && [ -f "$fi" ] && [ -f "$fm" ]; then
+  { IFS= read -r fj; IFS= read -r fc; IFS= read -r fw; IFS= read -r fi; IFS= read -r fl; IFS= read -r fm; IFS= read -r fo; IFS= read -r sw; IFS= read -r si; IFS= read -r sm; } < "$ff"
+  is_sha1() { h=$(sha1sum <"$1" 2>/dev/null) && [ "\${h%% *}" = "$2" ]; }
+  if [ -n "$fo" ] && [ ! -f "$fo" ] && [ -f "$fw" ] && [ -f "$fi" ] && [ -f "$fm" ] && is_sha1 "$fw" "$sw" && is_sha1 "$fi" "$si" && is_sha1 "$fm" "$sm"; then
     [ -x "$fj" ] || fj="$java"
     echo "Havi Hub: Forge prepares its game files (the first start of this version), outside the sandbox and without the mods..." >&2
+    # (written from outside the sandbox: not through a link the game left there)
+    log="$INST_MC_DIR/logs/havihub-forge-install.log"
     mkdir -p -- "$INST_MC_DIR/logs" 2>/dev/null
-    if env -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS -u _JAVA_OPTIONS "$fj" -cp "$fc" HavihubForgeInstall "$fw" "$fi" "$fl" "$fm" </dev/null >"$INST_MC_DIR/logs/havihub-forge-install.log" 2>&1; then
+    if [ -L "$INST_MC_DIR/logs" ] || ! rm -f -- "$log" 2>/dev/null; then log=/dev/null; fi
+    if env -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS -u _JAVA_OPTIONS "$fj" -cp "$fc" HavihubForgeInstall "$fw" "$fi" "$fl" "$fm" </dev/null >"$log" 2>&1; then
       echo "Havi Hub: done." >&2
     else
       echo "Havi Hub: Forge could not prepare its files (see logs/havihub-forge-install.log); the game may not start." >&2
@@ -543,6 +584,58 @@ case "$proxyport" in
 esac
 echo "Havi Hub: the game reaches servers and LAN games but no web pages; Minecraft's own (sign-in, skins, Realms) goes only to Mojang and Microsoft." >&2
 set -- "$py" -I -S /run/havihub/havihub-guard.py --block ${WEB_PORTS.join(',')} --proxy "$proxyport" -- "$@"
+`;
+
+// Where the programs that the part outside the sandbox calls (xdg-open, the
+// sound server) look for their settings, plugins and modules, and which program
+// opens each thing: there, Havi Hub's own session's; a profile that has other
+// values in its variables gets them in its game only.
+const SESSION_ENV = ['HOME', 'XDG_CONFIG_HOME', 'XDG_CONFIG_DIRS', 'XDG_DATA_HOME', 'XDG_DATA_DIRS', 'GIO_EXTRA_MODULES', 'GIO_MODULE_DIR', 'GTK_PATH', 'GTK_MODULES', 'GTK3_MODULES', 'QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'PERL5LIB', 'PERL5OPT', 'PERL5DB'];
+const sessionSh = (session) => {
+  const put = (v) => (session[v] === undefined ? `unset ${v}\n` : `${v}=${shq(session[v])}; export ${v}\n`);
+  return `${SESSION_ENV.map((v) => `game_${v}=\${${v}-}\n${put(v)}`).join('')}${put('XDG_RUNTIME_DIR')}`;
+};
+const GAME_ENV_SH = `for v in ${SESSION_ENV.join(' ')}; do
+  eval "g=\\$game_$v; o=\\\${$v-}"
+  [ "$g" = "$o" ] || set -- --setenv "$v" "$g" "$@"
+done
+`;
+
+// Whether a link the game asks to open is opened (linuxScript, may_open)
+const openSh = (games, netDir) => `refused=""
+# A link opens in the person's browser, which is out of the sandbox: with no
+# network, none; without web pages, only the sites the game itself may reach
+# (Mojang's, Microsoft's and those the person allowed for this profile, asked
+# as for the game's own connections, see app/firewall.js).
+may_open() {
+  [ "$netmode" = all ] && return 0
+${games ? OPEN_GAMES_SH(netDir) : ''}  return 1
+}
+`;
+const OPEN_GAMES_SH = (netDir) => `  [ "$netmode" = games ] || return 1
+  h=\${1#*://}
+  h=\${h%%[/?#]*}
+  port=443
+  case "$1" in http://*) port=80 ;; esac
+  case "$h" in *:80|*:443) port=\${h##*:}; h=\${h%:*} ;; esac
+  h=$(printf '%s' "$h" | tr 'A-Z' 'a-z')
+  h=\${h%.}
+  case "$h" in ''|.*|*..*|*[!a-z0-9.-]*) return 1 ;; *.*) ;; *) return 1 ;; esac
+  case "$h" in ${MOJANG_DOMAINS.map((d) => `${d}|*.${d}`).join('|')}) return 0 ;; esac
+  net=${shq(netDir)}
+  [ -n "$net" ] || return 1
+  case " $refused" in *" $h "*) return 1 ;; esac
+  grep -qxF -- "$h" "$net/allow/$INST_ID.txt" 2>/dev/null && return 0
+  opened=1
+  n=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \\n')
+  id=$(printf '%s' "$INST_ID" | sed 's/[\\\\"]/\\\\&/g')
+  { printf '{"profile":"%s","host":"%s","port":%s,"at":%s000}' "$id" "$h" "$port" "$(date +%s)" >"$net/ask/$n.req.tmp" && mv -f -- "$net/ask/$n.req.tmp" "$net/ask/$n.req"; } 2>/dev/null || return 1
+  i=0
+  while [ "$i" -lt 60 ] && [ ! -s "$net/ask/$n.ans" ]; do sleep 1; i=$((i + 1)); done
+  a=$(head -c 16 -- "$net/ask/$n.ans" 2>/dev/null)
+  rm -f -- "$net/ask/$n.req" "$net/ask/$n.ans"
+  case "$a" in once*|always*) return 0 ;; esac
+  refused="$refused$h "
 `;
 
 // The wrapper's part for the limits (cgroups, through the person's systemd):
@@ -601,12 +694,16 @@ fi
 // see OPEN_SHIM); open: the folders the game may ask to open besides its own;
 // mic: the profiles that may use the microphone (a voice chat mod); wayland:
 // the Wayland helper (WAYLAND_PY).
+// profiles: the folders the profiles are in; path, pulse: the programs' folders
+// and the sound server of Havi Hub's own session, which the part outside the
+// sandbox goes by, and not by what a profile's variables say; session: that
+// session's other variables, for the same (SESSION_ENV).
 // seccomp: the system call filter's file (seccomp.js; '' without one);
 // netMode: 'all', 'games' (no web pages: guard and proxy, GUARD_PY and
 // PROXY_PY) or 'none'; limits: the game's memory, tasks and processor
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
 // performance meter, the only Java agent allowed.
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '' }) {
+function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -626,11 +723,35 @@ function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], m
 # Havi Hub: runs the game in a sandbox (bubblewrap). Written by Havi Hub at
 # every start; changes made here are lost.
 [ "\${1:-}" = "--" ] && shift
-${skip}if [ -z "\${INST_DIR:-}" ] || [ -z "\${INST_MC_DIR:-}" ]; then
+if [ -z "\${INST_DIR:-}" ] || [ -z "\${INST_MC_DIR:-}" ]; then
   echo "Havi Hub: the sandbox did not get the profile's folders (INST_DIR, INST_MC_DIR); the game was not started." >&2
   exit 1
 fi
-# Java agents (-javaagent, -agentpath, -agentlib, -Xrun), a boot class path,
+gamepath="\${PATH:-/usr/bin:/bin}"
+${programs ? `PATH=${shq(programs)}\nexport PATH\n` : ''}# The engine says which profile starts and where it is. What it says must be
+# one of the profiles: its folder in the place where they are, named as the
+# profile, and its game folder in it. (Havi Hub doesn't start a profile with
+# variables that say so instead, app/sandbox.js; this, for any other way.)
+known=1
+case "\${INST_ID:-}" in ''|.|..|*/*) known="" ;; esac
+[ "\${INST_DIR##*/}" = "\${INST_ID:-}" ] || known=""
+case "$INST_MC_DIR" in "$INST_DIR/.minecraft"|"$INST_DIR/minecraft") ;; *) known="" ;; esac
+${
+  profiles.length
+    ? `if [ -n "$known" ]; then
+  known=""
+  r=$(readlink -f -- "\${INST_DIR%/*}/" 2>/dev/null)
+  for d in ${profiles.map(shq).join(' ')}; do
+    [ -n "$r" ] && [ "$r" = "$(readlink -f -- "$d" 2>/dev/null)" ] && known=1
+  done
+fi
+`
+    : ''
+}if [ -z "$known" ]; then
+  echo "Havi Hub: the folders the sandbox got (INST_ID, INST_DIR, INST_MC_DIR) are not those of a profile; the game was not started." >&2
+  exit 1
+fi
+${skip ? `mypath=$PATH\nPATH=$gamepath\n${skip}PATH=$mypath\n` : ''}${session ? sessionSh(session) : ''}# Java agents (-javaagent, -agentpath, -agentlib, -Xrun), a boot class path,
 # a command to run on errors, or a file of more options where they could be
 # (-XX:VMOptionsFile, -XX:Flags, @file): code that isn't a mod, which nothing
 # checks.
@@ -680,7 +801,7 @@ if [ -L "$jhome" ]; then
 else
   set -- --ro-bind-try "$jhome" "$jhome" -- "$@"
 fi
-# the guard that keeps the game off web pages (see above)
+${session ? GAME_ENV_SH : ''}# the guard that keeps the game off web pages (see above)
 [ -n "$proxyport" ] && set -- --ro-bind ${shq(guard)} /run/havihub/havihub-guard.py "$@"
 # not the person's keys and passwords for other services, which programs
 # keep in the environment (GITHUB_TOKEN, AWS_SECRET_ACCESS_KEY…)
@@ -701,12 +822,13 @@ inside() {
   case "$1/" in "$2"/*) return 0 ;; esac
   return 1
 }
-open_for_game() {
+${openSh(anyGames, netDir)}open_for_game() {
   u=$1
   case "$u" in
     *[[:cntrl:]]*) return ;;
     http://*|https://*)
       case "$u" in *[[:space:]\\"\\'\\\`\\\\\\<\\>]*) return ;; esac
+      may_open "$u" || return
       opened=1
       xdg-open "$u" >/dev/null 2>&1 &
       return ;;
@@ -777,9 +899,10 @@ disks=""
 screen=""
 identity=""
 ${micCase}${caseFor('camera', 'camera')}${caseFor('usb', 'usb')}${caseFor('disks', 'disks')}${caseFor('screen', 'screen')}${caseFor('identity', 'identity')}run="\${XDG_RUNTIME_DIR:-}"
-case "\${PULSE_SERVER:-}" in
-  unix:/*) psock=\${PULSE_SERVER#unix:} ;;
-  /*) psock=$PULSE_SERVER ;;
+pulse=${pulse === undefined ? '"${PULSE_SERVER:-}"' : shq(pulse)}
+case "$pulse" in
+  unix:/*) psock=\${pulse#unix:} ;;
+  /*) psock=$pulse ;;
   *) psock="$run/pulse/native" ;;
 esac
 sound=""
@@ -913,15 +1036,41 @@ if [ -n "$ipc" ]; then
     rm -rf -- "$ipc"
   ) </dev/null >/dev/null 2>&1 &
   # in the sandbox, only the pipe (not the folder it is in)
-  set -- --ro-bind "$shims" /run/havihub/bin --bind "$ipc/open" /run/havihub/ipc/open --setenv PATH "/run/havihub/bin:\${PATH:-/usr/bin:/bin}" "$@"
+  set -- --ro-bind "$shims" /run/havihub/bin --bind "$ipc/open" /run/havihub/ipc/open --setenv PATH "/run/havihub/bin:$gamepath" "$@"
+else
+  set -- --setenv PATH "$gamepath" "$@"
 fi
 # copies opened for an earlier game (see open_for_game), after a while
 find "\${XDG_RUNTIME_DIR:-/tmp}" -maxdepth 1 -name 'havihub-view.*' -mmin +720 -exec rm -rf -- {} + 2>/dev/null
 # Files shared with other profiles (hard links to Havi Hub's store of mods,
 # see contentStore.js): read-only in here, at both of the game folder's
 # paths. Written to, they would change every profile's copy. (A mount can't
-# be renamed, removed or linked again from inside.)
+# be renamed, removed or linked again from inside.) That is for the files of
+# those three folders; one anywhere else of the game folder (a subfolder, a
+# hidden name, a folder the game renamed) gets a copy of its own first, which
+# the game can change. (Folders the game closed to reading are opened, so
+# that none is missed.)
+find "$mreal" -type d ! -perm -u=rwx -exec chmod u+rwx {} \\; 2>/dev/null
+shared=$(find "$mreal" -type f -links +1 -exec sh -c 'm=$1; shift
+  for f; do
+    r=\${f#"$m"/}
+    case "$r" in
+      */*/*|*/.*) ;;
+      mods/*|resourcepacks/*|shaderpacks/*) continue ;;
+    esac
+    t="\${f%/*}/.havihub-own.$$"
+    { rm -f -- "$t" && cp -p -- "$f" "$t" && mv -f -- "$t" "$f"; } || { rm -f -- "$t"; printf "%s\\n" "$r"; }
+  done' sh "$mreal" {} + 2>/dev/null)
+if [ -n "$shared" ]; then
+  echo "Havi Hub: this file is shared with other profiles and could not get a copy of its own; the game was not started: $shared" >&2
+  exit 1
+fi
 for d in mods resourcepacks shaderpacks; do
+  # (one that leads out of what the game may use has nothing to protect here)
+  r=$(readlink -f -- "$mreal/$d" 2>/dev/null) || continue
+  ok=""
+  for o in "$mreal" ${openDirs}; do inside "$r" "$o" && ok=1; done
+  [ -n "$ok" ] || continue
   for f in "$mreal/$d"/*; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     n=$(stat -c %h -- "$f" 2>/dev/null) || continue
@@ -1490,7 +1639,7 @@ const SECRET_AWK = 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /TOKEN|
 // Whether a variable Java reads its options from (JAVA_TOOL_OPTIONS...)
 // brings an agent: exits 1 if so. ok: Havi Hub's own performance meter
 // ("-javaagent:<its folder>/havihub-bench-"), the only agent allowed
-const AGENT_AWK = '{ s = $0; while (ok != "" && (i = index(s, ok)) > 0) { r = substr(s, i + length(ok)); if (match(r, /^[0-9a-f]+\\.jar=[0-9a-f-]+/)) s = substr(s, 1, i - 1) substr(r, RLENGTH + 1); else break } if (s ~ ("(^|[[:space:]\\"" q "])(-(javaagent|agentpath|agentlib|Xrun|Xbootclasspath|XX:OnError|XX:OnOutOfMemoryError|XX:VMOptionsFile|XX:Flags)|@[^[:space:]\\"" q "])")) bad = 1 } END { exit bad }';
+const AGENT_AWK = '{ s = $0; while (ok != "" && (i = index(s, ok)) > 0) { r = substr(s, i + length(ok)); if (match(r, /^[0-9a-f]+\\.jar=[0-9a-f-]+/)) s = substr(s, 1, i - 1) substr(r, RLENGTH + 1); else break } t = s; gsub("[\\"" q "]", "", t); p = "(^|[[:space:]\\"" q "])(-(javaagent|agentpath|agentlib|Xrun|Xbootclasspath|XX:OnError|XX:OnOutOfMemoryError|XX:VMOptionsFile|XX:Flags)|@[^[:space:]\\"" q "])"; if (s ~ p || t ~ p) bad = 1 } END { exit bad }';
 
 // The game's xdg-open: hands what it is given to the wrapper, outside the
 // sandbox (see linuxScript)
@@ -1584,7 +1733,7 @@ function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = []
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
 // opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given), mic (the profiles that get the microphone) }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '', proxies = {} }) {
+async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '', proxies = {}, profiles = [] }) {
   // grants: profile id → the permissions its game gets (app/sandbox-perms.js)
   const given = (perm) => [...new Set([...(perm === 'mic' ? mic : []), ...Object.keys(grants).filter((id) => (grants[id] || []).includes(perm))])].sort();
   await fsp.mkdir(dir, { recursive: true });
@@ -1636,6 +1785,10 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
         benchDir,
         netDir,
         forgeDir,
+        profiles,
+        path: (env || process.env).PATH || '',
+        pulse: (env || process.env).PULSE_SERVER || '',
+        session: env || process.env,
       }),
       0o755,
     );
@@ -1686,6 +1839,7 @@ module.exports = {
   AGENT_AWK,
   hiddenHardware,
   hiddenHardwareByKind,
+  controllers,
   grantArgs,
   sandboxFiles,
   groupNameOf,

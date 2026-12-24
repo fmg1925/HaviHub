@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const yauzl = require('yauzl');
 const yazl = require('yazl');
 const { Readable } = require('node:stream');
@@ -30,15 +31,47 @@ function readEntryBuffer(zip, entry) {
   });
 }
 
-function streamEntryTo(zip, entry, target) {
+// A file that is there is never written into (it can be a hard link to the
+// shared store, contentStore.js): a new one, renamed over it
+async function placeNew(target, write) {
+  try {
+    return await write(target);
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+  }
+  const tmp = path.join(path.dirname(target), `.havihub-${crypto.randomBytes(8).toString('hex')}.tmp`);
+  try {
+    await write(tmp);
+    await gamefs.renameOver(tmp, target);
+  } finally {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+  }
+}
+
+const streamEntryTo = (zip, entry, target) => placeNew(target, (to) => streamNew(zip, entry, to));
+function streamNew(zip, entry, target) {
   return new Promise((resolve, reject) => {
     zip.openReadStream(entry, (err, stream) => {
       if (err) return reject(err);
-      const ws = fs.createWriteStream(target);
+      const ws = fs.createWriteStream(target, { flags: 'wx' });
+      let made = false;
+      ws.on('open', () => (made = true));
       stream.pipe(ws);
-      ws.on('finish', resolve);
-      ws.on('error', reject);
-      stream.on('error', reject);
+      ws.on('close', resolve);
+      let failed = false;
+      const fail = (e) => {
+        if (failed) return;
+        failed = true;
+        stream.destroy();
+        // (half a file, when it is one made here, doesn't stay)
+        const end = () => (made ? fsp.rm(target, { force: true }).catch(() => {}) : Promise.resolve()).then(() => reject(e));
+        ws.removeListener('close', resolve);
+        if (ws.closed) end();
+        else ws.once('close', end);
+        ws.destroy();
+      };
+      ws.on('error', fail);
+      stream.on('error', fail);
     });
   });
 }
@@ -118,12 +151,13 @@ async function checkRoom(file, prefix, dest) {
 }
 
 // `total` more bytes fit on the disk where `dest` is
-async function needRoom(dest, total) {
+async function needRoom(dest, total, { copying = false } = {}) {
   let dir = dest;
   let disk = null;
   while (!(disk = await fsp.statfs(dir).catch(() => null)) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   // (some network drives don't say how big they are: 0)
-  if (disk && disk.blocks > 0 && total > disk.bavail * disk.bsize) throw new UserError('No hay espacio suficiente en el disco para extraer ese archivo.');
+  if (!disk || !(disk.blocks > 0) || total <= disk.bavail * disk.bsize) return;
+  throw copying ? new UserError('No hay espacio suficiente en el disco para copiar el perfil.') : new UserError('No hay espacio suficiente en el disco para extraer ese archivo.');
 }
 
 // Extract entries whose name starts with `prefix` into destDir (prefix stripped).
@@ -154,11 +188,10 @@ async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
     if (/\.pw\.toml$/i.test(rel)) {
       if (entry.uncompressedSize > 256 * 1024) return;
       const buf = await h.read();
-      const fn = tomlFileName(buf.toString('utf8'));
-      if (fn !== null && !isPlainFileName(fn)) return;
+      if (!isPlainFileName(tomlFileName(buf.toString('utf8')))) return;
       await fsp.mkdir(path.dirname(target), { recursive: true });
       await assertInside(root, target);
-      await fsp.writeFile(target, buf);
+      await placeNew(target, (to) => fsp.writeFile(to, buf, { flag: 'wx' }));
       count++;
       if (onFile) onFile(rel);
       return;
@@ -176,7 +209,8 @@ async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
 // { name, stream } (a function that opens one).
 // A file with `root` (the game folder it comes from) is read through
 // util/gamefs.js: if it became a link (or anything but a plain file inside
-// the game folder) in the meantime, it goes in empty.
+// the game folder) in the meantime, it goes in empty. With `strict` (copies
+// that must have everything), one that is there and can't be read is an error.
 function writeZip(dest, items) {
   return new Promise((resolve, reject) => {
     const zip = new yazl.ZipFile();
@@ -190,7 +224,10 @@ function writeZip(dest, items) {
         zip.addReadStreamLazy(it.name, {}, (cb) => {
           gamefs
             .openRead(it.root, it.abs)
-            .then((o) => cb(null, heard(o ? o.fh.createReadStream() : Readable.from([]))))
+            .then(async (o) => {
+              if (!o && it.strict && (await gamefs.stillThere(it.root, it.abs))) throw unreadable(it.name);
+              cb(null, heard(o ? o.fh.createReadStream() : Readable.from([])));
+            })
             .catch((e) => cb(e));
         });
       } else zip.addFile(it.abs, it.name);
@@ -209,11 +246,14 @@ function writeZip(dest, items) {
   });
 }
 
+const unreadable = (name) => new UserError('No se pudo leer {name}', { name }, { code: 'UNREADABLE' });
+
 // Recursively collect files under dir as zip items (names relative to dir).
 // Links are left out (they are not followed). root: the game folder `dir`
 // is in, when it is in one: then `dir` itself must be a real folder inside
 // it, and the files are read through gamefs (see writeZip).
-async function collectFiles(dir, prefix = '', exclude = () => false, root = null) {
+// strict: a folder that can't be read is an error, not one with nothing.
+async function collectFiles(dir, prefix = '', exclude = () => false, root = null, { strict = false } = {}) {
   const items = [];
   if (root) {
     const st = await fsp.lstat(dir).catch(() => null);
@@ -225,15 +265,19 @@ async function collectFiles(dir, prefix = '', exclude = () => false, root = null
     let ents = [];
     try {
       ents = await fsp.readdir(cur, { withFileTypes: true });
-    } catch {
+    } catch (e) {
+      // (gone meanwhile: the game's temporary folders)
+      if (strict && e.code !== 'ENOENT') throw unreadable(path.relative(dir, cur) || path.basename(dir));
       continue;
     }
     for (const e of ents) {
       const abs = path.join(cur, e.name);
       const rel = path.relative(dir, abs).split(path.sep).join('/');
       if (exclude(rel, e)) continue;
+      // (a name whose bytes are not text can't be asked for again)
+      if (strict && e.name.includes('\uFFFD') && !(await fsp.lstat(abs).catch(() => null))) throw unreadable(rel);
       if (e.isDirectory()) stack.push(abs);
-      else if (e.isFile()) items.push(root ? { abs, name: prefix + rel, root } : { abs, name: prefix + rel });
+      else if (e.isFile()) items.push({ abs, name: prefix + rel, ...(root ? { root } : {}), ...(strict ? { strict } : {}) });
     }
   }
   return items;

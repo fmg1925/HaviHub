@@ -23,7 +23,7 @@ const os = require('node:os');
 const { AppConfig } = require('./appconfig');
 const { readMetadata } = require('./prism/content');
 const { repairLinuxShortcuts } = require('./prism/shortcuts');
-const { engineLanguage } = require('./engine');
+const { engineLanguage, closeLogins, cleanOldLogins } = require('./engine');
 const { startLoginPage } = require('./loginpage');
 const social = require('./social');
 const { repairShortcuts } = require('./migrate');
@@ -44,10 +44,21 @@ const { api } = require('./app/api');
 const { launchFromArgs } = require('./app/launch-args');
 const { openPack, openPackFromArgs } = require('./app/open-pack');
 const secondLaunch = require('./app/second-launch');
+const settingsNotice = require('./app/settings-notice');
 const { syncLinuxMenu } = require('./app/linux-menu');
 const { socialAutoload, guardGuestPages } = require('./app/social-windows');
+const { guardSession, guardFiles } = require('./app/web-guard');
 
 env.start();
+// Windows starts a program in the folder of the file it was opened with: from
+// here on Havi Hub works in its own
+if (process.platform === 'win32' && app.isPackaged) {
+  try {
+    process.chdir(path.dirname(process.execPath));
+  } catch {
+    /* stays where it is */
+  }
+}
 events.listenForTestEvents();
 curseforgeKey.install();
 registerIpc(api);
@@ -89,15 +100,25 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     state.config = new AppConfig(app.getPath('userData'));
     const { config } = state;
-    await config.load();
+    try {
+      await config.load();
+    } catch (e) {
+      // (without them it would stay open with no window, and with other folders)
+      console.error('settings', e);
+      settingsNotice.showUnreadable(config.file, e);
+      return app.exit(1);
+    }
     if (process.env.HAVIHUB_PRISM_DIR) await config.update({ dataDir: process.env.HAVIHUB_PRISM_DIR });
     if (process.env.HAVIHUB_TEST_CF_KEY) await config.update({ curseforgeApiKey: process.env.HAVIHUB_TEST_CF_KEY });
+    for (const ses of [session.defaultSession, session.fromPartition('persist:social'), session.fromPartition('persist:curseforge-site')]) guardSession(ses);
+    guardFiles(session.defaultSession);
     registerProtocol();
     await initPrism().catch((e) => console.error('initPrism', e));
     // the games' questions about sites (the sandbox's proxy, app/firewall.js),
     // and what an earlier run left of a profile passed over the network
     if (process.platform === 'linux' || process.platform === 'win32') require('./app/firewall').start().catch((e) => console.error('firewall', e.message));
     require('./app/lan').cleanup().catch(() => {});
+    cleanOldLogins({ dataDir: state.ctx ? state.ctx.dataDir : '' }).catch(() => {});
     // YouTube's player refuses to play ("error 153") when the page that embeds
     // it does not say who it is, and a page of an app has no address to give.
     // So the player's own requests say it for it: the app's identifier, the
@@ -108,6 +129,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     // the icon next to the clock, for as long as Havi Hub is open
     ensureTray();
+    if (config.recovered) state.win.once('show', () => settingsNotice.showRecovered(config.recovered).catch((e) => console.error('settings notice', e.message)));
     // Havikun's channels: what was fetched is kept on disk, and fetched again shortly after start
     social.configure({ file: path.join(ownDir('cache'), 'social.json'), emit: events.emit });
     if (!process.env.HAVIHUB_MOCK_NET) setTimeout(() => socialAutoload() && social.warm(), 6000);
@@ -153,6 +175,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     state.quitting = true;
     secondLaunch.onQuit();
+    closeLogins();
     require('./app/discord-presence').shutdown();
     require('./app/lan').stopShare().catch(() => {});
     require('./app/lan').stopListening();

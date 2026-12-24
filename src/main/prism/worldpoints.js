@@ -19,8 +19,12 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const zip = require('../util/zip');
+const gamefs = require('../util/gamefs');
 const { WorldStore } = require('./worldstore');
-const { readJson, writeFileAtomic, statSafe, listDir, dirSize, uniqueDirName, exists } = require('../util/fsx');
+const stages = require('./worldstage');
+const { toTrash, noTrash } = require('../util/trash');
+const { readJsonState, writeFileAtomic, statSafe, listDir, dirSize, exists } = require('../util/fsx');
+const { safeRelPath } = require('../util/safepath');
 const { gameDirOf } = require('./instances');
 const { UserError } = require('../../shared/usertext');
 
@@ -35,7 +39,26 @@ function checkFolder(folder) {
   if (!f || f !== path.basename(f) || f.startsWith('.') || /[\\/:*?"<>|\0]/.test(f) || f.length > 200) throw new UserError('Ese mundo no existe');
   return f;
 }
-const keyOf = (folder) => encodeURIComponent(folder).replace(/\./g, '%2E');
+// The folder its points are in. A name that would be too long for a disk (each
+// Chinese letter takes nine here) is cut, with its SHA-1 to tell it apart:
+// the points themselves say which world they are of.
+const NAME_MAX = 255;
+function keyOf(folder) {
+  const key = encodeURIComponent(folder.toWellFormed()).replace(/\./g, '%2E');
+  if (key.length <= NAME_MAX) return key;
+  return `${key.slice(0, 150).replace(/%.?$/, '')}-${crypto.createHash('sha1').update(folder).digest('hex')}`;
+}
+// at most n bytes of a name, without half a letter
+function cutBytes(text, n) {
+  let out = '';
+  for (const c of text) {
+    n -= Buffer.byteLength(c);
+    if (n < 0) break;
+    out += c;
+  }
+  return out;
+}
+const newestOf = (points) => points.reduce((m, p) => (!m || p.at > m.at ? p : m), null);
 const stampOf = (d) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
@@ -43,10 +66,18 @@ const stampOf = (d) => {
 
 class WorldPoints {
   // root(): the engine's data folder (where the points are kept)
-  constructor(instances, root) {
+  // isRunning(id): its game is open
+  constructor(instances, root, { isRunning = () => false } = {}) {
+    this.isRunning = isRunning;
     this.instances = instances;
     this.root = root;
-    this.busy = new Set(); // "<instance>/<world>" being saved or restored
+    this.busy = new Set(); // "<instance>/<world>" being saved
+    this.goingBack = new Set(); // instances with a world going back to a point
+  }
+
+  // a world of this profile is being replaced: its game can't start now
+  restoring(id) {
+    return this.goingBack.has(id);
   }
 
   async base(id) {
@@ -68,8 +99,12 @@ class WorldPoints {
   // The points there are on the disk. What points.json doesn't have (it was
   // damaged, or the computer stopped before it was written) says itself what it is.
   async read(id, folder) {
-    const dir = await this.dir(id, folder);
-    const data = await readJson(path.join(dir, 'points.json'), null);
+    return this.readKey(id, keyOf(folder));
+  }
+  async readKey(id, key) {
+    const dir = path.join(await this.base(id), key);
+    // (one that can't be read is an error: written again without its names, they would be lost)
+    const data = (await readJsonState(path.join(dir, 'points.json'))).value;
     const points = data && Array.isArray(data.points) ? data.points.filter((p) => p && ID_RE.test(p.id)) : [];
     const there = new Set();
     for (const e of await listDir(dir)) {
@@ -78,7 +113,7 @@ class WorldPoints {
     }
     const out = points.filter((p) => there.delete(p.id));
     for (const pid of there) {
-      const m = await (await this.store(id)).manifest(keyOf(folder), pid);
+      const m = await (await this.store(id)).manifest(key, pid);
       const st = m ? null : await statSafe(path.join(dir, `${pid}.zip`));
       if (m && m.point) out.push({ kind: 'mine', name: '', size: 0, ...m.point, id: pid });
       else if (st) out.push({ id: pid, at: st.mtimeMs, kind: 'mine', name: '', size: st.size });
@@ -105,13 +140,14 @@ class WorldPoints {
       return out;
     }
     for (const k of names) {
-      let folder;
+      if (k.startsWith('.')) continue;
+      const pts = await this.readKey(id, k).catch(() => []);
+      let folder = (pts.find((p) => typeof p.folder === 'string' && keyOf(p.folder) === k) || {}).folder;
       try {
-        folder = decodeURIComponent(k);
+        folder = folder || decodeURIComponent(k);
       } catch {
         continue;
       }
-      const pts = await this.read(id, folder).catch(() => []);
       if (pts.length) out[folder] = { n: pts.length, last: Math.max(...pts.map((p) => p.at)) };
     }
     return out;
@@ -130,27 +166,32 @@ class WorldPoints {
       const world = path.join(saves, f);
       const level = await statSafe(path.join(world, 'level.dat'));
       if (!level) throw new UserError('Ese mundo no existe');
-      const points = await this.read(id, f);
+      // (on the person's other disk, only the ones they ask for)
+      if (kind === 'auto' && !(await gamefs.safeDir(game, saves))) throw stages.linkedSaves();
+      const from = await stages.readFrom(game, saves);
       if (kind === 'auto') {
-        // nothing new since the last point
-        const last = points.reduce((m, p) => (!m || p.at > m.at ? p : m), null);
-        if (last && last.levelAt && last.levelAt >= level.mtimeMs) return null;
+        // nothing new since the last point (whichever way the clock went)
+        const last = newestOf(await this.read(id, f));
+        if (last && last.levelAt === level.mtimeMs) return null;
         if ((await dirSize(world)) > AUTO_MAX_BYTES) return null;
       }
-      const items = await zip.collectFiles(world, PREFIX, (rel) => rel === 'session.lock' || rel.endsWith('/session.lock'), game);
+      const items = await zip.collectFiles(path.join(from.saves, f), PREFIX, (rel) => rel === 'session.lock' || rel.endsWith('/session.lock'), from.root, { strict: true });
       if (!items.some((it) => !it.dir)) throw new UserError('Ese mundo no existe');
       const store = await this.store(id);
       return await store.turn(async () => {
         const worldKey = keyOf(f);
-        const now = new Date();
+        // (read now: one of the others may have got a name while this one waited)
+        const points = await this.read(id, f);
+        const newest = newestOf(points);
+        // always after the last one, also when the clock went back
+        const now = new Date(Math.max(Date.now(), newest ? newest.at + 1 : 0));
         const pid = `${stampOf(now)}-${crypto.randomBytes(3).toString('hex')}`;
-        const point = { id: pid, at: now.getTime(), kind: ['auto', 'mine', 'undo'].includes(kind) ? kind : 'mine', name: String(name || '').trim().slice(0, 60), size: 0, levelAt: level.mtimeMs };
-        const newest = points.reduce((m, p) => (!m || p.at > m.at ? p : m), null);
+        const point = { id: pid, at: now.getTime(), kind: ['auto', 'mine', 'undo'].includes(kind) ? kind : 'mine', name: String(name || '').trim().slice(0, 60), size: 0, levelAt: level.mtimeMs, folder: f };
         point.size = await store.add(worldKey, pid, point, items, newest && (await store.manifest(worldKey, newest.id)));
         points.push(point);
         // only the last few of the ones kept by themselves (and "before going back")
         const autos = points.filter((p) => p.kind !== 'mine').sort((a, b) => b.at - a.at);
-        const drop = new Set(autos.slice(KEEP_AUTO).map((p) => p.id).filter((x) => x !== keep));
+        const drop = new Set(autos.slice(KEEP_AUTO).map((p) => p.id).filter((x) => x !== keep && x !== pid));
         for (const d of drop) await this.discard(id, f, d);
         const left = points.filter((p) => !drop.has(p.id));
         await this.write(id, f, left);
@@ -184,10 +225,13 @@ class WorldPoints {
       if (!(await exists(file))) continue;
       const tmp = path.join(dir, `.old-${p.id}`);
       try {
+        // one with names that can't come out as they are stays a zip: looked at
+        // before anything is taken out, or it would be each time
+        const inZip = (await zip.listEntries(file)).filter((x) => !x.endsWith('/'));
+        if (inZip.some((x) => !x.startsWith(PREFIX) || !safeRelPath(x.slice(PREFIX.length)))) continue;
         await fsp.rm(tmp, { recursive: true, force: true });
         const n = await zip.extractPrefix(file, PREFIX, tmp);
-        const items = await zip.collectFiles(tmp, PREFIX);
-        const inZip = (await zip.listEntries(file)).filter((x) => !x.endsWith('/'));
+        const items = await zip.collectFiles(tmp, PREFIX, undefined, null, { strict: true });
         if (!n || items.length !== inZip.length) throw new Error('not everything came out');
         const size = await store.add(worldKey, p.id, p, items);
         try {
@@ -236,69 +280,110 @@ class WorldPoints {
   }
 
   // the world goes back to the point; what it had is kept first as another
-  // point, and the world it replaces goes to the trash
+  // point, and the world it replaces goes to the trash.
   async restore(id, folder, pointId, trashFn) {
     const f = checkFolder(folder);
-    if (!(await this.read(id, f)).some((p) => p.id === pointId)) throw new UserError('Ese punto ya no está');
-    const { saves } = await this.games(id);
-    const world = path.join(saves, f);
-    const had = await exists(path.join(world, 'level.dat'));
-    const undo = had ? await this.save(id, f, { kind: 'undo', keep: pointId }) : null;
-    const tmp = path.join(saves, `.havihub-restore-${crypto.randomBytes(4).toString('hex')}`);
+    const isRunning = () => this.isRunning(id);
+    if (this.goingBack.has(id)) throw new UserError('Espera a que el mundo vuelva a su punto');
+    this.goingBack.add(id);
     try {
-      await this.extract(id, f, pointId, tmp);
-      if (!(await exists(path.join(tmp, 'level.dat')))) throw new UserError('Ese punto está dañado');
-      if (await exists(world)) {
-        if (trashFn) await trashFn(world);
-        else await fsp.rm(world, { recursive: true, force: true });
+      if (!(await this.read(id, f)).some((p) => p.id === pointId)) throw new UserError('Ese punto ya no está');
+      const { game, saves } = await this.games(id);
+      const stage = await stages.makeStage(game, saves, isRunning);
+      try {
+        const world = path.join(saves, f);
+        const made = path.join(stage, '0');
+        const had = await exists(path.join(world, 'level.dat'));
+        const undo = had
+          ? await this.save(id, f, { kind: 'undo', keep: pointId }).catch((e) => {
+              // a world with a file that can't be read couldn't go back
+              // otherwise, which is when points are needed: it goes whole to the trash
+              if (e.code !== 'UNREADABLE') throw e;
+              console.error('world point', f, e.message);
+              return null;
+            })
+          : null;
+        await this.extract(id, f, pointId, made);
+        if (!(await exists(path.join(made, 'level.dat')))) throw new UserError('Ese punto está dañado');
+        if (isRunning()) throw stages.closeFirst();
+        const old = await stages.swap(stage, made, world, { only: !undo });
+        if (old) await this.leave(old, trashFn, game, saves, f, Boolean(undo));
+        return { folder: f, undo: undo ? undo.id : null };
+      } finally {
+        await stages.dropStage(stage);
       }
-      await fsp.rename(tmp, world);
-    } catch (e) {
-      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
-      throw e;
+    } finally {
+      this.goingBack.delete(id);
     }
-    return { folder: f, undo: undo ? undo.id : null };
+  }
+
+  // The world that was replaced: to the trash. If there is none, it goes when
+  // it is kept as a point, and otherwise it stays, next to the one that came back.
+  async leave(old, trashFn, game, saves, name, kept) {
+    try {
+      await toTrash(old, trashFn);
+    } catch (e) {
+      if (kept) await fsp.rm(old, { recursive: true, force: true }).catch((x) => console.error('world', x.message));
+      else await stages.place(old, game, saves, name).catch((x) => console.error('world', x.message));
+    }
   }
 
   // the point as a world of its own, next to the current one
   async openAsCopy(id, folder, pointId, label) {
     const f = checkFolder(folder);
-    const { saves } = await this.games(id);
-    await fsp.mkdir(saves, { recursive: true });
-    const dest = await uniqueDirName(saves, `${f} - ${String(label || pointId).replace(/[\\/:*?"<>|]/g, '-').slice(0, 40)}`);
+    const { game, saves } = await this.games(id);
+    const stage = await stages.makeStage(game, saves, () => this.isRunning(id));
     try {
-      await this.extract(id, f, pointId, path.join(saves, dest));
-    } catch (e) {
-      await fsp.rm(path.join(saves, dest), { recursive: true, force: true }).catch(() => {});
-      throw e;
+      const made = path.join(stage, '0');
+      await this.extract(id, f, pointId, made);
+      const name = `${f} - ${String(label || pointId).replace(/[\\/:*?"<>|]/g, '-').slice(0, 40)}`;
+      return await stages.place(made, game, saves, cutBytes(name, 240).replace(/[. ]+$/, ''));
+    } finally {
+      await stages.dropStage(stage);
     }
-    return dest;
   }
 
   async rename(id, folder, pointId, name) {
     const f = checkFolder(folder);
-    const points = await this.read(id, f);
-    const p = points.find((x) => x.id === pointId);
-    if (!p) throw new UserError('Ese punto ya no está');
-    p.name = String(name || '').trim().slice(0, 60);
-    // a point with a name is one the person wants: it is not trimmed
-    if (p.name) p.kind = 'mine';
-    await this.write(id, f, points);
-    return p;
+    const store = await this.store(id);
+    // (in its turn: a point being kept meanwhile writes the same list)
+    return store.turn(async () => {
+      const points = await this.read(id, f);
+      const p = points.find((x) => x.id === pointId);
+      if (!p) throw new UserError('Ese punto ya no está');
+      p.name = String(name || '').trim().slice(0, 60);
+      // a point with a name is one the person wants: it is not trimmed
+      if (p.name) p.kind = 'mine';
+      // (in the point itself too, in case the list is lost)
+      await store.setPoint(keyOf(f), pointId, { name: p.name, kind: p.kind });
+      await this.write(id, f, points);
+      return p;
+    });
   }
 
   // (to the trash as a zip with its whole world, so it can be got back)
-  async remove(id, folder, pointId, trashFn) {
+  // When that can't be done, an error with code NO_TRASH and the point stays;
+  // forever: it goes without the trash
+  async remove(id, folder, pointId, trashFn, { forever = false } = {}) {
     const f = checkFolder(folder);
     if (!(await this.read(id, f)).some((p) => p.id === pointId)) throw new UserError('Ese punto ya no está');
     const store = await this.store(id);
     await store.turn(async () => {
       const file = path.join(await this.dir(id, f), `${pointId}.zip`);
-      if (trashFn) {
-        const m = (await exists(file)) ? null : await store.manifest(keyOf(f), pointId);
-        // (a damaged one can't be got back: it just goes)
-        if (m) await this.zipPoint(store, m, file).catch((e) => console.error('world point', pointId, e.message));
-        if (await exists(file)) await trashFn(file);
+      if (trashFn && !forever) {
+        if (await exists(store.manifestFile(keyOf(f), pointId))) {
+          let made = false;
+          try {
+            const m = await store.manifest(keyOf(f), pointId, { strict: true });
+            // (a damaged one can't be got back: it just goes)
+            if (m) made = await this.zipPoint(store, m, file).then(() => true, (e) => (e.code === 'DAMAGED' ? false : Promise.reject(e)));
+            if (made) await toTrash(file, trashFn);
+          } catch (e) {
+            console.error('world point', pointId, e.message);
+            if (made) await fsp.rm(file, { force: true }).catch(() => {});
+            throw noTrash();
+          }
+        } else if (await exists(file)) await toTrash(file, trashFn);
       }
       await this.discard(id, f, pointId);
       await this.write(id, f, (await this.read(id, f)).filter((p) => p.id !== pointId));
@@ -307,7 +392,7 @@ class WorldPoints {
   }
 
   async zipPoint(store, manifest, file) {
-    const r = await store.reader();
+    const r = await store.reader({ strict: true });
     try {
       await zip.needRoom(file, manifest.files.reduce((n, x) => n + x.s, 0));
       await zip.writeZip(`${file}.part`, manifest.files.map((x) => ({ name: x.n, stream: () => Readable.from(r.read(x)) })));
@@ -356,4 +441,4 @@ class WorldPoints {
   }
 }
 
-module.exports = { WorldPoints, KEEP_AUTO, AUTO_MAX_BYTES };
+module.exports = { WorldPoints, KEEP_AUTO, AUTO_MAX_BYTES, keyOf };

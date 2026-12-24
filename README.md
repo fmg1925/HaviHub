@@ -117,11 +117,11 @@ They turn on by themselves on their dates, in both layouts.
 
 ## Technical details
 
-- **Sandbox.** It uses [bubblewrap](https://github.com/containers/bubblewrap) on Linux and an AppContainer on Windows. The microphone, camera and USB are allowed per profile, and the network can be full, servers and LAN only (Linux) or none. Its limits are in the [user guide](LEEME.md).
+- **Sandbox.** It uses [bubblewrap](https://github.com/containers/bubblewrap) on Linux and an AppContainer on Windows. The microphone, camera and USB are allowed per profile, and the network can be full, servers and LAN only or none. Its limits are in the [user guide](LEEME.md).
 - **Mod checks.** Each file is compared with the hash it was installed with, and mods that neither CurseForge nor Modrinth know are searched for signs of malware.
 - **Notes.** Mods and servers can carry hand-written labels (telemetry, ads, pay to win, scams), each with its source.
 - **Performance.** It measures FPS, tick time, memory and CPU inside the game (Java 9 or newer), what each mod costs and which Java stutters the least.
-- **Settings per profile.** Java, memory, environment variables and launch commands. New profiles start with your options and keys.
+- **Settings per profile.** Java, memory, environment variables and launch commands. Your default options and keys go to every profile when you play.
 - **Disk space.** Files that several profiles share are kept once.
 - **Offline accounts.** They can be added after signing in with a Microsoft account that owns the game.
 - **Diagnostics.** Settings → Advanced exports the logs without passwords, tokens or account names.

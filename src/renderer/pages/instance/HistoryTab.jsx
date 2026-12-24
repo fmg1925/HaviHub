@@ -2,7 +2,7 @@
 // test (src/main/history.js). Going back to a point puts its mods, packs and
 // settings as they were; the profile as it is now is kept first, so going
 // back can be undone. Worlds and screenshots are not in the history.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Empty, Help, IconButton, Spinner } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
@@ -63,7 +63,8 @@ export default function HistoryTab({ instance }) {
   const app = useApp();
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(null);
-  const [preview, setPreview] = useState(null);
+  const [preview, setPreview] = useState(undefined); // undefined while it loads, null when the point can't be read
+  const asked = useRef(null);
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState(null);
   const running = app.running.has(instance.id);
@@ -83,13 +84,12 @@ export default function HistoryTab({ instance }) {
   }, [load, instance.id]);
 
   const show = async (p) => {
-    if (open === p.id) {
-      setOpen(null);
-      return;
-    }
-    setOpen(p.id);
-    setPreview(null);
-    setPreview(await call('history.preview', instance.id, p.id).catch(() => null));
+    asked.current = open === p.id ? null : p.id;
+    setOpen(asked.current);
+    if (!asked.current) return;
+    setPreview(undefined);
+    const r = await call('history.preview', instance.id, p.id).catch(() => null);
+    if (asked.current === p.id) setPreview(r || null); // (not the answer of one opened before)
   };
 
   const save = async () => {
@@ -117,6 +117,7 @@ export default function HistoryTab({ instance }) {
     try {
       const r = await call('history.restore', instance.id, p.id);
       if (r.missing && r.missing.length) app.toast(t('Listo, pero {n} archivos ya no se pueden recuperar.', { n: r.missing.length }), { type: 'warning', duration: 9000 });
+      else if (r.kept && r.kept.length) app.toast(t('Listo, pero {n} archivos quedaron como estaban: no se pudo guardar una copia de ellos.', { n: r.kept.length }), { type: 'warning', duration: 9000 });
       else app.toast(t('El perfil volvió a ese punto.'), { type: 'success' });
       setOpen(null);
     } catch (e) {
@@ -184,7 +185,7 @@ export default function HistoryTab({ instance }) {
                 </div>
                 {open === p.id ? (
                   <div className="history-detail">
-                    {preview === null ? <Spinner /> : <ChangeList c={preview} />}
+                    {preview === undefined ? <Spinner /> : preview === null ? <p className="muted">{t('No se pudo cargar ahora.')}</p> : <ChangeList c={preview} />}
                   </div>
                 ) : null}
               </li>

@@ -45,7 +45,7 @@ function kindOf(name, address) {
 
 const labelOf = (kind) => (KINDS.find((k) => k.id === kind) || {}).label || '';
 
-// [{ kind, label, name, address }]: the IPv4 address of each network to play
+// [{ kind, label, name, address, netmask }]: the IPv4 address of each network to play
 // on, the virtual ones first (that's where friends far away are)
 function networks(ifaces = os.networkInterfaces()) {
   const out = [];
@@ -55,22 +55,28 @@ function networks(ifaces = os.networkInterfaces()) {
       if (!v4 || a.internal || /^169\.254\./.test(a.address)) continue;
       const kind = kindOf(name, a.address);
       if (!kind) continue;
-      out.push({ kind, label: labelOf(kind), name, address: a.address });
+      out.push({ kind, label: labelOf(kind), name, address: a.address, netmask: a.netmask || '' });
     }
   }
   const order = (n) => (n.kind === 'lan' ? 1 : 0);
   return out.sort((x, y) => order(x) - order(y));
 }
 
+// 255.255.252.0 → 22 (not known: 24, a home network's)
+function maskBits(netmask) {
+  if (!/^\d+(\.\d+){3}$/.test(String(netmask || ''))) return 24;
+  return netmask.split('.').reduce((n, b) => n + (Number(b).toString(2).match(/1/g) || []).length, 0);
+}
+
 // which of this computer's networks an address that announced something belongs to
 function networkFor(address, nets = networks()) {
   const same = nets.find((n) => n.address === address);
   if (same) return same;
-  // the same /24 for a home network, the whole virtual network for the others
+  // the same network by its mask, the whole virtual network for the others
   for (const n of nets) {
     const k = KINDS.find((x) => x.id === n.kind);
     if (k && k.net.some((net) => inNet(address, net) && inNet(n.address, net))) return n;
-    if (inNet(address, [...n.address.split('.').slice(0, 3).map(Number), 0, 24])) return n;
+    if (inNet(address, [...n.address.split('.').map(Number), maskBits(n.netmask)])) return n;
   }
   const kind = kindOf('', address);
   return kind ? { kind, label: labelOf(kind), name: '', address: '' } : null;

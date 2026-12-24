@@ -66,7 +66,7 @@ export function CloneDialog({ instance, onResolve }) {
 // The name a setting has in Opciones del perfil (keys from launchsettings.js)
 function settingLabel(key) {
   if (key.startsWith('Env ')) return t('variable {name}', { name: key.slice(4) });
-  const names = { PreLaunchCommand: t('Antes de iniciar'), WrapperCommand: t('Comando envoltorio (wrapper)'), PostExitCommand: t('Después de cerrar'), JavaPath: t('Instalación de Java'), JvmArgs: t('Argumentos de la JVM'), CustomGLFWPath: t('Ruta de GLFW'), CustomOpenALPath: t('Ruta de OpenAL') };
+  const names = { PreLoadCommand: t('Antes de cargar el perfil'), PreLaunchCommand: t('Antes de iniciar'), WrapperCommand: t('Comando envoltorio (wrapper)'), PostExitCommand: t('Después de cerrar'), JavaPath: t('Instalación de Java'), JvmArgs: t('Argumentos de la JVM'), CustomGLFWPath: t('Ruta de GLFW'), CustomOpenALPath: t('Ruta de OpenAL') };
   return names[key] || key;
 }
 
@@ -117,7 +117,7 @@ function ServerExport({ preview, chosen, onToggle, onReset }) {
               const on = chosen.has(m.fileName);
               return (
                 <div key={m.fileName} className={`import-row ${on ? 'on' : ''}`} onClick={() => onToggle(m.fileName, !on)}>
-                  <Checkbox checked={on} onChange={(v) => onToggle(m.fileName, v)} />
+                  <Checkbox name={m.name} checked={on} onChange={(v) => onToggle(m.fileName, v)} />
                   <span className="import-row-main">
                     <strong title={m.fileName}>{m.name}</strong>
                     <small className="muted">
@@ -166,7 +166,7 @@ export function ShareDialog({ instance, onResolve }) {
   }, [lan.sharing]);
   const [name, setName] = useState(instance.name);
   const [version, setVersion] = useState('1.0.0');
-  const [author, setAuthor] = useState(app.activeAccount ? app.activeAccount.name : '');
+  const [author, setAuthor] = useState(app.activeAccount && !app.config.privacy.streamerMode ? app.activeAccount.name : '');
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState(false);
   // what of the profile goes

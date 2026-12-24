@@ -200,7 +200,11 @@ test.before(async () => {
   modpacks = new Modpacks({ ctxProvider: () => ctx, instances, tasks, appConfig: cfg, emit: () => {} });
 });
 
-test.after(() => fsp.rm(tmp, { recursive: true, force: true }));
+// (a cache about to be saved would be written into the folder being deleted)
+test.after(() => {
+  clearTimeout(content.saveTimer);
+  return fsp.rm(tmp, { recursive: true, force: true });
+});
 
 test('updating remembers the version used before, and switching goes back to it', async () => {
   const id = await instances.create({ name: 'Switch test', mcVersion: '26.2', loader: 'fabric', loaderVersion: '0.20.1' });

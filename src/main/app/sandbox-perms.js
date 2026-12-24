@@ -118,7 +118,7 @@ async function verify(item, info, { network = true } = {}) {
 async function profileMods(id, { network = true } = {}) {
   const content = state.services && state.services.content;
   if (!content) return [];
-  const { items } = await content.list(id, 'mods');
+  const { items } = await content.list(id, 'mods').catch(() => ({ items: [] }));
   const out = [];
   for (const m of items) {
     if (m.isDir || !/\.jar$/i.test(m.baseName)) continue;

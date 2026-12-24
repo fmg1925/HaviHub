@@ -5,9 +5,10 @@
 // 6-digit code shown on its screen. The receiver lists what is being shared,
 // asks for the code, downloads the .zip and imports it as any other.
 //
-// The code is the only key: after 10 wrong ones the share ends, and it ends by
-// itself after 30 minutes. What goes over the network is the .zip as it is
-// (no encryption): the profile's mods and settings, not personal data.
+// The code is the only key: a computer that gives 5 wrong ones is not heard
+// any more, after 30 in all the share ends, and it ends by itself after 30
+// minutes. What goes over the network is the .zip as it is (no encryption):
+// the profile's mods, settings and saved servers, not personal data.
 const { app } = require('electron');
 const dgram = require('node:dgram');
 const http = require('node:http');
@@ -19,17 +20,20 @@ const path = require('node:path');
 const { UserError } = require('../../shared/usertext');
 const state = require('./state');
 const { emit } = require('./events');
+const { isPrivate, kindOf } = require('../netkinds');
 
 const GROUP = '239.255.72.86';
 const PORT = 47286;
 const ANNOUNCE_MS = 2000;
 const SHARE_MS = 30 * 60000;
-const MAX_WRONG = 10;
+const MAX_WRONG_EACH = 5; // from one address
+const MAX_WRONG = 30; // from all of them: the chance of guessing is 30 in a million
 const MAX_DOWNLOAD = 8 * 1024 ** 3;
 const MAGIC = 'havihub-share/1';
 // the shares listed at once (what arrives beyond them waits: a network can't
 // fill the list, or the memory, with made-up ones)
 const MAX_FOUND = 32;
+const MAX_PER_ADDRESS = 4; // one computer alone can't fill it
 
 const lanDir = () => path.join(app.getPath('userData'), 'lan');
 const need = (name) => {
@@ -42,7 +46,9 @@ const safeEq = (a, b) => {
   const y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
-const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
+const clip = (s, n) => String(s == null ? '' : s).replace(/\p{Cc}/gu, ' ').replace(/\p{Cf}/gu, '').slice(0, n);
+// two names that look the same (width, invisible characters, spaces, case)
+const looks = (s) => String(s).normalize('NFKC').replace(/[\p{Cf}\p{M}]/gu, '').replace(/\s+/gu, ' ').trim().toLowerCase();
 
 // ------------------------------------------------------------ sending
 let share = null; // { key, id, name, code, file, size, server, socket, timer, wrong, downloads, info }
@@ -84,6 +90,8 @@ async function stopShare() {
 }
 
 function announce(s) {
+  // (a timer waits longer than it says after the computer slept)
+  if (Date.now() >= s.endsAt) return stopShare();
   const msg = Buffer.from(
     JSON.stringify({
       t: MAGIC,
@@ -103,9 +111,12 @@ function announce(s) {
 // and Wi-Fi drop multicast)
 function broadcastTargets() {
   const out = new Set([GROUP]);
-  for (const list of Object.values(os.networkInterfaces())) {
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
     for (const a of list || []) {
       if (a.family !== 'IPv4' || a.internal || !a.netmask) continue;
+      // not to an address of the internet: this is for the network at home (or
+      // a cable between two computers, 169.254) and the virtual ones
+      if (!isPrivate(a.address) && !/^169\.254\./.test(a.address) && ['', 'lan'].includes(kindOf(name, a.address))) continue;
       const ip = a.address.split('.').map(Number);
       const mask = a.netmask.split('.').map(Number);
       out.add(ip.map((b, i) => (b | (~mask[i] & 255)) & 255).join('.'));
@@ -119,16 +130,16 @@ async function startShare(id, { includeWorlds = false } = {}) {
   const inst = await need('instances').get(id);
   const key = crypto.randomBytes(8).toString('hex');
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  const s = { key, id, name: inst.name, code, startedAt: Date.now(), endsAt: Date.now() + SHARE_MS, wrong: 0, downloads: 0, active: 0, preparing: true, info: { mcVersion: inst.mcVersion || '', loader: inst.loader || '' } };
+  const s = { key, id, name: inst.name, code, startedAt: Date.now(), endsAt: Date.now() + SHARE_MS, wrong: 0, wrongFrom: new Map(), downloads: 0, active: 0, preparing: true, info: { mcVersion: inst.mcVersion || '', loader: (inst.loader && inst.loader.name) || '' } };
   share = s;
   emit('lan:share', shareStatus());
   try {
     await fsp.mkdir(lanDir(), { recursive: true, mode: 0o700 });
     s.file = path.join(lanDir(), `out-${key}.zip`);
-    await need('modpacks').exportZip(id, s.file, { includeWorlds: includeWorlds === true, includeScreenshots: false, personalSettings: 'drop' });
+    await need('modpacks').exportZip(id, s.file, { includeWorlds: includeWorlds === true, personalSettings: 'drop' });
     // (stopped meanwhile: what was opened closes, nothing is announced)
     const stillOn = () => {
-      if (share !== s) throw new Error('cancelled');
+      if (share !== s) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
     };
     stillOn();
     s.size = (await fsp.stat(s.file)).size;
@@ -142,7 +153,11 @@ async function startShare(id, { includeWorlds = false } = {}) {
     stillOn();
     s.port = s.server.address().port;
     s.socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-    await new Promise((resolve) => s.socket.bind(0, resolve));
+    await new Promise((resolve, reject) => {
+      s.socket.once('error', reject);
+      s.socket.bind(0, resolve);
+    });
+    s.socket.on('error', (e) => console.error('lan share', e.message));
     stillOn();
     s.socket.setBroadcast(true);
     s.socket.setMulticastTTL(1);
@@ -177,21 +192,30 @@ function serve(s, req, res) {
   };
   if (share !== s || req.method !== 'GET' || req.url !== `/${s.key}`) return fail(404);
   // (ending: the right code doesn't work any more either)
-  if (s.wrong >= MAX_WRONG) return fail(403);
+  const from = String(req.socket.remoteAddress || '');
+  const tries = s.wrongFrom.get(from) || 0;
+  if (s.wrong >= MAX_WRONG || tries >= MAX_WRONG_EACH) return fail(403);
   const given = String(req.headers['x-havihub-code'] || '');
   if (!/^\d{6}$/.test(given) || !safeEq(given, s.code)) {
     s.wrong++;
+    s.wrongFrom.set(from, tries + 1);
     emit('lan:share', shareStatus());
     // each wrong code waits, and too many end the share
     return setTimeout(() => {
       fail(403);
-      if (s.wrong >= MAX_WRONG && share === s) res.on('finish', () => stopShare());
+      if (s.wrong < MAX_WRONG) return;
+      const end = () => share === s && stopShare();
+      if (res.destroyed) end(); // (it didn't wait for the answer)
+      else res.once('close', end);
     }, 800);
   }
   if (s.active >= 3) return fail(503);
   s.active++;
   res.writeHead(200, { 'content-type': 'application/zip', 'content-length': String(s.size), 'x-havihub-name': encodeURIComponent(s.name) });
   const stream = fs.createReadStream(s.file);
+  stream.on('error', () => res.destroy());
+  // (a receiver that stops reading doesn't keep its place)
+  res.setTimeout(60000, () => res.destroy());
   stream.pipe(res);
   res.on('close', () => {
     s.active--;
@@ -205,20 +229,30 @@ function serve(s, req, res) {
 
 // ------------------------------------------------------------ receiving
 let listener = null;
-const found = new Map(); // key → { …, address, seen }
+const found = new Map(); // key@address → { …, address, seen }
 
 function listShares() {
   const now = Date.now();
   for (const [k, v] of found) if (now - v.seen > 8000) found.delete(k);
   const list = [...found.values()];
-  // twin: another computer announces one with the same name, from the same
-  // computer name (one of them isn't what it says it is)
-  const twin = (x) => list.some((y) => y !== x && y.address !== x.address && y.name === x.name && y.from === x.from);
+  // twin: another address announces the same one, or one that looks the same.
+  // (One of them may not be what it says; or it is one computer on two networks.)
+  const twin = (x) => list.some((y) => y !== x && y.address !== x.address && (y.share === x.share || looks(y.name) === looks(x.name)));
   return list.map((x) => ({ key: x.key, name: x.name, from: x.from, mc: x.mc, loader: x.loader, size: x.size, address: x.address, twin: twin(x) }));
 }
 
-async function listen() {
-  if (listener) return listShares();
+let opening = null;
+let wanted = false; // the dialog is open
+function listen() {
+  wanted = true;
+  clearTimeout(listen.idle);
+  listen.idle = setTimeout(stopListening, 10 * 60000);
+  if (listener) return Promise.resolve(listShares());
+  if (!opening) opening = openListener().finally(() => (opening = null));
+  return opening;
+}
+
+async function openListener() {
   const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   sock.on('error', () => {
     try {
@@ -239,14 +273,16 @@ async function listen() {
     if (!m || m.t !== MAGIC || !/^[0-9a-f]{16}$/.test(m.key) || !Number.isInteger(m.port) || m.port < 1 || m.port > 65535) return;
     // our own share isn't something to receive
     if (share && share.key === m.key) return;
-    const isNew = !found.has(m.key);
+    // (what another address says of the same share doesn't take its place: both
+    // are listed, and marked)
+    const key = `${m.key}@${rinfo.address}`;
+    const isNew = !found.has(key);
     if (isNew && found.size >= MAX_FOUND) {
       listShares(); // (the ones no longer announced go)
       if (found.size >= MAX_FOUND) return;
     }
-    // a share stays where it was first heard from
-    if (!isNew && found.get(m.key).address !== rinfo.address) return;
-    found.set(m.key, { key: m.key, name: clip(m.name, 64), from: clip(m.from, 64), mc: clip(m.mc, 32), loader: clip(m.loader, 16), size: Number(m.size) || 0, port: m.port, address: rinfo.address, seen: Date.now() });
+    if (isNew && [...found.values()].filter((x) => x.address === rinfo.address).length >= MAX_PER_ADDRESS) return;
+    found.set(key, { key, share: m.key, name: clip(m.name, 64), from: clip(m.from, 64), mc: clip(m.mc, 32), loader: clip(m.loader, 16), size: Number(m.size) || 0, port: m.port, address: rinfo.address, seen: Date.now() });
     if (isNew) emit('lan:found', listShares());
   });
   await new Promise((resolve, reject) => {
@@ -261,14 +297,17 @@ async function listen() {
   } catch {
     /* broadcast still arrives */
   }
+  // (closed while it opened)
+  if (!wanted) {
+    sock.close();
+    return [];
+  }
   listener = sock;
-  // stops listening by itself after a while unasked
-  clearTimeout(listen.idle);
-  listen.idle = setTimeout(stopListening, 10 * 60000);
   return listShares();
 }
 
 function stopListening() {
+  wanted = false;
   clearTimeout(listen.idle);
   if (listener) {
     try {
@@ -281,16 +320,28 @@ function stopListening() {
   found.clear();
 }
 
+let receiving = null; // the profile that is arriving: { req, cancelled }
+const cancelled = () => Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
+// "Cancelar": what arrives is dropped
+function cancelReceive() {
+  if (!receiving) return;
+  receiving.cancelled = true;
+  if (receiving.req) receiving.req.destroy(cancelled());
+}
+
 // The share's .zip, with its code: the file's path (to import), or a UserError
 async function receive(key, code) {
   const s = found.get(String(key || ''));
   if (!s) throw new UserError('Ese perfil ya no se está compartiendo.');
   if (!/^\d{6}$/.test(String(code || ''))) throw new UserError('El código tiene 6 cifras.');
+  const job = { req: null, cancelled: false };
+  receiving = job;
   await fsp.mkdir(lanDir(), { recursive: true, mode: 0o700 });
   const file = path.join(lanDir(), `in-${crypto.randomBytes(6).toString('hex')}.zip`);
   try {
+    if (job.cancelled) throw cancelled();
     await new Promise((resolve, reject) => {
-      const req = http.get({ host: s.address, port: s.port, path: `/${s.key}`, headers: { 'x-havihub-code': String(code) }, timeout: 15000 }, (res) => {
+      const req = http.get({ host: s.address, port: s.port, path: `/${s.share}`, headers: { 'x-havihub-code': String(code) }, timeout: 15000 }, (res) => {
         if (res.statusCode === 403) {
           res.resume();
           return reject(new UserError('El código no es correcto.'));
@@ -319,17 +370,25 @@ async function receive(key, code) {
             emit('lan:progress', { key: s.key, got, total });
           }
         });
-        res.on('error', reject);
+        res.on('error', (e) => {
+          out.destroy();
+          reject(e);
+        });
         out.on('error', reject);
         out.on('finish', () => (total && got !== total ? reject(new UserError('La descarga se cortó. Prueba de nuevo.')) : resolve()));
         res.pipe(out);
       });
+      job.req = req;
       req.on('timeout', () => req.destroy(new UserError('El otro PC no responde. ¿Están en la misma red?')));
       req.on('error', reject);
     });
   } catch (e) {
     await fsp.rm(file, { force: true }).catch(() => {});
+    emit('lan:progress', null);
+    if (job.cancelled) throw cancelled();
     throw e instanceof UserError ? e : new UserError('No se pudo recibir el perfil: {why}', { why: e.message });
+  } finally {
+    if (receiving === job) receiving = null;
   }
   emit('lan:progress', null);
   return { path: file };
@@ -351,4 +410,4 @@ const isReceived = (file) => {
   return path.dirname(f) === lanDir() && /^in-[0-9a-f]+\.zip$/.test(path.basename(f));
 };
 
-module.exports = { localAddresses, startShare, stopShare, shareStatus, listen, stopListening, listShares, receive, discard, cleanup, isReceived, broadcastTargets, PORT, GROUP };
+module.exports = { localAddresses, startShare, stopShare, shareStatus, listen, stopListening, listShares, receive, cancelReceive, discard, cleanup, isReceived, broadcastTargets, PORT, GROUP };

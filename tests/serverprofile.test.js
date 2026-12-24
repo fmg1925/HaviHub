@@ -142,3 +142,88 @@ test("a server's mod id: the project with that slug first, then the most downloa
   assert.equal(pickHit([small, big], 'create').hit, big);
   assert.equal(pickHit([], 'create'), null);
 });
+
+const sites = {
+  modrinth: { search: async () => ({ hits: [{ id: 'c', slug: 'create', title: 'Create' }] }), versions: async () => [{ id: 'v', versionNumber: '1' }] },
+  curseforge: { search: async () => ({ hits: [] }), files: async () => [] },
+};
+const LIST = [{ version: '47.4.0', type: 'release' }, { version: '47.3.0', type: 'release', recommended: true }, { version: '47.2.0', type: 'release' }];
+const pingOf = (loaderVersion, mods = [{ id: 'create', version: '1' }]) => async () => ({ version: '1.20.1', modded: { loader: 'forge', loaderVersion, mods } });
+
+test("the loader's version is one of the list: the server's own, or the recommended one", async () => {
+  const of = async (said, list = LIST) => (await plan('x', { ...sites, meta: { loaderVersions: async () => list }, pingFn: pingOf(said) })).loaderVersion;
+  assert.equal(await of('47.2.0'), '47.2.0');
+  assert.equal(await of('ANY'), '47.3.0');
+  assert.equal(await of('../../x'), '47.3.0');
+  assert.equal(await of('ANY', [{ version: '9-beta', type: 'beta' }, { version: '8', type: 'release' }, { version: '7', type: 'release' }]), '8');
+});
+
+test('the version nearest the server: whole, not a part of another one', () => {
+  const pick = (names, v) => closest(names.map((versionNumber) => ({ versionNumber })), v);
+  assert.equal(pick(['11.2.0', '1.2.0.4', '1.2.0b', '1.2.0'], '1.2.0').version.versionNumber, '1.2.0');
+  assert.equal(pick(['mc1.20.1-11.2.0', 'mc1.20.1-1.2.0'], '1.2.0').version.versionNumber, 'mc1.20.1-1.2.0');
+  assert.equal(pick(['11.2.0', '1.2.0.4', '1.2.0b'], '1.2.0').exact, false);
+  assert.equal(pick(['6.0.1+mc1.20'], '6.0.1').exact, true);
+  assert.equal(pick(['v15.2.0.27'], '15.2.0.27').exact, true);
+  assert.equal(pick(['a (1'], '(1').exact, true); // (and no text of the server's breaks the search)
+});
+
+test('a site that could not be asked is not "not found"', async () => {
+  const down = { search: async () => Promise.reject(new Error('timeout')) };
+  const noKey = { search: async () => Promise.reject(Object.assign(new Error('key'), { code: 'CF_NO_KEY' })) };
+  const none = { search: async () => ({ hits: [] }) };
+  const mod = async (modrinth, curseforge) => (await plan('x', { modrinth, curseforge, meta: null, pingFn: pingOf('47.2.0') })).mods[0];
+  assert.deepEqual(await mod(none, none), { id: 'create', version: '1', found: null });
+  assert.deepEqual(await mod(none, noKey), { id: 'create', version: '1', found: null });
+  assert.equal((await mod(down, none)).unreachable, true);
+  assert.equal((await mod(none, down)).unreachable, true);
+  assert.equal((await mod(sites.modrinth, down)).found.title, 'Create');
+});
+
+test('the calls the page makes: the mods are looked up, and what was not installed is said', async () => {
+  const Module = require('node:module');
+  const load = Module._load;
+  const nothing = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : nothing), apply: () => nothing, construct: () => nothing });
+  Module._load = function (name, ...a) {
+    return name === 'electron' ? { app: { getPath: () => require('node:os').tmpdir(), on() {}, getLocale: () => 'es', getVersion: () => '0', getName: () => 'x', whenReady: async () => {} }, session: nothing, BrowserWindow: nothing, shell: nothing, ipcMain: nothing } : load.call(this, name, ...a);
+  };
+  const http = require('../src/main/util/http');
+  const state = require('../src/main/app/state');
+  const before = state.services;
+  try {
+    const api = require('../src/main/app/api/safety');
+    http.setFetch(async (u) => {
+      if (/\/search/.test(u)) return Response.json({ total_hits: 1, hits: [{ project_id: 'C', slug: 'create', title: 'Create', project_type: 'mod' }] });
+      if (/\/version/.test(u)) return Response.json([{ id: 'v', project_id: 'C', version_number: '1', version_type: 'release', date_published: '2024-01-01', files: [], loaders: ['forge'], game_versions: ['1.20.1'] }]);
+      return Response.json({});
+    });
+    const made = [];
+    state.services = {
+      meta: { loaderVersions: async () => LIST },
+      instances: { create: async (o) => (made.push(o), 'id') },
+      worlds: { addServer: async () => {} },
+      platforms: { install: async (o) => (o.projectId === '1' ? { installed: [], skipped: [], failed: [{ title: 'A', reason: 'no' }], blocked: [] } : { installed: [], skipped: [], failed: [], blocked: [{ title: 'B', key: 'k' }] }) },
+    };
+    const net = require('node:net');
+    const text = Buffer.from(JSON.stringify({ version: { name: '1.20.1' }, forgeData: { mods: [{ modId: 'forge', modmarker: 'ANY' }, { modId: 'create', modmarker: '1' }] } }));
+    const body = Buffer.concat([varint(0), varint(text.length), text]);
+    const server = net.createServer((c) => {
+      c.on('error', () => {});
+      c.once('data', () => c.end(Buffer.concat([varint(body.length), body])));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const p = await api['servers.planProfile'](`127.0.0.1:${server.address().port}`).finally(() => server.close());
+    assert.equal(p.loaderVersion, '47.3.0');
+    assert.equal(p.mods[0].found.title, 'Create');
+    const mods = ['1', '2'].map((projectId) => ({ source: 'modrinth', projectId, versionId: 'v', title: projectId }));
+    const r = await api['servers.makeProfile']({ ...p, name: 'n', address: 'a', mods });
+    assert.deepEqual(r.failed, [{ title: 'A', reason: 'no' }]);
+    assert.deepEqual(r.blocked.map((b) => b.title), ['B']);
+    await assert.rejects(api['servers.makeProfile']({ ...p, name: 'n', address: 'a', mods, loaderVersion: '../x' }));
+    assert.equal(made.length, 1);
+  } finally {
+    Module._load = load;
+    http.setFetch(null);
+    state.services = before;
+  }
+});

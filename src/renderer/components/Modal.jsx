@@ -1,15 +1,20 @@
 // Modal dialogs plus imperative confirm/prompt helpers.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
 import { Button, Input } from './ui.jsx';
 import { t } from '../lib/i18n.js';
+import { useDialogFocus } from '../lib/focus.js';
 
 export function Modal({ title, onClose, children, footer, width = 520, className = '', icon, closeOnBackdrop = true, labelledBy }) {
   const backdrop = useRef(null);
+  const box = useRef(null);
+  const titleId = useId();
+  useDialogFocus(box);
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape' || !onClose) return;
+      // a menu or a search box that used the key keeps the dialog open
+      if (e.key !== 'Escape' || !onClose || e.defaultPrevented || document.querySelector('.popover')) return;
       // with one dialog over another, Escape closes only the one on top
       const open = document.querySelectorAll('.modal-backdrop');
       if (open.length && open[open.length - 1] !== backdrop.current) return;
@@ -26,11 +31,11 @@ export function Modal({ title, onClose, children, footer, width = 520, className
         if (e.target === e.currentTarget && closeOnBackdrop && onClose) onClose();
       }}
     >
-      <div className={`modal ${className}`} style={{ width }} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+      <div ref={box} tabIndex={-1} className={`modal ${className}`} style={{ width }} role="dialog" aria-modal="true" aria-labelledby={labelledBy || (title ? titleId : undefined)}>
         {title ? (
           <div className="modal-head">
             {icon ? <Icon name={icon} size={22} className="modal-icon" /> : null}
-            <h2>{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             {onClose ? (
               <button className="icon-btn modal-close" onClick={onClose} aria-label={t('Cerrar')}>
                 <Icon name="x" size={20} />
@@ -46,7 +51,7 @@ export function Modal({ title, onClose, children, footer, width = 520, className
   );
 }
 
-export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger, onResolve, icon, width = 460 }) {
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger, cautious = false, onResolve, icon, width = 460 }) {
   return (
     <Modal
       title={title}
@@ -55,10 +60,11 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, dange
       width={width}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onResolve(false)}>
+          {/* what can't be undone needs a click or a Tab of its own: Enter doesn't do it */}
+          <Button variant="ghost" autoFocus={Boolean(danger) || cautious} onClick={() => onResolve(false)}>
             {cancelLabel || t('Cancelar')}
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} autoFocus onClick={() => onResolve(true)}>
+          <Button variant={danger ? 'danger' : 'primary'} autoFocus={!danger && !cautious} onClick={() => onResolve(true)}>
             {confirmLabel || t('Aceptar')}
           </Button>
         </>
@@ -69,14 +75,17 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, dange
   );
 }
 
-export function PromptDialog({ title, label, value = '', placeholder, confirmLabel, onResolve, validate, maxLength }) {
+export function PromptDialog({ title, label, value = '', placeholder, confirmLabel, onResolve, validate, maxLength, optional = false }) {
   const [v, setV] = useState(value);
   const [err, setErr] = useState('');
   const ref = useRef(null);
   useEffect(() => {
     setTimeout(() => ref.current && ref.current.querySelector('input') && ref.current.querySelector('input').select(), 30);
   }, []);
+  const id = useId();
+  const empty = !optional && !v.trim();
   const submit = () => {
+    if (empty) return;
     const msg = validate ? validate(v) : '';
     if (msg) return setErr(msg);
     onResolve(v.trim());
@@ -91,15 +100,18 @@ export function PromptDialog({ title, label, value = '', placeholder, confirmLab
           <Button variant="ghost" onClick={() => onResolve(null)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="primary" disabled={!v.trim()} onClick={submit}>
+          <Button variant="primary" disabled={empty} onClick={submit}>
             {confirmLabel || t('Aceptar')}
           </Button>
         </>
       }
     >
       <div ref={ref} className="stack">
-        {label ? <label className="label">{label}</label> : null}
+        {label ? <label className="label" htmlFor={id}>{label}</label> : null}
         <Input
+          id={id}
+          aria-invalid={err ? true : undefined}
+          aria-describedby={err ? `${id}-err` : undefined}
           value={v}
           maxLength={maxLength}
           counter={Boolean(maxLength)}
@@ -109,9 +121,9 @@ export function PromptDialog({ title, label, value = '', placeholder, confirmLab
             setV(e.target.value);
             setErr('');
           }}
-          onKeyDown={(e) => e.key === 'Enter' && v.trim() && submit()}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
         />
-        {err ? <div className="form-error">{err}</div> : null}
+        {err ? <div className="form-error" role="alert" id={`${id}-err`}>{err}</div> : null}
       </div>
     </Modal>
   );

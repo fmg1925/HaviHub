@@ -7,9 +7,10 @@ import InstanceImage from '../components/InstanceImage.jsx';
 import Lightbox from '../components/Lightbox.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
+import { toTrash } from '../lib/trash.js';
 import { t, getLanguage } from '../lib/i18n.js';
 import RefreshButton from '../components/RefreshButton.jsx';
-import { shotsChange } from '../lib/format.js';
+import { shotsChange, wholePicture } from '../lib/format.js';
 
 const PAGE = 120;
 const pad = (n) => String(n).padStart(2, '0');
@@ -160,7 +161,7 @@ export default function Gallery() {
     const ok = await app.confirm({ title: t('Eliminar captura'), message: t('Se moverá a la papelera: {name}', { name: s.name }), confirmLabel: t('Eliminar'), danger: true });
     if (!ok) return;
     try {
-      await call('screenshots.remove', s.instanceId, s.name);
+      if (!(await toTrash(app, (opts) => call('screenshots.remove', s.instanceId, s.name, opts)))) return;
       setAll((list) => list.filter((x) => x.key !== s.key));
       setView((v) => (filtered.length <= 1 ? -1 : Math.min(v, filtered.length - 2)));
     } catch (e) {
@@ -215,7 +216,7 @@ export default function Gallery() {
                   const instance = byId.get(s.instanceId);
                   return (
                     <button key={s.key} className="gallery-shot" onClick={() => setView(i)} aria-label={`${instance.name}, ${time(s.mtime)}`}>
-                      <img src={s.thumb} alt="" loading="lazy" decoding="async" draggable={false} />
+                      <img src={s.thumb} alt="" loading="lazy" decoding="async" draggable={false} onError={wholePicture(s.url)} />
                       <span className="gallery-shot-meta">
                         <InstanceImage instance={instance} size={22} className="gallery-shot-inst" />
                         <span className="gallery-shot-name">{instance.name}</span>

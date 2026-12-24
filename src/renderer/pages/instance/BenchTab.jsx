@@ -335,7 +335,7 @@ function ResultRow({ r, checked, onCheck, open, onOpen, onRename, onRemove, show
     <>
       <tr className={open ? 'open' : ''}>
         <td>
-          <Checkbox checked={checked} onChange={onCheck} />
+          <Checkbox name={r.label || formatDateTime(r.startedAt)} checked={checked} onChange={onCheck} />
         </td>
         <td className="bench-name" onClick={onOpen}>
           <b>
@@ -380,7 +380,7 @@ function SeriesRow({ r, checked, onCheck, onRename, showProfile }) {
   return (
     <tr className="bench-series">
       <td>
-        <Checkbox checked={checked} onChange={onCheck} />
+        <Checkbox name={r.label || formatDateTime(r.startedAt)} checked={checked} onChange={onCheck} />
       </td>
       <td className="bench-name">
         <b>

@@ -57,7 +57,7 @@ function Suggestion({ s, onLink, busy }) {
       </div>
       {s.profiles.map((p) => (
         <div key={p.dir} className="sync-member">
-          <Checkbox checked={chosen.has(p.dir)} onChange={(v) => toggle(p.dir, v)} label="" />
+          <Checkbox name={p.name || s.name} checked={chosen.has(p.dir)} onChange={(v) => toggle(p.dir, v)} />
           <ProfileIcon p={p} size={32} />
           <span className="sync-member-text">
             <strong className="with-logo">

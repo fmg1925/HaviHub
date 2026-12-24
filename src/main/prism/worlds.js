@@ -2,13 +2,15 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const nbt = require('../util/nbt');
-const { listDir, statSafe, exists, safeName, uniqueDirName, isChildName, copyDir } = require('../util/fsx');
+const { readFolder, statSafe, exists, safeName, isChildName, copyDir, inTurn, isMissing } = require('../util/fsx');
 const { LIMITS, cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const { gameDirOf } = require('./instances');
 const zip = require('../util/zip');
 const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
+const { toTrash } = require('../util/trash');
+const stages = require('./worldstage');
 
 // the profile's backups folder (in the game folder: a real folder inside it)
 async function backupsDir(game) {
@@ -17,6 +19,9 @@ async function backupsDir(game) {
   if (!(await gamefs.safeDir(game, dir))) throw new UserError('La carpeta de copias del perfil no es válida');
   return dir;
 }
+
+// a backup that was being written (the name of backup and backupAll)
+const HALF_BACKUP = /_\d{4}(-\d\d){5}\.zip\.part$/;
 
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
@@ -55,8 +60,18 @@ function serverText({ name, ip }) {
   return out;
 }
 
+// a server of servers.dat, with the name and address the list shows
+const shownServer = (s) => ({ name: s.name || s.ip || 'Minecraft Server', ip: s.ip || '' });
+function sameServer(item, was) {
+  if (!was) return;
+  const now = shownServer(nbt.simplify(item));
+  if (now.name !== was.name || now.ip !== was.ip) throw new UserError('La lista de servidores cambió. Prueba otra vez.');
+}
+
 class Worlds {
-  constructor(instances) {
+  // isRunning(id): its game is open
+  constructor(instances, { isRunning = () => false } = {}) {
+    this.isRunning = isRunning;
     this.instances = instances;
   }
 
@@ -64,11 +79,17 @@ class Worlds {
     return path.join(gameDirOf(await this.instances.locate(id)), 'saves');
   }
 
+  // the same, to change what is in it: never where a link leads out of the profile
+  async ownSaves(id) {
+    const saves = await this.savesDir(id);
+    return gamefs.ownDir(path.dirname(saves), saves);
+  }
+
   async list(id) {
     const saves = await this.savesDir(id);
     const out = [];
-    for (const ent of await listDir(saves)) {
-      if (!ent.isDirectory()) continue;
+    for (const ent of await readFolder(saves)) {
+      if (!ent.isDirectory() || ent.name.startsWith(stages.STAGE_NAME)) continue;
       const dir = path.join(saves, ent.name);
       if (!(await exists(path.join(dir, 'level.dat')))) continue;
       let lvl;
@@ -77,7 +98,8 @@ class Worlds {
       } catch {
         lvl = { levelName: ent.name, gameMode: 'survival', lastPlayed: 0, broken: true };
       }
-      const icon = await statSafe(path.join(dir, 'icon.png'));
+      // (a plain file: a pipe, say, would hold whoever opens it)
+      const icon = await gamefs.stat(dir, path.join(dir, 'icon.png'));
       const st = await statSafe(path.join(dir, 'level.dat'));
       out.push({
         folder: ent.name,
@@ -91,59 +113,110 @@ class Worlds {
     return out;
   }
 
-  async remove(id, folder, trashFn) {
-    const dir = path.join(await this.savesDir(id), worldFolder(folder));
-    if (trashFn) await trashFn(dir).catch(() => fsp.rm(dir, { recursive: true, force: true }));
-    else await fsp.rm(dir, { recursive: true, force: true });
+  // forever: without the trash (util/trash.js)
+  async remove(id, folder, trashFn, opts) {
+    await toTrash(path.join(await this.ownSaves(id), worldFolder(folder)), trashFn, opts);
+  }
+
+  // what an earlier Havi Hub that stopped half way left (worldstage.js)
+  async tidy(id) {
+    const saves = await this.savesDir(id);
+    await stages.tidy(path.dirname(saves), saves);
+  }
+
+  // Worlds made apart (worldstage.js) and then put in saves/, all or none half
+  // made. make(folder) makes one, or gives back several: [{ dir, name }]
+  async addWorlds(id, make) {
+    const saves = await this.savesDir(id);
+    const game = path.dirname(saves);
+    const stage = await stages.makeStage(game, saves, () => this.isRunning(id));
+    try {
+      const out = [];
+      for (const w of await make(stage, saves)) out.push(await stages.place(w.dir, game, saves, w.name));
+      return out;
+    } finally {
+      await stages.dropStage(stage);
+    }
   }
 
   async duplicate(id, folder) {
-    const saves = await this.savesDir(id);
-    const dest = await uniqueDirName(saves, `${worldFolder(folder)} - copia`);
-    await copyDir(path.join(saves, folder), path.join(saves, dest), (p) => !p.endsWith('session.lock'));
+    worldFolder(folder);
+    const [dest] = await this.addWorlds(id, async (stage, saves) => {
+      const dir = path.join(stage, '0');
+      await copyDir(path.join(saves, folder), dir, (p) => !p.endsWith('session.lock'));
+      return [{ dir, name: `${folder} - copia` }];
+    });
     return dest;
+  }
+
+  // A zip in the profile's backups folder, whole or not at all: under another
+  // name while it is written, and one at a time. name(stamp) → its name
+  async backupZip(id, items, name) {
+    const backups = await backupsDir(gameDirOf(await this.instances.locate(id)));
+    return inTurn(`backups|${backups}`, async () => {
+      // (what a sudden stop left: with a big world, a lot of space)
+      for (const n of await fsp.readdir(backups)) if (HALF_BACKUP.test(n)) await fsp.rm(path.join(backups, n), { force: true }).catch(() => {});
+      let dest;
+      for (let at = Date.now(); !dest || (await exists(dest)); at += 1000) dest = path.join(backups, name(new Date(at).toISOString().replace(/[:T]/g, '-').slice(0, 19)));
+      try {
+        await zip.writeZip(`${dest}.part`, items);
+        await gamefs.renameOver(`${dest}.part`, dest);
+      } catch (e) {
+        await fsp.rm(`${dest}.part`, { force: true }).catch(() => {});
+        throw e;
+      }
+      return dest;
+    });
   }
 
   async backup(id, folder) {
-    const root = await this.instances.locate(id);
     const saves = await this.savesDir(id);
+    const game = path.dirname(saves);
     worldFolder(folder);
-    const backups = await backupsDir(gameDirOf(root));
-    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-    const dest = path.join(backups, `${safeName(folder)}_${stamp}.zip`);
-    const items = await zip.collectFiles(path.join(saves, folder), `${folder}/`, (rel) => rel === 'session.lock', path.dirname(saves));
-    await zip.writeZip(dest, items);
-    return dest;
+    const from = await stages.readFrom(game, saves);
+    const items = await zip.collectFiles(path.join(from.saves, folder), `${folder}/`, (rel) => rel === 'session.lock', from.root, { strict: true });
+    if (!items.length) throw new UserError('Ese mundo no existe');
+    return this.backupZip(id, items, (stamp) => `${safeName(folder)}_${stamp}.zip`);
   }
 
   // Before updating mods or a modpack: all of saves/ in one zip, keeping the
-  // last `keep` of these per profile.
+  // last `keep` of these per profile. A copy that would lack something is an error.
   async backupAll(id, { keep = 3 } = {}) {
-    const root = await this.instances.locate(id);
     const saves = await this.savesDir(id);
-    const items = await zip.collectFiles(saves, 'saves/', (rel) => rel === 'session.lock' || rel.endsWith('/session.lock'), path.dirname(saves)).catch(() => []);
-    if (!items.some((it) => !it.dir)) return null;
-    const backups = await backupsDir(gameDirOf(root));
-    const stamp = new Date().toISOString().replace(/[:T]/g, '-').replace(/\..*$/, '');
-    const dest = path.join(backups, `havihub-saves_${stamp}.zip`);
-    await zip.writeZip(`${dest}.part`, items);
-    await fsp.rename(`${dest}.part`, dest);
-    const old = (await fsp.readdir(backups)).filter((n) => /^havihub-saves_.*\.zip$/.test(n)).sort().reverse();
-    for (const n of old.slice(keep)) await fsp.rm(path.join(backups, n), { force: true });
+    const game = path.dirname(saves);
+    if (await fsp.lstat(saves).then(() => false, isMissing)) return null; // (no worlds yet)
+    const from = await stages.readFrom(game, saves).catch((e) => e);
+    if (from instanceof Error) {
+      if ((await this.list(id)).length) throw from;
+      return null;
+    }
+    const items = await zip.collectFiles(from.saves, 'saves/', (rel) => rel === 'session.lock' || rel.endsWith('/session.lock') || rel.startsWith(stages.STAGE_NAME), from.root, { strict: true });
+    if (!items.length) return null;
+    const dest = await this.backupZip(id, items, (stamp) => `havihub-saves_${stamp}.zip`);
+    const backups = path.dirname(dest);
+    const old = (await fsp.readdir(backups)).filter((n) => /^havihub-saves_.*\.zip$/.test(n) && n !== path.basename(dest)).sort().reverse();
+    for (const n of old.slice(Math.max(0, keep - 1))) await fsp.rm(path.join(backups, n), { force: true });
     return dest;
   }
 
-  async importZip(id, zipPath) {
-    const saves = await this.savesDir(id);
-    await fsp.mkdir(saves, { recursive: true });
-    const names = await zip.listEntries(zipPath);
-    const levelEntry = names.find((n) => /(^|\/)level\.dat$/.test(n));
-    if (!levelEntry) throw new UserError('El zip no contiene un mundo (falta level.dat)');
-    const prefix = levelEntry.slice(0, levelEntry.length - 'level.dat'.length);
-    const base = prefix ? prefix.replace(/\/$/, '').split('/').pop() : path.basename(zipPath, '.zip');
-    const dest = await uniqueDirName(saves, safeName(base, 'world'));
-    await zip.extractPrefix(zipPath, prefix, path.join(saves, dest));
-    return dest;
+  // Every world in the zip; gives back the folder of the first one. name: what
+  // to call one that has no folder of its own there (default: the zip's name)
+  async importZip(id, zipPath, name = '') {
+    const folders = (await zip.listEntries(zipPath)).filter((n) => /(^|\/)level\.dat$/.test(n)).map((n) => n.slice(0, n.length - 'level.dat'.length));
+    // (a level.dat inside another world is something of that world)
+    const worlds = [...new Set(folders)].filter((p) => !folders.some((o) => o !== p && p.startsWith(o)));
+    if (!worlds.length) throw new UserError('El zip no contiene un mundo (falta level.dat)');
+    const made = await this.addWorlds(id, async (stage) => {
+      const out = [];
+      for (const prefix of worlds) {
+        const dir = path.join(stage, String(out.length));
+        const base = prefix ? prefix.replace(/\/$/, '').split('/').pop() : name || path.basename(zipPath, '.zip');
+        await zip.extractPrefix(zipPath, prefix, dir);
+        out.push({ dir, name: safeName(base, 'world') });
+      }
+      return out;
+    });
+    return made[0];
   }
 
   // ---- servers.dat ----
@@ -153,8 +226,12 @@ class Worlds {
 
   async readServersTyped(id) {
     const file = await this.serversFile(id);
-    if (!(await exists(file))) return { name: '', value: { servers: nbt.tag.list(nbt.T.Compound, []) } };
-    const parsed = nbt.parse(await fsp.readFile(file));
+    if (await fsp.lstat(file).then(() => false, isMissing)) return { name: '', value: { servers: nbt.tag.list(nbt.T.Compound, []) } };
+    // (one that is there and can't be read is an error, never an empty list:
+    // adding a server would write a list with only that one)
+    const buf = await gamefs.readFile(path.dirname(file), file, { max: 16 * 1024 * 1024 });
+    if (!buf) throw new UserError('No se pudo leer {name}', { name: 'servers.dat' });
+    const parsed = nbt.parse(buf);
     if (!parsed.value.servers) parsed.value.servers = nbt.tag.list(nbt.T.Compound, []);
     return parsed;
   }
@@ -171,8 +248,7 @@ class Worlds {
       const s = nbt.simplify(c);
       return {
         index,
-        name: s.name || s.ip || 'Minecraft Server',
-        ip: s.ip || '',
+        ...shownServer(s),
         icon: s.icon ? `data:image/png;base64,${s.icon}` : null,
         hidden: Boolean(s.hidden),
         acceptTextures: s.acceptTextures,
@@ -195,20 +271,25 @@ class Worlds {
     await this.writeServers(id, typed);
   }
 
-  async editServer(id, index, server) {
+  // `was`: the server the person sees in that place ({ name, ip }, as
+  // listServers gave them). The game and the shared settings write this file
+  // too: with another one there now, nothing is touched.
+  async editServer(id, index, server, was) {
     const { name, ip } = serverText(server || {});
     const typed = await this.readServersTyped(id);
     const item = typed.value.servers.v.items[index];
     if (!item) throw new UserError('Servidor no encontrado');
+    sameServer(item, was);
     if (name !== undefined) item.name = nbt.tag.string(name);
     if (ip !== undefined) item.ip = nbt.tag.string(ip);
     await this.writeServers(id, typed);
   }
 
-  async removeServer(id, index) {
+  async removeServer(id, index, was) {
     const typed = await this.readServersTyped(id);
     // (one that isn't there: -1 would take out the last one)
     if (!typed.value.servers.v.items[index]) throw new UserError('Servidor no encontrado');
+    sameServer(typed.value.servers.v.items[index], was);
     typed.value.servers.v.items.splice(index, 1);
     await this.writeServers(id, typed);
   }

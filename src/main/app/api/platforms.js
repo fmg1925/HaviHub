@@ -4,7 +4,7 @@
 const { modrinth } = require('../../platforms/modrinth');
 const { need } = require('../services');
 const { emit } = require('../events');
-const { getBlockedDownloads, cancelBlockedDownloads } = require('../curseforge-site');
+const { getBlockedDownloads, readDownloadsFolder, cancelBlockedDownloads } = require('../curseforge-site');
 const { UserError } = require('../../../shared/usertext');
 
 const handlers = {
@@ -19,7 +19,10 @@ const handlers = {
   'platforms.resolveLink': async (link) => need('platforms').resolveLink(String(link)),
   'platforms.versions': async (source, id, opts) => need('platforms').versions(source, id, opts),
   'platforms.install': async (opts) => need('platforms').install(opts),
-  'platforms.resolveBlocked': async (entries, mode) => getBlockedDownloads().resolve(Array.isArray(entries) ? entries.filter((e) => e && e.key && e.resume) : [], mode === 'browser' ? 'browser' : 'window'),
+  'platforms.resolveBlocked': async (entries, mode) => {
+    await readDownloadsFolder();
+    return getBlockedDownloads().resolve(Array.isArray(entries) ? entries.filter((e) => e && e.key && e.resume) : [], mode === 'browser' ? 'browser' : 'window');
+  },
   'platforms.cancelBlocked': async () => {
     cancelBlockedDownloads();
     return true;
@@ -51,6 +54,7 @@ const handlers = {
     if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de actualizar el modpack');
     // the profile as it was, in its history (history.js)
     await need('history').snapshot(id, { reason: 'pack-update' }).catch((e) => console.error('history', e.message));
+    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de actualizar el modpack'); // (opened meanwhile)
     const r = await need('modpacks').update(id, versionId);
     emit('instances:changed', {});
     emit('content:changed', { instanceId: id });

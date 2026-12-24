@@ -155,3 +155,46 @@ test('the entry points at CurseForge\'s own download page', () => {
   assert.equal(e.key, '238222:5846880');
   assert.equal(blocked.blockedEntry({ version: { projectId: '1', id: '2' }, file: { filename: 'a.jar', hashes: {} }, mod: null, folder: '/x' }).page, '');
 });
+
+test('a download that is not the file, or that is cut, is said, and the page can be used again', async () => {
+  const e = entryFor();
+  const seen = [];
+  const t = await setup(({ onDownload }) => {
+    onDownload(fakeItem('other.jar', Buffer.from('not it')));
+    setTimeout(() => onDownload(fakeItem('cool-mod-1.0.jar', BYTES, 'interrupted')), 80);
+    setTimeout(() => onDownload(fakeItem('cool-mod-1.0.jar', BYTES)), 160);
+  });
+  t.bd.emit = (_ch, s) => seen.push(`${s.items[0].state}${s.items[0].reason ? `:${s.items[0].reason}` : ''}`);
+  try {
+    const r = await t.bd.resolve([e], 'window');
+    assert.equal(r.done.length, 1);
+    assert.deepEqual(
+      seen.filter((x, i) => x !== seen[i - 1]),
+      ['opening', 'downloading', 'opening:wrong-file', 'downloading', 'opening:interrupted', 'downloading', 'installing', 'done'],
+    );
+  } finally {
+    await t.done();
+  }
+});
+
+test('with the Modrinth way turned off only a file that is here already is used', async () => {
+  const { modrinth } = require('../src/main/platforms/modrinth');
+  const before = modrinth.versionsByHash;
+  modrinth.versionsByHash = async ([h]) => ({ [h]: { files: [{ hashes: { sha1: h }, url: 'https://cdn.modrinth.com/x.jar' }] } });
+  const version = { projectId: '10', id: '20' };
+  const file = { hashes: { sha1: sha1(BYTES) } };
+  try {
+    assert.equal(await blocked.alternativeUrl(version, file), 'https://cdn.modrinth.com/x.jar');
+    blocked.setModrinthFallback(async () => false);
+    assert.equal(await blocked.alternativeUrl(version, file), null);
+    blocked.captured.set('10:20', __filename);
+    const url = await blocked.alternativeUrl(version, file);
+    assert.match(url, /^file:/);
+    assert.equal(blocked.isCaptured(url), true);
+    assert.equal(blocked.isCaptured('file:///etc/hosts'), false);
+  } finally {
+    blocked.setModrinthFallback(() => true);
+    blocked.captured.delete('10:20');
+    modrinth.versionsByHash = before;
+  }
+});

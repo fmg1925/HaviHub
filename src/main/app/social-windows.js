@@ -22,6 +22,16 @@ function socialAutoload() {
 // page, in a window of Havi Hub that shares its cookies with that network's
 // panel and with nothing else. Havi Hub never sees the password.
 let socialSignInWindow = null;
+// its title says the site it is on, as its own page can't (a look-alike's name shows as it is)
+function titleFor(name, url) {
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    // not on a site yet
+  }
+  return `Havi Hub · ${name}${host ? ` — ${host}` : ''}`;
+}
 function openSocialSignIn(id) {
   const s = SOCIALS.find((x) => x.id === id && x.signIn);
   if (!s) throw new Error('unknown network');
@@ -53,6 +63,7 @@ function openSocialSignIn(id) {
     if (!/^https:\/\//.test(url)) e.preventDefault();
   });
   w.on('page-title-updated', (e) => e.preventDefault());
+  w.webContents.on('did-navigate', (_e, url) => !w.isDestroyed() && w.setTitle(titleFor(s.name, url)));
   w.on('closed', () => {
     socialSignInWindow = null;
     events.emit('social:signed', id);
@@ -71,7 +82,9 @@ function guardGuestPages() {
       webPreferences.nodeIntegration = false;
       webPreferences.contextIsolation = true;
       webPreferences.sandbox = true;
-      if (!isSocialEmbed(params.src)) event.preventDefault();
+      webPreferences.webSecurity = true;
+      webPreferences.allowRunningInsecureContent = false;
+      if (!isSocialEmbed(params.src) || params.partition !== 'persist:social') event.preventDefault();
     });
     if (contents.getType() !== 'webview') return;
     // a link inside a network's page (a post, a profile): in the default browser
@@ -89,8 +102,8 @@ function guardGuestPages() {
       e.preventDefault();
       outside(url);
     });
-    contents.session.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
+    // (permissions: web-guard.js, for the whole session)
   });
 }
 
-module.exports = { socialAutoload, openSocialSignIn, guardGuestPages };
+module.exports = { titleFor, socialAutoload, openSocialSignIn, guardGuestPages };

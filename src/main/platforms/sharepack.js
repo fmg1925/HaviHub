@@ -13,8 +13,28 @@ const NEVER = ['logs', 'crash-reports', 'screenshots', 'backups', '.cache', '.ha
 const OPTION_FILES = new Set(['options.txt', 'optionsof.txt', 'optionsshaders.txt', 'optionsof.txt.bak']);
 const FILE_KINDS = ['mods', 'resourcepacks', 'shaderpacks'];
 
+// nor what says who plays, or lets someone in as them: the commands typed
+// (/login and a password), the players seen, and the accounts some mods keep
+const PRIVATE = /^(?:command_history\.txt|usercache\.json|usernamecache\.json|(?:launcher_)?accounts[^/]*\.json|essential\/[^/]*accounts[^/]*|config\/ias[^/]*|meteor-client\/accounts[^/]*|wurst\/alts[^/]*)(?:\/|$)/i;
+// Havi Hub's own folders beside the game folder
+const OWN_FOLDERS = /^\.havihub-(?:own-settings|pack-backup|pack-update)(?:\/|$)/i;
+// What an imported profile may bring next to its game folder: anything but
+// Havi Hub's own folders (".havihub-…"), which are of the computer they were
+// made on; its notes about the pack and the versions of its mods do come. The
+// settings are written apart (platforms/modpacks.js). Names are compared as
+// any disk would.
+const plainName = (s) => s.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').toUpperCase().toLowerCase();
+const OWN_NOTES = ['.havihub-versions.json', '.havihub-pack.json', '.havihub-pack-excluded.json'];
+function importable(rel) {
+  const [first, ...rest] = rel.split('/');
+  const name = plainName(first);
+  if (name.startsWith('.havihub')) return !rest.length && OWN_NOTES.includes(name);
+  return name !== 'instance.cfg';
+}
+
 // the part a path of the game folder belongs to; null: never shared
 function partOf(rel) {
+  if (PRIVATE.test(rel)) return null;
   const top = rel.split('/')[0];
   if (NEVER.includes(top) || rel.endsWith('.part') || rel === 'logs.zip') return null;
   if (FILE_KINDS.includes(top)) return top;
@@ -166,4 +186,4 @@ async function technicBin({ mcVersion, loader }, { http, local } = {}) {
   throw err;
 }
 
-module.exports = { partOf, normalizeChoice, legacyChoice, excluder, metadataOut, contentsOf, technicBin, forgeUrls, FILE_KINDS };
+module.exports = { OWN_FOLDERS, importable, partOf, normalizeChoice, legacyChoice, excluder, metadataOut, contentsOf, technicBin, forgeUrls, FILE_KINDS };

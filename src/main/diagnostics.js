@@ -16,9 +16,12 @@
 // (no link is followed: a link a mod left there can't bring another file in).
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const gamefs = require('./util/gamefs');
+const { parseLenientJson } = require('./util/fsx');
 
 const FILE_MAX = 5 * 1024 * 1024; // the end of a bigger log is what matters
 const TOTAL_MAX = 60 * 1024 * 1024;
@@ -27,46 +30,80 @@ const MAX_PROFILES = 12;
 
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// IPv4 addresses, but not loopback, 0.0.0.0, or ones that are part of a
-// longer run of numbers and dots (versions such as 1.20.1.2 stay)
-const IPV4 = /(^|[^\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\d)(?!\.\w)/g;
-function censorIpv4(text) {
-  return text.replace(IPV4, (m, pre, ip) => {
-    const parts = ip.split('.').map(Number);
-    if (parts.some((n) => n > 255)) return m;
-    if (parts[0] === 127 || ip === '0.0.0.0') return m;
-    return `${pre}{IPV4_ADDRESS}`;
-  });
-}
+// What is covered whatever the accounts are. A log can be megabytes of anything,
+// and this runs in the main process: every expression has one possible start per
+// run of its characters (a look-behind keeps it from starting in the middle), or
+// a length that ends, so its time grows with the text and no faster.
+const U = '{COMPUTER_USERNAME}';
+const DONE = /^["']?\{[A-Z0-9_]+\}["']?$/; // already covered
 
-const PATTERNS = [
-  // the computer's user name inside paths
-  [/([A-Za-z]):\\Users\\[^\\\r\n"']+\\/g, '$1:\\Users\\{COMPUTER_USERNAME}\\'],
-  [/([A-Za-z]):\\\\Users\\\\[^\\\r\n"']+\\\\/g, '$1:\\\\Users\\\\{COMPUTER_USERNAME}\\\\'],
-  [/([A-Za-z]):\/Users\/[^/\r\n"']+\//g, '$1:/Users/{COMPUTER_USERNAME}/'],
-  [/(^|[^\w])\/home\/[^/\r\n"']+\//g, '$1/home/{COMPUTER_USERNAME}/'],
-  [/(^|[^\w])\/Users\/[^/\r\n"']+\//g, '$1/Users/{COMPUTER_USERNAME}/'],
-  [/\b(USERNAME|USER|LOGNAME)=[^\s"';]+/g, '$1={COMPUTER_USERNAME}'],
-  // tokens the game and the engine may print
-  [/--accessToken[ =]\S+/g, '--accessToken {MINECRAFT_ACCESS_TOKEN}'],
-  [/\(Session ID is token:[^:\r\n]+:[^)\r\n]+\)/g, '(Session ID is token:{MINECRAFT_ACCESS_TOKEN}:{MINECRAFT_UUID})'],
-  [/("(?:accessToken|access_token|authToken|refreshToken|refresh_token|token|id_token|clientToken|client_token|apiKey|api_key|x-api-key)"\s*:\s*)"[^"]*"/gi, '$1"{TOKEN}"'],
-  [/\b(Bearer|XBL3\.0 x=)\s*[A-Za-z0-9._~+/=;-]{12,}/g, '$1 {TOKEN}'],
-  [/\b(access_token|refresh_token|code|key)=[A-Za-z0-9._~+/%-]{16,}/gi, '$1={TOKEN}'],
-  // private keys (PEM, OpenSSH) and JSON Web Tokens (an old log can hold
-  // a token that accounts.json no longer has)
-  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g, '{PRIVATE_KEY}'],
-  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '{TOKEN}'],
-  // Java options and variables named like a secret: -Dsome.token=…, API_KEY=…
-  [/(-D[\w.-]*(?:token|secret|password|passwd|apikey|api[._-]key|auth|credential)[\w.-]*=)\S+/gi, '$1{HIDDEN}'],
-  [/\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|APIKEY|API_KEY|CREDENTIAL)[A-Z0-9_]*=)[^\s"';]+/g, '$1{HIDDEN}'],
-  // e-mail addresses
-  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '{EMAIL}'],
+// --- the computer's user name in paths
+const SEP = String.raw`(?:\\\\|\\|\/|%5C|%2F)`;
+const WIN_PATH = new RegExp(String.raw`(${SEP}(?:Users|Usuarios|Documents and Settings)${SEP})(?:(?:[^\\/\r\n"'<>|:*?%(),;\[\]{}]|'(?=\w)){1,64}(?=${SEP}|["'\r\n]|$)|(?:[^\\/\s"'<>|:*?%(),;\[\]{}]|'(?=\w)){1,64})`, 'gi');
+const UNIX_PATH = /(?<![\w.-])((?:\/var|\/run\/host|\/run\/host\/var)?\/home\/|(?:\/run)?\/media\/)(?:[^\\/\s"'<>|:*?(),;[\]{}]|'(?=\w)){1,64}/g;
+const USER_VAR = /(?<![\w.])((?:USERNAME|USER|LOGNAME)=|user\.name["']?\s{0,4}[=:]\s{0,4}["']?)[^\s"';,{}]{1,128}/g;
+
+// --- tokens the game, the engine and the services use
+const TOKENS = [
+  [/(--accessToken)(['"]?[\s,=]{1,4}['"]?)[^\s,'"\]]+/g, '$1$2{MINECRAFT_ACCESS_TOKEN}'],
+  [/\(Session ID is token:[^():\r\n]+:[^()\r\n]+\)/g, '(Session ID is token:{MINECRAFT_ACCESS_TOKEN}:{MINECRAFT_UUID})'],
+  [/("(?:accessToken|access_token|authToken|refreshToken|refresh_token|token|id_token|clientToken|client_token|apiKey|api_key|x-api-key)"\s{0,8}:\s{0,8})"[^"]*"/gi, '$1"{TOKEN}"'],
+  [/\b(Bearer|XBL3\.0 x=)\s{0,8}[A-Za-z0-9._~+/=;-]{12,}/g, '$1 {TOKEN}'],
+  [/(?<![\w-])(access_token|refresh_token|code|key)=[A-Za-z0-9._~+/%-]{16,}/gi, '$1={TOKEN}'],
+  [/-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|$)/g, '{PRIVATE_KEY}'],
+  [/(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]{8,}){2,4}/g, '{TOKEN}'],
+  [/(?<![\w.-])M\.[CR]\d{1,4}_[A-Z0-9]{2,8}\.[\w.!*$~-]{10,}/g, '{TOKEN}'], // Microsoft's refresh tokens
+  [/(?<![\w+/=-])Ew[A-Za-z0-9+/]{200,}={0,2}/g, '{TOKEN}'], // and its access tokens
+  [/(discord(?:app)?\.com\/api\/(?:v\d{1,2}\/)?webhooks\/)\d{5,25}\/[\w-]+/gi, '$1{HIDDEN}'],
+  [/(hooks\.slack\.com\/services\/)[\w/]+/gi, '$1{HIDDEN}'],
+  [/(api\.telegram\.org\/bot)\d{5,20}:[\w-]+/gi, '$1{HIDDEN}'],
+  [/(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|mr[ap]_[A-Za-z0-9]{10,}|glpat-[\w-]{16,}|xox[abeoprs]-[\w-]{10,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16})/g, '{TOKEN}'],
+  [/\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{20,60}/g, '{TOKEN}'], // CurseForge's keys
+  [/(:\/\/)[^\s/@:"'<>]{1,128}:[^\s/@"'<>]{1,256}@/g, '$1{HIDDEN}@'], // https://name:password@host
 ];
 
+// --- name = value, name: value, "name": "value", -Dname=value, where the name says it is a secret
+const SECRET_NAME = /(?:password|passwd|passphrase|contrasena|pwd|secret|secretkey|token|apikey|privatekey|accesskey|authkey|credentials?|authorization|cookie)$/;
+// (a Java option's or a variable's name, with it anywhere: -Dmy.token.value=, GITHUB_TOKEN_2=)
+const SECRET_PART = /password|passwd|secret|token|apikey|credential|auth/;
+function isSecret(name, option) {
+  const n = name.replace(/[^A-Za-z]/g, '').toLowerCase();
+  return SECRET_NAME.test(n) || (option && SECRET_PART.test(n));
+}
+const VALUE = String.raw`(?:\\"[^\r\n]*?\\"|"[^"\r\n]*"|'[^'\r\n]*'|(?!(?:(?:Basic|Bearer|Token|Digest) {1,4})?\{[A-Z0-9_]+\})(?:(?:Basic|Bearer|Token|Digest) {1,4})?[^\s"',;&)}\]\\]{4,})`;
+const NAMED = new RegExp(String.raw`(?<![\w.-])(-D)?([\w.-]{1,200})((?:\\?["'])?\s{0,8}(?:=|:(?![:/]))\s{0,8})(${VALUE})`, 'gi');
+const inside = (v) => (/^\\"/.test(v) ? '\\"{HIDDEN}\\"' : /^["']/.test(v) ? `${v[0]}{HIDDEN}${v[0]}` : '{HIDDEN}');
+function coverNamed(text) {
+  return text.replace(NAMED, (m, d, name, eq, value) => (!isSecret(name, d || (/^[A-Z0-9_]+$/.test(name) && eq.includes('='))) || DONE.test(value) ? m : `${d || ''}${name}${eq}${inside(value)}`));
+}
+
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}/g;
+
+// not loopback, 0.0.0.0, or ones that are part of a longer run of numbers and
+// dots (versions such as 1.20.1.2 stay)
+const IPV4 = /(^|[^\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\d)(?!\.\w)/g;
+const IPV6 = /(?<![0-9A-Za-z:.])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,8}(?:(?:\.\d{1,3}){3})?)(?:%[\w.-]{1,16})?(?![0-9A-Za-z:])/g;
+const coverIps = (text) =>
+  text
+    .replace(IPV6, (m, ip) => (ip === '::' || ip === '::1' || !net.isIPv6(ip) ? m : '{IPV6_ADDRESS}'))
+    .replace(IPV4, (m, pre, ip) => (ip.split('.').some((n) => Number(n) > 255) || ip.startsWith('127.') || ip === '0.0.0.0' ? m : `${pre}{IPV4_ADDRESS}`));
+
+// the accounts exist but could not be read: what tells the player, by its place
+const NO_ACCOUNTS = [
+  [/(Setting user: )\S+/g, '$1{MINECRAFT_USERNAME}'],
+  [/(--username)(['"]?[\s,=]{1,4}['"]?)[^\s,'"\]]+/g, '$1$2{MINECRAFT_USERNAME}'],
+  [/(--uuid|--xuid)(['"]?[\s,=]{1,4}['"]?)[^\s,'"\]]+/g, '$1$2{MINECRAFT_UUID}'],
+  [/(?<![0-9A-Za-z-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9A-Za-z-])/gi, '{MINECRAFT_UUID}'],
+  [/(?<![0-9A-Za-z-])[0-9a-f]{32}(?![0-9A-Za-z-])/gi, '{MINECRAFT_UUID}'],
+];
+
+// a user name that is also an ordinary folder's name: only covered by the patterns above
+const ORDINARY = new Set(['root', 'home', 'user', 'users', 'admin', 'administrator', 'minecraft', 'games', 'game', 'steam', 'deck', 'data', 'mods', 'logs', 'public', 'default', 'guest', 'java', 'launcher', 'havihub', 'havi']);
+
 // secrets: [{ value, label }] covered word for word first (tokens, keys,
-// account names and UUIDs; a UUID also without its dashes)
-function makeRedactor({ secrets = [] } = {}) {
+// account names and UUIDs; a UUID also without its dashes). home, user: this
+// person's folder and user name. unreadable: the accounts couldn't be read
+function makeRedactor({ secrets = [], home = '', user = '', unreadable = false } = {}) {
   const list = [];
   for (const s of secrets) {
     const v = String((s && s.value) || '');
@@ -82,11 +119,18 @@ function makeRedactor({ secrets = [] } = {}) {
     const word = v.length < 24 && /^\w+$/.test(v);
     return [new RegExp(word ? `(?<![\\w])${escapeRe(v)}(?![\\w])` : escapeRe(v), word ? 'gi' : 'g'), label];
   });
+  // the person's folder, however it is written (\ or \\ or /), and the user name as a whole part of any path
+  const parts = String(home).split(/[\\/]+/);
+  const last = parts.pop();
+  if (last && parts.filter(Boolean).length) literal.push([new RegExp(`(${parts.map(escapeRe).join(SEP)}${SEP})${escapeRe(last)}(?![\\w.-])`, 'gi'), `$1${U}`]);
+  for (const name of new Set([last, user])) if (name && name.length >= 3 && !ORDINARY.has(name.toLowerCase())) literal.push([new RegExp(`(?<=[\\\\/]|%5C|%2F)${escapeRe(name)}(?=[\\\\/\\s"'<>|:,;)\\]]|%5C|%2F|$)`, 'gi'), U]);
   return function redact(text) {
     let out = String(text);
     for (const [re, label] of literal) out = out.replace(re, label);
-    for (const [re, rep] of PATTERNS) out = out.replace(re, rep);
-    return censorIpv4(out);
+    out = out.replace(WIN_PATH, `$1${U}`).replace(UNIX_PATH, `$1${U}`).replace(USER_VAR, `$1${U}`);
+    for (const [re, rep] of TOKENS) out = out.replace(re, rep);
+    if (unreadable) for (const [re, rep] of NO_ACCOUNTS) out = out.replace(re, rep);
+    return coverIps(coverNamed(out).replace(EMAIL, '{EMAIL}'));
   };
 }
 
@@ -179,7 +223,21 @@ async function newest(dir, re, count, days = RECENT_DAYS, root = null) {
 // A profile's instance.cfg as it can be shown: the values of what may be
 // private (its variables, its commands, Java options with a value) hidden;
 // the names stay, they tell what is set
-const PRIVATE_CFG = /^(PreLaunchCommand|WrapperCommand|PostExitCommand)$/;
+const PRIVATE_CFG = /(?:Command|Cmd)$/i; // (Cmd: the names older versions of the engine used)
+
+// Java's arguments without the values of its options (-Dname=value), nor an
+// agent's file and options: argument by argument, each with its quotes (and
+// again inside one that a stray quote made of several)
+const ARG = /(?:\\"[^\r\n]*?(?:\\"|$)|"[^"\r\n]*(?:"|$)|'[^'\r\n]*(?:'|$)|[^\s"'\\]+|\\(?!"))+/g;
+const ARG_VALUE = /(?<![\w.-])(-D[^=\s"'\\]{1,200}=)[^\s"'\\]+/g;
+function cleanJvmArgs(text, { agents = false } = {}) {
+  return String(text).replace(ARG, (arg) => {
+    const bare = arg.replace(/\\"|["']/g, '');
+    const m = /^(-D[^=]*=)./.exec(bare) || (agents && /^(-(?:javaagent|agentpath|agentlib)[:=])./i.exec(bare));
+    return m ? `${m[1]}{HIDDEN}` : arg.replace(ARG_VALUE, '$1{HIDDEN}');
+  });
+}
+
 function cleanInstanceCfg(text) {
   return String(text)
     .split(/\r?\n/)
@@ -187,37 +245,56 @@ function cleanInstanceCfg(text) {
       const m = /^([^=;#[\s][^=]*)=(.*)$/.exec(ln);
       if (!m) return ln;
       const [, key, value] = m;
+      const k = key.trim();
       if (!value.trim()) return ln;
-      if (PRIVATE_CFG.test(key.trim())) return `${key}={HIDDEN}`;
-      if (key.trim() === 'Env') {
+      if (PRIVATE_CFG.test(k) && !/^Override/i.test(k)) return `${key}={HIDDEN}`;
+      if (k === 'notes') return `${key}={HIDDEN}`; // (what the person wrote for themselves)
+      if (k === 'Env') {
         // only the names of the variables
         const names = [...value.matchAll(/\\?"([^"\\]+)\\?"\s*:/g)].map((x) => x[1]);
         return `${key}={HIDDEN: ${names.join(', ') || '?'}}`;
       }
-      if (key.trim() === 'JvmArgs') return `${key}=${value.replace(/(-D[^=\s]+=)\S+/g, '$1{HIDDEN}').replace(/(-(?:javaagent|agentpath|agentlib)[:=])\S+/gi, '$1{HIDDEN}')}`;
+      if (k === 'JvmArgs') {
+        // (the quotes around it all are the file's: the arguments' own are \" in there)
+        const q = /^\s*"(.*)"\s*$/.exec(value);
+        return `${key}=${q ? `"${cleanJvmArgs(q[1], { agents: true })}"` : cleanJvmArgs(value, { agents: true })}`;
+      }
       return ln;
     })
     .join('\n');
 }
 
 // what redact() covers: the keys given, the accounts' tokens, names and UUIDs
+// (redact.unreadable: there are accounts and they couldn't be read)
 async function redactorFor(src) {
   let accounts = null;
+  let unreadable = false;
   if (src.accountsFile) {
     try {
       // (it may be encrypted: read through the vault, prism/accountvault.js)
-      accounts = JSON.parse(await require('./prism/accountvault').readText(src.accountsFile));
-    } catch {
-      accounts = null;
+      accounts = parseLenientJson(await require('./prism/accountvault').readText(src.accountsFile));
+      unreadable = !accounts || !Array.isArray(accounts.accounts);
+    } catch (e) {
+      unreadable = e.code !== 'ENOENT';
     }
   }
   const secrets = [...(src.secrets || []), ...secretsIn(accounts)];
-  for (const a of (accounts && accounts.accounts) || []) {
-    const p = a.profile || {};
+  for (const a of (!unreadable && accounts && accounts.accounts) || []) {
+    const p = (a && a.profile) || {};
     if (p.id) secrets.push({ value: p.id, label: '{MINECRAFT_UUID}' });
     if (p.name) secrets.push({ value: p.name, label: '{MINECRAFT_USERNAME}' });
   }
-  return makeRedactor({ secrets });
+  const redact = makeRedactor({ secrets, home: os.homedir(), user: userName(), unreadable });
+  redact.unreadable = unreadable;
+  return redact;
+}
+
+function userName() {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return ''; // (a system with no entry for it)
+  }
 }
 
 // Havi Hub's own log and the engine's, for the log viewer: what to look at
@@ -265,17 +342,20 @@ async function writeDiagnostics(dest, src) {
   const redact = await redactorFor(src);
   const items = [];
   let total = 0;
-  const add = (name, text) => {
+  const add = async (name, text) => {
     if (text === null || text === undefined) return;
     const buffer = Buffer.from(redact(text), 'utf8');
+    await new Promise(setImmediate); // (the window answers between one file and the next)
     if (total + buffer.length > TOTAL_MAX) return;
     total += buffer.length;
     items.push({ name, buffer });
   };
-  add('info.txt', `${(src.info || []).join('\n')}\n`);
-  add('settings.json', `${JSON.stringify(cleanSettings(src.settings), null, 2)}\n`);
-  if (src.appLogDir) for (const n of await newest(src.appLogDir, /^havihub(-\d+)?\.log$/, 3, 3650)) add(`havihub/${n}`, await readText(path.join(src.appLogDir, n)));
-  if (src.engineLogDir) for (const n of await newest(src.engineLogDir, /\.log$/i, 3, 3650)) add(`engine/${n}`, await readText(path.join(src.engineLogDir, n)));
+  const info = [...(src.info || [])];
+  if (redact.unreadable) info.push('', 'No se pudieron leer las cuentas: revisa los nombres antes de publicarlo.');
+  await add('info.txt', `${info.join('\n')}\n`);
+  await add('settings.json', `${JSON.stringify(cleanSettings(src.settings), null, 2)}\n`);
+  if (src.appLogDir) for (const n of await newest(src.appLogDir, /^havihub(-\d+)?\.log$/, 3, 3650)) await add(`havihub/${n}`, await readText(path.join(src.appLogDir, n)));
+  if (src.engineLogDir) for (const n of await newest(src.engineLogDir, /\.log$/i, 3, 3650)) await add(`engine/${n}`, await readText(path.join(src.engineLogDir, n)));
   const profiles = [...(src.profiles || [])].filter((p) => p && p.gameDir).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
   let shown = 0;
   for (const p of profiles) {
@@ -290,14 +370,14 @@ async function writeDiagnostics(dest, src) {
     if (!recent.length && !hasConsole && !crashes.length && !hsErr.length) continue;
     shown++;
     const dir = `profiles/${String(p.id).replace(/[^\w .()[\]-]/g, '_')}`;
-    if (hasConsole) add(`${dir}/logs/havihub-console.log`, await readText(p.console));
-    for (const n of recent) add(`${dir}/logs/${n}`, await readText(path.join(logs, n), game));
-    for (const n of crashes) add(`${dir}/crash-reports/${n}`, await readText(path.join(game, 'crash-reports', n), game));
-    for (const n of hsErr) add(`${dir}/${n}`, await readText(path.join(game, n), game));
+    if (hasConsole) await add(`${dir}/logs/havihub-console.log`, await readText(p.console));
+    for (const n of recent) await add(`${dir}/logs/${n}`, await readText(path.join(logs, n), game));
+    for (const n of crashes) await add(`${dir}/crash-reports/${n}`, await readText(path.join(game, 'crash-reports', n), game));
+    for (const n of hsErr) await add(`${dir}/${n}`, await readText(path.join(game, n), game));
     if (p.root) {
       const cfg = await readText(path.join(p.root, 'instance.cfg'));
-      add(`${dir}/instance.cfg`, cfg === null ? null : cleanInstanceCfg(cfg));
-      add(`${dir}/mmc-pack.json`, await readText(path.join(p.root, 'mmc-pack.json')));
+      await add(`${dir}/instance.cfg`, cfg === null ? null : cleanInstanceCfg(cfg));
+      await add(`${dir}/mmc-pack.json`, await readText(path.join(p.root, 'mmc-pack.json')));
     }
   }
   await fsp.mkdir(path.dirname(dest), { recursive: true });
@@ -307,4 +387,4 @@ async function writeDiagnostics(dest, src) {
   return { file: dest, files: items.length, bytes: fs.statSync(dest).size };
 }
 
-module.exports = { writeDiagnostics, launcherLogs, readLauncherLog, makeRedactor, cleanSettings, cleanInstanceCfg, secretsIn };
+module.exports = { writeDiagnostics, launcherLogs, readLauncherLog, makeRedactor, redactorFor, cleanSettings, cleanInstanceCfg, cleanJvmArgs, secretsIn };

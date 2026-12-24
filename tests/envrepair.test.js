@@ -37,7 +37,7 @@ test('nothing moves when one profile alone has the list, or a general value diff
 test('the repair writes the general list and frees the profiles', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-envrepair-'));
   const main = path.join(dir, 'prismlauncher.cfg');
-  fs.writeFileSync(main, `[General]\nEnv=${JSON.stringify(JSON.stringify({ KEEP: '1' }))}\n`);
+  fs.writeFileSync(main, `[General]\nConfigVersion=1.3\nEnv=${JSON.stringify(JSON.stringify({ KEEP: '1' }))}\n`);
   const roots = [];
   for (const [id, cfgText] of [
     ['a', `OverrideEnv=true\nEnv=${JSON.stringify(JSON.stringify(MR))}\n`],
@@ -46,10 +46,10 @@ test('the repair writes the general list and frees the profiles', async () => {
   ]) {
     const root = path.join(dir, id);
     fs.mkdirSync(root);
-    fs.writeFileSync(path.join(root, 'instance.cfg'), `[General]\nname=${id}\n${cfgText}`);
+    fs.writeFileSync(path.join(root, 'instance.cfg'), `[General]\nConfigVersion=1.3\nname=${id}\n${cfgText}`);
     roots.push({ id, name: id, root });
   }
-  const ctx = { loadCfg: () => IniFile.load(main) };
+  const ctx = { loadCfg: () => IniFile.load(main), editCfg: (fn) => IniFile.edit(main, fn) };
   const r = await repairImportedEnv(ctx, roots);
   assert.deepEqual(r.profiles, ['a', 'b']);
   assert.deepEqual(JSON.parse((await IniFile.load(main)).get('Env')), { KEEP: '1', ...MR });
@@ -62,4 +62,11 @@ test('the repair writes the general list and frees the profiles', async () => {
   assert.deepEqual(await envOverrides(roots), [{ id: 'own', name: 'own', count: 1 }]);
   // a second run finds nothing more
   assert.deepEqual((await repairImportedEnv(ctx, roots)).profiles, []);
+});
+
+test('variables that load other programs, or that the sandbox goes by, are not made general', () => {
+  for (const name of ['LD_PRELOAD', 'INST_ID', 'PATH']) {
+    const env = { [name]: 'x', FOO: '1' };
+    assert.deepEqual(planEnvRepair({}, [{ id: 'a', override: true, env }, { id: 'b', override: true, env }]), { global: {}, moved: [], profiles: [] }, name);
+  }
 });

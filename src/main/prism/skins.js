@@ -2,7 +2,7 @@
 // "Manage skins" dialog): <data>/skins/*.png + index.json
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { writeJson, listDir, statSafe, safeName, isChildName, exists, parseLenientJson } = require('../util/fsx');
+const { writeJson, listDir, statSafe, safeName, isChildName, exists, inTurn, parseLenientJson } = require('../util/fsx');
 const { readImage, wholePng } = require('../util/image');
 const { fileUrl } = require('../urls');
 const { UserError } = require('../../shared/usertext');
@@ -35,6 +35,12 @@ function readSkin(png) {
 class Skins {
   constructor(ctx) {
     this.ctx = ctx;
+  }
+
+  // One change to the library at a time: each reads its index, changes it and
+  // writes it (one queue for every library: a change waits for nothing long)
+  change(fn) {
+    return inTurn('skins', fn);
   }
 
   async dir() {
@@ -84,15 +90,27 @@ class Skins {
     return out;
   }
 
-  async add(png, { name, model = 'CLASSIC', capeId = '', url = '' } = {}) {
+  async add(png, opts) {
     const picture = readSkin(png);
+    return this.change(() => this.addNow(picture, opts));
+  }
+
+  async addNow(picture, { name, model = 'CLASSIC', capeId = '', url = '' } = {}) {
     const dir = await this.dir();
     await fsp.mkdir(dir, { recursive: true });
-    let base = safeName(name || 'skin', 'skin');
+    const base = safeName(name || 'skin', 'skin');
     let n = 1;
     let candidate = base;
-    while (await exists(path.join(dir, `${candidate}.png`))) candidate = `${base} (${++n})`;
-    await fsp.writeFile(path.join(dir, `${candidate}.png`), picture);
+    for (;;) {
+      try {
+        // (never over another one, also if the engine's window put it there just now)
+        await fsp.writeFile(path.join(dir, `${candidate}.png`), picture, { flag: 'wx' });
+        break;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        candidate = `${base} (${++n})`;
+      }
+    }
     const index = (await this.readIndex({ strict: true })).filter((s) => s.name !== candidate);
     index.push({ name: candidate, capeId, url, model: model.toUpperCase() });
     await this.writeIndex(index);
@@ -101,6 +119,10 @@ class Skins {
 
   async update(name, patch) {
     checkName(name);
+    return this.change(() => this.updateNow(name, patch));
+  }
+
+  async updateNow(name, patch) {
     const index = await this.readIndex({ strict: true });
     let entry = index.find((s) => s.name === name);
     if (!entry) {
@@ -122,6 +144,10 @@ class Skins {
 
   async remove(name) {
     checkName(name);
+    return this.change(() => this.removeNow(name));
+  }
+
+  async removeNow(name) {
     const dir = await this.dir();
     await fsp.rm(path.join(dir, `${name}.png`), { force: true });
     await this.writeIndex((await this.readIndex({ strict: true })).filter((s) => s.name !== name));

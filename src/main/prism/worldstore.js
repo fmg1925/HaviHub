@@ -42,7 +42,18 @@ const RECENT_MS = 3000;
 
 const hashOf = (buf) => crypto.createHash('sha256').update(buf).digest().toString('base64url').slice(0, 27);
 const newId = () => `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
-const damaged = () => new UserError('Ese punto está dañado');
+const damaged = () => new UserError('Ese punto está dañado', {}, { code: 'DAMAGED' });
+const changed = () => new UserError('El mundo cambió mientras se guardaba. Prueba de nuevo.', {}, { code: 'CHANGED' });
+const isMap = (name) => /\.mc[ar]$/i.test(name);
+
+// A file's name in a point, as a path inside the world's new folder, or null.
+// A world holds any name this system takes ("a:b" on Linux, say): it only has
+// to stay inside. Windows' own rules are stricter (devices, drives, dots).
+function ownPath(name) {
+  if (process.platform === 'win32') return safeRelPath(name);
+  if (typeof name !== 'string' || name.includes('\0')) return null;
+  return name.split('/').every((s) => s && s !== '.' && s !== '..') ? name : null;
+}
 
 // where a file is cut: positions from 0 to its size
 function cutsOf(name, size, head) {
@@ -81,14 +92,19 @@ async function readAt(fh, pos, len) {
 // written whole and on the disk before it has its name
 async function writeSafe(file, data) {
   const part = `${file}.part`;
-  const fh = await fsp.open(part, 'w');
   try {
-    await fh.writeFile(data);
-    await fh.sync();
-  } finally {
-    await fh.close();
+    const fh = await fsp.open(part, 'w');
+    try {
+      await fh.writeFile(data);
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    await gamefs.renameOver(part, file);
+  } catch (e) {
+    await fsp.rm(part, { force: true }).catch(() => {});
+    throw e;
   }
-  await fsp.rename(part, file);
 }
 
 // A pack being written. Its file is only made when there is something to keep.
@@ -130,7 +146,7 @@ class PackWriter {
     await this.fh.sync();
     await this.fh.close();
     this.fh = null;
-    await fsp.rename(`${this.file}.part`, this.file);
+    await gamefs.renameOver(`${this.file}.part`, this.file);
     return this.pos + list.length + end.length;
   }
 
@@ -183,14 +199,28 @@ class WorldStore {
     }
   }
 
+  // what a point says of itself (its name, its kind…), changed
+  async setPoint(worldKey, id, patch) {
+    const m = await this.manifest(worldKey, id, { strict: true });
+    if (!m) return;
+    m.point = { ...m.point, ...patch };
+    await writeSafe(this.manifestFile(worldKey, id), await gzip(JSON.stringify(m)));
+  }
+
+  // the list of each pack: id -> [hash, length kept, length it had, …] or null
+  async lists({ strict = false } = {}) {
+    const out = new Map();
+    for (const e of await (strict ? listStrict : listDir)(this.dir)) {
+      if (e.isFile() && e.name.endsWith('.pack')) out.set(e.name.slice(0, -5), await this.packList(path.join(this.dir, e.name), { strict }));
+    }
+    return out;
+  }
+
   // every part there is: hash -> { pack, off, len, raw }
-  async index() {
+  async index(lists = null, badList = null) {
     const map = new Map();
-    const bad = new Set(await this.badParts());
-    for (const e of await listDir(this.dir)) {
-      if (!e.isFile() || !e.name.endsWith('.pack')) continue;
-      const pack = e.name.slice(0, -5);
-      const list = await this.packList(path.join(this.dir, e.name));
+    const bad = new Set(badList || (await this.badParts()));
+    for (const [pack, list] of lists || (await this.lists())) {
       let off = 0;
       for (let i = 0; list && i < list.length; i += 3) {
         const [hash, len, raw] = [list[i], list[i + 1], list[i + 2]];
@@ -201,7 +231,9 @@ class WorldStore {
     return map;
   }
 
-  async packList(file) {
+  // null: one that isn't whole. strict: one that can't be read is an error
+  async packList(file, { strict = false } = {}) {
+    let text;
     let fh;
     try {
       fh = await fsp.open(file, 'r');
@@ -210,20 +242,34 @@ class WorldStore {
       if (end.length !== 12 || end.toString('latin1', 4) !== MAGIC) return null;
       const len = end.readUInt32BE(0);
       if (len > size - 12) return null;
-      return JSON.parse(await gunzip(await readAt(fh, size - 12 - len, len)));
-    } catch {
+      text = await readAt(fh, size - 12 - len, len);
+    } catch (e) {
+      if (strict) throw e;
       return null;
     } finally {
       if (fh) await fh.close().catch(() => {});
+    }
+    try {
+      const list = JSON.parse(await gunzip(text));
+      return Array.isArray(list) ? list : null;
+    } catch {
+      return null;
     }
   }
 
   // parts found damaged ("pack/hash"): they no longer count, so the next
   // point that has them keeps them again and the ones before get well too
-  async badParts() {
+  async badParts({ strict = false } = {}) {
+    let text;
     try {
-      const l = JSON.parse(await fsp.readFile(path.join(this.dir, 'bad.json'), 'utf8'));
-      return Array.isArray(l) ? l : [];
+      text = await fsp.readFile(path.join(this.dir, 'bad.json'), 'utf8');
+    } catch (e) {
+      if (strict && e.code !== 'ENOENT') throw e;
+      return [];
+    }
+    try {
+      const l = JSON.parse(text);
+      return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : [];
     } catch {
       return [];
     }
@@ -243,32 +289,56 @@ class WorldStore {
         const o = it.root ? await gamefs.openRead(it.root, it.abs) : await openPlain(it.abs);
         if (!o) {
           // gone meanwhile (the game's temporary files), or it can't be read: then the point would lack it
-          if (await gamefs.stat(it.root || path.dirname(it.abs), it.abs)) throw new UserError('No se pudo leer {name}', { name: path.basename(it.abs) });
+          if (await gamefs.stillThere(it.root || path.dirname(it.abs), it.abs)) throw new UserError('No se pudo leer {name}', { name: path.basename(it.abs) }, { code: 'UNREADABLE' });
           continue;
         }
         try {
           const { size, mtimeMs, ctimeMs } = o.st;
           const was = known.get(it.name);
           if (was && was.s === size && was.m === mtimeMs && was.c === ctimeMs && Math.max(mtimeMs, ctimeMs) < since && was.p.every((h) => index.has(h))) files.push(was);
-          else files.push({ n: it.name, s: size, m: mtimeMs, c: ctimeMs, p: await this.addFile(o.fh, it.name, size, index, pack) });
+          else files.push({ n: it.name, ...(await this.addWhole(o, it.name, index, pack)) });
         } finally {
           await o.fh.close().catch(() => {});
         }
       }
-      let bytes = await pack.finish();
-      const manifest = await gzip(JSON.stringify({ v: 1, point, files }));
-      await fsp.mkdir(path.join(this.base, worldKey), { recursive: true });
-      await writeSafe(this.manifestFile(worldKey, id), manifest);
-      bytes += manifest.length;
-      return bytes;
+      const bytes = await pack.finish();
+      try {
+        const manifest = await gzip(JSON.stringify({ v: 1, point, files }));
+        await fsp.mkdir(path.join(this.base, worldKey), { recursive: true });
+        await writeSafe(this.manifestFile(worldKey, id), manifest);
+        return bytes + manifest.length;
+      } catch (e) {
+        // (a full disk: parts no point has don't stay to fill it more)
+        if (bytes) await fsp.rm(pack.file, { force: true }).catch(() => {});
+        throw e;
+      }
     } catch (e) {
       await pack.abort();
       throw e;
     }
   }
 
+  // One file as it was at one moment: if it changed while it was read, it is
+  // read again. (Windows may not say so while the game has it open, but a map's
+  // first two sectors do: they have when each chunk was saved.)
+  async addWhole({ fh, st }, name, index, pack) {
+    for (let tries = 1; ; tries++) {
+      const head = isMap(name) ? await readAt(fh, 0, SECTOR * 2) : null;
+      try {
+        const p = await this.addFile(fh, name, st.size, index, pack);
+        const now = await fh.stat();
+        const same = now.size === st.size && now.mtimeMs === st.mtimeMs && now.ctimeMs === st.ctimeMs && (!head || head.equals(await readAt(fh, 0, SECTOR * 2)));
+        if (same) return { s: st.size, m: st.mtimeMs, c: st.ctimeMs, p };
+        if (tries >= 3) throw changed();
+      } catch (e) {
+        if (e.code !== 'CHANGED' || tries >= 3) throw e;
+      }
+      st = await fh.stat();
+    }
+  }
+
   async addFile(fh, name, size, index, pack) {
-    const map = /\.mc[ar]$/i.test(name);
+    const map = isMap(name);
     const cuts = cutsOf(name, size, map ? await readAt(fh, 0, Math.min(SECTOR, size)) : null);
     const hashes = [];
     for (let i = 0; i + 1 < cuts.length; ) {
@@ -276,7 +346,7 @@ class WorldStore {
       let j = i + 1;
       while (j + 1 < cuts.length && cuts[j + 1] - cuts[i] <= WINDOW) j++;
       const buf = await readAt(fh, cuts[i], cuts[j] - cuts[i]);
-      if (buf.length !== cuts[j] - cuts[i]) throw new UserError('El mundo cambió mientras se guardaba. Prueba de nuevo.');
+      if (buf.length !== cuts[j] - cuts[i]) throw changed();
       const fresh = new Map();
       for (let k = i; k < j; k++) {
         const data = buf.subarray(cuts[k] - cuts[i], cuts[k + 1] - cuts[i]);
@@ -299,9 +369,10 @@ class WorldStore {
   }
 
   // A reader of points: read(file) gives a file's bytes, piece by piece, each
-  // one checked. Closed when done.
-  async reader() {
-    const index = await this.index();
+  // one checked. Closed when done. strict: a pack that can't be read now is an
+  // error, not parts that are missing
+  async reader({ strict = false } = {}) {
+    const index = await this.index(await this.lists({ strict }), await this.badParts({ strict }));
     const open = new Map();
     const store = this;
     const handle = async (pack) => {
@@ -349,8 +420,12 @@ class WorldStore {
     const r = await this.reader();
     try {
       for (const f of manifest.files) {
-        const rel = safeRelPath(f.n);
-        if (!rel) throw damaged();
+        const rel = ownPath(f.n);
+        if (!rel) {
+          if (process.platform !== 'win32') throw damaged();
+          console.error('world point: a name this system does not take', f.n); // (made on another one)
+          continue;
+        }
         const target = path.join(dest, ...rel.split('/'));
         await fsp.mkdir(path.dirname(target), { recursive: true });
         const fh = await fsp.open(target, 'wx');
@@ -409,7 +484,13 @@ class WorldStore {
   // The parts no point has any more go, and what a sudden stop left behind.
   // If anything can't be read, nothing goes.
   async clean() {
-    const entries = await listDir(this.dir);
+    for (const w of await listStrict(this.base)) {
+      if (!w.isDirectory() || w.name === PARTS) continue;
+      for (const e of await listStrict(path.join(this.base, w.name))) {
+        if (e.isFile() ? /\.(world|zip)\.part$/.test(e.name) : e.isDirectory() && e.name.startsWith('.old-')) await fsp.rm(path.join(this.base, w.name, e.name), { recursive: true, force: true });
+      }
+    }
+    const entries = await listStrict(this.dir);
     if (!entries.length) return;
     for (const e of entries) if (e.name.endsWith('.part')) await fsp.rm(path.join(this.dir, e.name), { force: true });
     const live = new Set();
@@ -417,13 +498,16 @@ class WorldStore {
       const m = await this.manifest(p.world, p.id, { strict: true });
       for (const f of m ? m.files : []) for (const h of f.p) live.add(h);
     }
-    const index = await this.index();
+    // (each list is read once: read again, one that failed only then would
+    // look like a pack with nothing in use)
+    const lists = await this.lists({ strict: true });
+    const bad = await this.badParts({ strict: true });
+    const index = await this.index(lists, bad);
     const packs = new Map(); // id -> { size, use, parts }
-    for (const e of entries) {
-      if (!e.isFile() || !e.name.endsWith('.pack')) continue;
-      const file = path.join(this.dir, e.name);
-      // (one whose list can't be read stays: it isn't known what it has)
-      if (await this.packList(file)) packs.set(e.name.slice(0, -5), { file, size: (await fsp.stat(file)).size, use: 0, parts: [] });
+    for (const [pack, list] of lists) {
+      const file = path.join(this.dir, `${pack}.pack`);
+      // (one that isn't whole stays: it isn't known what it has)
+      if (list) packs.set(pack, { file, size: (await fsp.stat(file)).size, use: 0, parts: [] });
     }
     for (const [hash, at] of index) {
       const p = packs.get(at.pack);
@@ -438,7 +522,6 @@ class WorldStore {
     if (stay.length > PACKS_MAX) for (const p of stay.slice(0, stay.length - PACKS_MAX / 2)) redo.add(p);
     if (redo.size) await this.repack([...redo]);
     for (const p of all) if (!p.parts.length || redo.has(p)) await fsp.rm(p.file, { force: true });
-    const bad = await this.badParts();
     const still = bad.filter((b) => packs.has(b.split('/')[0]) && !redo.has(packs.get(b.split('/')[0])) && packs.get(b.split('/')[0]).parts.length);
     if (still.length !== bad.length) {
       if (still.length) await writeSafe(path.join(this.dir, 'bad.json'), JSON.stringify(still));
@@ -496,4 +579,4 @@ async function openPlain(file) {
   }
 }
 
-module.exports = { WorldStore, cutsOf };
+module.exports = { WorldStore, cutsOf, ownPath };

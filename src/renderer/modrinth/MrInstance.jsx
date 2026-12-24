@@ -117,7 +117,7 @@ export default function MrInstance() {
           <InviteButton instance={instance} layout="modrinth" />
           <PackUpdateButton instance={instance} layout="modrinth" />
           <div className="mr-play-group">
-            <button className={`mr-btn lg ${running ? 'danger' : 'brand'}`} onClick={() => (running ? call('instances.stop', instance.id) : app.launch(instance.id))}>
+            <button className={`mr-btn lg ${running ? 'danger' : 'brand'}`} onClick={() => (running ? actions.stopGame(app, instance.id) : app.launch(instance.id))}>
               {launching ? <Spinner size={18} /> : <Icon name={running ? 'stop' : 'play'} size={20} />}
               {launching ? t('Iniciando…') : running ? t('Detener') : t('Jugar')}
             </button>
