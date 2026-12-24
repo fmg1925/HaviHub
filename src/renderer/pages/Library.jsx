@@ -401,14 +401,14 @@ export default function Library() {
   }, [instances, group, search, sort, order, lf.filters, lf.shared, lf.count]);
 
   const groupCounts = useMemo(() => {
-    const m = {};
+    const m = Object.create(null); // a group can be called "constructor"
     for (const g of groups) m[g] = 0;
     for (const i of instances) if (i.group) m[i.group] = (m[i.group] || 0) + 1;
     return m;
   }, [instances, groups]);
   // the profiles shown on a group's card when it has no picture of its own
   const groupMembers = useMemo(() => {
-    const m = {};
+    const m = Object.create(null);
     for (const i of sortInstances(instances, sort, order)) if (i.group) (m[i.group] = m[i.group] || []).push(i);
     return m;
   }, [instances, sort, order]);

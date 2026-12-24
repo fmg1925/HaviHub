@@ -18,6 +18,11 @@ const T = {
   LongArray: 12,
 };
 
+// These files come from anywhere (a downloaded world, a modpack's servers.dat):
+// one made to hurt must end in an error, not hang Havi Hub or fill the memory
+const MAX_BYTES = 64 * 1024 * 1024; // once decompressed
+const MAX_DEPTH = 512; // the game's own limit
+
 // Java "modified UTF-8" decode (close enough: handles the 0xC0 0x80 null form)
 function decodeMUtf8(buf) {
   let out = '';
@@ -53,6 +58,20 @@ class Reader {
   constructor(buf) {
     this.buf = buf;
     this.pos = 0;
+    this.depth = 0;
+  }
+  // how many things come next, each of at least `size` bytes: a negative
+  // number would go back in the file, and read the same forever
+  count(size) {
+    const n = this.i32();
+    if (n < 0 || n * size > this.buf.length - this.pos) throw new Error('NBT: bad length');
+    return n;
+  }
+  nested(read) {
+    if (++this.depth > MAX_DEPTH) throw new Error('NBT: too deep');
+    const v = read();
+    this.depth--;
+    return v;
   }
   u8() {
     return this.buf.readUInt8(this.pos++);
@@ -111,7 +130,7 @@ class Reader {
       case T.Double:
         return this.f64();
       case T.ByteArray: {
-        const len = this.i32();
+        const len = this.count(1);
         const v = Buffer.from(this.buf.subarray(this.pos, this.pos + len));
         this.pos += len;
         return v;
@@ -120,29 +139,36 @@ class Reader {
         return this.str();
       case T.List: {
         const et = this.u8();
-        const len = this.i32();
+        const len = this.i32(); // (negative: an empty one, as in the game)
+        if (len > this.buf.length - this.pos) throw new Error('NBT: bad length');
         const items = [];
-        for (let i = 0; i < len; i++) items.push(this.payload(et));
+        this.nested(() => {
+          for (let i = 0; i < len; i++) items.push(this.payload(et));
+        });
         return { et, items };
       }
       case T.Compound: {
         const obj = {};
-        for (;;) {
-          const t = this.u8();
-          if (t === T.End) break;
-          const name = this.str();
-          obj[name] = { t, v: this.payload(t) };
-        }
+        this.nested(() => {
+          for (;;) {
+            const t = this.u8();
+            if (t === T.End) break;
+            const name = this.str();
+            const v = { t, v: this.payload(t) };
+            if (name === '__proto__') continue; // (would change the object itself)
+            obj[name] = v;
+          }
+        });
         return obj;
       }
       case T.IntArray: {
-        const len = this.i32();
+        const len = this.count(4);
         const arr = [];
         for (let i = 0; i < len; i++) arr.push(this.i32());
         return arr;
       }
       case T.LongArray: {
-        const len = this.i32();
+        const len = this.count(8);
         const arr = [];
         for (let i = 0; i < len; i++) arr.push(this.i64());
         return arr;
@@ -156,10 +182,10 @@ class Reader {
 // Returns { name, value } where value is a typed compound payload.
 function parse(buffer) {
   let buf = buffer;
-  if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
+  if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf, { maxOutputLength: MAX_BYTES });
   else if (buf.length >= 2 && buf[0] === 0x78) {
     try {
-      buf = zlib.inflateSync(buf);
+      buf = zlib.inflateSync(buf, { maxOutputLength: MAX_BYTES });
     } catch {
       /* not zlib */
     }

@@ -22,6 +22,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   const app = useApp();
   const menu = useContextMenu();
   const [points, setPoints] = useState(null);
+  const [used, setUsed] = useState(0);
   const [busy, setBusy] = useState('');
   const [changed, setChanged] = useState(false);
   const auto = app.config.worldPoints !== false;
@@ -29,7 +30,10 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   const load = useCallback(
     () =>
       call('worlds.points', instance.id, world.folder)
-        .then(setPoints)
+        .then((l) => {
+          setPoints(l);
+          call('worlds.pointsSize', instance.id, world.folder).then(setUsed, () => {});
+        })
         .catch(() => setPoints([])),
     [instance.id, world.folder],
   );
@@ -127,7 +131,15 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
       }
     >
       <div className="wp-head">
-        <p>{t('Cada punto guarda el mundo como estaba. Si algo sale mal, vuelve a uno.')}</p>
+        <p>
+          {t('Cada punto guarda el mundo como estaba. Si algo sale mal, vuelve a uno.')}
+          {used && points && points.length ? (
+            <>
+              <br />
+              <span className="muted">{t('Ocupan {size} en total: lo que no cambió se guarda una sola vez.', { size: formatSize(used) })}</span>
+            </>
+          ) : null}
+        </p>
         <Button variant="primary" icon="plus" loading={busy === 'save'} disabled={Boolean(busy)} onClick={saveNow}>
           {t('Guardar un punto')}
         </Button>

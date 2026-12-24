@@ -37,7 +37,8 @@ export function AppProvider({ children }) {
   const [appState, setAppState] = useState(null);
   const [instances, setInstances] = useState([]);
   const [groups, setGroups] = useState([]);
-  const [groupImages, setGroupImages] = useState({});
+  // by group name, without a prototype: a group can be called "constructor"
+  const [groupImages, setGroupImages] = useState(() => Object.create(null));
   const [instancesLoaded, setInstancesLoaded] = useState(false);
   const [accounts, setAccounts] = useState([]);
   // what was read last, for launch(): it may be called right after a profile
@@ -196,12 +197,12 @@ export function AppProvider({ children }) {
       latest.current.instances = r.instances;
       setInstances(r.instances);
       setGroups(r.groups);
-      setGroupImages(r.groupImages || {});
+      setGroupImages(Object.assign(Object.create(null), r.groupImages));
     } catch (e) {
       if (e.code !== 'NO_DATA') showError(e);
       setInstances([]);
       setGroups([]);
-      setGroupImages({});
+      setGroupImages(Object.create(null));
     } finally {
       setInstancesLoaded(true);
     }

@@ -6,6 +6,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { UserError } = require('../shared/usertext');
+const { sizeOf, safeToDecode } = require('./util/image');
 
 class Thumbs {
   constructor(cacheDir, nativeImage) {
@@ -61,8 +62,13 @@ class Thumbs {
         }),
       );
     const job = (async () => {
-      this.queue = this.queue.then(decode, decode);
-      const buf = await this.queue;
+      // (a small file that says it is huge would fill the memory: the page
+      // gets it as it is, and its own process decides)
+      let buf = null;
+      if (safeToDecode(await sizeOf(file))) {
+        this.queue = this.queue.then(decode, decode);
+        buf = await this.queue;
+      }
       if (!buf) {
         if (this.asIs.size > 2000) this.asIs.clear();
         this.asIs.add(key);
@@ -77,6 +83,7 @@ class Thumbs {
   }
 
   async make(file, out, width) {
+    if (!safeToDecode(await sizeOf(file))) throw new UserError('No se pudo leer la imagen');
     let img = null;
     if (process.platform === 'win32' || process.platform === 'darwin') {
       try {

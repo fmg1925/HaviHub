@@ -492,7 +492,8 @@ function startSessionRenewal() {
     if (state.login) return; // signing in right now
     const r = await s.accounts.renewDue().catch((e) => ({ renewed: 0, failed: [{ message: String(e.message || e) }] }));
     for (const f of r.failed) console.warn(`session renewal${f.name ? ` (${f.name})` : ''}: ${f.kind || ''} ${f.message}`);
-    if (r.renewed || r.failed.some((f) => f.kind === 'signin')) events.emit('accounts:changed', {});
+    const skins = await s.accounts.loadOfflineSkins();
+    if (skins || r.renewed || r.failed.some((f) => f.kind === 'signin')) events.emit('accounts:changed', {});
   };
   setTimeout(() => run().catch(() => {}), 8000).unref();
   renewTimer = setInterval(() => run().catch(() => {}), 20 * 60 * 1000);

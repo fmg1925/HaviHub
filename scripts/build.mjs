@@ -40,6 +40,18 @@ const cfKey = String(process.env.HAVIHUB_CF_KEY || '').trim();
 // Havi Hub's application on Discord, for Rich Presence (public; optional)
 const discordId = String(process.env.HAVIHUB_DISCORD_APP_ID || '').trim().replace(/[^0-9]/g, '');
 
+// The fonts come twice, .woff2 and .woff (for browsers from before 2018):
+// Chromium only ever reads the first, so the second is left out
+const onlyWoff2 = {
+  name: 'only-woff2',
+  setup(b) {
+    b.onLoad({ filter: /@fontsource[\\/].*\.css$/ }, async ({ path: file }) => ({
+      contents: (await fs.promises.readFile(file, 'utf8')).replace(/,\s*url\([^)]*\.woff\)\s*format\((['"])woff\1\)/g, ''),
+      loader: 'css',
+    }));
+  },
+};
+
 const builds = [
   {
     ...common,
@@ -69,6 +81,7 @@ const builds = [
     target: 'chrome130',
     jsx: 'automatic',
     loader: { '.woff2': 'file', '.woff': 'file', '.png': 'file', '.svg': 'text' },
+    plugins: [onlyWoff2],
     assetNames: 'assets/[name]-[hash]',
     define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __PREVIEW__: preview ? 'true' : 'false', __APP_VERSION__: JSON.stringify(version) },
   },

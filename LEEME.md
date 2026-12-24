@@ -268,6 +268,8 @@ Si un creeper te voló la casa, alguien la destruyó o un mod dañó el mapa, pu
 - **Guardar un punto**: guarda uno ahora, con el nombre que quieras (por ejemplo, antes de pelear contra el dragón). También está en el menú de cada mundo.
 - **⋮ → Ponerle nombre** y **Eliminar punto** (va a la papelera).
 
+Un punto no es una copia del mundo: lo que no cambió desde los otros se guarda una sola vez (de un mapa, se guardan solo los trozos que cambiaron). El primero ocupa más o menos lo que el mundo; los siguientes, solo lo que cambió. Los puntos de versiones anteriores, que eran un `.zip` con el mundo entero cada uno, se pasan solos a este formato la próxima vez que se guarda un punto de ese mundo.
+
 De los que se guardan al cerrar el juego quedan los 5 más recientes de cada mundo; los que guardas tú, y los que tienen nombre, no se borran solos. Los mundos de más de 2 GB solo guardan puntos cuando lo pides. Los puntos se guardan fuera de la carpeta del juego (en `havihub-worlds`, en los datos del motor), así que ni el juego ni un mod pueden tocarlos. El interruptor **Guardar un punto al cerrar el juego**, abajo en la lista, los apaga.
 
 ### Antes de jugar: los mods se revisan
@@ -738,6 +740,8 @@ Solo se puede agregar si **ya tienes una cuenta de Microsoft con Minecraft** en 
 3. Presiona **Agregar**. Para jugar con ella, elígela en el menú de tu cuenta.
 
 Sirve para jugar sin internet, en LAN o en servidores en modo offline. No entra a servidores que verifican la cuenta y no puede cambiar su skin online.
+
+Havi Hub le pone la skin del jugador que tiene ese nombre, si existe (también a las que ya tenías). Es la que ves en Havi Hub: dentro del juego, Minecraft no carga skins para las cuentas offline.
 
 ## 17. Activar CurseForge (API key gratuita)
 

@@ -2,7 +2,7 @@
 // the server directory and pings from this computer.
 const { shell } = require('electron');
 const serverDirectory = require('../../platforms/servers');
-const { LIMITS, cleanText } = require('../../../shared/limits.js');
+const { cleanText } = require('../../../shared/limits.js');
 const { need } = require('../services');
 const { emit } = require('../events');
 const { pingServer } = require('../ping');
@@ -27,6 +27,8 @@ const handlers = {
   },
   // restore points of a world (prism/worldpoints.js)
   'worlds.points': async (id, folder) => need('worldpoints').list(id, folder),
+  // the space the points of a world take up together
+  'worlds.pointsSize': async (id, folder) => need('worldpoints').used(id, folder),
   'worlds.pointCounts': async (id) => need('worldpoints').counts(id),
   'worlds.savePoint': async (id, folder, name) => need('worldpoints').save(id, folder, { kind: 'mine', name: cleanText(name, 60) }),
   'worlds.restorePoint': async (id, folder, pointId) => {
@@ -44,7 +46,7 @@ const handlers = {
     await need('instances').setSettings(id, { HaviHubServer: projectId || undefined });
     emit('instances:changed', {});
   },
-  'servers.add': async (id, s) => need('worlds').addServer(id, { ...s, name: cleanText(s && s.name, LIMITS.serverName), ip: cleanText(s && (s.ip || s.address), LIMITS.serverAddress) || (s && s.ip) }),
+  'servers.add': async (id, s) => need('worlds').addServer(id, { name: s && s.name, ip: s && (s.ip || s.address) }),
   'servers.edit': async (id, index, s) => need('worlds').editServer(id, index, s),
   'servers.remove': async (id, index) => need('worlds').removeServer(id, index),
 };

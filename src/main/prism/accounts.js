@@ -8,6 +8,7 @@ const vault = require('./accountvault');
 const http = require('../util/http');
 const { UserError } = require('../../shared/usertext');
 const msarenew = require('./msarenew');
+const { readSkin } = require('./skins');
 
 const MC_API = 'https://api.minecraftservices.com/minecraft/profile';
 
@@ -37,6 +38,8 @@ class Accounts {
     // ('signin': only signing in again helps; 'network': tried again later)
     this.renewFailed = new Map();
     this.renewing = new Map(); // profile id -> the renewal under way
+    this.editing = Promise.resolve(); // the change to the accounts file under way
+    this.offlineSkins = new Map(); // offline accounts whose skin was asked for since the app opened: profile id -> whether there is one
   }
 
   async raw() {
@@ -88,6 +91,22 @@ class Accounts {
     return data;
   }
 
+  // Changes the accounts file: one change at a time, each on what the one before
+  // left. fn(data) changes it; with false, nothing is written.
+  edit(fn, { create = false } = {}) {
+    const job = this.editing.then(async () => {
+      const data = await this.rawStrict().catch((e) => {
+        if (!create || e.code !== 'ENOENT') throw e;
+        return { formatVersion: 3, accounts: [] };
+      });
+      const out = fn(data);
+      if (out !== false) await vault.writeJson(this.ctx.accountsFile(), data, 4);
+      return out;
+    });
+    this.editing = job.catch(() => {});
+    return job;
+  }
+
   async findRaw(profileId) {
     const data = await this.rawStrict();
     const acc = (data.accounts || []).find((a) => a.profile && a.profile.id === profileId);
@@ -96,12 +115,12 @@ class Accounts {
   }
 
   async setActive(profileId) {
-    const data = await this.rawStrict();
-    for (const a of data.accounts || []) {
-      if (a.profile && a.profile.id === profileId) a.active = true;
-      else delete a.active;
-    }
-    await vault.writeJson(this.ctx.accountsFile(), data, 4);
+    await this.edit((data) => {
+      for (const a of data.accounts) {
+        if (a.profile && a.profile.id === profileId) a.active = true;
+        else delete a.active;
+      }
+    });
   }
 
   // An offline account, like Prism's "Add offline account": only once a
@@ -109,32 +128,70 @@ class Accounts {
   async addOffline(username) {
     const name = String(username || '').trim();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new UserError('El nombre debe tener de 3 a 16 caracteres: letras, números o guion bajo.');
-    let data;
-    try {
-      data = await this.rawStrict();
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
-      data = { formatVersion: 3, accounts: [] };
-    }
-    const accounts = data.accounts || [];
-    const premium = accounts.some((a) => (a.type || 'MSA') !== 'Offline' && a.profile && a.profile.id);
-    if (!premium) throw Object.assign(new UserError('Primero agrega una cuenta de Microsoft con Minecraft comprado.'), { code: 'NEEDS_PREMIUM' });
-    if (accounts.some((a) => a.type === 'Offline' && a.profile && a.profile.name.toLowerCase() === name.toLowerCase())) throw new UserError('Ya tienes una cuenta offline llamada {name}.', { name });
     const account = {
       type: 'Offline',
       ygg: { iat: Math.floor(Date.now() / 1000), token: '0', extra: { userName: name, clientToken: crypto.randomUUID().replace(/-/g, '') } },
       profile: { id: offlineUuid(name), name, capes: [], skin: { id: '', url: '', variant: '' } },
     };
-    data.formatVersion = data.formatVersion || 3;
-    data.accounts = [...accounts, account];
-    await vault.writeJson(this.ctx.accountsFile(), data, 4);
+    await this.edit(
+      (data) => {
+        const { accounts } = data;
+        const premium = accounts.some((a) => (a.type || 'MSA') !== 'Offline' && a.profile && a.profile.id);
+        if (!premium) throw Object.assign(new UserError('Primero agrega una cuenta de Microsoft con Minecraft comprado.'), { code: 'NEEDS_PREMIUM' });
+        if (accounts.some((a) => a.type === 'Offline' && a.profile && a.profile.name.toLowerCase() === name.toLowerCase())) throw new UserError('Ya tienes una cuenta offline llamada {name}.', { name });
+        data.formatVersion = data.formatVersion || 3;
+        accounts.push(account);
+      },
+      { create: true },
+    );
     return { id: account.profile.id, name };
   }
 
+  // The skin of an offline account: that of the player with its name, if there
+  // is one. true if it has another skin now. With no answer it keeps the one
+  // it had, and it is asked for again another time.
+  async loadOfflineSkin(profileId) {
+    const { acc } = await this.findRaw(profileId);
+    if (acc.type !== 'Offline') return false;
+    let skin;
+    try {
+      const s = await fetchPlayerSkin(acc.profile.name);
+      skin = { id: '', url: s.url, variant: s.model, data: readSkin(s.png).toString('base64') };
+    } catch (e) {
+      const later = e.code === 'NETWORK' || e.status === 429 || e.status >= 500;
+      if (!later) this.offlineSkins.set(profileId, false);
+      return false;
+    }
+    // (it may have been taken out meanwhile)
+    return this.edit((data) => {
+      const now = data.accounts.find((a) => a.type === 'Offline' && a.profile && a.profile.id === profileId);
+      if (!now) return false;
+      this.offlineSkins.set(profileId, true);
+      const old = now.profile.skin || {};
+      if (old.data === skin.data && old.variant === skin.variant) return false;
+      now.profile.skin = skin;
+      return true;
+    });
+  }
+
+  // Every offline account's, once each time the app is opened
+  async loadOfflineSkins() {
+    const data = await this.rawStrict().catch(() => ({ accounts: [] }));
+    let changed = false;
+    for (const a of data.accounts) {
+      const id = a.type === 'Offline' && a.profile && a.profile.id;
+      if (!id) continue;
+      const found = this.offlineSkins.get(id);
+      if (found === false || (found && a.profile.skin && a.profile.skin.data)) continue;
+      if (await this.loadOfflineSkin(id).catch(() => false)) changed = true;
+    }
+    return changed;
+  }
+
   async remove(profileId) {
-    const data = await this.rawStrict();
-    data.accounts = (data.accounts || []).filter((a) => !(a.profile && a.profile.id === profileId));
-    await vault.writeJson(this.ctx.accountsFile(), data, 4);
+    await this.edit((data) => {
+      data.accounts = data.accounts.filter((a) => !(a.profile && a.profile.id === profileId));
+    });
   }
 
   // Microsoft refused to renew this account (with the refresh token it has now)
@@ -162,13 +219,12 @@ class Accounts {
       }
       // read again just before writing: anything else changed meanwhile
       // (another account added, this one made active) stays
-      const data = await this.rawStrict();
-      const i = (data.accounts || []).findIndex((a) => a.profile && a.profile.id === profileId);
-      if (i < 0) throw new UserError('Cuenta no encontrada');
-      const now = data.accounts[i];
-      const merged = { ...now, 'msa-client-id': next['msa-client-id'], msa: next.msa, utoken: next.utoken, 'xrp-mc': next['xrp-mc'], ygg: next.ygg };
-      data.accounts[i] = merged;
-      await vault.writeJson(this.ctx.accountsFile(), data, 4);
+      const merged = await this.edit((data) => {
+        const i = data.accounts.findIndex((a) => a.profile && a.profile.id === profileId);
+        if (i < 0) throw new UserError('Cuenta no encontrada');
+        data.accounts[i] = { ...data.accounts[i], 'msa-client-id': next['msa-client-id'], msa: next.msa, utoken: next.utoken, 'xrp-mc': next['xrp-mc'], ygg: next.ygg };
+        return data.accounts[i];
+      });
       this.renewFailed.delete(profileId);
       return merged;
     })();
@@ -315,7 +371,7 @@ async function fetchPlayerSkin(username) {
   const skin = tex.textures && tex.textures.SKIN;
   if (!skin) throw new UserError('Este jugador usa la skin por defecto');
   const png = await http.getBuffer(skin.url.replace('http://', 'https://'));
-  return { name: prof.name, png, model: skin.metadata && skin.metadata.model === 'slim' ? 'SLIM' : 'CLASSIC' };
+  return { name: prof.name, url: skin.url, png, model: skin.metadata && skin.metadata.model === 'slim' ? 'SLIM' : 'CLASSIC' };
 }
 
 module.exports = { Accounts, fetchPlayerSkin, fsp, offlineUuid };

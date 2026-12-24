@@ -103,6 +103,14 @@ function crossedStrips(w, h) {
   return geo;
 }
 
+// To the graphics card, only the first `count` of an attribute: the lists have
+// room for the fullest ground there can be, and most of it is never drawn
+function sendUsed(attr, count) {
+  if (!count) return;
+  attr.updateRange.count = count * attr.itemSize;
+  attr.needsUpdate = true;
+}
+
 // ground height (in blocks) at a place of the world; flat along the path
 function heightAt(x, z) {
   const ax = Math.abs(x);
@@ -745,7 +753,7 @@ export class SkyScene {
     }
     const done = (mesh, count) => {
       mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
+      sendUsed(mesh.instanceMatrix, count);
     };
     done(this.grass, g);
     done(this.dirt, dn);
@@ -865,9 +873,7 @@ export class SkyScene {
       }
     }
     wt.mesh.count = i;
-    wt.mesh.instanceMatrix.needsUpdate = true;
-    wt.drops.needsUpdate = true;
-    wt.spans.needsUpdate = true;
+    for (const attr of [wt.mesh.instanceMatrix, wt.drops, wt.spans]) sendUsed(attr, i);
   }
 
   // Lightning now and then: one to three flashes close together, and the

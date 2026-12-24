@@ -28,4 +28,29 @@ function cleanText(value, max = LIMITS.generic) {
   return chars.length > max ? chars.slice(0, max).join('').trim() : s;
 }
 
-module.exports = { LIMITS, cleanText };
+// The numbers of prismlauncher.cfg and instance.cfg a person can type, with
+// the smallest and the biggest that still work: a window 0 pixels wide or
+// port 99999 would leave the game or the engine without starting.
+const RANGES = {
+  MinecraftWinWidth: [100, 16384],
+  MinecraftWinHeight: [100, 16384],
+  MinMemAlloc: [128, 1048576],
+  MaxMemAlloc: [128, 1048576],
+  ProxyPort: [1, 65535],
+  ConsoleMaxLines: [1000, 1000000],
+  NumberOfConcurrentDownloads: [1, 32],
+  RequestTimeout: [10, 600],
+};
+
+// A setting inside its range. What is not a number (an empty field) is
+// undefined: the setting goes back to its usual value. Settings that are not
+// numbers stay as they are.
+function inRange(key, value) {
+  if (!Object.hasOwn(RANGES, key) || value === undefined || value === null) return value;
+  const n = typeof value === 'string' && !value.trim() ? NaN : Number(value);
+  if (Number.isNaN(n) || n === 0) return undefined;
+  const [min, max] = RANGES[key];
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+module.exports = { LIMITS, RANGES, cleanText, inRange };

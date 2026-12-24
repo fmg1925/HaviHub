@@ -154,7 +154,8 @@ function parseValue(raw) {
         case 'x': {
           let hex = '';
           while (i < s.length && /[0-9A-Fa-f]/.test(s[i])) hex += s[i++];
-          cur += String.fromCodePoint(hex ? parseInt(hex, 16) : 0);
+          const code = hex ? parseInt(hex, 16) : 0;
+          cur += code > 0x10ffff ? '\uFFFD' : String.fromCodePoint(code);
           break;
         }
         default:

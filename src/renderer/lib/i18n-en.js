@@ -3071,5 +3071,21 @@ export default {
  "La exige para descargar su contenido. Es gratis: créala en console.curseforge.com y pégala en Ajustes → Addons. Sin ella puedes descargar de Modrinth.": "It requires one to download its content. It's free: create it at console.curseforge.com and paste it in Settings → Addons. Without it you can download from Modrinth.",
  "Ese perfil ya está abierto. Copié la dirección: entra desde Multijugador → Conexión directa.": "That profile is already open. I copied the address: join from Multiplayer → Direct Connection.",
  "No hay {loader} para Minecraft {v}": "There is no {loader} for Minecraft {v}",
- "Servidor: {server}": "Server: {server}"
+ "Servidor: {server}": "Server: {server}",
+ "El archivo es demasiado grande": "The file is too big",
+ "Esa imagen es demasiado grande. Elige una más pequeña.": "That picture is too big. Choose a smaller one.",
+ "Esa imagen está vacía. Elige otra.": "That picture is empty. Choose another one.",
+ "Esa skin ya no está": "That skin is no longer there",
+ "Ese archivo no es seguro: ocupa muchísimo más de lo que dice. No se abrió.": "That file isn't safe: it takes up far more space than it says. It wasn't opened.",
+ "Ese archivo no es una imagen o está dañado. Usa un PNG, JPG, WebP o GIF.": "That file isn't a picture or is damaged. Use a PNG, JPG, WebP or GIF.",
+ "Ese nombre no se puede usar. Elige otro.": "That name can't be used. Choose another one.",
+ "No hay espacio suficiente en el disco para extraer ese archivo.": "There isn't enough space on the disk to extract that file.",
+ "No se encontró el archivo {name}": "The file {name} wasn't found",
+ "No se pudo leer ese archivo.": "That file couldn't be read.",
+ "{name} es una carpeta: agrega el archivo .zip o .jar.": "{name} is a folder: add the .zip or .jar file.",
+ "{name} está vacío o dañado. Descárgalo de nuevo.": "{name} is empty or damaged. Download it again.",
+ "{name} no sirve aquí: tiene que ser un archivo .zip o .jar.": "{name} doesn't work here: it has to be a .zip or .jar file.",
+ "El mundo cambió mientras se guardaba. Prueba de nuevo.": "The world changed while it was being saved. Try again.",
+ "Ocupan {size} en total: lo que no cambió se guarda una sola vez.": "They take up {size} in all: what didn't change is kept only once.",
+ "No se pudo leer {name}": "{name} couldn't be read"
 };

@@ -2,7 +2,8 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const nbt = require('../util/nbt');
-const { listDir, statSafe, exists, safeName, uniqueDirName, copyDir } = require('../util/fsx');
+const { listDir, statSafe, exists, safeName, uniqueDirName, isChildName, copyDir } = require('../util/fsx');
+const { LIMITS, cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const { gameDirOf } = require('./instances');
 const zip = require('../util/zip');
@@ -21,7 +22,9 @@ const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
 async function readLevel(worldDir) {
   const file = path.join(worldDir, 'level.dat');
-  const buf = await fsp.readFile(file);
+  // (a plain file: a pipe, say, would never end)
+  const buf = await gamefs.readFile(worldDir, file, { max: 64 * 1024 * 1024 });
+  if (!buf) throw new Error('not a file');
   const root = nbt.simplify(nbt.parse(buf).value);
   const data = root.Data || root.data || {};
   return {
@@ -33,6 +36,23 @@ async function readLevel(worldDir) {
     seed: data.WorldGenSettings && data.WorldGenSettings.seed !== undefined ? String(data.WorldGenSettings.seed) : data.RandomSeed !== undefined ? String(data.RandomSeed) : '',
     cheats: Boolean(data.allowCommands),
   };
+}
+
+// A world by its folder's name: never the whole "saves", nor anything outside it
+function worldFolder(folder) {
+  if (!isChildName(folder)) throw new UserError('Ese mundo no existe');
+  return folder;
+}
+
+// What a server is saved with: clean text of the length the game takes, and an address
+function serverText({ name, ip }) {
+  const out = {};
+  if (ip !== undefined) {
+    out.ip = cleanText(ip, LIMITS.serverAddress);
+    if (!out.ip) throw new UserError('Escribe la dirección del servidor.');
+  }
+  if (name !== undefined) out.name = cleanText(name, LIMITS.serverName);
+  return out;
 }
 
 class Worlds {
@@ -72,14 +92,14 @@ class Worlds {
   }
 
   async remove(id, folder, trashFn) {
-    const dir = path.join(await this.savesDir(id), folder);
+    const dir = path.join(await this.savesDir(id), worldFolder(folder));
     if (trashFn) await trashFn(dir).catch(() => fsp.rm(dir, { recursive: true, force: true }));
     else await fsp.rm(dir, { recursive: true, force: true });
   }
 
   async duplicate(id, folder) {
     const saves = await this.savesDir(id);
-    const dest = await uniqueDirName(saves, `${folder} - copia`);
+    const dest = await uniqueDirName(saves, `${worldFolder(folder)} - copia`);
     await copyDir(path.join(saves, folder), path.join(saves, dest), (p) => !p.endsWith('session.lock'));
     return dest;
   }
@@ -87,6 +107,7 @@ class Worlds {
   async backup(id, folder) {
     const root = await this.instances.locate(id);
     const saves = await this.savesDir(id);
+    worldFolder(folder);
     const backups = await backupsDir(gameDirOf(root));
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
     const dest = path.join(backups, `${safeName(folder)}_${stamp}.zip`);
@@ -166,14 +187,16 @@ class Worlds {
     await gamefs.writeFile(path.dirname(file), file, nbt.serialize(typed));
   }
 
-  async addServer(id, { name, ip }) {
+  async addServer(id, server) {
+    const { name, ip } = serverText({ name: (server && server.name) || '', ip: (server && server.ip) || '' });
     const typed = await this.readServersTyped(id);
     typed.value.servers.v.et = nbt.T.Compound;
     typed.value.servers.v.items.push({ name: nbt.tag.string(name || ip), ip: nbt.tag.string(ip) });
     await this.writeServers(id, typed);
   }
 
-  async editServer(id, index, { name, ip }) {
+  async editServer(id, index, server) {
+    const { name, ip } = serverText(server || {});
     const typed = await this.readServersTyped(id);
     const item = typed.value.servers.v.items[index];
     if (!item) throw new UserError('Servidor no encontrado');
@@ -184,6 +207,8 @@ class Worlds {
 
   async removeServer(id, index) {
     const typed = await this.readServersTyped(id);
+    // (one that isn't there: -1 would take out the last one)
+    if (!typed.value.servers.v.items[index]) throw new UserError('Servidor no encontrado');
     typed.value.servers.v.items.splice(index, 1);
     await this.writeServers(id, typed);
   }

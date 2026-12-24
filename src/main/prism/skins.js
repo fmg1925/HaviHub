@@ -2,13 +2,34 @@
 // "Manage skins" dialog): <data>/skins/*.png + index.json
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { writeJson, listDir, statSafe, safeName, exists, parseLenientJson } = require('../util/fsx');
+const { writeJson, listDir, statSafe, safeName, isChildName, exists, parseLenientJson } = require('../util/fsx');
+const { readImage, wholePng } = require('../util/image');
 const { fileUrl } = require('../urls');
 const { UserError } = require('../../shared/usertext');
 
 function pngSize(buf) {
   if (!buf || buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47) return null;
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+function checkName(name) {
+  if (!isChildName(name)) throw new UserError('Esa skin ya no está');
+}
+
+// A skin's picture, ready to be kept: a whole PNG of a skin's size, or an error
+function readSkin(png) {
+  let img = null;
+  try {
+    img = readImage(png);
+  } catch {
+    // empty, cut half way, or not a picture
+  }
+  if (!img || img.ext !== 'png' || img.width !== 64 || (img.height !== 64 && img.height !== 32) || !wholePng(img.data)) {
+    const e = new UserError('La imagen no es una skin válida (debe ser PNG de 64×64 o 64×32).');
+    e.code = 'INVALID_SKIN';
+    throw e;
+  }
+  return img.data;
 }
 
 class Skins {
@@ -64,20 +85,14 @@ class Skins {
   }
 
   async add(png, { name, model = 'CLASSIC', capeId = '', url = '' } = {}) {
-    const buf = Buffer.from(png);
-    const size = pngSize(buf);
-    if (!size || size.width !== 64 || (size.height !== 64 && size.height !== 32)) {
-      const e = new UserError('La imagen no es una skin válida (debe ser PNG de 64×64 o 64×32).');
-      e.code = 'INVALID_SKIN';
-      throw e;
-    }
+    const picture = readSkin(png);
     const dir = await this.dir();
     await fsp.mkdir(dir, { recursive: true });
     let base = safeName(name || 'skin', 'skin');
     let n = 1;
     let candidate = base;
     while (await exists(path.join(dir, `${candidate}.png`))) candidate = `${base} (${++n})`;
-    await fsp.writeFile(path.join(dir, `${candidate}.png`), buf);
+    await fsp.writeFile(path.join(dir, `${candidate}.png`), picture);
     const index = (await this.readIndex({ strict: true })).filter((s) => s.name !== candidate);
     index.push({ name: candidate, capeId, url, model: model.toUpperCase() });
     await this.writeIndex(index);
@@ -85,6 +100,7 @@ class Skins {
   }
 
   async update(name, patch) {
+    checkName(name);
     const index = await this.readIndex({ strict: true });
     let entry = index.find((s) => s.name === name);
     if (!entry) {
@@ -105,12 +121,14 @@ class Skins {
   }
 
   async remove(name) {
+    checkName(name);
     const dir = await this.dir();
     await fsp.rm(path.join(dir, `${name}.png`), { force: true });
     await this.writeIndex((await this.readIndex({ strict: true })).filter((s) => s.name !== name));
   }
 
   async read(name) {
+    checkName(name);
     return fsp.readFile(path.join(await this.dir(), `${name}.png`));
   }
 
@@ -134,4 +152,4 @@ class Skins {
   }
 }
 
-module.exports = { Skins, pngSize };
+module.exports = { Skins, readSkin, pngSize };

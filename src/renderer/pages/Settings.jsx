@@ -18,7 +18,8 @@ import LibraryPath from '../components/LibraryPath.jsx';
 import { BINDS, CATEGORIES } from '../lib/mckeys.js';
 import { UNBOUND } from '../lib/keys.js';
 import KeyCapture from '../components/KeyCapture.jsx';
-import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette } from '../lib/theme.js';
+import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette, hasPreset, themeColors } from '../lib/theme.js';
+import { inRange } from '../../shared/limits.js';
 import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
@@ -352,7 +353,8 @@ export default function Settings() {
 
   const pget = (k, def = '') => (prism && k in prism && prism[k] !== null ? prism[k] : def);
   const pbool = (k, def = false) => (prism && k in prism ? truthy(prism[k]) : def);
-  const pset = async (k, v) => {
+  const pset = async (k, raw) => {
+    const v = inRange(k, raw);
     setPrism((p) => ({ ...p, [k]: v }));
     try {
       await call('prism.setSettings', { [k]: v });
@@ -664,11 +666,11 @@ export default function Settings() {
                 <div className="row res-row">
                   <div className="stack grow">
                     <span className="label">{t('Ancho')}</span>
-                    <Input type="number" disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinWidth', 854)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinWidth: e.target.value }))} onBlur={(e) => pset('MinecraftWinWidth', Number(e.target.value) || 854)} />
+                    <Input type="number" disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinWidth', 854)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinWidth: e.target.value }))} onBlur={(e) => pset('MinecraftWinWidth', inRange('MinecraftWinWidth', e.target.value) || 854)} />
                   </div>
                   <div className="stack grow">
                     <span className="label">{t('Alto')}</span>
-                    <Input type="number" disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinHeight', 480)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinHeight: e.target.value }))} onBlur={(e) => pset('MinecraftWinHeight', Number(e.target.value) || 480)} />
+                    <Input type="number" disabled={pbool('LaunchMaximized')} value={pget('MinecraftWinHeight', 480)} onChange={(e) => setPrism((p) => ({ ...p, MinecraftWinHeight: e.target.value }))} onBlur={(e) => pset('MinecraftWinHeight', inRange('MinecraftWinHeight', e.target.value) || 480)} />
                   </div>
                 </div>
               </Section>
@@ -1403,9 +1405,10 @@ function ThemeSection({ app, config, cset }) {
               if (!f) return;
               try {
                 const j = JSON.parse(await f.text());
-                const colors = j.colors || j;
-                await app.setConfigKey('palette', colors);
-                cset({ ...(j.preset && PRESETS[j.preset] ? { themePreset: j.preset } : {}), ...ownThemePatch(app) });
+                const colors = themeColors(j.colors || j);
+                if (!colors && !hasPreset(j.preset)) throw new Error('no theme');
+                await app.setConfigKey('palette', colors || {});
+                cset({ ...(hasPreset(j.preset) ? { themePreset: j.preset } : {}), ...ownThemePatch(app) });
                 app.toast(t('Tema importado'), { type: 'success' });
               } catch {
                 app.toast(t('El archivo no es un tema válido'), { type: 'error' });

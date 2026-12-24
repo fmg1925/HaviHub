@@ -43,12 +43,10 @@ test('world points: kept outside the game folder, the lock file left out', async
     const p = await wp.save('Pack', 'Mi Mundo', { name: 'Antes del dragón' });
     assert.equal(p.kind, 'mine');
     assert.equal(p.name, 'Antes del dragón');
-    const zipFile = path.join(data, 'havihub-worlds', 'Pack', 'Mi%20Mundo', `${p.id}.zip`);
-    assert.ok(fs.existsSync(zipFile));
+    assert.ok(fs.existsSync(path.join(data, 'havihub-worlds', 'Pack', 'Mi%20Mundo', 'points.json')));
     assert.ok(!fs.existsSync(path.join(world, '..', '..', 'backups')), 'nothing in the game folder');
-    const names = await require('../src/main/util/zip').listEntries(zipFile);
-    assert.ok(names.includes('world/level.dat') && names.includes('world/region/r.0.0.mca'));
-    assert.ok(!names.some((n) => n.endsWith('session.lock')));
+    const copy = path.join(path.dirname(world), await wp.openAsCopy('Pack', 'Mi Mundo', p.id, 'x'));
+    assert.deepEqual((await fsp.readdir(copy, { recursive: true })).sort(), ['level.dat', 'region', path.join('region', 'r.0.0.mca')]);
     assert.deepEqual(Object.keys(await wp.counts('Pack')), ['Mi Mundo']);
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
