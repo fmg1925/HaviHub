@@ -31,6 +31,11 @@ function emit(channel, payloadIn) {
   if (channel === 'instance:running') require('./discord-presence').onRunning(payload);
   // a game open: its world opened to LAN is said on the virtual networks too (lanworlds.js)
   if (channel === 'instance:running') require('./lanworlds').onRunning(payload);
+  // Havi Hub out of the way once the game is there, and the start's own task (away.js, launchtask.js)
+  if (channel === 'instance:running') {
+    require('./away').onRunning(payload);
+    require('./launchtask').onRunning(payload);
+  }
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.gamestate) state.services.gamestate.end(payload.id);
   if (channel === 'instance:running' && payload && payload.running === false) setTimeout(payload.crash || payload.failed ? tray.bringToFront : tray.restoreAfterGame, 400);
   // a first game may just have been downloaded: its textures can be used now

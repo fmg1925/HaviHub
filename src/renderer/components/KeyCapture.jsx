@@ -1,19 +1,21 @@
 // One key binding: click, then press a key or a mouse button (Esc = none),
 // like Minecraft's Controls screen. Used in Ajustes → Minecraft and in each
 // profile's Opciones del juego.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Icon from './Icon.jsx';
 import { t } from '../lib/i18n.js';
-import { keyFromEvent, keyFromMouse, keyLabel, UNBOUND } from '../lib/keys.js';
+import { keyFromEvent, keyFromMouse, keyLabel, keyLayout, loadKeyLayout, onKeyLayout, UNBOUND } from '../lib/keys.js';
 import { beginCapture, endCapture } from '../lib/inputCapture.js';
 
 export default function KeyCapture({ value, def, conflict, onChange }) {
   const [listening, setListening] = useState(false);
   const ref = useRef(null);
   const effective = value || def;
+  useSyncExternalStore(onKeyLayout, keyLayout); // its label follows the keyboard layout
   useEffect(() => {
     if (!listening) return undefined;
     beginCapture();
+    loadKeyLayout();
     const stop = () => setListening(false);
     const onKey = (e) => {
       e.preventDefault();

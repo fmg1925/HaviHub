@@ -2,6 +2,7 @@
 // from browser keyboard / mouse events, and their labels.
 import { KEY_NAMES, MOUSE_BUTTON } from './mckeys.js';
 import { getLanguage } from './i18n.js';
+import { platform } from './api.js';
 
 export const UNBOUND = 'key.keyboard.unknown';
 
@@ -60,10 +61,15 @@ const CODE = {
   NumpadEqual: 'keypad.equal',
 };
 
+// The key between the left Shift and Z ("<") is world.1 for the game on Linux
+// and world.2 on Windows (GLFW's names), where IntlRo is not a key of its own
+const LINUX_CODE = { ...CODE, IntlBackslash: 'world.1', IntlRo: undefined };
+const codesOf = (os) => (os === 'linux' ? LINUX_CODE : CODE);
+
 // Physical key (like Minecraft, independent of the keyboard layout)
-export function keyFromEvent(e) {
+export function keyFromEvent(e, os = platform) {
   const c = e.code || '';
-  let k = CODE[c];
+  let k = codesOf(os)[c];
   if (!k && /^Key[A-Z]$/.test(c)) k = c.slice(3).toLowerCase();
   if (!k && /^Digit\d$/.test(c)) k = c.slice(5);
   if (!k && /^Numpad\d$/.test(c)) k = `keypad.${c.slice(6)}`;
@@ -75,10 +81,49 @@ export function keyFromMouse(button) {
   return ['key.mouse.left', 'key.mouse.middle', 'key.mouse.right', 'key.mouse.4', 'key.mouse.5'][button] || `key.mouse.${button + 1}`;
 }
 
-export function keyLabel(key) {
+// What is printed on each key in the person's keyboard layout (event.code ->
+// character), as Minecraft shows it: a Latin American keyboard has | where a US
+// one has `. Asked again when the window comes back, and when a key is about to
+// be chosen: the layout can be changed at any time.
+let layout = new Map();
+const listeners = new Set();
+export async function loadKeyLayout() {
+  try {
+    const now = new Map(await navigator.keyboard.getLayoutMap());
+    if (now.size === layout.size && [...now].every(([c, v]) => layout.get(c) === v)) return;
+    layout = now;
+    for (const fn of listeners) fn();
+  } catch {
+    // not known: the names of a US keyboard, as in Minecraft's language files
+  }
+}
+export function onKeyLayout(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export const keyLayout = () => layout;
+
+// The accent key (´) comes as an apostrophe, like the real apostrophe key: it
+// is the one in these places, or beside Enter when the apostrophe is by the 0
+function isAcuteKey(code, map) {
+  return ['BracketLeft', 'BracketRight', 'Equal'].includes(code) || (code === 'Quote' && map.get('Minus') === "'");
+}
+
+function printedOn(name, map, os) {
+  const code = /^[a-z]$/.test(name) ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : Object.entries(codesOf(os)).find(([, k]) => k === name)?.[0];
+  const c = code && map.get(code);
+  if (!c || !c.trim()) return null;
+  if (c === "'" && isAcuteKey(code, map)) return '´';
+  const up = c.toUpperCase();
+  return up.length === c.length ? up : c; // (ß has no capital of one letter)
+}
+
+export function keyLabel(key, map = layout, os = platform) {
   const lang = getLanguage() === 'en' ? 'en' : 'es';
   const names = KEY_NAMES[lang] || KEY_NAMES.en;
   if (!key || key === UNBOUND) return names[UNBOUND] || '—';
+  const printed = /^key\.keyboard\./.test(key) && printedOn(key.slice('key.keyboard.'.length), map, os);
+  if (printed) return printed;
   // Minecraft's lang files escape % as %% (shown as a single %)
   if (names[key]) return names[key].replace(/%%/g, '%');
   const mouse = /^key\.mouse\.(\d+)$/.exec(key);

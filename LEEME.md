@@ -84,7 +84,7 @@ Si ya tienes perfiles, después empieza el tutorial, que te muestra dónde está
 
 Lo demás viene elegido y se cambia en **Ajustes → Privacidad**:
 
-- **Vigilar lo que hacen los mods** viene activado en todos los perfiles (pestaña **Avanzado → Seguridad** de cada perfil, punto 5).
+- **Vigilar lo que hacen los mods** viene activado en todos los perfiles que tienen mods (pestaña **Avanzado → Seguridad** de cada perfil, punto 5).
 - **Las redes de Havikun** en Inicio se cargan solo cuando abres una: hasta entonces no se conectan a YouTube, Twitch ni Linktree. Con **Ocultarlas de Inicio** no se muestran más.
 - **La X de la ventana** cierra Havi Hub (punto 5).
 
@@ -285,7 +285,7 @@ Al pulsar **Jugar**, Havi Hub revisa los mods del perfil:
 
 Si encuentra alguno, te lo muestra antes de abrir el juego: **No jugar**, **Ver el historial** (para volver a un punto anterior) o **Jugar igual** (no vuelve a preguntar por esos mismos archivos). La revisión mira el código sin ejecutarlo; no es un antivirus, y un mod hecho para esconderse puede pasarla.
 
-La pestaña **Avanzado → Seguridad** del perfil lista los mods que no vienen de Modrinth ni de CurseForge y lo que se ve en su código. Ahí también puedes activar **Vigilar lo que hacen los mods** (o, para todos los perfiles a la vez, en **Ajustes → Privacidad → Vigilar lo que hacen los mods**, que viene activado desde la bienvenida; cada perfil puede apagarlo igual en su pestaña): Havi Hub anota qué archivos lee y escribe cada mod, a qué se conecta y qué programas inicia (con Java Flight Recorder; necesita Java 14 o más nuevo y cuesta muy poco). Lo anotado se ve después de cada partida, separado por mod, y se queda en el equipo.
+La pestaña **Avanzado → Seguridad** del perfil lista los mods que no vienen de Modrinth ni de CurseForge y lo que se ve en su código. Ahí también puedes activar **Vigilar lo que hacen los mods** (o, para todos los perfiles con mods a la vez, en **Ajustes → Privacidad → Vigilar lo que hacen los mods**, que viene activado desde la bienvenida; cada perfil puede apagarlo igual en su pestaña): Havi Hub anota qué archivos lee y escribe cada mod, a qué se conecta y qué programas inicia (con Java Flight Recorder; necesita Java 14 o más nuevo y cuesta muy poco). Lo anotado se ve después de cada partida, separado por mod, y se queda en el equipo.
 
 ### Un perfil para un servidor con mods
 
@@ -332,9 +332,10 @@ Si algo se está descargando, importando o instalando, igual te pregunta antes d
 1. Abre **Ajustes → Launcher → Comportamiento → Al iniciar el juego**.
 2. En **Havi Hub**, elige una opción:
    - **Sigue abierto**.
-   - **Se minimiza**.
+   - **Se minimiza**: vuelve solo a la pantalla cuando cierras el juego. En Hyprland, Sway, niri y otros escritorios en mosaico, que no minimizan ventanas, Havi Hub se esconde en la bandeja en su lugar.
    - **Se esconde en la bandeja hasta que cierres el juego**: queda junto al reloj, sin aparecer en Alt+Tab ni en la barra de tareas, y vuelve solo cuando cierras el juego. Si lo necesitas antes, haz clic en su ícono junto al reloj (en Windows, si no lo ves, abre la flechita **^**).
    - **Se cierra**.
+   En Linux, Havi Hub se aparta cuando el juego ya está abierto. Hasta entonces, lo que se descarga para abrirlo sale en **Descargas** (la flechita de arriba a la derecha), y ahí lo puedes cancelar.
 3. Tras **un minuto** escondido en la bandeja, Havi Hub guarda su ventana y **le deja esa memoria al juego** (unos 130 MB menos). Al volver tarda un segundo y abre en la misma página. Las descargas y el juego siguen igual. Para apagarlo: **Ajustes → Launcher → Comportamiento → Al cerrar la ventana → "Liberar memoria mientras está en la bandeja"**.
 
 ## 6. Los mods, shaders y demás de un perfil
@@ -823,7 +824,7 @@ La primera versión. Esto es todo lo que trae:
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
 | **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Sandbox (punto 5) |
-| **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 (solo la primera instalación sigue adelante si GitHub no la entrega en ese momento) y se actualiza solo, o cuando tú quieras: también puedes volver a una versión anterior (Ajustes → Launcher). Sus ventanas llevan el nombre y el logo de Havi Hub | Automático |
+| **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 (solo la primera instalación sigue adelante si GitHub no la entrega en ese momento) y se actualiza solo, o cuando tú quieras: también puedes volver a una versión anterior (Ajustes → Launcher). Sus ventanas llevan el nombre y el logo de Havi Hub; en Linux no se ven al jugar, salvo que tenga que preguntarte algo (por ejemplo, si tu sesión caducó) o que actives su consola | Automático |
 
 ### Servidores
 

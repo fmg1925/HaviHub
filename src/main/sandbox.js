@@ -141,10 +141,17 @@ function allowedPaths({ dataDir, engineExe, ownEngineDir, downloadsDir, settings
   if (dataDir) {
     ro.push(path.join(dataDir, 'libraries'), path.join(dataDir, 'assets'));
   }
-  if (settings.downloads && downloadsDir) ro.push(downloadsDir);
+  if (settings.downloads && downloadsDir && !holdsHome(downloadsDir)) ro.push(downloadsDir);
   for (const f of settings.folders) (f.write ? rw : ro).push(f.path);
   const norm = (list) => [...new Set(list.map((p) => path.resolve(p)))];
   return { ro: norm(ro), rw: norm(rw) };
+}
+
+// The home folder, or one it is in: some systems have no Downloads folder of
+// their own and say it is the home, which a game must never see whole
+function holdsHome(dir, home = os.homedir()) {
+  const pairs = [[path.resolve(home), path.resolve(dir)], [safeRealpath(home), safeRealpath(dir)]];
+  return pairs.some(([h, d]) => Boolean(h && d) && (h === d || isInside(h, d)));
 }
 
 function isInside(file, dir) {

@@ -172,6 +172,27 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, onCommit
   );
 }
 
+// A slider whose setting is saved once, when it is let go (or the key is
+// released), not at every step of the way: each save writes the settings file
+// and draws the page again.
+export function CommitSlider({ value, onCommit, ...rest }) {
+  const [draft, setDraft] = useState(null);
+  return (
+    <Slider
+      {...rest}
+      value={draft === null ? value : draft}
+      onChange={setDraft}
+      onCommit={async (v) => {
+        try {
+          if (v !== Number(value)) await onCommit(v);
+        } finally {
+          setDraft((d) => (d === v ? null : d)); // (unless it is being moved again)
+        }
+      }}
+    />
+  );
+}
+
 // Every field has a maximum length (see shared/limits.js); `counter` shows
 // "52/64" once the text gets close to it.
 export function Input({ className = '', icon, right, counter, maxLength, ...rest }) {

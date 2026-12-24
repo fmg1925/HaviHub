@@ -1,8 +1,8 @@
 // The icon next to the clock: there while Havi Hub is open, whether its
 // window is maximized, a window, minimized or put away. "Minimize to the tray
 // while the game is open": the window leaves the taskbar and Alt+Tab; the
-// icon brings it back. It comes back by
-// itself when the last game closes. Also: quitting (asking first while
+// icon brings it back. It comes back by itself when the last game closes,
+// and so does one that was minimized for it (away.js). Also: quitting (asking first while
 // something is downloading) and bringing the window to the front.
 const { app, Tray, Menu, nativeImage } = require('electron');
 const path = require('node:path');
@@ -15,6 +15,7 @@ const sleep = require('./sleep');
 const applog = require('../applog');
 
 let hiddenForGame = false;
+let smallForGame = false; // minimized, and the person hasn't brought it back since
 
 function uiSpanish() {
   return engineLanguage(state.config ? state.config.get().language : '', systemLocale()) === 'es';
@@ -81,6 +82,7 @@ function watchWindow(w) {
 
 function showWindow() {
   hiddenForGame = false;
+  smallForGame = false;
   if (state.tray && !state.tray.isDestroyed()) state.tray.setToolTip('Havi Hub');
   sleep.cancelSleep();
   if (sleep.wake()) return; // it shows itself as soon as its page is ready
@@ -169,10 +171,19 @@ function bringToFront() {
   setTimeout(() => state.win && !state.win.isDestroyed() && state.win.setAlwaysOnTop(false), 600);
 }
 
+// the window was minimized for a game: it comes back with it, unless the person
+// already did
+function minimizedForGame() {
+  smallForGame = true;
+  state.win.once('restore', () => {
+    smallForGame = false;
+  });
+}
+
 function restoreAfterGame() {
-  if (!hiddenForGame) return;
+  if (!hiddenForGame && !smallForGame) return;
   const running = state.services && state.services.launcher ? state.services.launcher.runningIds() : [];
   if (!running.length) showWindow();
 }
 
-Object.assign(module.exports, { uiSpanish, ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, bringToFront, restoreAfterGame });
+Object.assign(module.exports, { uiSpanish, ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, bringToFront, minimizedForGame, restoreAfterGame });

@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { readJsonState, setAside, writeFileAtomic } = require('./util/fsx');
 const { seasonYear, activeSeason } = require('../shared/seasons.js');
+const { MINECRAFT, HAVI } = require('../shared/gamedefaults.js');
 
 const DEFAULTS = {
   dataDir: '', // Havi Hub's own launcher data ('' = <app data>/launcher)
@@ -109,35 +110,10 @@ const DEFAULTS = {
   skins: { background: 'night', paused: false, animation: 'walk', festive: null, snowShield: false, sound: false },
   // what's changed inside the game in one profile, in all of them (sharedsettings.js)
   sharedGameSettings: { enabled: false, options: true, servers: true },
-  inGameDefaults: {
-    enabled: true,
-    fullscreen: true,
-    // fullscreen again at every start, whatever was chosen in the game
-    forceFullscreen: false,
-    bobView: true,
-    guiScale: 2,
-    gamma: 1.0,
-    renderDistance: 16,
-    fov: 90,
-    autoJump: false,
-    invertYMouse: false,
-    mouseSensitivity: 50,
-    sound: {
-      master: 100,
-      music: 0,
-      record: 100,
-      weather: 100,
-      block: 100,
-      hostile: 100,
-      neutral: 100,
-      player: 100,
-      ambient: 100,
-      voice: 100,
-    },
-    // options.txt key bindings the user changed (none: Minecraft's own)
-    keys: {},
-    lang: '',
-  },
+  // what new profiles start with, and whose values they were at first: 'havi'
+  // for who used Havi Hub before it started with Minecraft's own (gamedefaults.js)
+  inGameDefaults: structuredClone(MINECRAFT),
+  inGameBase: 'minecraft',
 };
 
 class AppConfig {
@@ -228,6 +204,13 @@ class AppConfig {
           }
         }
       }
+    }
+    // who already used Havi Hub keeps the game settings it had, those never
+    // touched included (a damaged file that lost everything is someone's too)
+    if (saved && !saved.inGameBase && (Object.keys(saved).length || this.recovered)) {
+      saved.inGameBase = 'havi';
+      saved.inGameDefaults = deepMerge(structuredClone(HAVI), saved.inGameDefaults || {});
+      this.migrated = true;
     }
     this.data = deepMerge(structuredClone(DEFAULTS), saved || {});
     // the scene's opacity was set for each season: the one for the season

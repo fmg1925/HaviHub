@@ -2684,7 +2684,6 @@ export default {
  "No se crearon las reglas del firewall: faltó el permiso de administrador. Cada perfil lo pedirá al jugar.": "The firewall rules weren't created: the administrator permission was missing. Each profile will ask for it when you play.",
  "Solo si registraste tu propia aplicación en Microsoft y Mojang la aprobó. Vacío: se usa la de Havi Hub.": "Only if you registered your own application with Microsoft and Mojang approved it. Empty: Havi Hub's is used.",
  "Se esconde junto al reloj y vuelve al cerrar el juego, o con un clic en su ícono.": "It hides next to the clock and comes back when the game closes, or with a click on its icon.",
- "Tu escritorio no minimiza ventanas: para quitarlo de la vista, escóndelo en la bandeja.": "Your desktop doesn't minimize windows: to get it out of the way, hide it in the tray.",
  "Ya trae una key de CurseForge. Si pegas la tuya, se usa esa.": "It already has a CurseForge key. If you paste yours, that one is used.",
  "No tienes Java instalada. Se puede descargar sola.": "You don't have Java installed. It can be downloaded automatically.",
  "Queda abierto junto al reloj. Para salir del todo: clic derecho en su ícono → Salir de Havi Hub.": "It stays open next to the clock. To quit completely: right click its icon → Quit Havi Hub.",
@@ -3144,5 +3143,16 @@ export default {
  "{name} no sirve aquí: tiene que ser un archivo .zip o .jar.": "{name} doesn't work here: it has to be a .zip or .jar file.",
  "El mundo cambió mientras se guardaba. Prueba de nuevo.": "The world changed while it was being saved. Try again.",
  "Ocupan {size} en total: lo que no cambió se guarda una sola vez.": "They take up {size} in all: what didn't change is kept only once.",
- "No se pudo leer {name}": "{name} couldn't be read"
+ "No se pudo leer {name}": "{name} couldn't be read",
+ "Al instalarse, el archivo de Descargas va a la papelera. Apagado, se queda ahí.": "Once installed, the file in Downloads goes to the trash. Off, it stays there.",
+ "Usar los ajustes de Havi": "Use Havi's settings",
+ "Pantalla completa, brillo al máximo, FOV 90, 16 chunks y sin música": "Full screen, full brightness, FOV 90, 16 chunks and no music",
+ "Los que trae Minecraft": "The ones Minecraft comes with",
+ "En todos los perfiles con mods": "In every profile with mods",
+ "Se minimiza cuando el juego se abre y vuelve al cerrarlo.": "It minimizes when the game opens and comes back when you close it.",
+ "Preparando {name}": "Preparing {name}",
+ "Descargando los archivos de Minecraft · {n} MB": "Downloading Minecraft's files · {n} MB",
+ "Listo: el juego se abrió": "Done: the game opened",
+ "No se pudo iniciar el juego": "The game couldn't start",
+ "El motor de juego necesita preguntarte algo y no puede con otro juego abierto. Cierra el otro juego y vuelve a intentarlo.": "The game engine needs to ask you something and can't with another game open. Close the other game and try again."
 };

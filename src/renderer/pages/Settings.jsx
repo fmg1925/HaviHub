@@ -3,7 +3,7 @@
 // plus the Prism Launcher options that the reference app doesn't have.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, Toggle, Slider, Select, Input, TextArea, Field, ColorInput, Pills, Progress, NamedBy } from '../components/ui.jsx';
+import { Button, Toggle, Slider, CommitSlider, Select, Input, TextArea, Field, ColorInput, Pills, Progress, NamedBy } from '../components/ui.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import SyncProfilesDialog from '../dialogs/SyncProfilesDialog.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
@@ -20,6 +20,7 @@ import { UNBOUND } from '../lib/keys.js';
 import KeyCapture from '../components/KeyCapture.jsx';
 import { PRESETS, PRESET_ORDER, TOKENS, resolvePalette, hasPreset, themeColors } from '../lib/theme.js';
 import { LIMITS, inRange } from '../../shared/limits.js';
+import { HAVI, MINECRAFT } from '../../shared/gamedefaults.js';
 import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
@@ -319,12 +320,13 @@ function KeyBindings({ keys, onSet }) {
 // What Havi Hub does when a game starts: one choice (stays, minimizes, hides
 // in the tray until the game closes, or closes)
 function LaunchBehavior({ config, cset, canMinimize = true }) {
-  const mode = config.closeOnLaunch ? 'close' : config.trayOnLaunch ? 'tray' : config.minimizeOnLaunch ? 'minimize' : 'none';
+  // (where the desktop can't minimize, the tray does it: app/away.js)
+  const mode = config.closeOnLaunch ? 'close' : config.trayOnLaunch || (config.minimizeOnLaunch && !canMinimize) ? 'tray' : config.minimizeOnLaunch ? 'minimize' : 'none';
   const hint =
     mode === 'tray'
       ? t('Se esconde junto al reloj y vuelve al cerrar el juego, o con un clic en su ícono.')
-      : mode === 'minimize' && !canMinimize
-        ? t('Tu escritorio no minimiza ventanas: para quitarlo de la vista, escóndelo en la bandeja.')
+      : mode === 'minimize'
+        ? t('Se minimiza cuando el juego se abre y vuelve al cerrarlo.')
         : undefined;
   return (
     <Field label={t('Havi Hub')} hint={hint}>
@@ -333,7 +335,7 @@ function LaunchBehavior({ config, cset, canMinimize = true }) {
         onChange={(v) => cset({ minimizeOnLaunch: v === 'minimize', trayOnLaunch: v === 'tray', closeOnLaunch: v === 'close' })}
         options={[
           { value: 'none', label: t('Sigue abierto') },
-          { value: 'minimize', label: t('Se minimiza') },
+          ...(canMinimize ? [{ value: 'minimize', label: t('Se minimiza') }] : []),
           { value: 'tray', label: t('Se esconde en la bandeja hasta que cierres el juego') },
           { value: 'close', label: t('Se cierra') },
         ]}
@@ -531,7 +533,7 @@ export default function Settings() {
               {/* what mods do, in every profile (activity.js): each profile can
                   still turn it off in its Seguridad tab */}
               <Section title={t('Vigilar lo que hacen los mods')} desc={ACTIVITY_TEXT()}>
-                <Field label={t('En todos los perfiles')} hint={`${t('Cada perfil puede apagarlo en Avanzado → Seguridad.')} ${ACTIVITY_NEEDS()}`}>
+                <Field label={t('En todos los perfiles con mods')} hint={`${t('Cada perfil puede apagarlo en Avanzado → Seguridad.')} ${ACTIVITY_NEEDS()}`}>
                   <Toggle checked={Boolean(config.privacy.activityAll)} onChange={(v) => cset({ privacy: { activityAll: v, activityAsked: true } })} />
                 </Field>
               </Section>
@@ -584,10 +586,10 @@ export default function Settings() {
                     <Toggle checked={igd.bobView} onChange={(v) => setIgd({ bobView: v })} />
                   </Field>
                   <Field label={t('Escala de la interfaz')}>
-                    <Slider value={igd.guiScale} min={0} max={6} format={(v) => (v === 0 ? t('Auto') : v)} onChange={(v) => setIgd({ guiScale: v })} />
+                    <CommitSlider value={igd.guiScale} min={0} max={6} format={(v) => (v === 0 ? t('Auto') : v)} onCommit={(v) => setIgd({ guiScale: v })} />
                   </Field>
                   <Field label={t('Brillo')}>
-                    <Slider value={Math.round(igd.gamma * 100)} min={0} max={100} format={(v) => (v === 0 ? t('Oscuro') : v === 100 ? t('Brillante') : `${v}%`)} onChange={(v) => setIgd({ gamma: v / 100 })} />
+                    <CommitSlider value={Math.round(igd.gamma * 100)} min={0} max={100} format={(v) => (v === 0 ? t('Oscuro') : v === 100 ? t('Brillante') : `${v}%`)} onCommit={(v) => setIgd({ gamma: v / 100 })} />
                   </Field>
                   <Field
                     label={
@@ -597,10 +599,10 @@ export default function Settings() {
                       </>
                     }
                   >
-                    <Slider value={igd.renderDistance} min={2} max={32} onChange={(v) => setIgd({ renderDistance: v })} />
+                    <CommitSlider value={igd.renderDistance} min={2} max={32} onCommit={(v) => setIgd({ renderDistance: v })} />
                   </Field>
                   <Field label={t('Campo de visión (FOV)')}>
-                    <Slider value={igd.fov} min={30} max={110} format={(v) => (v === 70 ? t('Normal') : v === 110 ? 'Quake Pro' : v)} onChange={(v) => setIgd({ fov: v })} />
+                    <CommitSlider value={igd.fov} min={30} max={110} format={(v) => (v === 70 ? t('Normal') : v === 110 ? 'Quake Pro' : v)} onCommit={(v) => setIgd({ fov: v })} />
                   </Field>
                   <h4 className="set-sub">{t('Controles')}</h4>
                   <Field label={t('Salto automático')}>
@@ -611,7 +613,7 @@ export default function Settings() {
                   </Field>
                   <Field label={t('Sensibilidad del mouse')}>
                     {/* as Minecraft shows it: 0 to 200 %, 100 % by default (the setting keeps half of it, like options.txt) */}
-                    <Slider value={Math.round(Number(igd.mouseSensitivity) * 2)} min={0} max={200} format={(v) => (v === 0 ? t('*bostezo*') : v === 200 ? t('¡¡¡HIPERVELOCIDAD!!!') : `${v}%`)} onChange={(v) => setIgd({ mouseSensitivity: v / 2 })} />
+                    <CommitSlider value={Math.round(Number(igd.mouseSensitivity) * 2)} min={0} max={200} format={(v) => (v === 0 ? t('*bostezo*') : v === 200 ? t('¡¡¡HIPERVELOCIDAD!!!') : `${v}%`)} onCommit={(v) => setIgd({ mouseSensitivity: v / 2 })} />
                   </Field>
                   <h4 className="set-sub">{t('Sonido')}</h4>
                   {[
@@ -627,7 +629,7 @@ export default function Settings() {
                     ['voice', t('Voz')],
                   ].map(([k, l]) => (
                     <Field key={k} label={l}>
-                      <Slider value={(igd.sound || {})[k] ?? 100} min={0} max={100} onChange={(v) => setIgd({ sound: { [k]: v } })} />
+                      <CommitSlider value={(igd.sound || {})[k] ?? 100} min={0} max={100} onCommit={(v) => setIgd({ sound: { [k]: v } })} />
                     </Field>
                   ))}
                   <h4 className="set-sub">{t('Teclas')}</h4>
@@ -651,10 +653,15 @@ export default function Settings() {
                       {t('Aplicar las teclas a todos los perfiles')}
                     </Button>
                   </div>
+                  {/* (the keys are the person's own: only "Restablecer valores" clears them) */}
                   <div className="row end">
+                    <Button variant="outline" data-tip={t('Pantalla completa, brillo al máximo, FOV 90, 16 chunks y sin música')} onClick={() => app.setConfigKey('inGameDefaults', { ...HAVI, keys: igd.keys || {}, lang: igd.lang || '' })}>
+                      {t('Usar los ajustes de Havi')}
+                    </Button>
                     <Button
                       variant="outline"
-                      onClick={() => app.setConfigKey('inGameDefaults', { enabled: true, fullscreen: false, forceFullscreen: false, bobView: true, guiScale: 0, gamma: 0.5, renderDistance: 12, fov: 70, autoJump: false, invertYMouse: false, mouseSensitivity: 50, sound: { master: 100, music: 100, record: 100, weather: 100, block: 100, hostile: 100, neutral: 100, player: 100, ambient: 100, voice: 100 }, keys: {}, lang: igd.lang || '' })}
+                      data-tip={t('Los que trae Minecraft')}
+                      onClick={() => app.setConfigKey('inGameDefaults', { ...MINECRAFT, lang: igd.lang || '' })}
                     >
                       {t('Restablecer valores')}
                     </Button>
@@ -1098,7 +1105,7 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
         <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
           <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
         </Field>
-        <Field label={t('Mover mods descargados manualmente desde la carpeta Descargas')}>
+        <Field label={t('Mover mods descargados manualmente desde la carpeta Descargas')} hint={t('Al instalarse, el archivo de Descargas va a la papelera. Apagado, se queda ahí.')}>
           <Toggle checked={pbool('MoveModsFromDownloadsDir')} onChange={(v) => pset('MoveModsFromDownloadsDir', v)} />
         </Field>
         <Field label={t('Carpeta de descargas (mods bloqueados)')} hint={t('Donde tu navegador guarda los archivos. Vacía: tu carpeta Descargas.')}>

@@ -24,8 +24,7 @@ const env = require('../env');
 const { selfCommand } = require('../system');
 const { need } = require('../services');
 const { emit } = require('../events');
-const { hideToTray } = require('../tray');
-const { minimizeWindow } = require('../window');
+const away = require('../away');
 const { repairInstance } = require('../repair');
 const { pickFiles, saveDialog, toBuffer, trash } = require('../helpers');
 const os = require('node:os');
@@ -75,17 +74,19 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
       return null;
     });
   }
-  const r = await need('launcher').launch(id, { ...opts, profile, extraEnv: extraEnv || recording || undefined });
+  // (a benchmark and a recorded game need Havi Hub open: it collects what they found)
+  away.expect(id, { mayQuit: !extraEnv && !recording });
+  const r = await need('launcher')
+    .launch(id, { ...opts, profile, extraEnv: extraEnv || recording || undefined })
+    .catch((e) => {
+      away.forget(id);
+      throw e;
+    });
   // the start went to an engine already open: nothing will be recorded
   if (r.already && recording) await state.services.activity.cancel(id).catch(() => {});
-  const c = state.config.get();
-  if (!r.already) {
-    // (not during a benchmark nor a recorded game: Havi Hub collects what they found)
-    if (c.closeOnLaunch && !extraEnv && !recording) setTimeout(() => app.quit(), 1500);
-    else if (c.trayOnLaunch) hideToTray({ gameName: ((await need('instances').get(id).catch(() => null)) || {}).name || '', reason: 'game' });
-    // (not where the desktop can't minimize: the window would stay, frozen)
-    else if (c.minimizeOnLaunch) minimizeWindow();
-  }
+  if (r.already) away.forget(id);
+  // an engine with windows of its own says how the start goes: nothing to wait for
+  else if (!r.hidden) await away.go(id);
   return r;
 }
 

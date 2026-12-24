@@ -198,3 +198,44 @@ test('with the Modrinth way turned off only a file that is here already is used'
     modrinth.versionsByHash = before;
   }
 });
+
+test('the Downloads folder is the one in Ajustes, or else the system\'s own (Descargas, Téléchargements…)', async () => {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-dl-'));
+  try {
+    const { PrismContext } = require('../src/main/prism/paths');
+    const ctx = new PrismContext(tmp, '');
+    assert.equal((await ctx.dirs()).downloadsDir, '', 'nothing chosen: whoever asks uses the system\'s');
+    await fsp.writeFile(path.join(tmp, 'prismlauncher.cfg'), '[General]\nDownloadsDir=/mnt/juegos/Descargas\n');
+    assert.equal((await ctx.dirs()).downloadsDir, '/mnt/juegos/Descargas');
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('"Mover mods descargados": the file leaves Downloads only once installed, and only if it was there', async () => {
+  const e = entryFor();
+  const moved = [];
+  for (const [fails, want] of [[false, 1], [true, 0]]) {
+    moved.length = 0;
+    const t = await setup(() => assert.fail('no page should be opened'));
+    try {
+      const file = path.join(t.downloads, 'cool-mod-1.0.jar');
+      fs.writeFileSync(file, BYTES);
+      t.bd.installed = async (f) => moved.push(f);
+      if (fails) t.bd.complete = async () => { throw new Error('disk full'); };
+      await t.bd.resolve([e], 'window');
+      assert.deepEqual(moved, want ? [file] : []);
+    } finally {
+      await t.done();
+    }
+  }
+  const t = await setup(({ onDownload }) => onDownload(fakeItem('x.jar', BYTES)));
+  try {
+    moved.length = 0;
+    t.bd.installed = async (f) => moved.push(f);
+    assert.equal((await t.bd.resolve([e], 'window')).done.length, 1);
+    assert.deepEqual(moved, [], 'downloaded in Havi Hub\'s window: nothing of the person\'s to move');
+  } finally {
+    await t.done();
+  }
+});
