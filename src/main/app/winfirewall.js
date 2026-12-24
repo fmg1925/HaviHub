@@ -18,13 +18,27 @@
 // firewall is on; if not, the game is not started (it never starts with the
 // web open when the person asked for it closed).
 const { execFile } = require('node:child_process');
+const { sysExe } = require('../util/winsys');
 const { WEB_PORTS, APPCONTAINER } = require('../sandbox');
 
 const SID = /^S-1-15-2(-\d{1,10}){7}$/;
 const GROUP = 'Havi Hub';
 const ruleName = (sid, proto) => `HaviHub.NoWeb.${proto}.${sid}`;
 const UDP_PORTS = [80, 443];
+// (the check looks at a rule's name, package and action, not at its ports: a
+// change of WEB_PORTS needs the rules' name to change too, or the ones made
+// before stay as they were)
 
+// Windows' command line has room for 32,767 characters, and each SID goes in
+// it: how many at once in the administrator's script (which travels encoded
+// twice) and in the check
+const BATCH = 30;
+const CHECK_BATCH = 40;
+
+// PowerShell's own modules, and no others
+const OWN_MODULES = '$env:PSModulePath = "$PSHOME\\Modules"';
+
+const system = { run }; // (replaced in the tests)
 function run(file, args, { timeout = 60000 } = {}) {
   return new Promise((resolve) => {
     execFile(file, args, { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(stdout || ''), err: String(stderr || '') }));
@@ -39,7 +53,7 @@ const psList = (list) => `@(${list.map((x) => `'${x}'`).join(',')})`;
 async function sidsOf(helperExe, folders) {
   const out = new Map();
   if (!helperExe || !folders.length) return out;
-  const r = await run(helperExe, ['--sids', APPCONTAINER, ...folders]);
+  const r = await system.run(helperExe, ['--sids', APPCONTAINER, ...folders]);
   for (const line of r.out.split(/\r?\n/)) {
     const [dir, sid] = line.split('\t');
     if (dir && SID.test(sid || '')) out.set(dir, sid);
@@ -50,7 +64,8 @@ async function sidsOf(helperExe, folders) {
 // The script that checks: for each SID, whether its rules and its loopback
 // exemption are there; and whether the firewall is on in every profile
 function checkScript(sids) {
-  return `$ErrorActionPreference = 'SilentlyContinue'
+  return `${OWN_MODULES}
+$ErrorActionPreference = 'SilentlyContinue'
 $sids = ${psList(sids)}
 $off = @(Get-NetFirewallProfile | Where-Object { $_.Enabled -ne 'True' } | ForEach-Object { $_.Name })
 $exempt = (& "$env:SystemRoot\\System32\\CheckNetIsolation.exe" LoopbackExempt -s | Out-String)
@@ -70,7 +85,8 @@ foreach ($sid in $sids) {
 
 // The script run as administrator: the rules and the exemption for each SID
 function setupScript(sids) {
-  return `$ErrorActionPreference = 'Stop'
+  return `${OWN_MODULES}
+$ErrorActionPreference = 'Stop'
 $sids = ${psList(sids)}
 foreach ($sid in $sids) {
   Remove-NetFirewallRule -Name ("HaviHub.NoWeb.TCP." + $sid), ("HaviHub.NoWeb.UDP." + $sid) -ErrorAction SilentlyContinue
@@ -96,13 +112,21 @@ function parseCheck(text, sids) {
 // { firewallOff: [profiles off], missing: [SIDs without their rules] }, or null when it can't be told
 const recent = new Map(); // sid → when it was last seen ready
 async function check(sids, { fresh = false } = {}) {
-  const want = sids.filter((s) => SID.test(s));
+  const want = [...new Set(sids.filter((s) => SID.test(s)))];
   const now = Date.now();
   const unknown = fresh ? want : want.filter((s) => !(recent.get(s) > now - 2 * 60 * 1000));
   if (!unknown.length) return { firewallOff: [], missing: [] };
-  const r = await run('powershell.exe', psArgs(checkScript(unknown)));
-  const res = parseCheck(r.out, unknown);
-  if (res && !res.firewallOff.length) for (const s of unknown) if (!res.missing.includes(s)) recent.set(s, now);
+  const res = { firewallOff: [], missing: [] };
+  for (let i = 0; i < unknown.length; i += CHECK_BATCH) {
+    const some = unknown.slice(i, i + CHECK_BATCH);
+    const r = await system.run(sysExe('powershell.exe'), psArgs(checkScript(some)));
+    const part = parseCheck(r.out, some);
+    // (part of the answer is no answer)
+    if (!part) return null;
+    res.missing.push(...part.missing);
+    res.firewallOff = [...new Set([...res.firewallOff, ...part.firewallOff])];
+  }
+  if (!res.firewallOff.length) for (const s of unknown) if (!res.missing.includes(s)) recent.set(s, now);
   return res;
 }
 
@@ -110,21 +134,20 @@ async function check(sids, { fresh = false } = {}) {
 async function setup(sids) {
   const want = [...new Set(sids.filter((s) => SID.test(s)))];
   if (!want.length) return true;
-  // (Windows' command line has room for about 60: more, more than one question)
+  // (more than fit in one command line: more than one question)
   for (let i = 0; i < want.length; i += BATCH) await setupSome(want.slice(i, i + BATCH));
   const after = await check(want, { fresh: true });
   return Boolean(after && !after.missing.length);
 }
 
-const BATCH = 40;
 async function setupSome(want) {
   const inner = psArgs(setupScript(want))
     .map((a) => `'${a}'`)
     .join(',');
   // (the outer PowerShell only asks Windows to start the inner one as administrator)
   const outer = `$p = Start-Process -FilePath "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ${inner}; exit $p.ExitCode`;
-  await run('powershell.exe', psArgs(outer), { timeout: 10 * 60 * 1000 });
+  await system.run(sysExe('powershell.exe'), psArgs(outer), { timeout: 10 * 60 * 1000 });
   for (const s of want) recent.delete(s);
 }
 
-module.exports = { sidsOf, check, setup, checkScript, setupScript, parseCheck, SID, ruleName };
+module.exports = { sidsOf, check, setup, checkScript, setupScript, parseCheck, SID, ruleName, _system: system };

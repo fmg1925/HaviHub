@@ -13,7 +13,7 @@
 // (instance.cfg OWN_KEY): then nothing is written into it or taken from it.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { readJson, writeJson, exists } = require('./util/fsx');
+const { readJsonState, setAside, writeJson, writeFileAtomic, exists } = require('./util/fsx');
 const { IniFile, asBool } = require('./util/ini');
 const gamefs = require('./util/gamefs');
 const nbt = require('./util/nbt');
@@ -39,9 +39,12 @@ function familyOf(mcVersion) {
   return 'modern';
 }
 
-// servers.dat's list: [{ ip, sig, item }] (item: the typed compound, written back as it was)
+// servers.dat's list: [{ ip, sig, item }] (item: the typed compound, written
+// back as it was), or null when it isn't one: missing, empty (a full disk
+// leaves 0 bytes) or damaged. Not the same as a list with no servers: only
+// that one says that they were taken out.
 function serverList(buf) {
-  if (!buf || !buf.length) return [];
+  if (!buf || !buf.length) return null;
   let root;
   try {
     root = nbt.parse(buf);
@@ -49,7 +52,8 @@ function serverList(buf) {
     return null;
   }
   const list = root.value.servers;
-  if (!list || list.t !== nbt.T.List || list.v.et !== nbt.T.Compound) return [];
+  if (!list || list.t !== nbt.T.List) return null;
+  if (list.v.et !== nbt.T.Compound) return list.v.items.length ? null : [];
   return list.v.items.map((item) => {
     const s = nbt.simplify(item);
     const ip = String(s.ip || '').trim().toLowerCase();
@@ -103,17 +107,31 @@ class SharedSettings {
   serversFile() {
     return path.join(this.dir, 'servers.dat');
   }
+  // (one that can't be read is an error: taken as empty, every profile would
+  // join again; a damaged one is kept aside before the next save)
   async load() {
-    const s = (await readJson(this.storeFile(), null)) || {};
+    const r = await readJsonState(this.storeFile());
+    this.damaged = r.state === 'damaged';
+    const s = (r.value && typeof r.value === 'object' && r.value) || {};
     return { options: s.options && typeof s.options === 'object' ? s.options : {}, profiles: s.profiles && typeof s.profiles === 'object' ? s.profiles : {} };
   }
   async save(store) {
-    await fsp.mkdir(this.dir, { recursive: true });
+    if (this.damaged) await setAside(this.storeFile());
+    this.damaged = false;
     await writeJson(this.storeFile(), store, 0);
   }
+  // the shared list; null when it can't be read
   async sharedServers() {
-    const buf = await fsp.readFile(this.serversFile()).catch(() => null);
-    return serverList(buf) || [];
+    return serverList(await fsp.readFile(this.serversFile()).catch(() => null));
+  }
+  async saveServers(list) {
+    await writeFileAtomic(this.serversFile(), serverBytes(list));
+  }
+
+  // The shared list was lost, and this profile's takes its place: what the
+  // others have and it doesn't is added to it when they start, not taken out
+  startAgain(store) {
+    for (const p of Object.values(store.profiles)) p.servers = null;
   }
 
   async profile(id) {
@@ -133,6 +151,7 @@ class SharedSettings {
       const joining = !store.profiles[id];
       const optionsFile = path.join(p.gameDir, 'options.txt');
       const serversFile = path.join(p.gameDir, 'servers.dat');
+      const folder = await fsp.realpath(p.gameDir).catch(() => p.gameDir);
       if (joining) await this.keepOwn(p, [optionsFile, serversFile]);
       // options
       const lines = await readOptions(optionsFile);
@@ -158,28 +177,37 @@ class SharedSettings {
       // servers
       let servers = null;
       if (conf.servers !== false) {
+        const st = await fsp.lstat(serversFile).catch(() => null);
         const mine = serverList(await gamefs.readFile(p.gameDir, serversFile, { max: 16 * 1024 * 1024 }));
+        const shared = await this.sharedServers();
+        // what this profile's list had after its last game; null: it isn't in yet,
+        // or its folder is another one now (synced with another launcher, or no
+        // longer): what that one lacks isn't something the player took out
+        const was = joining ? null : store.profiles[id];
+        const seen = was && (!was.folder || was.folder === folder) ? was.servers : null;
+        let list = shared || [];
         if (mine) {
-          let list = await this.sharedServers();
-          if (joining) {
+          if (shared && seen) list = mergeServers(shared, seen, mine); // changed since, outside the game (Mis servidores)
+          else {
             const have = new Set(list.map((x) => x.ip));
-            const more = mine.filter((x) => !have.has(x.ip));
-            if (more.length || !(await exists(this.serversFile()))) {
-              list = [...list, ...more];
-              await fsp.mkdir(this.dir, { recursive: true });
-              await fsp.writeFile(this.serversFile(), serverBytes(list));
-            }
+            list = [...list, ...mine.filter((x) => !have.has(x.ip))];
           }
-          const st = await fsp.lstat(serversFile).catch(() => null);
-          if ((!st || st.isFile()) && JSON.stringify(sigsOf(list)) !== JSON.stringify(sigsOf(mine))) {
+        }
+        // (nothing readable in either: nothing to write anywhere)
+        if (mine || shared) {
+          if (!shared || JSON.stringify(sigsOf(list)) !== JSON.stringify(sigsOf(shared))) await this.saveServers(list);
+          if (!shared) this.startAgain(store);
+          // (a file that is there and can't be read is left as it is, for the game to say)
+          const readable = mine || !st || st.size === 0;
+          if (readable && (!st || st.isFile()) && JSON.stringify(sigsOf(list)) !== JSON.stringify(sigsOf(mine || []))) {
             await gamefs.writeFile(p.gameDir, serversFile, serverBytes(list));
             wrote.servers = 1;
           }
-          servers = sigsOf(list);
+          servers = readable ? sigsOf(list) : seen;
         }
       }
       const at = Object.fromEntries([...(await readOptions(optionsFile))].filter(([k]) => !KEEP.has(k)));
-      store.profiles[id] = { family: p.family, at, servers };
+      store.profiles[id] = { family: p.family, at, servers, folder };
       await this.save(store);
       return wrote;
     });
@@ -211,9 +239,9 @@ class SharedSettings {
       if (conf.servers !== false && seen.servers) {
         const now = serverList(await gamefs.readFile(p.gameDir, path.join(p.gameDir, 'servers.dat'), { max: 16 * 1024 * 1024 }));
         if (now && JSON.stringify(sigsOf(now)) !== JSON.stringify(seen.servers)) {
-          const merged = mergeServers(await this.sharedServers(), seen.servers, now);
-          await fsp.mkdir(this.dir, { recursive: true });
-          await fsp.writeFile(this.serversFile(), serverBytes(merged));
+          const shared = await this.sharedServers();
+          await this.saveServers(shared ? mergeServers(shared, seen.servers, now) : now);
+          if (!shared) this.startAgain(store);
           seen.servers = sigsOf(now);
           taken.servers = true;
         }
@@ -243,16 +271,26 @@ class SharedSettings {
   setOwn(id, own) {
     return this.serial(async () => {
       const p = await this.profile(id);
-      const cfg = await IniFile.load(path.join(p.root, 'instance.cfg'));
-      if (own) cfg.set(OWN_KEY, 'true');
-      else cfg.remove(OWN_KEY);
-      await cfg.save();
+      await IniFile.edit(path.join(p.root, 'instance.cfg'), (cfg) => {
+        if (own) cfg.set(OWN_KEY, 'true');
+        else cfg.remove(OWN_KEY);
+      });
       const store = await this.load();
       if (store.profiles[id]) {
         delete store.profiles[id];
         await this.save(store);
       }
       return this.status(id);
+    });
+  }
+
+  // A deleted profile: a new one in a folder of the same name joins as any other
+  forget(id) {
+    return this.serial(async () => {
+      const store = await this.load();
+      if (!store.profiles[id]) return;
+      delete store.profiles[id];
+      await this.save(store);
     });
   }
 
@@ -272,9 +310,7 @@ class SharedSettings {
           restored++;
         } else if ((await fsp.lstat(target).catch(() => null))?.isFile()) await fsp.rm(target, { force: true }); // it had none
       }
-      const cfg = await IniFile.load(path.join(p.root, 'instance.cfg'));
-      cfg.set(OWN_KEY, 'true');
-      await cfg.save();
+      await IniFile.edit(path.join(p.root, 'instance.cfg'), (cfg) => cfg.set(OWN_KEY, 'true'));
       await fsp.rm(dir, { recursive: true, force: true });
       const store = await this.load();
       delete store.profiles[id];
@@ -287,7 +323,7 @@ class SharedSettings {
   async summary() {
     const store = await this.load();
     const options = Object.values(store.options).reduce((n, o) => Math.max(n, Object.keys(o).length), 0);
-    return { profiles: Object.keys(store.profiles).length, options, servers: (await this.sharedServers()).length };
+    return { profiles: Object.keys(store.profiles).length, options, servers: ((await this.sharedServers()) || []).length };
   }
 }
 

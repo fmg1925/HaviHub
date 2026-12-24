@@ -68,3 +68,69 @@ test('handshake, activity, answer to a ping; nothing found when Discord is close
   assert.equal(frames[1].msg.args.activity, undefined);
   server.close();
 });
+
+test('a game closed while Discord was still answering: the next game is told all the same', { skip: process.platform === 'win32', timeout: 20000 }, async () => {
+  const Module = require('node:module');
+  // Electron, as far as discord-presence.js and what it loads need it
+  const stub = new Proxy(function () {}, { get: (t, k) => (k === 'getPath' ? () => os.tmpdir() : k === 'getVersion' ? () => '0.0.0' : k === 'then' ? undefined : stub), apply: () => stub, construct: () => stub });
+  const load = Module._load;
+  Module._load = function (req, ...rest) {
+    return req === 'electron' ? stub : load.call(this, req, ...rest);
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'disc-'));
+  const before = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = dir;
+  const told = [];
+  let shaken = 0;
+  let answer = () => {};
+  const server = net.createServer((sock) => {
+    let buf = Buffer.alloc(0);
+    sock.on('error', () => {});
+    sock.on('data', (d) => {
+      buf = Buffer.concat([buf, d]);
+      while (buf.length >= 8 && buf.length >= 8 + buf.readInt32LE(4)) {
+        const op = buf.readInt32LE(0);
+        const len = buf.readInt32LE(4);
+        const msg = JSON.parse(buf.subarray(8, 8 + len).toString());
+        buf = buf.subarray(8 + len);
+        const ready = () => sock.write(encode(OP.FRAME, { cmd: 'DISPATCH', evt: 'READY', data: {} }));
+        if (op === OP.HANDSHAKE) {
+          // (only the first one waits to be told)
+          if (shaken++) ready();
+          else answer = ready;
+        } else if (op === OP.FRAME) {
+          if (msg.cmd === 'SET_ACTIVITY' && msg.args.activity) told.push(msg.args.activity.details);
+          sock.write(encode(OP.FRAME, { cmd: msg.cmd, nonce: msg.nonce, data: {} }));
+        }
+      }
+    });
+  });
+  await new Promise((r) => server.listen(path.join(dir, 'discord-ipc-0'), r));
+  const until = async (ok) => {
+    for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(ok());
+  };
+  const state = require('../src/main/app/state');
+  const { config, services } = state;
+  state.config = { get: () => ({ language: 'es', discord: { enabled: true, joinable: true, showProfile: true, appId: '123' } }) };
+  state.services = { instances: { get: async (id) => ({ name: id, mcVersion: '1.21.1', loader: { id: 'fabric' } }) } };
+  const presence = require('../src/main/app/discord-presence');
+  try {
+    presence.onRunning({ id: 'a', running: true });
+    await until(() => shaken === 1);
+    presence.onRunning({ id: 'a', running: false });
+    answer();
+    await new Promise((r) => setTimeout(r, 200));
+    presence.onRunning({ id: 'b', running: true });
+    await until(() => told.length > 0);
+    assert.deepEqual(told, ['Jugando b']);
+  } finally {
+    presence.shutdown();
+    server.close();
+    Object.assign(state, { config, services });
+    if (before === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = before;
+    Module._load = load;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

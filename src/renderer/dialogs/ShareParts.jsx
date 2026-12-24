@@ -74,7 +74,7 @@ function Part({ icon, label, hint, on, onToggle, count, total, list, open, onOpe
   return (
     <div className={`share-part ${on ? 'on' : ''} ${open ? 'open' : ''}`}>
       <div className="share-part-row" onClick={() => onToggle(some ? true : !on)}>
-        <Checkbox checked={on && count !== 0 && !some} indeterminate={some} onChange={onToggle} />
+        <Checkbox name={label} checked={on && count !== 0 && !some} indeterminate={some} onChange={onToggle} />
         <Icon name={icon} size={18} className="share-part-icon" />
         <span className="share-part-text">
           <strong>{label}</strong>
@@ -118,7 +118,7 @@ function Items({ items, isOn, onSet, onAll, offNote }) {
         const on = !blocked && isOn(it);
         return (
           <div key={it.key} className={`share-item ${on ? 'on' : ''} ${blocked ? 'blocked' : ''}`} data-tip={blocked ? offNote : undefined} onClick={() => !blocked && onSet(it, !on)}>
-            <Checkbox checked={on} disabled={blocked} onChange={(v) => onSet(it, v)} />
+            <Checkbox name={it.name} checked={on} disabled={blocked} onChange={(v) => onSet(it, v)} />
             <span className="share-item-name" title={it.title}>
               {it.name}
             </span>

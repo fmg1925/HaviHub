@@ -15,7 +15,7 @@ const { PrismContext } = require('../src/main/prism/paths');
 const { AppConfig } = require('../src/main/appconfig');
 const { Instances } = require('../src/main/prism/instances');
 const { TaskManager } = require('../src/main/tasks');
-const { SyncManager, linkTarget } = require('../src/main/sync');
+const { SyncManager, linkTarget, samePath } = require('../src/main/sync');
 
 let tmp;
 let sync;
@@ -56,6 +56,12 @@ test.before(async () => {
   sync = new SyncManager({ appConfig: cfg, tasks, ctxProvider: () => ctx, importer, emit: () => {} });
   sync.running = async () => [];
 });
+// a Havi Hub just opened: nothing in its memory, the settings on disk
+function freshSync(config) {
+  delete require.cache[require.resolve('../src/main/sync')];
+  const { SyncManager: Fresh } = require('../src/main/sync');
+  return new Fresh({ appConfig: config, tasks: new TaskManager(() => {}), ctxProvider: () => ctx, importer: null, emit: () => {} });
+}
 test.after(() => fsp.rm(tmp, { recursive: true, force: true }));
 
 test('finds the same profile in two launchers', async () => {
@@ -130,4 +136,143 @@ test('leaving the sync gives each one its own full copy', async () => {
   assert.equal(read(path.join(mrDir, 'saves', 'Nuevo', 'level.dat')), 'nuevo');
   assert.equal(sync.groups().length, 0);
   assert.ok(!fs.existsSync(g.store));
+});
+
+// ---------------------------------------------------------------- what stops half way
+// another CurseForge profile of the same version, with three worlds
+function another(name) {
+  const other = path.join(path.dirname(cfDir), name);
+  write(path.join(other, 'minecraftinstance.json'), JSON.stringify({ name, gameVersion: '1.21.1', baseModLoader: { name: 'fabric-0.16.5-1.21.1', minecraftVersion: '1.21.1', type: 4 }, installedAddons: [], lastPlayed: '2026-11-01T10:00:00' }));
+  for (const w of ['A', 'B', 'C']) write(path.join(other, 'saves', w, 'level.dat'), w);
+  return other;
+}
+// `fsp[fn]` replaced while `job` runs
+async function withFs(fn, make, job) {
+  const real = fsp[fn];
+  fsp[fn] = make(real);
+  try {
+    return await job();
+  } finally {
+    fsp[fn] = real;
+  }
+}
+const fail = (code) => Object.assign(new Error(code), { code });
+const worlds = (dir) => fs.readdirSync(path.join(dir, 'saves')).sort();
+
+test('leaving the sync with a full disk changes nothing, and works when there is room', async () => {
+  const other = another('Lleno');
+  const { group } = await sync.link({ main: { dir: other }, others: [{ dir: mrDir }] });
+  const all = worlds(group.store);
+  // the copy stops after one world
+  await assert.rejects(
+    withFs(
+      'cp',
+      (real) => async (from, to) => {
+        await real(path.join(from, 'saves', 'A'), path.join(to, 'saves', 'A'), { recursive: true });
+        throw fail('ENOSPC');
+      },
+      () => sync.detach(group.id, other),
+    ),
+    (e) => e.code === 'ENOSPC',
+  );
+  assert.ok(samePath(await linkTarget(other), group.store));
+  assert.deepEqual(sync.groups().find((g) => g.id === group.id).members.length, 2);
+  assert.ok(!fs.existsSync(`${other}.havihub-copy`));
+  await sync.detach(group.id, other);
+  assert.deepEqual(worlds(other), all);
+  assert.deepEqual(worlds(mrDir), all);
+  assert.equal(await linkTarget(mrDir), null);
+  assert.equal(sync.groups().length, 0);
+});
+
+test('a disk with no room is said before anything is copied', async () => {
+  const other = path.join(path.dirname(cfDir), 'Lleno');
+  const { group } = await sync.link({ main: { dir: other }, others: [{ dir: mrDir }] });
+  await assert.rejects(
+    withFs('statfs', () => async () => ({ blocks: 10, bavail: 0, bsize: 4096 }), () => sync.detach(group.id, other)),
+    /No hay espacio suficiente en el disco para copiar el perfil/,
+  );
+  assert.ok(samePath(await linkTarget(other), group.store));
+  // the last member with a folder of its own: the shared one isn't forgotten
+  await sync.detach(group.id, mrDir); // (both leave: the last one takes the folder back)
+  assert.equal(sync.groups().length, 0);
+  assert.equal(await linkTarget(other), null);
+});
+
+test('the last member with a folder of its own: the group stays, and it says where the shared one is', async () => {
+  const other = path.join(path.dirname(cfDir), 'Lleno');
+  const { group } = await sync.link({ main: { dir: other }, others: [] });
+  fs.unlinkSync(other);
+  write(path.join(other, 'saves', 'Nuevo', 'level.dat'), 'x');
+  await assert.rejects(sync.detach(group.id, other), (e) => /ya tiene su propia carpeta/.test(e.message) && e.message.includes(group.store));
+  assert.equal(sync.groups().length, 1);
+  assert.deepEqual(worlds(other), ['Nuevo']);
+  await fsp.rm(other, { recursive: true });
+  await sync.detach(group.id, other);
+  for (const w of ['A', 'B', 'C']) assert.ok(worlds(other).includes(w));
+  assert.equal(sync.groups().length, 0);
+});
+
+test('between two disks: the folder goes whole or stays whole', async () => {
+  const other = path.join(path.dirname(cfDir), 'Lleno');
+  const before = worlds(other);
+  const inStore = (p) => String(p).startsWith(path.join(ctx.dataDir, 'synced'));
+  // (from one disk to the other rename doesn't work; `stuck`: a file is open in the original)
+  const disks = (stuck) => (real) => async (a, b) => {
+    if (inStore(a) !== inStore(b)) throw fail('EXDEV');
+    if (stuck && String(b).endsWith('.havihub-old')) throw fail('EPERM');
+    return real(a, b);
+  };
+  await assert.rejects(withFs('rename', disks(true), () => sync.link({ main: { dir: other }, others: [] })), (e) => e.code === 'EPERM');
+  assert.equal(await linkTarget(other), null);
+  assert.deepEqual(worlds(other), before);
+  assert.equal(sync.groups().length, 0);
+  const { group } = await withFs('rename', disks(false), () => sync.link({ main: { dir: other }, others: [] }));
+  assert.ok(samePath(await linkTarget(other), group.store));
+  assert.deepEqual(worlds(other), before);
+  assert.deepEqual(fs.readdirSync(path.dirname(other)).filter((n) => /havihub/.test(n)), []);
+  await withFs('rename', disks(false), () => sync.detach(group.id, other));
+  assert.equal(await linkTarget(other), null);
+  assert.deepEqual(worlds(other), before);
+  assert.ok(!fs.existsSync(group.store));
+});
+
+test('Havi Hub closed while profiles were being joined: the next start finishes it', async () => {
+  const main = path.join(path.dirname(cfDir), 'Lleno');
+  write(path.join(mrDir, 'saves', 'SoloMr', 'level.dat'), 'mr');
+  const never = new Promise(() => {}); // (from here on that Havi Hub does nothing more)
+  let stopped;
+  const at = new Promise((r) => (stopped = r));
+  const realLink = fsp.symlink;
+  fsp.symlink = (target, where, type) => {
+    if (samePath(where, mrDir)) {
+      stopped();
+      return never;
+    }
+    return realLink(target, where, type);
+  };
+  sync.link({ main: { dir: main }, others: [{ dir: mrDir }] });
+  await at;
+  fsp.symlink = realLink;
+  assert.ok(!fs.existsSync(mrDir));
+  assert.ok(fs.existsSync(`${mrDir}.havihub-merge`));
+  // another Havi Hub, with the settings as they were saved
+  const saved = new AppConfig(path.join(tmp, 'ud'));
+  await saved.load();
+  const id = saved.get().sync.groups[0].id;
+  assert.equal(saved.get().sync.groups[0].members.length, 1);
+  const next = freshSync(saved);
+  await next.resume();
+  await next.check();
+  const g = next.groups()[0];
+  assert.equal(g.id, id);
+  assert.deepEqual(g.members.map((m) => m.dir), [main, mrDir]);
+  assert.deepEqual(g.merging, []);
+  assert.ok(samePath(await linkTarget(mrDir), g.store));
+  assert.ok(worlds(g.store).includes('SoloMr'));
+  assert.ok(!fs.existsSync(`${mrDir}.havihub-merge`));
+  // and done again, nothing changes
+  const all = worlds(g.store);
+  await next.resume();
+  assert.deepEqual(worlds(g.store), all);
 });

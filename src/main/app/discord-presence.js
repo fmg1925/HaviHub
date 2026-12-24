@@ -169,6 +169,7 @@ function scheduleRetry(ms = 30000) {
 }
 
 function update() {
+  // (one that goes wrong doesn't stop the ones after it)
   busy = busy.then(async () => {
     const s = settings();
     if (!s.enabled || !s.appId || !playing.size) {
@@ -183,13 +184,15 @@ function update() {
       return;
     }
     if (!(await connect())) return scheduleRetry();
+    // (the game closed while Discord answered: its own update, after this one, says so)
+    if (!playing.size) return;
     // more than one game: one friends can join, or the last one started
     const [id, p] = [...playing.entries()].sort((a, b) => Number(where.has(b[0])) - Number(where.has(a[0])) || b[1].at - a[1].at)[0];
     await client.setActivity(await activityFor(id, p.startedAt)).catch((e) => {
       console.error('discord', e.message);
       scheduleRetry(5000); // it didn't take it: told again
     });
-  });
+  }).catch((e) => console.error('discord', e.message));
   return busy;
 }
 
