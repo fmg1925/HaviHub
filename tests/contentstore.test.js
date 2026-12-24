@@ -171,3 +171,29 @@ test('a profile whose game is running gets a copy, not a link, and nothing of it
     store.configure({ busy: () => false });
   }
 });
+
+test('Windows: a file with a path too long for the sandbox helper is not shared', async (t) => {
+  const top = path.resolve('/');
+  const long = (n) => top + 'a'.repeat(n - top.length);
+  assert.equal(store.tooLong(long(240), 'win32'), false);
+  assert.equal(store.tooLong(long(241), 'win32'), true);
+  assert.equal(store.tooLong(long(241), 'linux'), false);
+
+  const { profile } = setup();
+  const body = 'a mod with a long path';
+  http.setFetch(async () => new Response(body, { status: 200 }));
+  const short = path.join(profile('A'), 'mods', 'm.jar');
+  const far = [1, 2].map((n) => path.join(profile('B'), 'mods', 'x'.repeat(200), `${n}.jar`));
+  const { platform } = process;
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  t.after(() => Object.defineProperty(process, 'platform', { value: platform }));
+  await store.download('https://cdn.example.net/m.jar', short, { sha1: sha1(body) });
+  for (const f of far) await store.download('https://cdn.example.net/m.jar', f, { hash: sha1(body) });
+  assert.equal(fs.statSync(short).nlink, 2, 'the store and this profile');
+  for (const f of far) {
+    assert.equal(fs.readFileSync(f, 'utf8'), body);
+    assert.equal(fs.statSync(f).nlink, 1);
+    assert.equal(await store.adopt(f), 0);
+    assert.equal(fs.statSync(f).nlink, 1);
+  }
+});

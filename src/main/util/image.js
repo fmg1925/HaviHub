@@ -7,9 +7,9 @@
 //     out: a picture is saved, never something carried along with it;
 //   - and its size is known before anything decodes it: a file of 30 KB can
 //     say it is 16000x16000 and take 1 GB of memory (a "decompression bomb").
-const fsp = require('node:fs/promises');
 const zlib = require('node:zlib');
 const { UserError } = require('../../shared/usertext');
+const { openPlain } = require('./gamefs');
 
 const MAX_SIDE = 16384;
 const MAX_PIXELS = 8192 * 8192; // the biggest square the image window saves
@@ -43,7 +43,8 @@ function readPng(buf) {
     const end = p + 12 + len;
     if (end > buf.length) return null;
     const type = buf.toString('latin1', p + 4, p + 8);
-    if (p === 8 && (type !== 'IHDR' || len !== 13)) return null;
+    // one header, the first: with another, each program takes its own size
+    if (p === 8 ? type !== 'IHDR' || len !== 13 : type === 'IHDR') return null;
     if (PNG_KEEP.has(type)) {
       if (crc32(buf.subarray(p + 4, end - 4)) !== buf.readUInt32BE(end - 4)) return null;
       parts.push(buf.subarray(p, end));
@@ -76,7 +77,10 @@ function readJpg(buf) {
       if (p + 4 > buf.length) break;
       const len = buf.readUInt16BE(p + 2);
       if (len < 2 || p + 2 + len > buf.length) break;
-      if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m) && len >= 8) size = { height: buf.readUInt16BE(p + 5), width: buf.readUInt16BE(p + 7) };
+      if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m) && len >= 8) {
+        if (size) return null; // (one size, as in readPng)
+        size = { height: buf.readUInt16BE(p + 5), width: buf.readUInt16BE(p + 7) };
+      }
       if (m === 0xda) scan = true;
       p += 2 + len;
     }
@@ -157,18 +161,16 @@ function wholePng(data) {
 // ---- before decoding a file here, in the main process ----
 // Its size from its header, without reading it whole; null: not a picture this knows
 async function sizeOf(file) {
-  let fh;
+  const o = await openPlain(file);
+  if (!o) return null;
   try {
-    fh = await fsp.open(file, 'r');
-    const st = await fh.stat();
-    if (!st.isFile()) return null;
-    const buf = Buffer.alloc(Math.min(st.size, 1024 * 1024));
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    return headerSize(buf.subarray(0, bytesRead), st.size);
+    const buf = Buffer.alloc(Math.min(o.st.size, 1024 * 1024));
+    const { bytesRead } = await o.fh.read(buf, 0, buf.length, 0);
+    return headerSize(buf.subarray(0, bytesRead), o.st.size);
   } catch {
     return null;
   } finally {
-    if (fh) await fh.close().catch(() => {});
+    await o.fh.close().catch(() => {});
   }
 }
 

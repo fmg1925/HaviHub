@@ -6,7 +6,15 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { UserError } = require('../shared/usertext');
-const { sizeOf, safeToDecode } = require('./util/image');
+const { sizeOf, safeToDecode, MAX_PIXELS } = require('./util/image');
+const { openPlain } = require('./util/gamefs');
+const { writeFileAtomic, listDir } = require('./util/fsx');
+
+// decoded whole here, in the main process, only up to this many pixels
+// (four bytes each); the page shows a bigger one from its file
+const fits = (size) => safeToDecode(size) && size.width * size.height <= MAX_PIXELS;
+
+const SHOT = 480; // the width of a screenshot's preview
 
 class Thumbs {
   constructor(cacheDir, nativeImage) {
@@ -16,10 +24,41 @@ class Thumbs {
     this.queue = Promise.resolve();
   }
 
-  async get(file, width = 480) {
+  // where the preview of a file as it is now (st) is kept
+  cached(file, st, size, ext) {
+    const key = crypto.createHash('sha1').update(`${file}|${Math.round(st.mtimeMs)}|${st.size}|${size}`).digest('hex');
+    return { key, out: path.join(this.dir, key.slice(0, 2), `${key}.${ext}`) };
+  }
+
+  // a screenshot that was deleted (st: what it was): its preview goes too
+  async forget(file, st) {
+    await fsp.rm(this.cached(file, st, SHOT, 'jpg').out, { force: true }).catch(() => {});
+  }
+
+  // The old previews go, and the oldest beyond maxBytes: any that is needed
+  // again is made again
+  async prune({ maxBytes = 200 * 1024 * 1024, maxAge = 60 * 24 * 3600 * 1000 } = {}) {
+    const all = [];
+    for (const d of await listDir(this.dir)) {
+      if (!d.isDirectory() || !/^[0-9a-f]{2}$/.test(d.name)) continue;
+      for (const e of await listDir(path.join(this.dir, d.name))) {
+        if (!e.isFile() || !/\.(jpg|png)$/.test(e.name)) continue;
+        const file = path.join(this.dir, d.name, e.name);
+        const st = await fsp.stat(file).catch(() => null);
+        if (st) all.push({ file, at: st.mtimeMs, size: st.size });
+      }
+    }
+    all.sort((a, b) => b.at - a.at);
+    let bytes = 0;
+    for (const f of all) {
+      bytes += f.size;
+      if (bytes > maxBytes || Date.now() - f.at > maxAge) await fsp.rm(f.file, { force: true }).catch(() => {});
+    }
+  }
+
+  async get(file, width = SHOT) {
     const st = await fsp.stat(file);
-    const key = crypto.createHash('sha1').update(`${file}|${Math.round(st.mtimeMs)}|${st.size}|${width}`).digest('hex');
-    const out = path.join(this.dir, key.slice(0, 2), `${key}.jpg`);
+    const { key, out } = this.cached(file, st, width, 'jpg');
     try {
       return await fsp.readFile(out);
     } catch {
@@ -36,10 +75,9 @@ class Thumbs {
   // small or is not something we can scale (GIF, WebP…): serve it as it is.
   async scaled(file, max) {
     const st = await fsp.stat(file);
-    const key = crypto.createHash('sha1').update(`${file}|${Math.round(st.mtimeMs)}|${st.size}|s${max}`).digest('hex');
+    const { key, out } = this.cached(file, st, `s${max}`, 'png');
     if (!this.asIs) this.asIs = new Set();
     if (this.asIs.has(key)) return null;
-    const out = path.join(this.dir, key.slice(0, 2), `${key}.png`);
     try {
       return await fsp.readFile(out);
     } catch {
@@ -65,7 +103,7 @@ class Thumbs {
       // (a small file that says it is huge would fill the memory: the page
       // gets it as it is, and its own process decides)
       let buf = null;
-      if (safeToDecode(await sizeOf(file))) {
+      if (fits(await sizeOf(file))) {
         this.queue = this.queue.then(decode, decode);
         buf = await this.queue;
       }
@@ -74,8 +112,7 @@ class Thumbs {
         this.asIs.add(key);
         return null;
       }
-      await fsp.mkdir(path.dirname(out), { recursive: true });
-      await fsp.writeFile(out, buf).catch(() => {});
+      await writeFileAtomic(out, buf).catch(() => {});
       return buf;
     })().finally(() => this.inflight.delete(key));
     this.inflight.set(key, job);
@@ -83,7 +120,8 @@ class Thumbs {
   }
 
   async make(file, out, width) {
-    if (!safeToDecode(await sizeOf(file))) throw new UserError('No se pudo leer la imagen');
+    const size = await sizeOf(file);
+    if (!safeToDecode(size)) throw new UserError('No se pudo leer la imagen');
     let img = null;
     if (process.platform === 'win32' || process.platform === 'darwin') {
       try {
@@ -93,6 +131,7 @@ class Thumbs {
       }
     }
     if (!img || img.isEmpty()) {
+      if (!fits(size)) throw new UserError('No se pudo leer la imagen');
       const decode = () =>
         new Promise((resolve) =>
           setImmediate(() => {
@@ -107,25 +146,24 @@ class Thumbs {
     }
     if (!img || img.isEmpty()) throw new UserError('No se pudo leer la imagen');
     const buf = img.toJPEG(84);
-    await fsp.mkdir(path.dirname(out), { recursive: true });
-    await fsp.writeFile(out, buf).catch(() => {});
+    await writeFileAtomic(out, buf).catch(() => {});
     return buf;
   }
 }
 
 // Width and height from a PNG header (Minecraft saves its screenshots as PNG)
 async function pngSize(file) {
-  let fh;
+  const o = await openPlain(file);
+  if (!o) return null;
   try {
-    fh = await fsp.open(file, 'r');
     const b = Buffer.alloc(24);
-    await fh.read(b, 0, 24, 0);
+    await o.fh.read(b, 0, 24, 0);
     if (b.readUInt32BE(0) !== 0x89504e47) return null;
     return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
   } catch {
     return null;
   } finally {
-    if (fh) await fh.close().catch(() => {});
+    await o.fh.close().catch(() => {});
   }
 }
 

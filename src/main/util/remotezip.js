@@ -3,7 +3,7 @@
 // kilobytes; the whole pack, with its extra files, can be a hundred
 // megabytes). Only for a server that answers ranges (206); otherwise it
 // fails with code NO_RANGES, and the caller downloads the file instead.
-const { Readable, PassThrough } = require('node:stream');
+const { PassThrough } = require('node:stream');
 const yauzl = require('yauzl');
 const http = require('./http');
 
@@ -13,14 +13,14 @@ function noRanges(url) {
   return e;
 }
 
-// bytes [start, end) of url, as a stream
+// bytes [start, end) of url (a server that goes on sending is not heard out)
 async function range(url, start, end) {
   const res = await http.request(url, { headers: { Range: `bytes=${start}-${end - 1}` } });
   if (res.status !== 206) {
     if (res.body) res.body.cancel().catch(() => {});
     throw noRanges(url);
   }
-  return Readable.fromWeb(res.body);
+  return http.readBody(res, { max: end - start, idle: 15000, url });
 }
 
 // The file's size, from the answer to a range of one byte
@@ -49,11 +49,7 @@ class HttpReader extends yauzl.RandomAccessReader {
     if (!this.blocks.has(i)) {
       const start = i * BLOCK;
       const end = Math.min(this.size, start + BLOCK);
-      const got = range(this.url, start, end).then(async (s) => {
-        const parts = [];
-        for await (const c of s) parts.push(c);
-        return Buffer.concat(parts);
-      });
+      const got = range(this.url, start, end);
       got.catch(() => this.blocks.delete(i));
       this.blocks.set(i, got);
     }
