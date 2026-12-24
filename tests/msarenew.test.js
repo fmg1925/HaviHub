@@ -165,3 +165,26 @@ test('a refused account is shown as such and not tried again until it signs in a
     assert.equal((await accounts.list())[0].renewRefused, false);
   });
 });
+
+test('the refresh token Microsoft handed is kept when a later step fails, and a refused one is not asked again', async () => {
+  let asked = 0;
+  let xbox = 500;
+  services({
+    msa: () => new Response(JSON.stringify({ access_token: 'A', refresh_token: `NEW-${++asked}`, expires_in: 3600 })),
+    xbl: () => new Response('{}', { status: xbox }),
+  });
+  await withAccounts([account()], async (accounts, file) => {
+    const old = JSON.parse(fs.readFileSync(file, 'utf8')).accounts[0];
+    const e = await accounts.renew('p1').catch((err) => err);
+    assert.ok(!require('node:util').inspect(e).includes('NEW-') && !JSON.stringify(e).includes('NEW-'), 'no log prints it');
+    const now = JSON.parse(fs.readFileSync(file, 'utf8')).accounts[0];
+    assert.equal(now.msa.refresh_token, `NEW-${asked}`);
+    assert.deepEqual(now.ygg, old.ygg);
+    xbox = 401;
+    await accounts.renew('p1').catch(() => {});
+    assert.equal((await accounts.list())[0].renewRefused, true);
+    const n = asked;
+    await accounts.renewDue();
+    assert.equal(asked, n);
+  });
+});

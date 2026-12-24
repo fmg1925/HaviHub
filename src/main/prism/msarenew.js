@@ -11,6 +11,7 @@
 // and writes them where the engine reads them (accounts.json, format 3), so
 // the session stays active without the person doing anything.
 const http = require('../util/http');
+const { tr, plain, textOf } = require('../../shared/usertext');
 
 const MSA_TOKEN_URL = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token';
 const MSA_SCOPE = 'XboxLive.SignIn XboxLive.offline_access';
@@ -27,7 +28,8 @@ const RENEW_BEFORE = 2 * 60 * 60;
 // 'network' (try again later)
 class RenewError extends Error {
   constructor(kind, message) {
-    super(message);
+    super(plain(message));
+    this.i18n = textOf(message); // what the interface translates (shared/usertext.js)
     this.kind = kind;
   }
 }
@@ -83,7 +85,7 @@ async function call(url, { form, json, headers = {} }) {
 // as the engine keeps it
 function xboxToken(body, what) {
   const xui = body && body.DisplayClaims && Array.isArray(body.DisplayClaims.xui) ? body.DisplayClaims.xui.find((x) => x && typeof x.uhs === 'string') : null;
-  if (!body || typeof body.Token !== 'string' || !xui) throw new RenewError('network', `${what}: respuesta inesperada`);
+  if (!body || typeof body.Token !== 'string' || !xui) throw new RenewError('network', tr('{what}: respuesta inesperada', { what }));
   const extra = {};
   for (const [k, v] of Object.entries(xui)) if (typeof v === 'string') extra[k] = v;
   const out = { token: body.Token, extra };
@@ -96,9 +98,21 @@ function xboxToken(body, what) {
 
 // The account with a new Minecraft session (a copy: the one given is left
 // as it was). Throws a RenewError.
-async function renewAccount(acc, { clientId, now } = {}) {
+// (once Microsoft answered, the error carries what it handed, .msa, not
+// enumerable so that no log prints it)
+async function renewAccount(acc, opts = {}) {
+  const got = {};
+  try {
+    return await renewSteps(acc, opts, got);
+  } catch (e) {
+    if (got.msa && got.msa.refresh_token !== acc.msa.refresh_token) Object.defineProperty(e, 'msa', { value: got.msa, enumerable: false });
+    throw e;
+  }
+}
+
+async function renewSteps(acc, { clientId, now }, got) {
   const id = String(acc['msa-client-id'] || clientId || '');
-  if (!canRenew(acc, clientId) || !id) throw new RenewError('signin', 'Esta cuenta no tiene cómo renovarse sola.');
+  if (!canRenew(acc, clientId) || !id) throw new RenewError('signin', tr('Esta cuenta no tiene cómo renovarse sola.'));
 
   // 1. Microsoft
   const t0 = nowSec(now);
@@ -120,6 +134,7 @@ async function renewAccount(acc, { clientId, now } = {}) {
     extra: { ...(acc.msa.extra || {}) },
   };
   for (const k of ['scope', 'token_type', 'ext_expires_in']) if (msa.body[k] !== undefined) msaToken.extra[k] = msa.body[k];
+  got.msa = msaToken;
 
   // 2. Xbox Live user token
   const xbl = await call(XBL_URL, {
@@ -140,7 +155,7 @@ async function renewAccount(acc, { clientId, now } = {}) {
   if (xsts.status === 401 || xsts.status === 403) throw new RenewError('signin', `Xbox Live (XSTS): ${(xsts.body && xsts.body.XErr) || `HTTP ${xsts.status}`}`);
   if (xsts.status !== 200) throw new RenewError('network', `Xbox Live (XSTS): HTTP ${xsts.status}`);
   const xrpMc = xboxToken(xsts.body, 'XSTS');
-  if (xrpMc.extra.uhs !== utoken.extra.uhs) throw new RenewError('network', 'Xbox Live: los tokens no coinciden');
+  if (xrpMc.extra.uhs !== utoken.extra.uhs) throw new RenewError('network', tr('Xbox Live: los tokens no coinciden'));
 
   // 4. Minecraft
   const mc = await call(MC_LOGIN_URL, { json: { xtoken: `XBL3.0 x=${xrpMc.extra.uhs};${xrpMc.token}`, platform: 'PC_LAUNCHER' } });

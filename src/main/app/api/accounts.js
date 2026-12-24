@@ -1,6 +1,7 @@
 // API: Minecraft accounts (Microsoft sign-in through the engine, offline
 // ones, capes) and the skin library.
 const { fetchPlayerSkin } = require('../../prism/accounts');
+const { readSkin } = require('../../prism/skins');
 const { startLogin } = require('../../engine');
 const { LIMITS, cleanText } = require('../../../shared/limits.js');
 const state = require('../state');
@@ -48,20 +49,40 @@ const handlers = {
   // Microsoft sign-in through the engine (resolves when finished or cancelled)
   'accounts.addMicrosoft': async () => {
     if (state.login) state.login.cancel();
-    const exe = await state.engine.ensure();
-    return new Promise((resolve) => {
-      state.login = startLogin({
+    // (it can be cancelled while the engine is being downloaded too. Always
+    // cleared: no session is renewed while there is one, services.js)
+    let cancelled = false;
+    const waiting = { cancel: () => (cancelled = true) };
+    state.login = waiting;
+    let exe;
+    let dataFile;
+    try {
+      exe = await state.engine.ensure();
+      dataFile = state.ctx.accountsFile();
+    } finally {
+      if (state.login === waiting) state.login = null;
+    }
+    if (cancelled) return { cancelled: true };
+    const result = await new Promise((resolve) => {
+      const login = startLogin({
         exe,
-        dataFile: state.ctx.accountsFile(),
+        dataFile,
         prepare: (dir) => prepareEngineData(dir),
         onSpawn: watchEngineWindows,
-        onDone: (result) => {
-          state.login = null;
-          if (result && result.added) emit('accounts:changed', {});
-          resolve(result);
+        onDone: (r) => {
+          if (state.login === login) state.login = null;
+          resolve(r);
         },
       });
+      state.login = login;
     });
+    if (result.added) {
+      await need('accounts')
+        .noteAdded(result.ids)
+        .catch((e) => console.error('accounts', e.message));
+      emit('accounts:changed', {});
+    }
+    return result;
   },
   'accounts.cancelLogin': async () => {
     if (state.login) state.login.cancel();
@@ -88,7 +109,7 @@ const handlers = {
     return name;
   },
   'skins.apply': async (pid, { name, png, model, capeId }) => {
-    const buf = png ? toBuffer(png) : await need('skins').read(name);
+    const buf = readSkin(png ? toBuffer(png) : await need('skins').read(name));
     await need('accounts').uploadSkin(pid, buf, model);
     let list;
     if (capeId !== undefined) list = await need('accounts').setCape(pid, capeId || null);

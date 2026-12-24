@@ -216,8 +216,8 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           {query ? (
             <>
               <span className="muted small">{matches.length ? `${Math.min(matchIdx + 1, matches.length)}/${matches.length}` : '0'}</span>
-              <IconButton icon="chevronUp" size={16} onClick={() => setMatchIdx((i) => (i - 1 + matches.length) % Math.max(1, matches.length))} />
-              <IconButton icon="chevronDown" size={16} onClick={() => setMatchIdx((i) => (i + 1) % Math.max(1, matches.length))} />
+              <IconButton icon="chevronUp" size={16} title={t('Anterior')} onClick={() => setMatchIdx((i) => (i - 1 + matches.length) % Math.max(1, matches.length))} />
+              <IconButton icon="chevronDown" size={16} title={t('Siguiente')} onClick={() => setMatchIdx((i) => (i + 1) % Math.max(1, matches.length))} />
             </>
           ) : null}
         </div>
