@@ -6,7 +6,7 @@ const { findJavas } = require('../../java');
 const { compareVersions } = require('../../engine');
 const { cleanEnv } = require('../../../shared/envvars');
 const { UserError } = require('../../../shared/usertext');
-const { LIMITS } = require('../../../shared/limits.js');
+const { LIMITS, inRange } = require('../../../shared/limits.js');
 const state = require('../state');
 const { initPrism, need, refreshPrismCfgCache, setupWatchers } = require('../services');
 const { emit } = require('../events');
@@ -122,7 +122,7 @@ const handlers = {
       if (v !== undefined && v !== null && !['string', 'number', 'boolean'].includes(typeof v)) throw new UserError('Ajuste no válido');
     }
     for (const [k, raw] of Object.entries(patch)) {
-      const v = typeof raw === 'string' && raw.length > LIMITS.textarea ? raw.slice(0, LIMITS.textarea) : raw;
+      const v = inRange(k, typeof raw === 'string' && raw.length > LIMITS.textarea ? raw.slice(0, LIMITS.textarea) : raw);
       if (k === 'WrapperCommand' && sandboxPrefix) cfg.set(k, withSandbox(v || '', sandboxPrefix));
       else if (v === undefined || v === null) cfg.remove(k);
       else cfg.set(k, k === 'Env' ? cleanEnv(v) : v); // environment variables: always a clean JSON object

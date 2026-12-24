@@ -19,6 +19,11 @@ const handlers = {
   'accounts.addOffline': async (name) => {
     const r = await need('accounts').addOffline(cleanText(name, LIMITS.offlineName));
     emit('accounts:changed', {});
+    // its skin comes after: the account is there without waiting for it
+    need('accounts')
+      .loadOfflineSkin(r.id)
+      .then((loaded) => loaded && emit('accounts:changed', {}))
+      .catch(() => {});
     return r;
   },
   'accounts.remove': async (pid) => {
@@ -101,7 +106,8 @@ const handlers = {
     if (!acc || !acc.skin || !acc.skin.data) return null;
     const png = Buffer.from(String(acc.skin.data).replace(/^data:image\/png;base64,/, ''), 'base64');
     const found = await need('skins').findSame(png, decodePng, acc.skin.url);
-    if (found || !keep) return found;
+    // (an offline account wears that of the player with its name: not one of theirs to keep)
+    if (found || !keep || acc.type === 'Offline') return found;
     const added = await need('skins').add(png, { name: acc.name, model: acc.skin.variant === 'SLIM' ? 'SLIM' : 'CLASSIC', url: acc.skin.url || '' });
     emit('skins:changed', {});
     return added;

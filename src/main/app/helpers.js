@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { dialog, shell, nativeImage } = require('electron');
 const state = require('./state');
+const { headerSize, safeToDecode } = require('../util/image');
 
 const trash = (p) => shell.trashItem(p);
 
@@ -38,6 +39,7 @@ async function saveDialog(opts = {}) {
 // a PNG as raw pixels (to tell whether two skins are the same picture)
 function decodePng(buf) {
   try {
+    if (!safeToDecode(headerSize(buf))) return null;
     const img = nativeImage.createFromBuffer(buf);
     if (img.isEmpty()) return null;
     const { width, height } = img.getSize();
@@ -51,7 +53,7 @@ function toBuffer(bytes) {
   if (!bytes) return null;
   if (Buffer.isBuffer(bytes)) return bytes;
   if (bytes instanceof Uint8Array) return Buffer.from(bytes);
-  if (typeof bytes === 'string' && bytes.startsWith('data:')) return Buffer.from(bytes.split(',')[1], 'base64');
+  if (typeof bytes === 'string' && bytes.startsWith('data:')) return Buffer.from(bytes.split(',')[1] || '', 'base64');
   if (bytes instanceof ArrayBuffer) return Buffer.from(new Uint8Array(bytes));
   return Buffer.from(bytes);
 }

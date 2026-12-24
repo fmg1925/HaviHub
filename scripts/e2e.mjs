@@ -605,6 +605,9 @@ try {
     const off = accs.find((a) => a.name === 'Perro_99');
     if (!off || off.type !== 'Offline') throw new Error('offline account not saved: ' + JSON.stringify(accs.map((a) => [a.name, a.type])));
     console.log('offline account', off.name, off.id);
+    // it shows the skin of the player with its name
+    await page.waitForFunction(async () => ((await window.havihub.call('accounts.list')).value || []).some((a) => a.name === 'Perro_99' && a.skin.data), null, { timeout: 10000 });
+    await page.waitForTimeout(400);
     await page.locator('.account-btn').click();
     await shot('32c-account-menu-offline');
     await page.keyboard.press('Escape');

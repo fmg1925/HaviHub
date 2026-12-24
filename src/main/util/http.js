@@ -183,11 +183,21 @@ async function postJson(url, json, opts = {}) {
   return txt ? JSON.parse(txt) : null;
 }
 
-async function getBuffer(url, opts = {}) {
+// max: the most bytes it may have (a picture's address can lead to anything)
+async function getBuffer(url, { max = 0, ...opts } = {}) {
   const res = await request(url, opts);
   if (!res.ok) throw new HttpError(res.status, url);
-  return Buffer.from(await res.arrayBuffer());
+  if (!max || !res.body) return Buffer.from(await res.arrayBuffer());
+  const parts = [];
+  let got = 0;
+  for await (const chunk of res.body) {
+    got += chunk.length;
+    if (got > max) throw new UserError('El archivo es demasiado grande'); // (leaving the loop drops the connection)
+    parts.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(parts);
 }
+const MAX_PICTURE = 32 * 1024 * 1024;
 
 // How many files are downloaded at once and how many are written to disk at
 // once, for the whole app (Ajustes > Descargas; fewer for a bad connection or
@@ -379,4 +389,4 @@ async function pool(items, limit, fn) {
   return results;
 }
 
-module.exports = { request, getJson, postJson, getBuffer, download, pool, HttpError, USER_AGENT, setFetch, setHostRules, setLimits, getLimits, writeSlot };
+module.exports = { request, getJson, postJson, getBuffer, MAX_PICTURE, download, pool, HttpError, USER_AGENT, setFetch, setHostRules, setLimits, getLimits, writeSlot };

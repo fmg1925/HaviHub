@@ -6,6 +6,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const http = require('../../util/http');
 const { exists } = require('../../util/fsx');
+const { sizeOf, safeToDecode, readImage } = require('../../util/image');
 const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = require('../../prism/shortcuts');
 const { UserError } = require('../../../shared/usertext');
 const { withHidden, withoutHidden } = require('../../../shared/hiddenProjects.js');
@@ -21,6 +22,7 @@ const { rezoom, minimizeWindow } = require('../window');
 const { gameSound } = require('../game-assets');
 const { syncLinuxMenu } = require('../linux-menu');
 const { takePendingLaunch } = require('../launch-args');
+const { themeColors } = require('../../../shared/themes');
 const { takePendingPack } = require('../open-pack');
 const { pickFiles, pickFolder, wasPicked, saveDialog } = require('../helpers');
 
@@ -104,7 +106,7 @@ const handlers = {
   },
   'app.setConfigKey': async (key, value) => {
     if (!WHOLE_KEYS.has(key)) throw new UserError('Ajuste no válido');
-    await state.config.replaceKey(key, value);
+    await state.config.replaceKey(key, key === 'palette' ? themeColors(value) || {} : value);
     emit('config:changed');
     return state.config.snapshot();
   },
@@ -149,6 +151,7 @@ const handlers = {
     return state.win.isMaximized();
   },
   'app.copyImage': async (p) => {
+    if (!safeToDecode(await sizeOf(String(p || '')))) throw new UserError('No se pudo leer la imagen');
     const image = nativeImage.createFromPath(p);
     if (image.isEmpty()) throw new UserError('No se pudo leer la imagen');
     // Electron's newer clipboard takes items by type (like the web one); the older one takes the image
@@ -165,8 +168,8 @@ const handlers = {
   'app.fetchImage': async (url) => {
     // Remote image -> data URL (avoids CORS issues in the 3D skin viewer)
     if (!/^https:\/\//.test(url)) throw new UserError('URL inválida');
-    const buf = await http.getBuffer(url);
-    return `data:image/png;base64,${buf.toString('base64')}`;
+    const { data, ext } = readImage(await http.getBuffer(url, { max: http.MAX_PICTURE }));
+    return `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${data.toString('base64')}`;
   },
 
   // ---- Linux: Havi Hub in the application menu

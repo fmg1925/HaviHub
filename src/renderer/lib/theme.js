@@ -1,10 +1,10 @@
 // Theme presets and the fully customizable palette. Every token is a CSS
 // variable; the user can override any of them in Settings → Themes.
 
-import { TOKENS, PRESETS, PRESET_ORDER, hexToRgb, rgbToHex, mix, luminance, isValidHex, resolvePalette } from '../../shared/themes.js';
+import { TOKENS, PRESETS, PRESET_ORDER, hexToRgb, rgbToHex, mix, luminance, isValidHex, hasPreset, themeColors, resolvePalette } from '../../shared/themes.js';
 import { SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/seasons.js';
 
-export { TOKENS, PRESETS, PRESET_ORDER, hexToRgb, rgbToHex, mix, luminance, isValidHex, resolvePalette };
+export { TOKENS, PRESETS, PRESET_ORDER, hexToRgb, rgbToHex, mix, luminance, isValidHex, hasPreset, themeColors, resolvePalette };
 
 const cssName = (k) => '--' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
 

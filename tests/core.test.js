@@ -334,14 +334,6 @@ test('groups: unreadable file is never overwritten; old location is migrated', a
   }
 });
 
-test('instance images keep their real format', () => {
-  const { imageExt } = require('../src/main/prism/instances');
-  assert.equal(imageExt(Buffer.from('89504e470d0a1a0a0000', 'hex')), 'png');
-  assert.equal(imageExt(Buffer.from('ffd8ffe000104a464946', 'hex')), 'jpg');
-  assert.equal(imageExt(Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'binary')), 'webp');
-  assert.equal(imageExt(Buffer.from('GIF89a......', 'binary')), 'gif');
-});
-
 test('accounts.json is not rewritten when it cannot be parsed', async () => {
   const file = ctx.accountsFile();
   const original = await fsp.readFile(file, 'utf8');

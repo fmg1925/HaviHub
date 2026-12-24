@@ -72,7 +72,8 @@ async function loadGroupsSafe(ctx) {
 }
 
 async function saveGroups(ctx, { map, hidden, ungroupedHidden }) {
-  const groups = {};
+  // (no prototype: a group can be called "constructor")
+  const groups = Object.create(null);
   for (const [id, g] of map) {
     if (!g) continue;
     if (!groups[g]) groups[g] = { hidden: hidden.has(g), instances: [] };

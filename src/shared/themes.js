@@ -144,10 +144,21 @@ function isValidHex(v) {
   return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(v || '').trim());
 }
 
+// own keys only: a theme file can say its preset is "constructor"
+const hasPreset = (key) => typeof key === 'string' && Object.hasOwn(PRESETS, key);
+
+// The colors of a theme file that Havi Hub has, or null when there are none
+function themeColors(colors) {
+  if (!colors || typeof colors !== 'object') return null;
+  const own = PRESETS.forge.colors;
+  const out = Object.fromEntries(Object.entries(colors).filter(([k, v]) => Object.hasOwn(own, k) && isValidHex(v)));
+  return Object.keys(out).length ? out : null;
+}
+
 function resolvePalette(presetKey, overrides = {}) {
-  const base = (PRESETS[presetKey] || PRESETS.forge).colors;
+  const base = (hasPreset(presetKey) ? PRESETS[presetKey] : PRESETS.forge).colors;
   const out = { ...base };
-  for (const [k, v] of Object.entries(overrides || {})) if (isValidHex(v) && k in base) out[k] = v;
+  for (const [k, v] of Object.entries(overrides || {})) if (isValidHex(v) && Object.hasOwn(base, k)) out[k] = v;
   return out;
 }
 
@@ -155,4 +166,4 @@ function resolvePalette(presetKey, overrides = {}) {
 // its Modrinth counterpart (original, OLED, light), the coloured ones at the end.
 const PRESET_ORDER = ['forge', 'oled', 'light', 'emerald', 'amethyst', 'modrinth', 'modrinthOled', 'modrinthLight', 'ocean', 'crimson'];
 
-module.exports = { PRESET_ORDER, TOKENS, PRESETS, hexToRgb, rgbToHex, mix, luminance, isValidHex, resolvePalette };
+module.exports = { PRESET_ORDER, TOKENS, PRESETS, hexToRgb, rgbToHex, mix, luminance, isValidHex, hasPreset, themeColors, resolvePalette };

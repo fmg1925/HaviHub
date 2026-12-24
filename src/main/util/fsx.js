@@ -166,17 +166,31 @@ async function copyDir(src, dest, filter) {
 // FS::DirNameFromString / RemoveInvalidFilenameChars).
 function safeName(name, fallback = 'instance') {
   let s = String(name || '')
-    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, '_')
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[. ]+$/, '');
-  const reserved = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
-  if (!s || reserved.test(s)) s = fallback;
-  if (s.length > 64) s = s.slice(0, 64).trim();
+    .trim();
+  // (cut without leaving half an emoji, which no file name can hold, and
+  // without a dot or a space at the end, which Windows drops)
+  if (s.length > 64) s = s.slice(0, 64);
+  s = s.toWellFormed().replace(/\uFFFD+$/, '').replace(/[. ]+$/, '');
+  // Windows' devices, also with an extension ("con.txt")
+  const reserved = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)(\..*)?$/i;
+  const device = reserved.exec(s);
+  if (!s || (device && !device[2])) s = fallback;
+  else if (device) s = `_${s}`.slice(0, 64);
   return s;
 }
 
+// One name of something inside a folder (a profile's id, a world's folder):
+// not empty, not "..", not a path that leads anywhere else
+function isChildName(name) {
+  return typeof name === 'string' && !/^[. ]*$/.test(name) && !name.includes('\0') && path.basename(name) === name;
+}
+
+// (the profiles' folder also holds their groups' file, and a folder's name is
+// a key in several lists: "constructor" and the like already are something there)
 async function uniqueDirName(parent, base) {
+  if (/^instgroups\.json$/i.test(base) || base in Object.prototype) base = `${base}_`;
   let candidate = base;
   let n = 1;
   while (await exists(path.join(parent, candidate))) {
@@ -205,6 +219,7 @@ module.exports = {
   copyDir,
   safeName,
   uniqueDirName,
+  isChildName,
   isInside,
   stripBom,
 };

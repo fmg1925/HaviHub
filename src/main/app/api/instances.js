@@ -15,7 +15,7 @@ const { createDesktopShortcut } = require('../../prism/shortcuts');
 const { cleanEnv } = require('../../../shared/envvars');
 const { envOverrides } = require('../../prism/envrepair');
 const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
-const { LIMITS, cleanText } = require('../../../shared/limits.js');
+const { LIMITS, inRange, cleanText } = require('../../../shared/limits.js');
 const { UserError } = require('../../../shared/usertext');
 const state = require('../state');
 const env = require('../env');
@@ -29,6 +29,7 @@ const { pickFiles, saveDialog, toBuffer, trash } = require('../helpers');
 const os = require('node:os');
 const crashdoctor = require('../../crashdoctor');
 const { IniFile } = require('../../util/ini');
+const { headerSize, safeToDecode } = require('../../util/image');
 const { resolveRelInside, safeRelPath } = require('../../util/safepath');
 
 // Starting a profile: its account, then the engine. extraEnv: variables for
@@ -116,6 +117,14 @@ function cleanMultiline(v, max) {
   return typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, max) : '';
 }
 
+// A group's name is a key in the settings: any word works but this one,
+// which JavaScript keeps for itself
+function groupName(name) {
+  const n = cleanText(name, LIMITS.groupName);
+  if (n === '__proto__') throw new UserError('Ese nombre no se puede usar. Elige otro.');
+  return n;
+}
+
 const handlers = {
   // why a game closed, in plain words (null when it can't tell)
   'crash.diagnose': async (id, rel) => {
@@ -160,8 +169,8 @@ const handlers = {
   'instances.create': async (opts) => {
     let imagePng = toBuffer(opts.imagePng);
     // a picture from the web (a server's icon)
-    if (!imagePng && opts.iconUrl && /^https:\/\//.test(opts.iconUrl)) imagePng = await http.getBuffer(opts.iconUrl).catch(() => undefined);
-    const id = await need('instances').create({ ...opts, name: cleanText(opts.name, LIMITS.instanceName), group: cleanText(opts.group, LIMITS.groupName), imagePng });
+    if (!imagePng && opts.iconUrl && /^https:\/\//.test(opts.iconUrl)) imagePng = await http.getBuffer(opts.iconUrl, { max: http.MAX_PICTURE }).catch(() => undefined);
+    const id = await need('instances').create({ ...opts, name: cleanText(opts.name, LIMITS.instanceName), group: groupName(opts.group), imagePng });
     emit('instances:changed', {});
     return id;
   },
@@ -170,11 +179,11 @@ const handlers = {
     emit('instances:changed', {});
   },
   'instances.setGroup': async (id, group) => {
-    await need('instances').setGroup(id, cleanText(group, LIMITS.groupName));
+    await need('instances').setGroup(id, groupName(group));
     emit('instances:changed', {});
   },
   'instances.createGroup': async (name) => {
-    const n = cleanText(name, LIMITS.groupName);
+    const n = groupName(name);
     if (!n) throw new UserError('El grupo necesita un nombre');
     const extra = new Set(state.config.get().extraGroups || []);
     extra.add(n);
@@ -182,7 +191,7 @@ const handlers = {
     emit('instances:changed', {});
   },
   'instances.renameGroup': async (from, to) => {
-    const t = cleanText(to, LIMITS.groupName);
+    const t = groupName(to);
     if (!t) throw new UserError('El grupo necesita un nombre');
     await groups.renameGroup(state.ctx, from, t);
     await state.config.replaceKey('extraGroups', (state.config.get().extraGroups || []).map((g) => (g === from ? t : g)));
@@ -197,7 +206,7 @@ const handlers = {
   },
   // the picture on a group's card: a picture of the user's or an icon made in the editor
   'instances.setGroupImage': async (name, bytes, opts) => {
-    const n = cleanText(name, LIMITS.groupName);
+    const n = groupName(name);
     if (!n) throw new UserError('El grupo necesita un nombre');
     await need('instances').setGroupImage(n, toBuffer(bytes), opts || {});
     emit('instances:changed', {});
@@ -216,7 +225,7 @@ const handlers = {
   },
   'instances.clone': async (id, opts) => {
     const o = opts || {};
-    const newId = await need('instances').clone(id, { ...o, name: cleanText(o.name, LIMITS.instanceName), group: o.group ? cleanText(o.group, LIMITS.groupName) : o.group });
+    const newId = await need('instances').clone(id, { ...o, name: cleanText(o.name, LIMITS.instanceName), group: o.group ? groupName(o.group) : o.group });
     emit('instances:changed', {});
     return newId;
   },
@@ -261,7 +270,7 @@ const handlers = {
       p.name = cleanText(p.name, LIMITS.instanceName);
       if (!p.name) throw new UserError('El nombre no puede estar vacío');
     }
-    for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && v.length > LIMITS.textarea) p[k] = v.slice(0, LIMITS.textarea);
+    for (const [k, v] of Object.entries(p)) p[k] = inRange(k, typeof v === 'string' && v.length > LIMITS.textarea ? v.slice(0, LIMITS.textarea) : v);
     if ('Env' in p && p.Env !== undefined) p.Env = cleanEnv(p.Env);
     // the sandbox stays in front of the wrapper command (it is set again at each start anyway)
     if (typeof p.WrapperCommand === 'string') {
@@ -335,7 +344,7 @@ const handlers = {
     }
     if (png && (png.length < 8 || png.readUInt32BE(0) !== 0x89504e47)) {
       // JPG/other icons: convert to PNG for the shortcut's .ico
-      const img = png.length >= 8 ? nativeImage.createFromBuffer(png) : null;
+      const img = safeToDecode(headerSize(png)) ? nativeImage.createFromBuffer(png) : null;
       png = img && !img.isEmpty() ? img.toPNG() : null;
     }
     // The shortcut opens Havi Hub (not the engine) and starts the instance

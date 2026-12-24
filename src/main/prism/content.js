@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const TOML = require('smol-toml');
 const deps = require('./deps');
 const folders = require('./folders');
-const { listDir, statSafe, exists, parseLenientJson, readJson, writeJson } = require('../util/fsx');
+const { listDir, statSafe, exists, isChildName, parseLenientJson, readJson, writeJson } = require('../util/fsx');
 const zip = require('../util/zip');
 // the game folder is the game's: Havi Hub's own files there are read and
 // written without following links (see util/gamefs.js)
@@ -278,6 +278,24 @@ async function readFolderPackInfo(dir) {
   return info;
 }
 
+// Why a file can't be added as a mod, resource pack, shader or data pack (null: it can)
+async function notAddable(file, kind) {
+  const name = path.basename(file);
+  const st = await statSafe(file);
+  if (!st) return new UserError('No se encontró el archivo {name}', { name });
+  if (!st.isFile()) return new UserError('{name} es una carpeta: agrega el archivo .zip o .jar.', { name });
+  if (!KINDS[kind].exts.test(name.replace(/\.disabled$/i, ''))) return new UserError('{name} no sirve aquí: tiene que ser un archivo .zip o .jar.', { name });
+  try {
+    (await zip.openZip(file)).close();
+  } catch {
+    return new UserError('{name} está vacío o dañado. Descárgalo de nuevo.', { name });
+  }
+  return null;
+}
+
+// Text from inside a mod, as text: some put a number, a list or an object there
+const textOr = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
+
 class Content {
   constructor(instances, cacheDir) {
     this.instances = instances;
@@ -301,6 +319,7 @@ class Content {
     const root = await this.instances.locate(id);
     const game = gameDirOf(root);
     if (kind === 'datapacks') {
+      if (world && !isChildName(world)) throw new UserError('Ese mundo no existe');
       if (world) return path.join(game, 'saves', world, 'datapacks');
       const cfg = await IniFile.load(path.join(root, 'instance.cfg'));
       return path.join(game, cfg.get('GlobalDataPacksPath', '') || 'datapacks');
@@ -386,13 +405,13 @@ class Content {
         enabled,
         size: st.size,
         mtime: st.mtimeMs,
-        name: (m && m.name) || info.name || baseName.replace(/\.(jar|zip|litemod)$/i, ''),
-        version: (m && m.versionNumber) || info.version || '',
-        authors: info.authors || [],
-        description: info.description || '',
+        name: textOr(m && m.name, 200) || textOr(info.name, 200) || baseName.replace(/\.(jar|zip|litemod)$/i, ''),
+        version: textOr(m && m.versionNumber, 200) || textOr(info.version, 200),
+        authors: [].concat(info.authors || []).map((a) => textOr(a, 200)).filter(Boolean),
+        description: textOr(info.description, 20000),
         icon: info.icon || null,
         env,
-        modId: info.modId || '',
+        modId: textOr(info.modId, 200),
         requires: info.requires || [],
         provides: info.provides || [],
         depIds: m ? m.depIds : [],
@@ -441,17 +460,42 @@ class Content {
     if (pinned.delete(baseName.toLowerCase())) await writeLocks(this.indexDirFor(folder, kind), pinned);
   }
 
+  // What the person chose or dropped on the profile can be anything (a folder,
+  // a program, a download cut half way): only whole files of this kind go in.
+  // The good ones are added even when others aren't; with none, it says why.
   async addFiles(id, kind, files, opts = {}) {
     const folder = await this.folderFor(id, kind, opts);
     await fsp.mkdir(folder, { recursive: true });
     const added = [];
+    let problem = null;
     for (const f of files) {
-      const dest = await resolveInside(folder, path.basename(f));
-      // never through a link at that name (the game's folder is the game's)
-      await fsp.rm(dest, { force: true }).catch(() => {});
-      await fsp.copyFile(f, dest, fs.constants.COPYFILE_EXCL);
-      added.push(path.basename(f));
+      const name = path.basename(f);
+      const why = await notAddable(f, kind);
+      if (why) {
+        problem = problem || why;
+        continue;
+      }
+      const dest = await resolveInside(folder, name);
+      // the very file the profile has (dropped from its own folder): it is there already
+      const [from, to] = await Promise.all([fsp.realpath(f), fsp.realpath(dest).catch(() => null)]);
+      if (from === to) {
+        added.push(name);
+        continue;
+      }
+      // copied whole first: a full disk doesn't cost the one there was
+      const part = path.join(folder, `.${crypto.randomBytes(6).toString('hex')}.part`);
+      try {
+        await fsp.copyFile(f, part, fs.constants.COPYFILE_EXCL);
+        // never through a link at that name (the game's folder is the game's)
+        await fsp.rm(dest, { force: true });
+        await fsp.rename(part, dest);
+      } catch (e) {
+        await fsp.rm(part, { force: true }).catch(() => {});
+        throw e;
+      }
+      added.push(name);
     }
+    if (!added.length && problem) throw problem;
     return added;
   }
 

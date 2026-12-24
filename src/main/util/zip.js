@@ -6,6 +6,7 @@ const yauzl = require('yauzl');
 const yazl = require('yazl');
 const { Readable } = require('node:stream');
 const gamefs = require('./gamefs');
+const { UserError } = require('../../shared/usertext');
 const { safeRelPath, assertInside, isPlainFileName, tomlFileName } = require('./safepath');
 
 function openZip(file) {
@@ -100,10 +101,36 @@ async function readEntry(file, name, opts) {
   return m.get(name) || null;
 }
 
+// Before taking anything out: what it says it holds (yauzl stops an entry that
+// holds more than it says) must fit on the disk, and not be a "zip bomb", a
+// small file that becomes a huge one. Worlds and mods are compressed already:
+// they grow a few times, never two hundred.
+const BOMB_BYTES = 2 * 1024 ** 3;
+const BOMB_RATIO = 200;
+async function checkRoom(file, prefix, dest) {
+  let total = 0;
+  await walk(file, (e) => {
+    if (e.fileName.startsWith(prefix)) total += e.uncompressedSize;
+  });
+  const { size } = await fsp.stat(file);
+  if (total > BOMB_BYTES && total > size * BOMB_RATIO) throw new UserError('Ese archivo no es seguro: ocupa muchísimo más de lo que dice. No se abrió.');
+  await needRoom(dest, total);
+}
+
+// `total` more bytes fit on the disk where `dest` is
+async function needRoom(dest, total) {
+  let dir = dest;
+  let disk = null;
+  while (!(disk = await fsp.statfs(dir).catch(() => null)) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  // (some network drives don't say how big they are: 0)
+  if (disk && disk.blocks > 0 && total > disk.bavail * disk.bsize) throw new UserError('No hay espacio suficiente en el disco para extraer ese archivo.');
+}
+
 // Extract entries whose name starts with `prefix` into destDir (prefix stripped).
 // accept(rel), if given, decides file by file (it may be async).
 async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
   const root = path.resolve(destDir);
+  await checkRoom(file, prefix, root);
   let count = 0;
   await walk(file, async (entry, h) => {
     if (!entry.fileName.startsWith(prefix)) return;
@@ -145,21 +172,25 @@ async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
   return count;
 }
 
-// Create a zip from items: { abs, name } (file on disk), { name, buffer }, { name, dir: true }.
+// Create a zip from items: { abs, name } (file on disk), { name, buffer }, { name, dir: true },
+// { name, stream } (a function that opens one).
 // A file with `root` (the game folder it comes from) is read through
 // util/gamefs.js: if it became a link (or anything but a plain file inside
 // the game folder) in the meantime, it goes in empty.
 function writeZip(dest, items) {
   return new Promise((resolve, reject) => {
     const zip = new yazl.ZipFile();
+    // (yazl doesn't listen to a file that fails while it is read)
+    const heard = (stream) => stream.on('error', (e) => zip.emit('error', e));
     for (const it of items) {
       if (it.buffer) zip.addBuffer(it.buffer, it.name);
       else if (it.dir) zip.addEmptyDirectory(it.name);
+      else if (it.stream) zip.addReadStreamLazy(it.name, {}, (cb) => cb(null, heard(it.stream())));
       else if (it.root) {
         zip.addReadStreamLazy(it.name, {}, (cb) => {
           gamefs
             .openRead(it.root, it.abs)
-            .then((o) => cb(null, o ? o.fh.createReadStream() : Readable.from([])))
+            .then((o) => cb(null, heard(o ? o.fh.createReadStream() : Readable.from([]))))
             .catch((e) => cb(e));
         });
       } else zip.addFile(it.abs, it.name);
@@ -171,6 +202,10 @@ function writeZip(dest, items) {
     ws.on('close', resolve);
     ws.on('error', reject);
     zip.outputStream.on('error', reject);
+    zip.on('error', (e) => {
+      ws.destroy();
+      reject(e);
+    });
   });
 }
 
@@ -204,4 +239,4 @@ async function collectFiles(dir, prefix = '', exclude = () => false, root = null
   return items;
 }
 
-module.exports = { openZip, walk, listEntries, readEntries, readEntry, extractPrefix, writeZip, collectFiles };
+module.exports = { openZip, walk, listEntries, readEntries, readEntry, extractPrefix, writeZip, collectFiles, needRoom };

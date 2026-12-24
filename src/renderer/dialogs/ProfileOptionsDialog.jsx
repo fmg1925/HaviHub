@@ -10,7 +10,7 @@ import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn, NET_HINTS, globalNetMode, profileNetMode } from '../lib/sandbox.js';
 import NetworkSelect from '../components/NetworkSelect.jsx';
-import { LIMITS } from '../../shared/limits.js';
+import { LIMITS, inRange } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
 import GameOptions from './GameOptions.jsx';
@@ -362,9 +362,9 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 </Field>
                 <div className="row">
                   <label className="label">{t('Ancho')}</label>
-                  <Input type="number" value={val('MinecraftWinWidth', gval('MinecraftWinWidth', '854'))} onChange={(e) => set('MinecraftWinWidth', Number(e.target.value))} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
+                  <Input type="number" value={val('MinecraftWinWidth', gval('MinecraftWinWidth', '854'))} onChange={(e) => set('MinecraftWinWidth', e.target.value)} onBlur={(e) => set('MinecraftWinWidth', inRange('MinecraftWinWidth', e.target.value) || 854)} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
                   <label className="label">{t('Alto')}</label>
-                  <Input type="number" value={val('MinecraftWinHeight', gval('MinecraftWinHeight', '480'))} onChange={(e) => set('MinecraftWinHeight', Number(e.target.value))} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
+                  <Input type="number" value={val('MinecraftWinHeight', gval('MinecraftWinHeight', '480'))} onChange={(e) => set('MinecraftWinHeight', e.target.value)} onBlur={(e) => set('MinecraftWinHeight', inRange('MinecraftWinHeight', e.target.value) || 480)} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
                 </div>
               </OverrideBlock>
             ) : null}

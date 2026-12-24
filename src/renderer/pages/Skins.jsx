@@ -10,7 +10,7 @@ import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu, useContextMenu }
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
-import { defaultSkinUrl, defaultCapeUrl, detectSlim, readFileAsDataUrl, dataUrlToBytes } from '../lib/skin.js';
+import { defaultSkinUrl, defaultCapeUrl, detectSlim, readPicture, dataUrlToBytes } from '../lib/skin.js';
 import { SkyScene, FESTIVE_SCENES } from '../lib/skyscene.js';
 import { SkySound } from '../lib/skysound.js';
 import { SeasonIcon } from '../components/Seasonal.jsx';
@@ -648,7 +648,7 @@ export default function Skins() {
   const upload = async (file) => {
     if (!file) return;
     try {
-      const url = await readFileAsDataUrl(file);
+      const { url } = await readPicture(file);
       const slim = await detectSlim(url);
       const name = await call('skins.add', dataUrlToBytes(url), { name: file.name.replace(/\.png$/i, ''), model: slim ? 'SLIM' : 'CLASSIC' });
       loadSkins();

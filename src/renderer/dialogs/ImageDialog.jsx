@@ -7,13 +7,15 @@ import { Modal } from '../components/Modal.jsx';
 import { Button, Slider, Pills } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { t } from '../lib/i18n.js';
-import { readFileAsDataUrl } from '../lib/skin.js';
+import { useApp } from '../lib/store.jsx';
+import { readPicture } from '../lib/skin.js';
 
 const VIEW = 320;
 const MAX_OUT = 8192; // biggest square saved (64 megapixels)
 const KEEP_AS_IS = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 export default function ImageDialog({ title, current, onResolve, allowReset = true }) {
+  const { showError } = useApp();
   const [img, setImg] = useState(null);
   const [file, setFile] = useState(null);
   const [mode, setMode] = useState('cover');
@@ -26,17 +28,17 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
   const drag = useRef(null);
 
   const load = useCallback(async (file) => {
-    if (!file || !file.type.startsWith('image/')) return;
-    const url = await readFileAsDataUrl(file);
-    const im = new Image();
-    im.onload = () => {
+    if (!file) return;
+    try {
+      const { img: im } = await readPicture(file);
       setImg(im);
       setFile(file);
       setZoom(1);
       setOff({ x: 0, y: 0 });
-    };
-    im.src = url;
-  }, []);
+    } catch (e) {
+      showError(e);
+    }
+  }, [showError]);
 
   // base scale so that the image covers / fits the square
   const baseScale = (size) => {
@@ -93,7 +95,11 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
 
   const save = async () => {
     if (untouched()) {
-      onResolve({ png: new Uint8Array(await file.arrayBuffer()) });
+      try {
+        onResolve({ png: new Uint8Array(await file.arrayBuffer()) });
+      } catch {
+        showError(new Error(t('No se pudo leer ese archivo.'))); // moved or deleted meanwhile
+      }
       return;
     }
     const size = outputSize();
@@ -102,6 +108,7 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
     cv.height = size;
     draw(cv.getContext('2d', { willReadFrequently: true }), size);
     cv.toBlob(async (blob) => {
+      if (!blob) return showError(new Error(t('Esa imagen es demasiado grande. Elige una más pequeña.')));
       const buf = new Uint8Array(await blob.arrayBuffer());
       onResolve({ png: buf });
     }, 'image/png');
@@ -173,7 +180,10 @@ export default function ImageDialog({ title, current, onResolve, allowReset = tr
           <Button icon="folderOpen" onClick={() => fileRef.current.click()}>
             {t('Elegir imagen…')}
           </Button>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" className="hidden-input" onChange={(e) => load(e.target.files[0])} />
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" className="hidden-input" onChange={(e) => {
+              load(e.target.files[0]);
+              e.target.value = ''; // the same file can be chosen again
+            }} />
           <div className="stack">
             <span className="label">{t('Ajuste')}</span>
             <Pills

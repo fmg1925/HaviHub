@@ -5,13 +5,14 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { IniFile, asBool, asInt } = require('../util/ini');
-const { readJson, writeJson, exists, listDir, statSafe, safeName, uniqueDirName, copyDir } = require('../util/fsx');
+const { readJson, writeJson, writeFileAtomic, exists, listDir, statSafe, safeName, uniqueDirName, isChildName, copyDir } = require('../util/fsx');
 const { cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const groups = require('./groups');
 const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/mckeys-legacy');
 const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
+const { readImage } = require('../util/image');
 const { DEFAULTS: APP_DEFAULTS } = require('../appconfig');
 const oldLoaders = require('../platforms/oldloaders');
 const { isCleanroom } = oldLoaders;
@@ -36,13 +37,14 @@ const LOADERS = {
 };
 const LOADER_UIDS = Object.fromEntries(Object.entries(LOADERS).map(([uid, l]) => [l.id, uid]));
 
-// file extension from the first bytes (icons downloaded from the web are not always PNG)
-function imageExt(buf) {
-  if (buf.length > 4 && buf.readUInt32BE(0) === 0x89504e47) return 'png';
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8) return 'jpg';
-  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
-  if (buf.length > 4 && buf.toString('ascii', 0, 3) === 'GIF') return 'gif';
-  return 'png';
+// The name of a profile's picture among the engine's icons. Spaces are
+// changed and long names cut, so "Mi Pack" and "Mi_Pack" (or a long name and
+// its copy) would be the same file, and changing one's picture would change
+// the other's: a name that had to be changed gets a mark of its own.
+const legacyIconKeyOf = (id) => `havihub-${safeName(id, 'instance').replace(/\s+/g, '_')}`;
+function iconKeyOf(id) {
+  const key = legacyIconKeyOf(id);
+  return key === `havihub-${id}` ? key : `${key}-${crypto.createHash('sha1').update(id).digest('hex').slice(0, 8)}`;
 }
 
 function gameDirOf(instanceRoot) {
@@ -212,6 +214,7 @@ class Instances {
   async locate(id) {
     const { instanceDirs } = await this.ctx.dirs();
     for (const d of instanceDirs) {
+      if (!isChildName(id)) break; // (a path would lead out of the profiles' folder)
       const root = path.join(d, id);
       if (await exists(path.join(root, 'instance.cfg'))) return root;
     }
@@ -299,7 +302,7 @@ class Instances {
     const saved = this.appConfig.get().groupImages || {};
     const out = {};
     for (const name of names) {
-      const g = saved[name];
+      const g = Object.hasOwn(saved, name) && saved[name];
       if (!g || !g.file) continue;
       const file = path.join(this.groupPicturesDir(), path.basename(g.file));
       const st = await statSafe(file);
@@ -309,12 +312,12 @@ class Instances {
   }
 
   async setGroupImage(name, imageBuffer, { recipe } = {}) {
+    const { data: buf, ext } = readImage(imageBuffer);
     const dir = this.groupPicturesDir();
     await fsp.mkdir(dir, { recursive: true });
-    const buf = Buffer.isBuffer(imageBuffer) ? imageBuffer : Buffer.from(imageBuffer);
     const saved = { ...(this.appConfig.get().groupImages || {}) };
-    const before = saved[name] && saved[name].file;
-    const file = `${crypto.createHash('sha1').update(name).digest('hex').slice(0, 16)}-${Date.now().toString(36)}.${imageExt(buf)}`;
+    const before = Object.hasOwn(saved, name) && saved[name] && saved[name].file;
+    const file = `${crypto.createHash('sha1').update(name).digest('hex').slice(0, 16)}-${Date.now().toString(36)}.${ext}`;
     await fsp.writeFile(path.join(dir, file), buf);
     const r = typeof recipe === 'string' && /^[a-z-]+\/[a-z0-9-]+$/.test(recipe) ? recipe : undefined;
     saved[name] = r ? { file, recipe: r } : { file };
@@ -324,7 +327,7 @@ class Instances {
 
   async resetGroupImage(name) {
     const saved = { ...(this.appConfig.get().groupImages || {}) };
-    const g = saved[name];
+    const g = Object.hasOwn(saved, name) && saved[name];
     if (!g) return;
     delete saved[name];
     await this.appConfig.replaceKey('groupImages', saved);
@@ -333,7 +336,7 @@ class Instances {
 
   async renameGroupImage(from, to) {
     const saved = { ...(this.appConfig.get().groupImages || {}) };
-    if (!saved[from] || from === to) return;
+    if (!Object.hasOwn(saved, from) || from === to) return;
     saved[to] = saved[from];
     delete saved[from];
     await this.appConfig.replaceKey('groupImages', saved);
@@ -467,7 +470,8 @@ class Instances {
     await fsp.mkdir(gameDir, { recursive: true });
     await this.writeDefaultOptions(gameDir, { mcVersion });
 
-    if (imagePng) await this.setImage(id, imagePng, { recipe: iconRecipe });
+    // (a picture that can't be read, from the web or a pack, doesn't stop the profile)
+    if (imagePng) await this.setImage(id, imagePng, { recipe: iconRecipe }).catch((e) => console.warn('profile picture:', e.message));
     if (group) await this.setGroup(id, group);
     return id;
   }
@@ -627,16 +631,33 @@ class Instances {
   // recipe: the generated icon the image comes from ("background/symbol"), or
   // nothing for a picture of the user's
   async setImage(id, imageBuffer, { recipe } = {}) {
+    // first of all: one that is no good leaves the picture there was
+    const { data, ext } = readImage(imageBuffer);
     const { iconsDir } = await this.ctx.dirs();
     await fsp.mkdir(iconsDir, { recursive: true });
-    const key = `havihub-${safeName(id, 'instance').replace(/\s+/g, '_')}`;
+    const before = (await this.getSettings(id)).iconKey;
+    const key = iconKeyOf(id);
+    await writeFileAtomic(path.join(iconsDir, `${key}.${ext}`), data);
     // remove older variants with other extensions
-    for (const ext of ICON_EXTS) await fsp.rm(path.join(iconsDir, `${key}.${ext}`), { force: true });
-    const buf = Buffer.isBuffer(imageBuffer) ? imageBuffer : Buffer.from(imageBuffer);
-    await fsp.writeFile(path.join(iconsDir, `${key}.${imageExt(buf)}`), buf);
+    for (const other of ICON_EXTS) if (other !== ext) await fsp.rm(path.join(iconsDir, `${key}.${other}`), { force: true });
     const r = typeof recipe === 'string' && /^[a-z-]+\/[a-z0-9-]+$/.test(recipe) ? recipe : undefined;
     await this.setSettings(id, { iconKey: key, [ICON_RECIPE_KEY]: r });
+    // the picture it had under a name from before (see iconKeyOf), unless another profile shows it
+    if (before !== key && before === legacyIconKeyOf(id) && !(await this.iconInUse(before))) {
+      for (const other of ICON_EXTS) await fsp.rm(path.join(iconsDir, `${before}.${other}`), { force: true });
+    }
     return key;
+  }
+
+  async iconInUse(key) {
+    const { instanceDirs } = await this.ctx.dirs();
+    for (const dir of instanceDirs) {
+      for (const ent of await listDir(dir)) {
+        const cfg = await IniFile.load(path.join(dir, ent.name, 'instance.cfg'));
+        if (cfg.get('iconKey') === key) return true;
+      }
+    }
+    return false;
   }
 
   async resetImage(id) {
@@ -737,4 +758,4 @@ class Instances {
   }
 }
 
-module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, imageExt, sensitivityOption, defaultOptionLines, readOptions, writeOptions };
+module.exports = { Instances, gameDirOf, readPack, LOADERS, LOADER_UIDS, resolveIcon, sensitivityOption, defaultOptionLines, readOptions, writeOptions };

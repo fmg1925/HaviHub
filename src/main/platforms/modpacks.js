@@ -143,7 +143,7 @@ class Modpacks {
   async iconPng(url) {
     if (!url) return null;
     try {
-      return await http.getBuffer(url);
+      return await http.getBuffer(url, { max: http.MAX_PICTURE });
     } catch {
       return null;
     }
