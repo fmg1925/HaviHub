@@ -3,24 +3,34 @@
 // opens or changes another profile.
 const { clean } = require('./text');
 
-const plain = (s) =>
-  clean(s)
-    .normalize('NFD')
-    .replace(/\p{Mn}/gu, '')
-    .toLowerCase()
-    .trim();
+// (each name is compared with all the others at every key: worked out once)
+const known = new Map();
+function plain(s) {
+  let p = known.get(s);
+  if (p === undefined) {
+    p = clean(s)
+      .normalize('NFD')
+      .replace(/\p{Mn}/gu, '')
+      .toLowerCase()
+      .trim();
+    if (known.size > 5000) known.clear();
+    known.set(s, p);
+  }
+  return p;
+}
 
-// for the list: those that start with it, then those that have it, the last
-// played first
+// for the list: the one called so, those that start with it, then those that
+// have it; the last played first
 function rank(instances, typed) {
   const q = plain(typed);
   const place = (i) => {
     const names = [plain(i.name), plain(i.id)];
-    return names.some((n) => n.startsWith(q)) ? 0 : names.some((n) => n.includes(q)) ? 1 : 2;
+    if (q && names[0] === q) return 0;
+    return names.some((n) => n.startsWith(q)) ? 1 : names.some((n) => n.includes(q)) ? 2 : 3;
   };
   return instances
     .map((i) => [place(i), i])
-    .filter(([at]) => at < 2)
+    .filter(([at]) => at < 3)
     .sort(([a, x], [b, y]) => a - b || (y.lastPlayed || 0) - (x.lastPlayed || 0) || plain(x.name).localeCompare(plain(y.name)))
     .map(([, i]) => i);
 }
