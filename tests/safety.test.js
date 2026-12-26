@@ -61,6 +61,37 @@ test('before playing: a mod changed after it was installed, one replaced since t
   }
 });
 
+test('the check before playing only waits for the platforms when a mod looks wrong', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'security-'));
+  try {
+    const file = path.join(base, 'mine.jar');
+    fs.writeFileSync(file, 'mine');
+    const items = [{ baseName: 'mine.jar', fileName: 'mine.jar', name: 'Mine', path: file, enabled: true, meta: null }];
+    let risk = 'none';
+    let answer;
+    let asked = 0;
+    const adopt = () => (asked++, new Promise((r) => (answer = r)));
+    const s = new Security({ content: { list: async () => ({ items }) }, adopt, dir: path.join(base, 'sec'), cache: { get: async () => ({ risk, signs: ['webhook'] }) } });
+    const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('waiting'), 300))]);
+    // nothing wrong here: they are asked (it gets its metadata), and the game goes on
+    const r = await soon(s.check('p'));
+    assert.deepEqual([r.changed, r.since, r.suspicious, r.unknown], [[], [], [], 1]);
+    assert.equal(asked, 1);
+    // signs of malware: whether a platform has that very file is waited for
+    risk = 'high';
+    const p = s.check('p');
+    assert.equal(await soon(p), 'waiting');
+    answer(new Map([['mine.jar', 'x']]));
+    assert.deepEqual((await p).suspicious, []);
+    const q = s.check('p');
+    assert.equal(await soon(q), 'waiting');
+    answer(new Map());
+    assert.deepEqual((await q).suspicious.map((m) => m.file), ['mine.jar']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('where a file is: the game\'s folder, the system, temporary files, the person\'s folder', () => {
   const where = { gameDir: '/home/ana/.local/share/havi/instances/x/minecraft', javaHome: '/usr/lib/jvm/java-21', home: '/home/ana' };
   assert.equal(placeOf('/home/ana/.local/share/havi/instances/x/minecraft/config/a.toml', where), 'game');

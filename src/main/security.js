@@ -91,11 +91,8 @@ class Security {
     const jars = items.filter((i) => !i.isDir && /\.jar$/i.test(i.baseName));
     const ok = new Set((await this.accepted())[id] || []);
     const last = await this.lastPoint(id);
-    // the ones without metadata, looked up on the platforms by their hash
-    // (the ones found get metadata, and count as installed from there)
-    let found = new Map();
-    if (lookup && jars.some((i) => !i.meta)) found = await this.adopt(id, items).catch(() => new Map());
     const out = { changed: [], since: [], suspicious: [], unknown: 0, checked: 0 };
+    const loose = []; // without metadata: { it, since, suspicious }
     for (const it of jars) {
       if (!it.enabled) continue;
       const sha1 = await this.sha1(it.path);
@@ -110,15 +107,29 @@ class Security {
         }
         continue;
       }
-      if (found.has(it.baseName)) continue;
-      out.unknown++;
+      const mine = { it };
+      loose.push(mine);
       // the same name as in the last game, another file
       const before = last && last.files[`mods/${it.fileName}`];
-      if (before && before[0] !== sha1 && !ok.has(sha1)) out.since.push(entry);
+      if (before && before[0] !== sha1 && !ok.has(sha1)) mine.since = entry;
       if (this.cache) {
         const info = await this.cache.get(it.path, sha1).catch(() => null);
-        if (info && info.risk === 'high' && !ok.has(sha1)) out.suspicious.push({ ...entry, risk: info.risk, signs: info.signs });
+        if (info && info.risk === 'high' && !ok.has(sha1)) mine.suspicious = { ...entry, risk: info.risk, signs: info.signs };
       }
+    }
+    // Those are looked up on the platforms by their hash: the ones found get
+    // metadata, and count as installed from there. It can only take a warning
+    // away: with none to give, the game doesn't wait for an answer
+    let found = new Map();
+    if (lookup && loose.length) {
+      const asked = this.adopt(id, items).catch(() => new Map());
+      if (loose.some((m) => m.since || m.suspicious)) found = await asked;
+    }
+    for (const m of loose) {
+      if (found.has(m.it.baseName)) continue;
+      out.unknown++;
+      if (m.since) out.since.push(m.since);
+      if (m.suspicious) out.suspicious.push(m.suspicious);
     }
     return out;
   }
