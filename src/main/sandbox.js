@@ -1719,7 +1719,7 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 // netOn / netGames / netOff: the profiles with a network of their own,
 // different from the general one; proxies: profile id → the port of Havi
 // Hub's proxy for a game without web pages (gamesproxy.js)
-function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = [], camera = [], netOn = [], netGames = [], netOff = [], proxies = {}, limits = false, name = APPCONTAINER }) {
+function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = [], camera = [], netOn = [], netGames = [], netOff = [], proxies = {}, limits = false, askDir = '', name = APPCONTAINER }) {
   const mode = netMode || (network === false ? 'none' : 'all');
   const lines = [`name\t${name}`, `net\t${mode === 'none' ? 0 : mode === 'games' ? 2 : 1}`];
   for (const id of netOn) lines.push(`neton\t${id}`);
@@ -1727,6 +1727,9 @@ function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = []
   for (const id of netOff) lines.push(`netoff\t${id}`);
   for (const [id, port] of Object.entries(proxies)) if (Number.isInteger(port) && port > 0 && port < 65536 && !/[\t\r\n]/.test(id)) lines.push(`proxy\t${port}\t${id}`);
   if (limits) lines.push('limits\t1');
+  // the links a game without web pages may open: these sites, the profile's
+  // allowed ones, and the others only once Havi Hub has asked (app/firewall.js)
+  if (askDir) lines.push(...MOJANG_DOMAINS.map((d) => `web\t${d}`), `ask\t${askDir}`);
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
   for (const p of rw) lines.push(`rw\t${p}`);
@@ -1808,7 +1811,7 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
     const netOn = Object.keys(own).filter((id) => own[id] === 'all').sort();
     const netGames = Object.keys(own).filter((id) => own[id] === 'games').sort();
     const netOff = Object.keys(own).filter((id) => own[id] === 'none').sort();
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, netMode: settings.networkMode, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netGames, netOff, proxies, limits: settings.limits }));
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, netMode: settings.networkMode, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netGames, netOff, proxies, limits: settings.limits, askDir: path.join(dir, 'net') }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';

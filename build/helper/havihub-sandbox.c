@@ -17,6 +17,9 @@
 //   such a game gets the network, Windows' firewall keeps it off the web's
 //   ports (rules Havi Hub made for its AppContainer, app/winfirewall.js), and
 //   Minecraft is told to use the proxy (relayStdin)
+//   web <domain> (a site whose links such a game may open), ask <folder> (each
+//   profile's allowed sites, and where Havi Hub is asked about another one,
+//   src/main/app/firewall.js)
 //
 // "havihub-sandbox.exe --sids <name> <profile folder>...": each profile's
 // AppContainer SID without web pages, one "<folder><TAB><SID>" line each
@@ -103,6 +106,11 @@ static int g_netGamesCount;
 static int g_proxyPort[MAX_OFF];
 static wchar_t *g_proxyId[MAX_OFF];
 static int g_proxyCount;
+// the links a game without web pages may open (mayOpenLink)
+#define MAX_WEB 32
+static wchar_t *g_web[MAX_WEB];
+static int g_webCount;
+static wchar_t *g_askDir;
 // limits for the game's memory, processes and processor (policy "limits\t1")
 static BOOL g_limits = FALSE;
 
@@ -232,6 +240,8 @@ static BOOL readPolicy(const wchar_t *file) {
         }
       }
       else if (!wcscmp(line, L"limits")) g_limits = (*v == L'1');
+      else if (!wcscmp(line, L"web") && *v && g_webCount < MAX_WEB) g_web[g_webCount++] = dupw(v, wcslen(v));
+      else if (!wcscmp(line, L"ask") && *v && !g_askDir) g_askDir = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
       else if (!wcscmp(line, L"off") && g_offCount < MAX_OFF) g_off[g_offCount++] = dupw(v, wcslen(v));
@@ -1179,6 +1189,130 @@ static BOOL mayOpenNow(void) {
   return g_openTokens > 0;
 }
 
+// The site a link leads to, and its port: only a plain name, on the web's own
+// ports (no user names, no backslashes, which a browser reads its own way)
+static BOOL linkHost(const wchar_t *url, char *host, size_t cap, int *port) {
+  *port = startsWithI(url, L"http://") ? 80 : 443;
+  const wchar_t *p = wcsstr(url, L"://") + 3;
+  size_t n = wcscspn(p, L"/?#");
+  if (n > 3 && !wcsncmp(p + n - 3, L":80", 3)) *port = 80, n -= 3;
+  else if (n > 4 && !wcsncmp(p + n - 4, L":443", 4)) *port = 443, n -= 4;
+  if (n && p[n - 1] == L'.') n--;
+  if (!n || n >= cap || n > 253 || p[0] == L'.') return FALSE;
+  BOOL dot = FALSE;
+  for (size_t i = 0; i < n; i++) {
+    wchar_t c = p[i] >= L'A' && p[i] <= L'Z' ? p[i] + 32 : p[i];
+    if (!((c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'-')) return FALSE;
+    if (c == L'.') {
+      if (p[i + 1] == L'.') return FALSE;
+      dot = TRUE;
+    }
+    host[i] = (char)c;
+  }
+  host[n] = 0;
+  return dot;
+}
+
+// Whether a site is in the profile's list (<ask folder>\allow\<profile>.txt)
+static BOOL siteAllowed(const wchar_t *id, const char *host) {
+  wchar_t file[MAX_PATH * 4];
+  if (_snwprintf(file, MAX_PATH * 4 - 1, L"%ls\\allow\\%ls.txt", g_askDir, id) < 0) return FALSE;
+  file[MAX_PATH * 4 - 1] = 0;
+  HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+  if (h == INVALID_HANDLE_VALUE) return FALSE;
+  static char text[65536];  // (200 sites at most)
+  DWORD n = 0;
+  if (!ReadFile(h, text, sizeof(text) - 1, &n, NULL)) n = 0;
+  CloseHandle(h);
+  text[n] = 0;
+  for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n"))
+    if (!strcmp(line, host)) return TRUE;
+  return FALSE;
+}
+
+BOOLEAN NTAPI SystemFunction036(PVOID, ULONG);  // RtlGenRandom
+static HANDLE g_gameProcess;
+
+// Asks Havi Hub, which asks the person: a file in <ask folder>\ask, the answer
+// next to it. Without one in a minute, or once the game ends: no.
+static BOOL askSite(const wchar_t *id, const char *host, int port) {
+  BYTE rnd[8];
+  if (!SystemFunction036(rnd, sizeof(rnd))) return FALSE;
+  wchar_t base[MAX_PATH * 4], tmp[MAX_PATH * 4 + 16], req[MAX_PATH * 4 + 16], ans[MAX_PATH * 4 + 16];
+  int bn = _snwprintf(base, MAX_PATH * 4 - 1, L"%ls\\ask\\%02x%02x%02x%02x%02x%02x%02x%02x", g_askDir, rnd[0], rnd[1], rnd[2], rnd[3], rnd[4], rnd[5], rnd[6], rnd[7]);
+  if (bn < 0 || bn >= MAX_PATH * 4 - 1) return FALSE;
+  swprintf(tmp, MAX_PATH * 4 + 16, L"%ls.req.tmp", base);
+  swprintf(req, MAX_PATH * 4 + 16, L"%ls.req", base);
+  swprintf(ans, MAX_PATH * 4 + 16, L"%ls.ans", base);
+  char name[1024], text[2048];
+  if (!WideCharToMultiByte(CP_UTF8, 0, id, -1, name, sizeof(name), NULL, NULL)) return FALSE;
+  int n = snprintf(text, sizeof(text), "{\"profile\":\"%s\",\"host\":\"%s\",\"port\":%d}", name, host, port);
+  if (n < 0 || n >= (int)sizeof(text)) return FALSE;
+  HANDLE h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE) return FALSE;
+  DWORD put = 0;
+  BOOL ok = WriteFile(h, text, (DWORD)n, &put, NULL) && put == (DWORD)n;
+  CloseHandle(h);
+  if (!ok || !MoveFileExW(tmp, req, 0)) {
+    DeleteFileW(tmp);
+    return FALSE;
+  }
+  char got[16] = "";
+  for (ULONGLONG until = GetTickCount64() + 60000; !got[0] && GetTickCount64() < until;) {
+    if (g_gameProcess) {
+      if (WaitForSingleObject(g_gameProcess, 250) != WAIT_TIMEOUT) break;
+    } else {
+      Sleep(250);
+    }
+    h = CreateFileW(ans, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) continue;
+    DWORD r = 0;
+    if (!ReadFile(h, got, sizeof(got) - 1, &r, NULL)) r = 0;
+    got[r] = 0;
+    CloseHandle(h);
+  }
+  DeleteFileW(req);
+  DeleteFileW(ans);
+  return !strncmp(got, "once", 4) || !strncmp(got, "always", 6);
+}
+
+// A link opens in the person's browser, which is out of the sandbox: with no
+// network, none; without web pages, only the sites the game itself may reach
+// (Mojang's, Microsoft's and those the person allowed for this profile, asked
+// as for the game's own connections). The same as on Linux (src/main/sandbox.js
+// may_open).
+static BOOL mayOpenLink(const wchar_t *url) {
+  if (!g_net) return FALSE;
+  if (!g_netGames) return TRUE;
+  char host[256];
+  int port = 0;
+  if (!linkHost(url, host, sizeof(host), &port)) return FALSE;
+  size_t hl = strlen(host);
+  for (int i = 0; i < g_webCount; i++) {
+    char d[256];
+    int dl = WideCharToMultiByte(CP_UTF8, 0, g_web[i], -1, d, sizeof(d), NULL, NULL) - 1;
+    if (dl > 0 && hl >= (size_t)dl && !strcmp(host + hl - dl, d) && (hl == (size_t)dl || host[hl - dl - 1] == '.')) return TRUE;
+  }
+  // (a name that is not a file's would lead out of the folder)
+  wchar_t *id = envCopy(L"INST_ID");
+  BOOL ok = FALSE;
+  if (id && *id && g_askDir && !wcspbrk(id, L"\\/:*?\"<>|")) {
+    static char refused[64][256];
+    static int refusedCount;
+    BOOL before = FALSE;
+    for (int i = 0; i < refusedCount && !before; i++) before = !strcmp(refused[i], host);
+    if (siteAllowed(id, host)) ok = TRUE;
+    else if (!before && refusedCount < 64) {
+      g_openTokens--;
+      ok = askSite(id, host, port);
+      if (ok) g_openTokens++;  // (counted once, when it opens)
+      else strcpy(refused[refusedCount++], host);
+    }
+  }
+  free(id);
+  return ok;
+}
+
 static void openForGame(const wchar_t *uri) {
   if (!mayOpenNow()) return;
   while (*uri == L' ' || *uri == L'"') uri++;
@@ -1190,6 +1324,10 @@ static void openForGame(const wchar_t *uri) {
   if (startsWithI(v, L"http://") || startsWithI(v, L"https://")) {
     for (wchar_t *c = v; *c; c++)
       if (*c <= 32 || *c == L'"' || *c == 127) return;
+    if (!mayOpenLink(v)) {
+      say(L"Havi Hub sandbox: a link the game asked for was not opened (this profile's network).");
+      return;
+    }
     g_openTokens--;
     ShellExecuteW(NULL, L"open", v, NULL, NULL, SW_SHOWNORMAL);
     say(L"Havi Hub sandbox: opened a link for the game.");
@@ -1739,6 +1877,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   HANDLE keeper = NULL;
   if (isolate) {
     g_gamePid = pi.dwProcessId;
+    g_gameProcess = pi.hProcess;
     sweepViews();
     keeper = CreateThread(NULL, 0, keepPointer, NULL, 0, NULL);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);

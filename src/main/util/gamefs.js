@@ -2,6 +2,9 @@
 // mod in it, can change anything there at any moment, links included. What
 // Havi Hub reads or writes there from outside the sandbox goes through here,
 // so nothing follows a link out of the folder:
+//   - the folder first: opened, and where it really is asked of what was
+//     opened. From there on everything goes through that open folder (Linux),
+//     so changing it for a link meanwhile, however fast, leads nowhere;
 //   - reading: only a plain file (not a link), in a folder that is really
 //     inside the game folder, opened without following links and checked to
 //     be the same file that was looked at;
@@ -38,6 +41,63 @@ async function safeDir(root, dir) {
   if (!r || !d) return false;
   if (!inside(path.resolve(dir), path.resolve(root))) return false;
   return inside(d, r);
+}
+
+// A folder of the game folder, held while it is used: { self, at(name), close }
+// (paths to it and to what is in it), or null when it isn't there or isn't
+// really inside. follow: it may be a link to another folder in there. make: the
+// folders on the way are made, each one inside the one before.
+// Linux: the paths go through the open folder (/proc/self/fd), which stays the
+// one that was checked whatever is put in its place. Elsewhere they are its
+// own, looked at right before.
+const HELD = process.platform === 'linux';
+const FOLDER = fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY || 0);
+
+async function holdDir(root, dir, { follow = true, make = false } = {}) {
+  const rel = path.relative(path.resolve(root), path.resolve(dir));
+  if (!inside(path.resolve(dir), path.resolve(root))) return null;
+  if (make) await fsp.mkdir(root, { recursive: true });
+  const real = await realOf(root);
+  if (!real) return null;
+  if (!HELD) {
+    if (make) {
+      const d = await whereIs(dir);
+      if (!d || !inside(d, real)) return null;
+      await fsp.mkdir(dir, { recursive: true });
+    }
+    if (!follow && !(await fsp.lstat(dir).then((st) => st.isDirectory(), () => false))) return null;
+    if (!(await safeDir(root, dir))) return null;
+    return { self: dir, at: (name) => path.join(dir, name), close: async () => {} };
+  }
+  const open = async (p, flags) => {
+    const fh = await fsp.open(p, flags);
+    const at = await fsp.readlink(`/proc/self/fd/${fh.fd}`).catch(() => null);
+    if (at && inside(at, real)) return fh;
+    await fh.close().catch(() => {});
+    return null;
+  };
+  const last = follow ? FOLDER : FOLDER | NOFOLLOW;
+  let fh;
+  if (!make) fh = await open(dir, last).catch(() => null);
+  else {
+    fh = await open(real, FOLDER);
+    for (const name of rel.split(path.sep).filter(Boolean)) {
+      if (!fh) return null;
+      const up = fh;
+      try {
+        const p = `/proc/self/fd/${up.fd}/${name}`;
+        await fsp.mkdir(p).catch((e) => {
+          if (e.code !== 'EEXIST') throw e;
+        });
+        fh = await open(p, FOLDER);
+      } finally {
+        await up.close().catch(() => {});
+      }
+    }
+  }
+  if (!fh) return null;
+  const self = `/proc/self/fd/${fh.fd}`;
+  return { self, at: (name) => `${self}/${name}`, close: () => fh.close().catch(() => {}) };
 }
 
 // ---- the profile's own content folders (mods/, saves/, resourcepacks/…) ----
@@ -85,15 +145,16 @@ async function ownDir(game, dir) {
 
 // A plain file of the game folder (no link, nothing else): its lstat, or null
 async function stat(root, file) {
-  let st;
+  const dir = await holdDir(root, path.dirname(file));
+  if (!dir) return null;
   try {
-    st = await fsp.lstat(file);
+    const st = await fsp.lstat(dir.at(path.basename(file)));
+    return st.isFile() ? st : null;
   } catch {
     return null;
+  } finally {
+    await dir.close();
   }
-  if (!st.isFile()) return null;
-  if (!(await safeDir(root, path.dirname(file)))) return null;
-  return st;
 }
 
 // Whether a file that openRead didn't give is still there, a plain file (then
@@ -109,21 +170,21 @@ async function stillThere(root, file) {
 
 // The file opened for reading, checked: { fh, st } or null. The caller closes fh.
 async function openRead(root, file) {
-  const st = await stat(root, file);
-  if (!st) return null;
+  const dir = await holdDir(root, path.dirname(file));
+  if (!dir) return null;
   let fh;
   try {
-    fh = await fsp.open(file, PLAIN | NOFOLLOW);
-  } catch {
-    return null;
-  }
-  try {
+    const st = await fsp.lstat(dir.at(path.basename(file)));
+    if (!st.isFile()) return null;
+    fh = await fsp.open(dir.at(path.basename(file)), PLAIN | NOFOLLOW);
     const now = await fh.stat();
     if (!now.isFile() || now.ino !== st.ino || now.dev !== st.dev) throw new Error('changed');
     return { fh, st: now };
   } catch {
-    await fh.close().catch(() => {});
+    if (fh) await fh.close().catch(() => {});
     return null;
+  } finally {
+    await dir.close();
   }
 }
 
@@ -186,17 +247,14 @@ async function readText(root, file, opts) {
 
 // A real folder's entries (Dirent: a link shows as a link), or []
 async function readdir(root, dir) {
+  const held = await holdDir(root, dir, { follow: false });
+  if (!held) return [];
   try {
-    const st = await fsp.lstat(dir);
-    if (!st.isDirectory()) return [];
+    return await fsp.readdir(held.self, { withFileTypes: true });
   } catch {
     return [];
-  }
-  if (!(await safeDir(root, dir))) return [];
-  try {
-    return await fsp.readdir(dir, { withFileTypes: true });
-  } catch {
-    return [];
+  } finally {
+    await held.close();
   }
 }
 
@@ -206,22 +264,27 @@ async function readdir(root, dir) {
 async function writeFile(root, file, data) {
   const dir = path.dirname(file);
   if (!inside(path.resolve(dir), path.resolve(root))) throw new Error(`outside the game folder: ${file}`);
-  await fsp.mkdir(dir, { recursive: true });
-  if (!(await safeDir(root, dir))) throw new Error(`not inside the game folder: ${dir}`);
-  const old = await fsp.lstat(file).catch(() => null);
-  if (old && old.isDirectory()) throw new Error(`a folder, not a file: ${file}`);
-  const tmp = path.join(dir, `.${path.basename(file)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
-  const fh = await fsp.open(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW, 0o644);
+  const held = await holdDir(root, dir, { make: true });
+  if (!held) throw new Error(`not inside the game folder: ${dir}`);
+  const target = held.at(path.basename(file));
+  const tmp = held.at(`.${path.basename(file)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   try {
+    const old = await fsp.lstat(target).catch(() => null);
+    if (old && old.isDirectory()) throw new Error(`a folder, not a file: ${file}`);
+    const fh = await fsp.open(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW, 0o644);
     try {
-      await fh.writeFile(data);
-    } finally {
-      await fh.close();
+      try {
+        await fh.writeFile(data);
+      } finally {
+        await fh.close();
+      }
+      await renameOver(tmp, target);
+    } catch (e) {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      throw e;
     }
-    await renameOver(tmp, file);
-  } catch (e) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw e;
+  } finally {
+    await held.close();
   }
 }
 

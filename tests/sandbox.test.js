@@ -699,6 +699,19 @@ test('links the game opens: none without network, only what the game may reach w
   }
 });
 
+test('Windows: the helper is told which links a game without web pages may open, and where to ask for others', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-winlinks-'));
+  try {
+    const settings = sb.settingsOf({ sandbox: { networkMode: 'games' } });
+    await sb.writeSandbox({ dir, platform: 'win32', helperExe: 'C:\\hh\\havihub-sandbox.exe', settings, paths: { ro: [], rw: [] }, assetsDir: '' });
+    const lines = fs.readFileSync(path.join(dir, 'havihub-sandbox.txt'), 'utf8').split('\r\n');
+    assert.deepEqual(lines.filter((l) => l.startsWith('web\t')), sb.MOJANG_DOMAINS.map((d) => `web\t${d}`));
+    assert.deepEqual(lines.filter((l) => l.startsWith('ask\t')), [`ask\t${path.join(dir, 'net')}`]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('of /dev/input, the controllers only: never a keyboard or a mouse', () => {
   const caps = {
     // a keyboard, a mouse, an Xbox gamepad, a joystick, a keyboard with a gamepad in it, one that can't be read
