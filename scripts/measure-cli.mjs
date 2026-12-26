@@ -47,7 +47,13 @@ const below = (pid) => {
   const kids = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ').filter(Boolean);
   return [Number(pid), ...kids.flatMap(below)];
 };
-const pss = (pid) => Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))[1]) / 1024;
+const pss = (pid) => {
+  try {
+    return Number(/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))[1]) / 1024;
+  } catch {
+    return 0; // (one that has just ended)
+  }
+};
 
 try {
   spawnSync(exe, [...start, 'profile'], { env }); // (the first time makes its folders)

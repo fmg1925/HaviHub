@@ -315,6 +315,31 @@ Antes de guardarlo se tapan las contraseñas, tokens, claves, nombres de cuenta,
 
 > En algunos escritorios de Linux, la primera vez que abres el acceso directo del escritorio te pregunta si confías en él: elige **Confiar y ejecutar** (o **Permitir ejecutar**).
 
+### Desde la terminal, sin abrir ventanas (Linux)
+
+`havihub cli` abre Havi Hub dentro de la terminal, con los mismos perfiles, cuentas y ajustes. Con la AppImage: `./HaviHub-<versión>-linux-x86_64.AppImage cli`.
+
+Escribe `/` para ver los comandos y sigue escribiendo para filtrar la lista. **Tab** completa, **Enter** ejecuta y **Esc** cierra la lista.
+
+| Comando | Qué hace |
+|---|---|
+| `/profile [perfil]` | Elige un perfil y lo recuerda. Sin nombre, los lista |
+| `/mods [perfil]` | Sus mods, y las versiones nuevas que ya se conocen |
+| `/updatemods [perfil]` | Guarda un punto en el historial y actualiza sus mods, menos los bloqueados |
+| `/play [perfil]` | Abre el juego |
+| `/stop [perfil]` | Cierra el juego, preguntando antes |
+| `/logs [perfil]` | La consola del juego en vivo. **Esc** vuelve |
+| `/help` y `/exit` | La lista de comandos, y salir |
+
+- Sin nombre, el perfil es el que elegiste antes. Un nombre a medias no abre nada: te dice cuáles se parecen. Si dos perfiles se llaman igual, escribe la carpeta del que quieres con una barra al final (`/play pvp-1/`).
+- **Ctrl+C** detiene lo que esté en marcha. Sin nada en marcha, dos veces seguidas sale.
+- Da los mismos avisos que la ventana antes de jugar: mods que cambiaron, que parecen malware o que piden un permiso.
+- Puedes abrir la ventana a la vez: la terminal sigue funcionando a través de ella.
+
+También sirve en una sola orden, por ejemplo en un script: `havihub cli updatemods "Mi perfil"`. `havihub cli play "Mi perfil"` espera a que cierres el juego; con `--no-wait` termina en cuanto abre. Al terminar da `0` si salió bien, `1` si falló, `2` si la orden está mal escrita y `3` si había que contestar algo y no había quién.
+
+Lo que todavía se hace en la ventana: iniciar sesión, crear perfiles y bajar los mods que CurseForge solo deja descargar desde su página (la terminal te da el enlace). Si usas un proxy, la terminal solo reconoce el de las variables `HTTPS_PROXY` y `HTTP_PROXY`, no el de los ajustes del escritorio.
+
 ### Eliminar un perfil
 
 **⋮ → Eliminar perfil** (o, en la biblioteca, selecciona varios y presiona **Eliminar**). El perfil se borra **para siempre**, con sus mundos, mods y capturas: no va a la papelera. Por eso Havi Hub te muestra antes lo que se va a perder y te pregunta si lo eliminas. Si quieres guardar un mundo, haz una copia antes desde la pestaña **Mundos**: tus copias (y las que hace el juego con **Hacer copia de seguridad**) no se borran con el perfil, pasan a la carpeta `havihub-world-copies` de tus datos y Havi Hub te dice dónde quedaron. Las que se hacen solas antes de actualizar sí se borran.
