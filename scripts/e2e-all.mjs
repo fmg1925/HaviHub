@@ -149,7 +149,11 @@ const results = [];
 const t0 = Date.now();
 if (jobs > 1) console.log(`${list.length} tests, ${jobs} at once`);
 const waiting = [...list];
+// (not all in the same moment: with twenty windows starting at once, none
+// shows its page within the time the tests give it)
+const APART = 500;
 async function work(lane) {
+  await new Promise((r) => setTimeout(r, lane * APART));
   while (waiting.length) {
     const r = await run(waiting.shift(), lane);
     results.push(r);
