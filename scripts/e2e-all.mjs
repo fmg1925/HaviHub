@@ -37,8 +37,9 @@ const option = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) |
 const LONGEST = ['steady', 'lanworlds', 'updates', 'modrinth', 'seasons', 'tour', 'welcome', 'tourbutton', 'modfolders', 'versions', 'socials', 'favorites'].map((n) => `e2e-${n}.mjs`);
 const place = (f) => (LONGEST.includes(f) ? LONGEST.indexOf(f) : LONGEST.length);
 let list = (wanted.length ? all.filter((f) => wanted.some((w) => f === `e2e-${w}.mjs` || f === w)) : all).sort((a, b) => place(a) - place(b));
-// the longest one goes in two, a layout each (its second argument)
-const HALVES = { 'e2e-steady.mjs': ['curseforge', 'modrinth'] };
+// the longest ones go in two, a layout each (their second argument)
+const LAYOUTS = ['curseforge', 'modrinth'];
+const HALVES = { 'e2e-steady.mjs': LAYOUTS, 'e2e-lanworlds.mjs': LAYOUTS, 'e2e-away.mjs': LAYOUTS };
 list = list.flatMap((f) => (HALVES[f] ? HALVES[f].map((half) => ({ file: f, half })) : [{ file: f }]));
 if (option('part')) {
   const [part, parts] = option('part').split('/').map(Number);

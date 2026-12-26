@@ -38,6 +38,8 @@ function friendWorld(motd, port) {
 
 for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modrinth']) {
   const MR = layout === 'modrinth';
+  // (the two layouts run at once in e2e-all.mjs, on one network: each its own friend)
+  const [friend, friendPort] = MR ? ['Eva', 40001] : ['Ana', 40000];
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-lw-'));
   const data = path.join(work, 'PrismLauncher');
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
@@ -52,7 +54,7 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
-    env: { ...process.env, HAVIHUB_USER_DATA: path.join(work, 'userdata'), HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_NO_MIN: '1', HAVIHUB_TEST_LAN_PEER: 'Ana - ' },
+    env: { ...process.env, HAVIHUB_USER_DATA: path.join(work, 'userdata'), HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_NO_MIN: '1', HAVIHUB_TEST_LAN_PEER: `${friend} - ` },
   });
   const errors = [];
   let stopFriend = () => {};
@@ -76,14 +78,14 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     check(`${layout}: the networks it looks on`, (await page.locator('.lan-nets .net-chip').count()) >= 1, await page.locator('.lan-nets').innerText());
     await page.waitForSelector('.lan-worlds .empty, .lan-worlds .server-list');
     await page.screenshot({ path: path.join(out, `${layout}-1-empty.png`) });
-    stopFriend = friendWorld('§aAna - §lSurvival', 40000);
-    const row = page.locator('.lan-world', { hasText: 'Ana - Survival' });
+    stopFriend = friendWorld(`§a${friend} - §lSurvival`, friendPort);
+    const row = page.locator('.lan-world', { hasText: `${friend} - Survival` });
     await row.waitFor({ timeout: 8000 });
-    check(`${layout}: a friend's world shows up, without the game's colors`, (await row.locator('.srv-title').innerText()) === 'Ana - Survival');
+    check(`${layout}: a friend's world shows up, without the game's colors`, (await row.locator('.srv-title').innerText()) === `${friend} - Survival`);
     check(`${layout}: …with its network`, (await row.locator('.net-chip').count()) === 1, await row.locator('.net-chip').innerText());
     await page.screenshot({ path: path.join(out, `${layout}-2-found.png`) });
     await row.locator('button', { hasText: 'Unirse' }).click();
-    const dlg = page.locator('.modal', { hasText: 'Unirse a Ana - Survival' });
+    const dlg = page.locator('.modal', { hasText: `Unirse a ${friend} - Survival` });
     await dlg.waitFor();
     check(`${layout}: "Unirse" asks for the profile`, (await dlg.locator('.sid-row').count()) >= 2);
     await page.screenshot({ path: path.join(out, `${layout}-3-join.png`) });
