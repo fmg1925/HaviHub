@@ -3205,5 +3205,13 @@ export default {
  "{name} sigue abierto. Los puntos de sus mundos solo se guardan con Havi Hub abierto cuando se cierre.": "{name} is still open. The points of its worlds are only saved if Havi Hub is open when it closes.",
  "{name} ya está abierto": "{name} is already open",
  "{name} todavía no tiene consola. Sale al abrir el juego.": "{name} has no console yet. It appears when the game is opened.",
- "Consola de {name} · Ctrl+C para volver": "{name}'s console · Ctrl+C to go back"
+ "Consola de {name} · Ctrl+C para volver": "{name}'s console · Ctrl+C to go back",
+ "Abriendo Havi Hub…": "Opening Havi Hub…",
+ "Ctrl+C otra vez para salir": "Ctrl+C again to quit",
+ "Escribe / para ver los comandos.": "Type / to see the commands.",
+ "La ventana de Havi Hub está abierta: la terminal sigue a través de ella.": "The Havi Hub window is open: the terminal goes on through it.",
+ "No existe el comando \"{name}\". Escribe / para verlos.": "There is no command \"{name}\". Type / to see them.",
+ "{name} se cerró.": "{name} closed.",
+ "↑↓ elegir · Enter aceptar · Esc cancelar": "↑↓ choose · Enter accept · Esc cancel",
+ "↑↓ elegir · Tab completar · Enter ejecutar · Esc cerrar": "↑↓ choose · Tab complete · Enter run · Esc close"
 };

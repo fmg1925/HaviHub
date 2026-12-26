@@ -1,14 +1,14 @@
 // Havi Hub in the terminal: dist/cli.js, run in Node mode by "havihub cli"
 // (src/main/app/light.js).
-const { takeStartEnv } = require('../main/app/light');
+const { takeStartEnv, switchToLight } = require('../main/app/light');
 
-takeStartEnv(process.env); // first: nothing started from here may inherit it
+const { resume } = takeStartEnv(process.env); // first: nothing started from here may inherit it
 
 const text = require('./text');
 const { languageNow, settingsDir } = require('./place');
 const { openMemory } = require('./memory');
 const { askLine } = require('./ask');
-const { watchAsks } = require('./play');
+const { watchAsks, waitEnd } = require('./play');
 const { COMMANDS, runCommand, helpLines, reason } = require('./commands');
 
 const { t, clean, setLanguage, setColors, wantsColors } = text;
@@ -16,6 +16,12 @@ const print = (line) => process.stdout.write(`${line}\n`);
 const error = (line) => process.stderr.write(`${line}\n`);
 
 const FLAGS = { '--no-wait': 'noWait' };
+
+// The window has opened and has the data now (session.js): this process starts
+// again, without a core, as one that asks it. what: what to go on with
+const become = (args) => (what) => switchToLight(args, { script: process.argv[1], resume: what });
+const startCore = () => require('./core').startCore();
+const after = resume ? 'yield' : '';
 
 // one command, from a script or a shortcut: what it says goes to the output,
 // what went wrong to the errors
@@ -50,17 +56,33 @@ async function once(name, args) {
     stop.abort();
   };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, interrupt);
+  let opened = null; // the game this command opened, and waits for
   let session;
   try {
-    session = await openSession({ dir, start: () => require('./core').startCore() });
+    session = await openSession({
+      dir,
+      start: startCore,
+      after,
+      // (only what can be done again gives its place half way: session.hold)
+      onYield: () => become([name, ...args])(opened ? { mode: 'wait', id: opened.id, name: opened.name } : { mode: 'again' }),
+    });
   } catch (e) {
     error(reason(e));
     return 1;
   }
   const ui = { interactive: Boolean(process.stdout.isTTY), print, error, status() {}, ask: (q) => askLine(q, { input: process.stdin, output: process.stderr, signal: stop.signal, interrupt }) };
-  const ctx = { session, ui, memory: openMemory(dir), flags, signal: stop.signal };
+  const ctx = { session, ui, memory: openMemory(dir), flags, signal: stop.signal, opened: (i) => (opened = i) };
   const off = watchAsks(ctx);
-  const code = await runCommand(ctx, name, words.join(' '));
+  if (session.notice())
+    session
+      .notice()
+      .split('\n')
+      .forEach((l) => error(clean(l)));
+  let code;
+  if (resume && resume.mode === 'wait') {
+    opened = { id: resume.id, name: resume.name };
+    code = await waitEnd(ctx, opened).catch((e) => (error(reason(e)), 1));
+  } else code = await runCommand(ctx, name, words.join(' '));
   off();
   await session.close();
   return code;
@@ -69,6 +91,20 @@ async function once(name, args) {
 async function main([name, ...args]) {
   setLanguage(languageNow());
   setColors(wantsColors(process.env, process.stdout));
+  // (closed under it, there is nobody to tell: what is half done is still ended well)
+  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
+  if (!name && process.stdin.isTTY && process.stdout.isTTY) {
+    const dir = settingsDir();
+    const { runShell } = require('./shell');
+    return runShell({
+      input: process.stdin,
+      output: process.stdout,
+      memory: openMemory(dir),
+      resume,
+      become: become([]),
+      open: ({ onYield }) => require('./session').openSession({ dir, start: startCore, onYield, after }),
+    });
+  }
   if (!name || ['help', '--help', '-h'].includes(name)) {
     print([t('Uso: havihub cli [comando]'), '', ...helpLines()].join('\n'));
     return 0;

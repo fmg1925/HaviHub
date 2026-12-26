@@ -3,21 +3,12 @@
 // opens or changes another profile.
 const { clean } = require('./text');
 
-// (each name is compared with all the others at every key: worked out once)
-const known = new Map();
-function plain(s) {
-  let p = known.get(s);
-  if (p === undefined) {
-    p = clean(s)
-      .normalize('NFD')
-      .replace(/\p{Mn}/gu, '')
-      .toLowerCase()
-      .trim();
-    if (known.size > 5000) known.clear();
-    known.set(s, p);
-  }
-  return p;
-}
+const plain = (s) =>
+  clean(s)
+    .normalize('NFD')
+    .replace(/\p{Mn}/gu, '')
+    .toLowerCase()
+    .trim();
 
 // for the list: the one called so, those that start with it, then those that
 // have it; the last played first

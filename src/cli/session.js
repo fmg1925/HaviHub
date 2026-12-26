@@ -23,6 +23,7 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
   let linking = null; // the next one, on its way
   let closed = false;
   let holds = 0;
+  let notice = ''; // something the core said as it started
 
   const push = (channel, payload) => {
     for (const fn of [...(listeners.get(channel) || [])]) fn(payload);
@@ -65,7 +66,8 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
       lock.release();
       throw e;
     }
-    if (core.notice) push('notice', core.notice);
+    notice = core.notice;
+    if (notice) push('notice', notice); // (nobody hears it yet the first time: notice())
     return {
       role: 'owner',
       call: (...a) => core.call(...a),
@@ -133,6 +135,7 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
       listeners.get(channel).add(fn);
       return () => listeners.get(channel).delete(fn);
     },
+    notice: () => notice,
     role: () => (link ? link.role : ''),
     // a command of several steps: the place is not given away in the middle
     hold: () => {

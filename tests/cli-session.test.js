@@ -45,7 +45,9 @@ function fakeCore(name, log = []) {
 test('alone: it is the owner, with a core of its own', { skip }, async () => {
   const dir = folder();
   const core = fakeCore('a');
+  core.notice = 'recovered';
   const s = await openSession({ dir, start: core.start });
+  assert.equal(s.notice(), 'recovered');
   assert.equal(s.role(), 'owner');
   assert.equal(await s.call('instances.list'), 'a');
   const heard = [];

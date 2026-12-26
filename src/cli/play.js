@@ -247,6 +247,7 @@ async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000 } = {
       }
       if (x.open) {
         ui.status(null);
+        if (ctx.opened) ctx.opened(i);
         ui.print(t('{name} está abierto', { name: nameOf(i) }));
         return wait ? await untilEnd(ctx, i, news) : 0;
       }
