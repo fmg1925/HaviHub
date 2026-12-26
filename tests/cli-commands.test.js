@@ -253,7 +253,7 @@ test('what it remembers: only for this user, short, and never a reason to stop',
   m.history.push(...Array.from({ length: 250 }, (_, i) => `/x${i}`));
   m.save();
   const file = path.join(work, 'terminal.json');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600); // (Windows has no such modes)
   const again = openMemory(work);
   assert.deepEqual([again.profile, again.at], ['pvp', 7]);
   assert.equal(again.history.length, 200);

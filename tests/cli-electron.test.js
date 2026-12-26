@@ -17,7 +17,7 @@ const program = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/s
 const electron = require('../src/cli/electron');
 const { app, shell, Notification } = electron;
 
-test('the same folders as the window', () => {
+test('the same folders as the window', { skip: process.platform !== 'linux' && 'the terminal is only for Linux' }, () => {
   assert.equal(app.getPath('appData'), path.join(home, '.config'));
   assert.equal(app.getPath('home'), home);
   app.setPath('userData', '/x');
