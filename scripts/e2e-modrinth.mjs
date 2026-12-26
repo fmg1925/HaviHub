@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { settled, until } from './settled.mjs';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require('playwright');
@@ -59,7 +60,7 @@ await app.evaluate(({ BrowserWindow }, [w, h]) => {
   win.center();
 }, [W, H]);
 const cap = async (name, wait = 450) => {
-  await page.waitForTimeout(wait);
+  if (wait) await settled(page, wait);
   const b64 = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
   fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(b64, 'base64'));
   console.log('cap', name);
@@ -122,7 +123,7 @@ try {
       return window.havihub.call('instances.setImage', 'Cave Dread', bytes, {});
     });
     if (!ok.ok) throw new Error('setImage: ' + (ok.error && ok.error.message));
-    await page.waitForTimeout(1200);
+    await settled(page, 1200);
     const boxes = await page.evaluate(() =>
       [...document.querySelectorAll('.mr-quick .inst-image, .mr-inst-art .inst-image, .mr-jump-item .inst-image')].map((box) => {
         const img = box.querySelector('img');
@@ -142,16 +143,14 @@ try {
     const card = group('Vanilla').locator('.mr-inst').first();
     const name = (await card.locator('.mr-inst-text strong').textContent()).trim();
     await htmlDrag(card, group('Sin grupo').locator('.mr-group-head'));
-    await page.waitForTimeout(1200);
-    const moved = await group('Sin grupo').locator('.mr-inst', { hasText: name }).count();
+    const moved = await until(() => group('Sin grupo').locator('.mr-inst', { hasText: name }).count());
     console.log('dragged', name, moved ? 'out of its group' : 'NOT moved');
     if (!moved) throw new Error('drag and drop did not move the profile');
     await cap('01b-home-dragged', 400);
     // and back into the group, dropped on its header
     const back = group('Sin grupo').locator('.mr-inst', { hasText: name });
     await htmlDrag(back, group('Vanilla').locator('.mr-group-head'));
-    await page.waitForTimeout(1200);
-    if (!(await group('Vanilla').locator('.mr-inst', { hasText: name }).count())) throw new Error('drag back into the group failed');
+    if (!(await until(() => group('Vanilla').locator('.mr-inst', { hasText: name }).count()))) throw new Error('drag back into the group failed');
     // while dragging, the bar at the bottom offers every place to drop it
     const again = group('Vanilla').locator('.mr-inst', { hasText: name });
     await again.evaluate((el) => {
@@ -167,12 +166,11 @@ try {
     await cap('01c-drop-bar', 300);
     await page.locator('.dropbar-target', { hasText: 'Sin grupo' }).evaluate((el) => el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__dt })));
     await again.evaluate((el) => el.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: window.__dt }))).catch(() => {});
-    await page.waitForTimeout(1200);
-    if (!(await group('Sin grupo').locator('.mr-inst', { hasText: name }).count())) throw new Error('the drop bar did not move the profile');
-    if (await page.locator('.dropbar').count()) throw new Error('the drop bar stayed after the drop');
+    if (!(await until(() => group('Sin grupo').locator('.mr-inst', { hasText: name }).count()))) throw new Error('the drop bar did not move the profile');
+    if (!(await until(async () => !(await page.locator('.dropbar').count()), 1200))) throw new Error('the drop bar stayed after the drop');
     // put it back for the next steps
     await htmlDrag(group('Sin grupo').locator('.mr-inst', { hasText: name }), group('Vanilla').locator('.mr-group-head'));
-    await page.waitForTimeout(1000);
+    if (!(await until(() => group('Vanilla').locator('.mr-inst', { hasText: name }).count()))) throw new Error('the profile did not go back to its group');
   }
 
   if (want('instance')) {
@@ -193,10 +191,10 @@ try {
     // switch version
     await page.locator('.mr-tr', { hasText: 'Clumps' }).locator('.mr-icon-btn[aria-label="Cambiar versión"]').click();
     await page.waitForSelector('.switch-version', { timeout: 15000 });
-    await page.waitForTimeout(1500);
+    await settled(page, 1500);
     await cap('03-switch-version', 400);
     await page.locator('.sv-incompatible').click();
-    await page.waitForTimeout(1500);
+    await settled(page, 1500);
     await cap('03b-switch-version-all', 300);
     await page.keyboard.press('Escape');
     await page.waitForSelector('.switch-version', { state: 'detached' });
@@ -219,7 +217,7 @@ try {
     if (!/1 proyecto/.test(label)) throw new Error('unchecking did not change the count');
     await page.locator('.update-projects .modal-foot .btn-primary').click();
     await page.waitForSelector('.update-projects', { state: 'detached', timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await settled(page, 1500);
     // the version used before shows up as "Anterior" in Switch version (the
     // table no longer marks it since 1.0.0)
     await page.locator('.mr-tr', { hasText: 'Sodium' }).first().locator('.mr-icon-btn[aria-label="Cambiar versión"]').click();
@@ -271,15 +269,15 @@ try {
     await cap('06c-compat-default', 1200);
     await page.locator('.mr-locked .mr-link').click();
     await page.waitForSelector('.mr-result', { timeout: 15000 });
-    await page.waitForTimeout(800);
+    await until(() => page.locator('.mr-incompat').count());
+    await settled(page, 800);
     const n = await page.locator('.mr-incompat').count();
     const tip = n ? await page.locator('.mr-incompat').first().getAttribute('data-tip') : '';
     console.log('without the profile filters:', await page.locator('.mr-result').count(), 'results,', n, 'not compatible:', tip);
     if (!n || !/1\.20\.1/.test(tip)) throw new Error('mods without a 1.20.1 Forge version should say "No compatible"');
     await cap('06d-compat-unfiltered', 600);
     await page.locator('.mr-locked .mr-link', { hasText: 'Restablecer filtros' }).click();
-    await page.waitForTimeout(800);
-    if (!/1\.20\.1/.test(await page.locator('.mr-locked').textContent())) throw new Error('"Restablecer filtros" did not bring the profile filters back');
+    if (!(await until(async () => /1\.20\.1/.test(await page.locator('.mr-locked').textContent())))) throw new Error('"Restablecer filtros" did not bring the profile filters back');
   }
 
   if (want('vanilla')) {
@@ -365,17 +363,18 @@ try {
     console.log('guest page width:', width);
     // a link inside the network's page (a post) opens in the default browser (here: only noted)
     await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => w.getType() === 'webview').executeJavaScript("document.getElementById('post').click()", true));
-    await page.waitForTimeout(600);
-    const opened = await app.evaluate(() => global.__havihubOpened || []);
+    const opened = await until(async () => {
+      const list = await app.evaluate(() => global.__havihubOpened || []);
+      return list.length && list;
+    }).then((l) => l || []);
     console.log('opened outside:', opened.join(','));
     if (!opened.includes('https://www.instagram.com/p/abc123/')) throw new Error('a post link inside the page should open in the browser');
     if (width < 300 || width > 400) throw new Error('the guest page should get about 340 px to lay itself out');
     await page.locator('.mr-social.open').scrollIntoViewIfNeeded();
     await cap('14d-socials-instagram', 900);
     await toggle('Instagram');
-    await page.waitForTimeout(500);
-    const after = await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').length);
-    if (after !== 0) throw new Error('a closed channel should free its guest page');
+    const after = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').length);
+    if (!(await until(async () => (await after()) === 0))) throw new Error('a closed channel should free its guest page');
     // X limiting visitors: no raw "Rate limit exceeded". First its normal page
     // takes over by itself; if that is limited too, a clear note with ways out.
     const guestUrl = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').map((w) => decodeURIComponent(w.getURL())).join(','));
@@ -413,7 +412,7 @@ try {
     await page.locator('.mr-navbtn[aria-label="Ajustes"]').click();
     await page.locator('.settings-item', { hasText: 'Temas' }).click();
     await page.locator('.lp-choice', { hasText: 'Estilo CurseForge' }).click();
-    await page.waitForTimeout(800);
+    await until(() => config().layout === 'curseforge' && config().themePreset === 'forge');
     const c2 = config();
     console.log('switched back to', c2.layout, c2.themePreset);
     if (c2.layout !== 'curseforge' || c2.themePreset !== 'forge') throw new Error('switching back failed');

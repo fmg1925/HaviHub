@@ -9,6 +9,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { until } from './settled.mjs';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require('playwright');
@@ -142,8 +143,8 @@ async function run(layout) {
     await pill('Todas');
     for (const w of [1440, 1200, 1050, 950, 820]) {
       await size(w, w < 900 ? 640 : 900);
-      await page.waitForTimeout(250);
-      const f = await page.evaluate(() => {
+      // (the window takes its size a moment later)
+      const measure = () => page.evaluate(() => {
         const m = document.querySelector('.modal');
         const mr = m.getBoundingClientRect();
         const list = document.querySelector('.version-list');
@@ -158,6 +159,8 @@ async function run(layout) {
         }).length;
         return { ok: mr.left >= 0 && mr.right <= innerWidth && mr.top >= 0 && mr.bottom <= innerHeight, noX: list.scrollWidth <= list.clientWidth + 1, bad };
       });
+      let f;
+      await until(async () => (f = await measure()).ok && f.noX && f.bad === 0, 3000);
       check(`${layout} list @${w}: fits, each row on one line, nothing cut`, f.ok && f.noX && f.bad === 0, JSON.stringify(f));
       if (w === 820) await page.screenshot({ path: path.join(out, `${layout}-all-820.png`) });
     }

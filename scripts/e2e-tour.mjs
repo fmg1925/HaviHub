@@ -9,6 +9,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { settled, until } from './settled.mjs';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require('playwright');
@@ -62,8 +63,9 @@ for (const layout of ['curseforge', 'modrinth']) {
     ];
     const count = await page.locator('.tour-count').innerText();
     if (count !== `1 de ${expect.length}`) throw new Error(`${layout}: ${count}`);
+    const at = (n) => until(async () => (await page.locator('.tour-count').innerText()) === `${n} de ${expect.length}`, 1500);
     for (let i = 0; i < expect.length; i++) {
-      await page.waitForTimeout(1200);
+      await settled(page, 1200);
       for (const sel of expect[i]) if (!(await page.locator(sel).count())) throw new Error(`${layout}: step ${i + 1} has no ${sel}`);
       const lit = await page.locator('.tour-ring').count();
       if (lit < expect[i].length) throw new Error(`${layout}: step ${i + 1} lights up ${lit} parts`);
@@ -86,15 +88,15 @@ for (const layout of ['curseforge', 'modrinth']) {
       // steps that have a menu open: the button stays where it was pressed
       if (i > 0) {
         await human(page, '.tour-btn:not(.primary)');
-        await page.waitForTimeout(700);
-        if ((await page.locator('.tour-count').innerText()) !== `${i} de ${expect.length}`) throw new Error(`${layout}: Anterior on step ${i + 1} did nothing`);
+        if (!(await at(i))) throw new Error(`${layout}: Anterior on step ${i + 1} did nothing`);
+        await settled(page, 700);
         await human(page, '.tour-btn.primary');
-        await page.waitForTimeout(900);
-        if ((await page.locator('.tour-count').innerText()) !== `${i + 1} de ${expect.length}`) throw new Error(`${layout}: Siguiente on step ${i} did nothing`);
+        if (!(await at(i + 1))) throw new Error(`${layout}: Siguiente on step ${i} did nothing`);
+        await settled(page, 900);
       }
       if (i === 3) {
         // the lit menu is to look at: a press on it does nothing
-        await page.waitForTimeout(500);
+        await settled(page, 500);
         const item = page.locator('.account-menu .menu-item, .account-menu button').last();
         const b = await item.boundingBox();
         if (b) {
@@ -106,16 +108,14 @@ for (const layout of ['curseforge', 'modrinth']) {
       }
       await human(page, '.tour-btn.primary');
       if (i < expect.length - 1) {
-        await page.waitForTimeout(300);
-        if ((await page.locator('.tour-count').innerText()) !== `${i + 2} de ${expect.length}`) throw new Error(`${layout}: Siguiente on step ${i + 1} did nothing`);
+        if (!(await at(i + 2))) throw new Error(`${layout}: Siguiente on step ${i + 1} did nothing`);
       }
     }
-    await page.waitForTimeout(400);
-    if (await page.locator('.account-menu').count()) throw new Error(`${layout}: the account menu stayed open`);
-    await page.waitForTimeout(500);
-    if (await page.locator('.tour-card').count()) throw new Error(`${layout}: the tour is still open after the last step`);
-    const cfg = JSON.parse(fs.readFileSync(path.join(work, 'userdata', 'config.json'), 'utf8'));
-    if (cfg.tourPending !== false || cfg.tourDone !== true) throw new Error(`${layout}: the tour would show again`);
+    const gone = (sel, ms) => until(async () => !(await page.locator(sel).count()), ms);
+    if (!(await gone('.account-menu', 400))) throw new Error(`${layout}: the account menu stayed open`);
+    if (!(await gone('.tour-card', 900))) throw new Error(`${layout}: the tour is still open after the last step`);
+    const cfg = () => JSON.parse(fs.readFileSync(path.join(work, 'userdata', 'config.json'), 'utf8'));
+    if (!(await until(() => cfg().tourPending === false && cfg().tourDone === true, 2000))) throw new Error(`${layout}: the tour would show again`);
     // again, from Ayuda, from its first step
     await page.locator('[data-tour="help"]').first().click();
     await page.locator('.help-reach-card.tour').click();
@@ -123,9 +123,8 @@ for (const layout of ['curseforge', 'modrinth']) {
     const again = await page.locator('.tour-count').innerText();
     if (again !== `1 de ${expect.length}`) throw new Error(`${layout}: started again at ${again}`);
     await page.locator('.tour-skip').click();
-    await page.waitForTimeout(600);
-    if (await page.locator('.tour-card').count()) throw new Error(`${layout}: skipping did not close it`);
-    if (!(await page.locator('.page.help').count())) throw new Error(`${layout}: skipping did not bring back Ayuda`);
+    if (!(await gone('.tour-card', 600))) throw new Error(`${layout}: skipping did not close it`);
+    if (!(await until(() => page.locator('.page.help').count(), 600))) throw new Error(`${layout}: skipping did not bring back Ayuda`);
     if (errors.length) throw new Error(errors.join('\n'));
     console.log(layout, 'ok');
   } finally {

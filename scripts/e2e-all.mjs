@@ -1,7 +1,7 @@
 // Runs the end-to-end tests (scripts/e2e*.mjs: the real app, driven with
 // Playwright, on fixture data and the offline API stand-in) and says which
 // passed. Needs `npm run build` first. Several run at once where there are
-// processors for it: two for every three, sixteen at most, and no more than the
+// processors for it: one each, twenty at most, and no more than the
 // memory free holds (a small computer: one for every four processors).
 // Don't start this twice at the same time: tests failed that pass on their own.
 //
@@ -51,7 +51,7 @@ if (option('part')) {
 }
 const cpus = os.cpus().length;
 const free = (process.platform === 'linux' && Number((/^MemAvailable:\s+(\d+)/m.exec(fs.readFileSync('/proc/meminfo', 'utf8')) || [])[1]) * 1024) || os.freemem();
-const fit = cpus < 8 ? Math.floor(cpus / 4) : Math.min(16, Math.floor((cpus * 2) / 3), Math.floor(free / 1024 ** 3));
+const fit = cpus < 8 ? Math.floor(cpus / 4) : Math.min(20, cpus, Math.floor(free / 1024 ** 3));
 const jobs = Math.min(list.length, Number(option('jobs')) || Math.max(1, fit));
 if (!list.length) {
   console.error(`No e2e test matches: ${wanted.join(' ')}`);
@@ -64,7 +64,10 @@ if (!fs.existsSync(path.join(root, 'dist', 'main.js'))) {
 
 const TIMEOUT = Number(process.env.HAVIHUB_E2E_TIMEOUT || 10 * 60 * 1000);
 const xvfb = process.platform === 'linux' && spawnSync('xvfb-run', ['--help'], { stdio: 'ignore' }).error === undefined;
-const env = { ...process.env, LANG: 'es_CL.UTF-8', LANGUAGE: 'es_CL:es', LC_ALL: '' };
+// (and a day with no season for the themes: the same every day of the year, and
+// Christmas's snow takes more of the processor than the rest of the app. The
+// tests about seasons say their own)
+const env = { ...process.env, LANG: 'es_CL.UTF-8', LANGUAGE: 'es_CL:es', LC_ALL: '', HAVIHUB_FAKE_DATE: process.env.HAVIHUB_FAKE_DATE || '2026-03-10T12:00:00' };
 // and the person's desktop isn't the test's: a tiling one (Hyprland, Sway,
 // Niri…) takes away the minimize button the tests count on
 if (process.platform === 'linux') {

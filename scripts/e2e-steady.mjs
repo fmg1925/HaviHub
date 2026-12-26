@@ -10,6 +10,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { settled } from './settled.mjs';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require('playwright');
@@ -45,7 +46,7 @@ async function run(layout, lang = 'es') {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize());
     await size(1440);
     await page.waitForSelector('.mr-inst, .inst-card, .group-card', { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await settled(page, 1500);
     for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
     if (MR) {
       await page.locator('.mr-groups .mr-inst', { hasText: '[26.2] Vanilla' }).click();
@@ -56,7 +57,7 @@ async function run(layout, lang = 'es') {
       await page.locator('.group-card', { hasText: 'Vanilla' }).click();
       await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
     }
-    await page.waitForTimeout(1500);
+    await settled(page, 1500);
     const SUB = MR ? '.mr-ct-bar .mr-pill:not(.ghost)' : '.subtab';
     const subtab = (name) => page.locator(SUB, { hasText: new RegExp('^\\s*' + name) }).first();
     // where things sit
@@ -88,7 +89,7 @@ async function run(layout, lang = 'es') {
     const near = (a, b) => (a === null || b === null ? true : Math.abs(a - b) <= 1);
     for (const name of tabs) {
       await subtab(name).click();
-      await page.waitForTimeout(1200);
+      await settled(page, 1200);
       const w = await where();
       if (PROBE) console.log(layout, name, JSON.stringify(w));
       await page.screenshot({ path: path.join(out, `${layout}-${lang}-${name.replace(/ /g, '')}.png`) });
@@ -120,7 +121,7 @@ async function run(layout, lang = 'es') {
         }, 15);
       }, MR);
       await go();
-      await page.waitForTimeout(1600);
+      await settled(page, 1600, 500); // (longer at rest: something that blinks late is still seen)
       return page.evaluate(() => {
         clearInterval(window.__timer);
         const seen = window.__seen.slice(2); // the click itself
@@ -137,7 +138,7 @@ async function run(layout, lang = 'es') {
     const other = MR ? page.locator('.mr-tab', { hasText: lang === 'en' ? 'Screenshots' : 'Capturas' }) : page.locator('.tab', { hasText: lang === 'en' ? 'Screenshots' : 'Capturas' });
     const content = MR ? page.locator('.mr-tab', { hasText: lang === 'en' ? 'Content' : 'Contenido' }) : page.locator('.tab', { hasText: lang === 'en' ? 'Content' : 'Contenido' });
     await other.first().click();
-    await page.waitForTimeout(800);
+    await settled(page, 800);
     const back = await watch(() => content.first().click());
     check(`${layout} ${lang}: back to Contenido without blinking`, !back.spin && back.changes <= 1, `wheel ${back.spin}, list changed ${back.changes}×`);
 
@@ -146,7 +147,7 @@ async function run(layout, lang = 'es') {
     await subtab('Mods').click();
     for (const [w, h] of [[1440, 900], [1200, 900], [1050, 800], [985, 1050], [950, 700], [820, 900], [700, 1000], [600, 700]]) {
       await size(w, h);
-      await page.waitForTimeout(700);
+      await settled(page, 700);
       const bad = await page.evaluate((MR) => {
         const host = document.querySelector(MR ? 'main.mr-viewport' : '.page.instance-page');
         const box = host.getBoundingClientRect();
