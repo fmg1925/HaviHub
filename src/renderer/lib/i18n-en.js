@@ -3213,5 +3213,6 @@ export default {
  "No existe el comando \"{name}\". Escribe / para verlos.": "There is no command \"{name}\". Type / to see them.",
  "{name} se cerró.": "{name} closed.",
  "↑↓ elegir · Enter aceptar · Esc cancelar": "↑↓ choose · Enter accept · Esc cancel",
- "↑↓ elegir · Tab completar · Enter ejecutar · Esc cerrar": "↑↓ choose · Tab complete · Enter run · Esc close"
+ "↑↓ elegir · Tab completar · Enter ejecutar · Esc cerrar": "↑↓ choose · Tab complete · Enter run · Esc close",
+ "sin cuenta": "no account"
 };

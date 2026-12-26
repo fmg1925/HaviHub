@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 const { configHome, systemLanguage } = require('./place');
+const { makeSafeStorage } = require('./keyring');
 
 const missing = (name) => Object.assign(new Error(`Not available in the terminal: ${name}`), { code: 'NOT_IN_TERMINAL' });
 function absent(name) {
@@ -90,6 +91,16 @@ const shell = only('shell', {
     }),
 });
 
+// (run by plain Node, in the tests, there is no Electron to ask)
+const safeStorage = process.versions.electron
+  ? makeSafeStorage({
+      exe: process.execPath,
+      args: packaged ? [] : [path.dirname(__dirname)],
+      cacheFile: () => path.join(getPath('userData'), 'terminal-keyring.json'),
+      version: process.versions.electron,
+    })
+  : { isEncryptionAvailable: () => false, getSelectedStorageBackend: () => 'unknown' };
+
 const inPath = (name) => (process.env.PATH || '').split(path.delimiter).some((d) => d && fs.existsSync(path.join(d, name)));
 class Notification {
   constructor({ title = '', body = '' } = {}) {
@@ -113,6 +124,6 @@ module.exports = only('', {
   protocol: only('protocol', { registerSchemesAsPrivileged() {} }),
   // (the pictures are the window's: here there is none to look at)
   nativeImage: only('nativeImage', { createFromPath: () => ({ isEmpty: () => true }) }),
-  safeStorage: only('safeStorage', { isEncryptionAvailable: () => false }),
+  safeStorage: only('safeStorage', safeStorage),
   net: undefined, // util/http.js goes on with Node's fetch
 });

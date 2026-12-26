@@ -17,12 +17,11 @@ function openMemory(dir) {
   const memory = {
     profile: typeof saved.profile === 'string' ? saved.profile : '',
     history: strings(saved.history) ? saved.history.slice(-LINES) : [],
-    keyring: saved.keyring && typeof saved.keyring === 'object' ? saved.keyring : null, // (keyring.js)
     save: () => {
-      const { profile, history, keyring } = memory;
+      const { profile, history } = memory;
       const tmp = `${file}.${process.pid}.tmp`;
       try {
-        fs.writeFileSync(tmp, `${JSON.stringify({ profile, history: history.slice(-LINES), keyring })}\n`, { mode: 0o600 });
+        fs.writeFileSync(tmp, `${JSON.stringify({ profile, history: history.slice(-LINES) })}\n`, { mode: 0o600 });
         fs.renameSync(tmp, file);
       } catch {
         fs.rmSync(tmp, { force: true }); // (a convenience: a full disk doesn't stop anything)
