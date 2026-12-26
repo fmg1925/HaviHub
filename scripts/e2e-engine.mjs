@@ -69,7 +69,7 @@ async function open() {
   delete env.HAVIHUB_PRISM_EXE;
   app = await electron.launch({
     executablePath: require('electron'),
-    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1.25', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1.25', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
     env,
   });
   page = await app.firstWindow();

@@ -1,7 +1,9 @@
 // Runs the end-to-end tests (scripts/e2e*.mjs: the real app, driven with
 // Playwright, on fixture data and the offline API stand-in) and says which
 // passed. Needs `npm run build` first. Several run at once where there are
-// processors for it: one for every four, six at most.
+// processors for it: two for every three, sixteen at most, and no more than the
+// memory free holds (a small computer: one for every four processors).
+// Don't start this twice at the same time: tests failed that pass on their own.
 //
 //   npm run e2e                      every one
 //   npm run e2e -- modrinth lock     only e2e-modrinth.mjs and e2e-lock.mjs
@@ -35,6 +37,9 @@ const option = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) |
 const LONGEST = ['steady', 'lanworlds', 'updates', 'modrinth', 'seasons', 'tour', 'welcome', 'tourbutton', 'modfolders', 'versions', 'socials', 'favorites'].map((n) => `e2e-${n}.mjs`);
 const place = (f) => (LONGEST.includes(f) ? LONGEST.indexOf(f) : LONGEST.length);
 let list = (wanted.length ? all.filter((f) => wanted.some((w) => f === `e2e-${w}.mjs` || f === w)) : all).sort((a, b) => place(a) - place(b));
+// the longest one goes in two, a layout each (its second argument)
+const HALVES = { 'e2e-steady.mjs': ['curseforge', 'modrinth'] };
+list = list.flatMap((f) => (HALVES[f] ? HALVES[f].map((half) => ({ file: f, half })) : [{ file: f }]));
 if (option('part')) {
   const [part, parts] = option('part').split('/').map(Number);
   if (!(part >= 1 && part <= parts)) {
@@ -44,7 +49,10 @@ if (option('part')) {
   // dealt to and fro (1 2 3 3 2 1 1 2…): the part with the longest gets the shortest of the next round
   list = list.filter((f, i) => (Math.floor(i / parts) % 2 ? parts - 1 - (i % parts) : i % parts) === part - 1);
 }
-const jobs = Math.min(list.length, Number(option('jobs')) || Math.max(1, Math.min(6, Math.floor(os.cpus().length / 4))));
+const cpus = os.cpus().length;
+const free = (process.platform === 'linux' && Number((/^MemAvailable:\s+(\d+)/m.exec(fs.readFileSync('/proc/meminfo', 'utf8')) || [])[1]) * 1024) || os.freemem();
+const fit = cpus < 8 ? Math.floor(cpus / 4) : Math.min(16, Math.floor((cpus * 2) / 3), Math.floor(free / 1024 ** 3));
+const jobs = Math.min(list.length, Number(option('jobs')) || Math.max(1, fit));
 if (!list.length) {
   console.error(`No e2e test matches: ${wanted.join(' ')}`);
   process.exit(2);
@@ -87,9 +95,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-function run(file, lane) {
+function run({ file, half }, lane) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `havihub-${file.replace(/\.mjs$/, '')}-`));
-  const args = [path.join(dir, file)];
+  const args = [path.join(dir, file), ...(half ? [path.join(tmp, 'out'), half] : [])];
   // (-n before -a: a free screen is looked for from this lane's own number on)
   const [cmd, argv] = xvfb ? ['xvfb-run', ['-n', String(100 + lane * 20), '-a', '-s', '-screen 0 1920x1080x24', process.execPath, ...args]] : [process.execPath, args];
   return new Promise((resolve) => {
@@ -118,7 +126,7 @@ function run(file, lane) {
           /* something just stopped was still writing there: it stays */
         }
       }
-      resolve({ file, ok: code === 0, secs: Math.round((Date.now() - t0) / 1000), out });
+      resolve({ file: half ? `${file} (${half})` : file, ok: code === 0, secs: Math.round((Date.now() - t0) / 1000), out });
     });
   });
 }

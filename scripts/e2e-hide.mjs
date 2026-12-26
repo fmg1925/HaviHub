@@ -35,7 +35,7 @@ fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ cl
 const cfgFile = path.join(work, 'userdata', 'config.json');
 const app = await electron.launch({
   executablePath: require('electron'),
-  args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
   env: { ...process.env, HAVIHUB_USER_DATA: path.join(work, 'userdata'), HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key', HAVIHUB_MOCK_EXTRA: '70', HAVIHUB_FAKE_DATE: '2026-09-15' },
 });
 let failed = 0;

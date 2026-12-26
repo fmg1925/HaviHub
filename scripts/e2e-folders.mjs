@@ -43,7 +43,7 @@ fs.chmodSync(fakeEngine, 0o755);
 const env = { ...process.env, HOME: path.join(work, 'home'), XDG_CONFIG_HOME: cfgHome, XDG_DATA_HOME: shareHome, XDG_CACHE_HOME: path.join(work, 'cache'), HAVIHUB_PRISM_EXE: fakeEngine, HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key' };
 delete env.HAVIHUB_USER_DATA;
 const launch = () =>
-  electron.launch({ executablePath: require('electron'), args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], env });
+  electron.launch({ executablePath: require('electron'), args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'], env });
 let failed = 0;
 const check = (name, ok, extra = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
@@ -81,7 +81,7 @@ try {
   // ---- a fresh computer: the folder is made with the new name
   const fresh = path.join(work, 'fresh');
   fs.mkdirSync(fresh);
-  const app2 = await electron.launch({ executablePath: require('electron'), args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], env: { ...env, XDG_CONFIG_HOME: fresh, XDG_DATA_HOME: path.join(work, 'fresh-share'), XDG_CACHE_HOME: path.join(work, 'fresh-cache'), HAVIHUB_PRISM_EXE: '' } });
+  const app2 = await electron.launch({ executablePath: require('electron'), args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'], env: { ...env, XDG_CONFIG_HOME: fresh, XDG_DATA_HOME: path.join(work, 'fresh-share'), XDG_CACHE_HOME: path.join(work, 'fresh-cache'), HAVIHUB_PRISM_EXE: '' } });
   const p2 = await app2.firstWindow();
   await p2.waitForTimeout(2500);
   await app2.close();

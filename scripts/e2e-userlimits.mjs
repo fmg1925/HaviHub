@@ -37,7 +37,7 @@ for (const layout of ['curseforge', 'modrinth']) {
   fs.writeFileSync(path.join(user, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, seasonNotices: seasons }));
   const app = await electron.launch({
     executablePath: require('electron'),
-    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
     env: { ...process.env, HAVIHUB_USER_DATA: user, HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key' },
   });
   const say = (name, ...rest) => check(`${layout}: ${name}`, ...rest);

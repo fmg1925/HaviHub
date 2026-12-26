@@ -18,7 +18,7 @@ fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
 fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout: 'curseforge', themePreset: 'forge', seasons: { enabled: true, scares: false } }));
 const app = await electron.launch({
   executablePath: require('electron'),
-  args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
   env: { ...process.env, HAVIHUB_USER_DATA: path.join(work, 'userdata'), HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key', HAVIHUB_FAKE_DATE: '2026-12-24T20:00:00', HAVIHUB_MC_ASSETS: process.env.HAVIHUB_MC_ASSETS || '' },
 });
 let failed = 0;

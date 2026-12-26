@@ -113,7 +113,7 @@ while [ $# -gt 0 ]; do [ "$1" = --launch ] && id="$2"; shift; done
   const discord = fakeDiscord(run);
   const log = path.join(instances, PROFILE, 'minecraft', 'logs', 'latest.log');
   const env = { ...process.env, XDG_RUNTIME_DIR: run, XDG_DATA_HOME: path.join(dir, 'share'), HAVIHUB_USER_DATA: userdata, HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_NO_MIN: '1', HAVIHUB_SLEEP_MS: '1500', HAVIHUB_DISCORD_REGISTER: '1' };
-  const flags = [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const flags = [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'];
   const c = {
     discord,
     errors: [],

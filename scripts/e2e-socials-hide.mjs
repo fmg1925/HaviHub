@@ -45,7 +45,7 @@ const configOf = (userData) => JSON.parse(fs.readFileSync(path.join(userData, 'c
 async function launch(userData, data, log) {
   const app = await electron.launch({
     executablePath: require('electron'),
-    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1.25', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1.25', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
     env: {
       ...process.env,
       HAVIHUB_USER_DATA: userData,

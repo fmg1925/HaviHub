@@ -64,7 +64,7 @@ for (const layout of ['curseforge', 'modrinth']) {
     const configOf = () => JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
     const app = await electron.launch({
       executablePath: require('electron'),
-      args: [path.join(root, 'dist/main.js'), '--no-sandbox', `--lang=${lang === 'en' ? 'en-US' : 'es-CL'}`, '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      args: [path.join(root, 'dist/main.js'), '--no-sandbox', `--lang=${lang === 'en' ? 'en-US' : 'es-CL'}`, '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
       env: { ...process.env, HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key', HAVIHUB_IMPORT_DIRS: '' },
     });
     const page = await app.firstWindow();

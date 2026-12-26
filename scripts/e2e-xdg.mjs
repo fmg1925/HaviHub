@@ -61,7 +61,7 @@ fs.writeFileSync(
 async function launch() {
   const app = await electron.launch({
     executablePath: require('electron'),
-    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
     // no HAVIHUB_USER_DATA nor HAVIHUB_PRISM_DIR: the folders as in normal use, in this home
     env: {
       ...process.env,

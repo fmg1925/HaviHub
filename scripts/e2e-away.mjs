@@ -80,7 +80,7 @@ ${'/'.repeat(2048)}
   fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ importPromptDone: true, welcomeDone: true, tourDone: true, layout, themePreset: layout === 'modrinth' ? 'modrinth' : 'forge', sandbox: { enabled: false, optedOut: true }, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) }));
   const env = { ...process.env, HYPRLAND_INSTANCE_SIGNATURE: 'test', HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_ENGINE_DIR: engine, HAVIHUB_MOCK_ENGINE_DIR: releases, HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs') };
   delete env.HAVIHUB_PRISM_EXE;
-  const app = await electron.launch({ executablePath: require('electron'), args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], env });
+  const app = await electron.launch({ executablePath: require('electron'), args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'], env });
   const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible()));
   const starts = () => fs.readFileSync(started, 'utf8').trim().split('\n').filter((l) => l.includes('--launch'));
   try {
