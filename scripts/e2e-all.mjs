@@ -34,12 +34,13 @@ const all = fs
 const option = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1] || '';
 // the longest first (a minute or more each), so none is left for the end nor
 // two of them for the same part; a new test needs no place here
-const LONGEST = ['steady', 'lanworlds', 'updates', 'modrinth', 'seasons', 'tour', 'welcome', 'tourbutton', 'modfolders', 'versions', 'socials', 'favorites'].map((n) => `e2e-${n}.mjs`);
+const LONGEST = ['steady', 'lanworlds', 'updates', 'modrinth', 'seasons', 'tour', 'welcome', 'modfolders', 'versions', 'socials', 'favorites'].map((n) => `e2e-${n}.mjs`);
 const place = (f) => (LONGEST.includes(f) ? LONGEST.indexOf(f) : LONGEST.length);
 let list = (wanted.length ? all.filter((f) => wanted.some((w) => f === `e2e-${w}.mjs` || f === w)) : all).sort((a, b) => place(a) - place(b));
-// the longest ones go in two, a layout each (their second argument)
+// the longest ones go in two, a layout each or what each half is about (their
+// second argument)
 const LAYOUTS = ['curseforge', 'modrinth'];
-const HALVES = { 'e2e-steady.mjs': LAYOUTS, 'e2e-lanworlds.mjs': LAYOUTS, 'e2e-away.mjs': LAYOUTS };
+const HALVES = { 'e2e-steady.mjs': LAYOUTS, 'e2e-lanworlds.mjs': LAYOUTS, 'e2e-away.mjs': LAYOUTS, 'e2e-seasons.mjs': ['seasons', 'themes'] };
 list = list.flatMap((f) => (HALVES[f] ? HALVES[f].map((half) => ({ file: f, half })) : [{ file: f }]));
 if (option('part')) {
   const [part, parts] = option('part').split('/').map(Number);

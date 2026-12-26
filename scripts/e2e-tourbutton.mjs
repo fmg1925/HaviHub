@@ -1,6 +1,6 @@
-// Ayuda → Ver el tutorial starts the tour, in both layouts, also for someone
-// whose settings come from before the welcome existed (no welcomeDone), and
-// it can be started again once finished.
+// Ayuda → Ver el tutorial starts the tour, in both layouts, for someone whose
+// settings come from before the welcome existed (no welcomeDone), and it can be
+// started again once finished. (Everyone else's tour: e2e-tour.mjs)
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/e2e-tourbutton.mjs [outDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,14 +21,13 @@ const check = (name, ok, extra = '') => {
   if (!ok) failed++;
 };
 
-async function run(layout, old) {
-  const label = `${layout}${old ? ' (settings from before the welcome)' : ''}`;
+async function run(layout) {
+  const label = `${layout} (settings from before the welcome)`;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-tb-'));
   const data = path.join(work, 'PrismLauncher');
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
   const cfg = { closeToTray: false, importPromptDone: true, layout, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } };
-  if (!old) Object.assign(cfg, { welcomeDone: true, tourDone: true });
   fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify(cfg));
   const app = await electron.launch({
     executablePath: require('electron'),
@@ -56,7 +55,7 @@ async function run(layout, old) {
     check(`${label}: Ver el tutorial shows it`, shown === 1);
     if (shown) {
       check(`${label}: from the first step`, (await page.locator('.tour-count').textContent()).startsWith('1 de'));
-      await page.screenshot({ path: path.join(out, `${layout}${old ? '-old' : ''}-tour.png`) });
+      await page.screenshot({ path: path.join(out, `${layout}-tour.png`) });
       // to the end with Siguiente, then once more from Ayuda
       for (let n = 0; n < 20 && (await page.locator('.tour-card').count()); n++) {
         await page.locator('.tour-btn.primary').click();
@@ -82,6 +81,6 @@ async function run(layout, old) {
   }
 }
 
-for (const layout of ['curseforge', 'modrinth']) for (const old of [true, false]) await run(layout, old);
+for (const layout of ['curseforge', 'modrinth']) await run(layout);
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

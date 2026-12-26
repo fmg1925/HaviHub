@@ -1,6 +1,6 @@
 // Seasonal themes end to end: starts the app on Halloween, Christmas Eve and a
 // few seconds before New Year (HAVIHUB_FAKE_DATE) and saves screenshots.
-//   xvfb-run -s "-screen 0 1920x1080x24" node scripts/e2e-seasons.mjs [outDir]
+//   xvfb-run -s "-screen 0 1920x1080x24" node scripts/e2e-seasons.mjs [outDir] [seasons|themes]
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -22,7 +22,14 @@ const PREFIX = LAYOUT === 'modrinth' ? 'mr-' : '';
 const SETTINGS_BTN = LAYOUT === 'modrinth' ? '.mr-navbtn[aria-label="Ajustes"]' : '.side-btn[aria-label="Ajustes"]';
 const SETTINGS_CLOSE = LAYOUT === 'modrinth' ? '.mr-settings-close' : '.settings-close';
 
+// each season as it comes, and what the person chooses about their themes
+// (e2e-all.mjs runs one half beside the other)
+const HALF = process.argv[3] || '';
+const SEASONS = ['halloween', 'christmas', 'newyear'];
+const wanted = (name) => !HALF || (HALF === 'seasons') === SEASONS.includes(name);
+
 async function run(name, fakeDate, steps) {
+  if (!wanted(name)) return;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-season-'));
   const data = path.join(work, 'PrismLauncher');
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);

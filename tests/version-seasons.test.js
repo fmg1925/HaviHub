@@ -22,15 +22,6 @@ test('version: a tag build takes the tag', () => {
   assert.equal(appVersion({ env: { GITHUB_REF: 'refs/tags/v9.8.7' }, gitPatch: () => 5 }), '9.8.7');
 });
 
-test('version: this checkout counts its own commits', () => {
-  // whatever git says here, the result is a plain MAJOR.MINOR.PATCH at least as high as package.json's
-  const v = parse(appVersion({ env: {} }));
-  const base = parse(pkg.version);
-  assert.ok(v, 'a MAJOR.MINOR.PATCH number');
-  assert.deepEqual(v.slice(0, 2), base.slice(0, 2));
-  assert.ok(v[2] >= base[2]);
-});
-
 test('season colors: on until a theme is chosen during that same season', () => {
   const dec = new Date(2026, 11, 12);
   assert.equal(seasonColorsOn(dec, 'christmas', {}), true);

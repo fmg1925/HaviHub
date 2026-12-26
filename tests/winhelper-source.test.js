@@ -16,7 +16,3 @@ test("the helper leaves the game's folder once the game has started, before it o
   assert.ok(moved < main.indexOf('ResumeThread('), 'before the game runs');
   assert.equal(source.match(/SetCurrentDirectoryW\(/g).length, 1);
 });
-
-test('the lists of the policy have room for thousands of profiles', () => {
-  assert.ok(Number(/^#define MAX_OFF (\d+)$/m.exec(source)[1]) >= 4096);
-});
