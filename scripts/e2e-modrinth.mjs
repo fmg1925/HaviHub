@@ -328,6 +328,7 @@ try {
     await page.waitForSelector('.mr-social-livedot', { timeout: 15000 }); // Twitch is live in the mock
     await page.locator('.mr-socials').scrollIntoViewIfNeeded();
     await cap('14a-socials', 400);
+    // (always the open one's page: another may be loading hidden, the pointer having passed over its row)
     const toggle = (name) => page.locator('.mr-social', { has: page.locator('.mr-social-name strong', { hasText: name }) }).locator('.mr-social-toggle').click();
     await toggle('Linktree');
     await page.waitForSelector('.mr-social-link');
@@ -356,7 +357,7 @@ try {
     await page.locator('.mr-social.open').scrollIntoViewIfNeeded();
     await cap('14c-socials-twitch', 700);
     await toggle('Instagram');
-    await page.waitForSelector('.mr-social-embed.ready', { timeout: 20000 });
+    await page.waitForSelector('.mr-social.open .mr-social-embed.ready', { timeout: 20000 });
     const guests = await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').map((w) => w.getURL()));
     console.log('instagram guest:', guests.join(', ').replace(socialOrigin, ''), '| asked:', embedsAsked.at(-1));
     if (guests.length !== 1 || !/instagram\.com%2Fhavikunn%2Fembed/.test(guests[0])) throw new Error('the Instagram page did not load as a guest');
@@ -379,7 +380,7 @@ try {
     // takes over by itself; if that is limited too, a clear note with ways out.
     const guestUrl = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').map((w) => decodeURIComponent(w.getURL())).join(','));
     await toggle('X');
-    await page.waitForSelector('.mr-social-embed.ready .mr-social-signin', { timeout: 30000 });
+    await page.waitForSelector('.mr-social.open .mr-social-embed.ready .mr-social-signin', { timeout: 30000 });
     console.log('x limited → normal page:', (await guestUrl()).replace(socialOrigin, ''), '| tries:', xLimited.asked);
     if (!/u=https:\/\/x\.com\/havikun/.test(await guestUrl())) throw new Error("X's normal page should have taken over");
     await page.locator('.mr-social.open').scrollIntoViewIfNeeded();
@@ -395,7 +396,7 @@ try {
     await cap('14f-socials-x-limited', 400);
     xLimited.on = false;
     await page.locator('.mr-social-limited button', { hasText: 'Reintentar' }).click();
-    await page.waitForSelector('.mr-social-embed.ready', { timeout: 20000 });
+    await page.waitForSelector('.mr-social.open .mr-social-embed.ready', { timeout: 20000 });
     if (!/syndication\.twitter\.com/.test(await guestUrl())) throw new Error('retrying starts again from the embeddable page');
     await toggle('X');
   }

@@ -120,15 +120,20 @@ for (const layout of ['curseforge', 'modrinth']) {
           await apple.click({ button: 'right', position: { x: 300, y: 20 } });
           await page.locator('.menu-item', { hasText: label }).click();
         };
-        const saved = async () => (await page.evaluate(() => window.havihub.call('content.list', '26.2 Vanilla', 'mods'))).value.items.find((i) => /appleskin/i.test(i.fileName)).locked;
+        const isSaved = async () => (await page.evaluate(() => window.havihub.call('content.list', '26.2 Vanilla', 'mods'))).value.items.find((i) => /appleskin/i.test(i.fileName)).locked;
+        // (the page shows it at once, and it is saved a moment later)
+        const saved = async (want) => {
+          for (let n = 0; n < 50 && (await isSaved()) !== want; n++) await page.waitForTimeout(100);
+          return (await isSaved()) === want;
+        };
         check(`${tag} lock: AppleSkin has an update`, (await rowUpdate('AppleSkin').count()) === 1);
         await fromMenu('Fijar versión (no actualizar)');
         await mark.waitFor();
         await page.waitForFunction((l) => [...document.querySelectorAll(l)].length === 1, layout === 'modrinth' ? '.mr-pinned' : '.locked-pill');
-        check(`${tag} lock: no update offered once locked`, (await saved()) === true && (await rowUpdate('AppleSkin').getByText('Actualizar').count()) === 0 && (layout !== 'modrinth' || (await rowUpdate('AppleSkin').count()) === 0));
+        check(`${tag} lock: no update offered once locked`, (await saved(true)) && (await rowUpdate('AppleSkin').getByText('Actualizar').count()) === 0 && (layout !== 'modrinth' || (await rowUpdate('AppleSkin').count()) === 0));
         await fromMenu('Dejar de fijar');
         await mark.waitFor({ state: 'detached' });
-        check(`${tag} lock: unlocked`, (await saved()) === false);
+        check(`${tag} lock: unlocked`, await saved(false));
         // (a click while it still turns from the last one does nothing)
         const again = page.locator('.refresh-btn:not(.busy)').and(page.locator(layout === 'modrinth' ? '.mr-ct-bar [aria-label="Recargar"]' : '[aria-label="Buscar actualizaciones"]'));
         await again.click();

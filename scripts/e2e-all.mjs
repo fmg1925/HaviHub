@@ -68,7 +68,7 @@ const env = { ...process.env, LANG: 'es_CL.UTF-8', LANGUAGE: 'es_CL:es', LC_ALL:
 // and the person's desktop isn't the test's: a tiling one (Hyprland, Sway,
 // Niri…) takes away the minimize button the tests count on
 if (process.platform === 'linux') {
-  for (const k of ['WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION', 'HYPRLAND_INSTANCE_SIGNATURE', 'SWAYSOCK', 'NIRI_SOCKET', 'I3SOCK']) delete env[k];
+  for (const k of ['WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION', 'HYPRLAND_INSTANCE_SIGNATURE', 'SWAYSOCK', 'NIRI_SOCKET', 'I3SOCK', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME']) delete env[k];
 }
 if (process.platform === 'linux' && !xvfb && !env.DISPLAY) {
   console.error('No screen for the app: install xvfb (xvfb-run).');
@@ -97,12 +97,21 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 function run({ file, half }, lane) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `havihub-${file.replace(/\.mjs$/, '')}-`));
+  // Linux: a home folder of its own too. The trash is there, so what a test
+  // deletes stays out of the person's, and it works with /tmp in memory (no
+  // files go to the trash from a disk of the system's other than the home's)
+  const home = {};
+  if (process.platform === 'linux') {
+    home.HOME = path.join(tmp, 'home');
+    fs.mkdirSync(home.HOME);
+  }
   const args = [path.join(dir, file), ...(half ? [path.join(tmp, 'out'), half] : [])];
+  // (no RANDR: with it, Xvfb 26 says the screen is 1280x1024 whatever its size)
   // (-n before -a: a free screen is looked for from this lane's own number on)
-  const [cmd, argv] = xvfb ? ['xvfb-run', ['-n', String(100 + lane * 20), '-a', '-s', '-screen 0 1920x1080x24', process.execPath, ...args]] : [process.execPath, args];
+  const [cmd, argv] = xvfb ? ['xvfb-run', ['-n', String(100 + lane * 20), '-a', '-s', '-screen 0 1920x1080x24 -extension RANDR', process.execPath, ...args]] : [process.execPath, args];
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(cmd, argv, { cwd: root, env: { ...env, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, stdio: ['ignore', 'pipe', 'pipe'], detached: groups });
+    const child = spawn(cmd, argv, { cwd: root, env: { ...env, ...home, TMPDIR: tmp, TMP: tmp, TEMP: tmp }, stdio: ['ignore', 'pipe', 'pipe'], detached: groups });
     running.add(child);
     let out = '';
     const collect = (d) => {
