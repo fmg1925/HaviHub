@@ -60,6 +60,21 @@ test('a line, or a letter, that comes in two parts is said whole and once', asyn
   stop();
 });
 
+test('one that got to its limit and lost its middle: its last lines, not all of it again', async () => {
+  const start = `${'='.repeat(80)}\n`;
+  const f = file(`${start}${some(1, 2000).join('\n')}\n`);
+  const got = [];
+  const stop = await follow(f, (l) => got.push(...l), { every: 5 });
+  got.length = 0;
+  fs.writeFileSync(`${f}.tmp`, `${start}${some(1001, 2001).join('\n')}\n`);
+  fs.renameSync(`${f}.tmp`, f);
+  await until(() => got.length > 0);
+  fs.appendFileSync(f, 'line 2002\n');
+  await until(() => got.includes('line 2002'));
+  assert.deepEqual(got, some(1802, 2002));
+  stop();
+});
+
 test('made anew for another start of the game: from its beginning, shorter or longer', async () => {
   const f = file('old 1\nold 2\n');
   const got = [];

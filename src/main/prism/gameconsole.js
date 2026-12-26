@@ -12,6 +12,7 @@
 //     and starts the game (downloads that fail, a Java that won't run…) and
 //     every line the game writes to its log;
 //   - and how it ended.
+// It has a limit (LIMIT): past it, what is in the middle goes (shorten).
 // Nothing secret goes in it: no account tokens, no values of variables or of
 // Java options (-Dname=value).
 const fsp = require('node:fs/promises');
@@ -35,6 +36,11 @@ function consoleFile(dir, id) {
 const noteFile = (file) => file.replace(/\.log$/, '.json');
 const POLL_MS = 700;
 const MAX_CHUNK = 2 * 1024 * 1024;
+// How big a console gets (a mod that writes without rest made one of 300 MB).
+// Past max it is left with its start (what was started and how) and its last
+// lines: well under max, so that it isn't done again at every look.
+const LIMIT = { max: 32 * 1024 * 1024, start: 256 * 1024, last: 16 * 1024 * 1024 };
+const SHORTEN_AGAIN_MS = 60 * 1000; // after one that could not be done (a full disk)
 
 const TEXT = {
   es: {
@@ -65,6 +71,7 @@ const TEXT = {
     stopped: 'El juego se detuvo desde Havi Hub.',
     crashed: 'El juego se cerró por un error. Detalles en: {file}',
     failed: 'El juego no llegó a iniciar.',
+    shortened: 'Aquí faltan líneas: la consola guarda como mucho {max} MB, así que se quitaron las de en medio.',
     javaOld: 'La Java elegida ({java}, Java {have}) es demasiado antigua para esta versión: se usa Java {now}, instalada por Havi Hub.',
     forgeDone: 'Forge preparó sus archivos (el primer inicio de esta versión) fuera del aislamiento, sin los mods.',
     forgeFailed: 'Forge no pudo preparar sus archivos fuera del aislamiento; puede que el juego no inicie:',
@@ -111,6 +118,7 @@ const TEXT = {
     stopped: 'The game was stopped from Havi Hub.',
     crashed: 'The game closed because of an error. Details in: {file}',
     failed: 'The game did not get to start.',
+    shortened: 'Lines are missing here: the console keeps {max} MB at most, so the ones in the middle were removed.',
     javaOld: 'The chosen Java ({java}, Java {have}) is too old for this version: using Java {now}, set up by Havi Hub.',
     forgeDone: 'Forge prepared its files (the first start of this version) outside the sandbox, without the mods.',
     forgeFailed: 'Forge could not prepare its files outside the sandbox; the game may not start:',
@@ -187,6 +195,40 @@ async function headOf(file, root = null) {
 }
 const sameStart = (a, b) => a.slice(0, Math.min(a.length, b.length)) === b.slice(0, Math.min(a.length, b.length));
 
+// A console past its limit: its start and its last lines, both whole lines,
+// with `note` between them. Made beside it and put in its place, so that who
+// reads it never finds it half written.
+async function shorten(file, limit, note) {
+  const fh = await fsp.open(file, 'r');
+  const tmp = `${file}.tmp`;
+  try {
+    const { size } = await fh.stat();
+    if (size <= limit.max) return false;
+    const piece = async (at, length) => {
+      const buf = Buffer.alloc(length);
+      const { bytesRead } = await fh.read(buf, 0, length, at);
+      return buf.subarray(0, bytesRead);
+    };
+    const start = await piece(0, limit.start);
+    const last = await piece(size - limit.last, limit.last);
+    await fsp.rm(tmp, { force: true });
+    await fsp.writeFile(tmp, Buffer.concat([start.subarray(0, start.lastIndexOf(10) + 1), Buffer.from(`${note}\n`), last.subarray(last.indexOf(10) + 1)]), { mode: 0o600, flag: 'wx' });
+  } catch (e) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  } finally {
+    await fh.close().catch(() => {});
+  }
+  // (closed by now: Windows doesn't replace a file that is open)
+  try {
+    await fsp.rename(tmp, file);
+  } catch (e) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
+  return true;
+}
+
 function systemName() {
   if (process.platform === 'linux') {
     try {
@@ -207,8 +249,9 @@ class GameConsole {
   // dir(): the folder of the consoles' files; onGameLines(id, lines): the
   // game's log lines as they come (gamestate.js); where: { get(id), set(id, w) },
   // what those lines said so far, kept for when Havi Hub is opened again
-  // with the game still open (resume)
-  constructor({ instances, dataDir, about, language, sandboxed, dir, onGameLines, where } = {}) {
+  // with the game still open (resume); limit: how big a file gets (LIMIT)
+  constructor({ instances, dataDir, about, language, sandboxed, dir, onGameLines, where, limit } = {}) {
+    this.limit = limit || LIMIT;
     this.onGameLines = onGameLines || null;
     this.where = where || null;
     this.instances = instances;
@@ -413,10 +456,24 @@ class GameConsole {
         }
       }
       const add = [...engine, ...game];
-      if (add.length) await fsp.appendFile(s.file, `${add.join('\n')}\n`);
+      if (add.length) {
+        await fsp.appendFile(s.file, `${add.join('\n')}\n`);
+        await this.keepShort(s);
+      }
       if (game.length) await this.leaveNote(s);
     } finally {
       s.busy = false;
+    }
+  }
+
+  async keepShort(s) {
+    if (s.shortenAt && Date.now() < s.shortenAt) return;
+    try {
+      if ((await fsp.stat(s.file)).size <= this.limit.max) return;
+      await shorten(s.file, this.limit, line(fill(this.text().shortened, { max: Math.round(this.limit.max / 1048576) }), 'WARN'));
+    } catch (e) {
+      s.shortenAt = Date.now() + SHORTEN_AGAIN_MS;
+      console.error('console', e.message);
     }
   }
 

@@ -35,8 +35,13 @@ async function follow(file, onLines, { every = 300, rest = false } = {}) {
     try {
       const { size } = await fh.stat();
       const now = await readAt(fh, 0, HEAD);
-      const first = at < 0;
-      const renewed = !first && (size < at || !now.subarray(0, head.length).equals(head.subarray(0, now.length)));
+      const same = now.subarray(0, head.length).equals(head.subarray(0, now.length));
+      // shorter, with the same start: it got to its limit and lost its middle
+      // (gameconsole.js). Its last lines are said again, not all of it
+      const cut = at >= 0 && size < at && same && now.length === HEAD;
+      if (cut) fresh();
+      const first = at < 0 || cut;
+      const renewed = !first && (size < at || !same);
       head = now;
       let list = [];
       let skip = false; // the line it starts in the middle of

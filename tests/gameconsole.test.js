@@ -100,6 +100,41 @@ test('a start that failed says so', async () => {
   }
 });
 
+test('a console has a limit: its start and its last lines stay', async () => {
+  const { base, game, gc } = await fixture();
+  try {
+    gc.limit = { max: 64 * 1024, start: 8 * 1024, last: 32 * 1024 };
+    await gc.start('pack', {});
+    const file = await gc.fileFor('pack');
+    const s = gc.sessions.get('pack');
+    clearInterval(s.timer); // (looked at by hand)
+    const latest = path.join(game, 'logs', 'latest.log');
+    let n = 0;
+    for (let round = 0; round < 12; round++) {
+      let text = '';
+      for (let i = 0; i < 400; i++) text += `[10:00:00] [main/INFO]: línea ${++n}.\n`;
+      await fsp.appendFile(latest, text);
+      await gc.poll(s);
+      assert.ok(fs.statSync(file).size <= gc.limit.max, `round ${round}`);
+    }
+    await gc.end('pack', { kind: 'closed', code: 0 });
+    const all = fs.readFileSync(file, 'utf8');
+    assert.match(all, /^\[[\d:]+\] \[Havi Hub\/INFO\]: Havi Hub 1\.2\.3/, 'how it was started');
+    assert.match(all, /Perfil: Mi pack/);
+    assert.strictEqual(all.split('Aquí faltan líneas').length, 2, 'said once, though it was done several times');
+    // whole lines on both sides, and none missing after the cut
+    const tail = all.slice(all.indexOf('Aquí faltan líneas')).split('\n').slice(1, -2);
+    const nums = tail.map((l) => Number(/^\[10:00:00\] \[main\/INFO\]: línea (\d+)\.$/.exec(l)[1]));
+    assert.deepStrictEqual(nums, nums.map((_, i) => nums[0] + i));
+    assert.strictEqual(nums.at(-1), n);
+    assert.match(all, /El juego se cerró \(código 0\)\.\n$/);
+    if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
+    assert.ok(!fs.existsSync(`${file}.tmp`));
+  } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
 test('the game can not make it write or read elsewhere through links', { skip: process.platform === 'win32' }, async () => {
   const { base, game, gc } = await fixture();
   try {
