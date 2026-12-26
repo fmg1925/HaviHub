@@ -46,3 +46,15 @@ test('what failed in a modpack is shown even when nothing is blocked', async () 
   assert.equal(packLeftovers({ id: 'x', blocked: [], failed: [] }), null);
   assert.equal(packLeftovers(null), null);
 });
+
+test('what is wrong with a row of environment variables is said while it is typed', async () => {
+  const { envProblem } = await lib('envrows');
+  const rows = [{ name: 'A', value: '1' }, { name: 'MI RUTA', value: 'x' }, { name: ' A ', value: '2' }, { name: '', value: 'x' }, { name: '', value: '' }, { name: 'B=C', value: '' }];
+  const said = rows.map((_, i) => envProblem(rows, i));
+  assert.equal(said[0], '');
+  assert.match(said[1], /espacios/);
+  assert.match(said[2], /repetido/i);
+  assert.match(said[3], /Falta el nombre/);
+  assert.equal(said[4], ''); // a row just added
+  assert.match(said[5], /"="/);
+});

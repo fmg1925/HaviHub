@@ -119,6 +119,10 @@ for (const run of ['first', 'next']) {
   check("the move is in Havi Hub's log", log.includes(`[folders] ${oldLauncher} -> ${path.join(newRoot, 'launcher')}`));
 }
 
+// ("pulse" is the sound server's own folder: seasonal sounds open the audio)
+const made = fs.readdirSync(config).filter((n) => n !== 'pulse');
+check('two starts leave only "havihub" in ~/.config (an older name: tests/startfolders.test.js)', made.join(',') === 'havihub', made.join(', '));
+
 fs.rmSync(home, { recursive: true, force: true });
 console.log(failed ? `${failed} FAILED` : 'all ok');
 process.exit(failed ? 1 : 0);

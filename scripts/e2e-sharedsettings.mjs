@@ -66,6 +66,25 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     check(`${layout}: turned on, it is saved`, JSON.parse(fs.readFileSync(cfgFile, 'utf8')).sharedGameSettings?.enabled === true);
     check(`${layout}: it says when it starts`, (await sec.innerText()).includes('Empieza la próxima vez que juegues.'));
     await sec.screenshot({ path: path.join(out, `${layout}-1-settings.png`) });
+    // environment variables for every profile, on the page the notice about them
+    // opens (what is saved, in every case: tests/envsettings.test.js)
+    const until = async (ok) => {
+      for (let i = 0; i < 50 && !ok(); i++) await page.waitForTimeout(100);
+      return ok();
+    };
+    const engineCfg = () => fs.readFileSync(path.join(data, 'prismlauncher.cfg'), 'utf8');
+    if (!MR) {
+      await page.locator('.settings-item', { hasText: 'Java y memoria' }).click();
+      const all = page.locator('.env-vars');
+      await all.scrollIntoViewIfNeeded();
+      await all.getByText('Añadir variable').click();
+      await all.locator('.env-name input').last().fill('MESA_GL_VERSION_OVERRIDE');
+      await page.waitForTimeout(300);
+      check(`${layout}: a variable half written is not saved`, !/MESA/.test(engineCfg()));
+      await all.locator('.env-value input').last().fill('4.6');
+      await all.locator('.env-value input').last().press('Enter');
+      check(`${layout}: a variable for every profile is saved`, await until(() => /^Env=.*MESA_GL_VERSION_OVERRIDE.*4\.6/m.test(engineCfg())));
+    }
     if (MR) await page.keyboard.press('Escape');
     else await page.locator('.settings-close').click();
     await page.waitForTimeout(500);
@@ -115,6 +134,35 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     check(`${layout}: back to its own options`, back.fov === '0.25' && !('key_key.jump' in back), JSON.stringify(back));
     check(`${layout}: and from now on it keeps them`, (await sw.getAttribute('aria-checked')) === 'false' && (await page.locator('.shared-here button', { hasText: 'Volver' }).count()) === 0);
     await page.screenshot({ path: path.join(out, `${layout}-3-own.png`) });
+
+    // ---------------------------------------------------------- the profile's environment variables
+    if (!MR) {
+      const cfg = () => fs.readFileSync(path.join(data, 'instances', '1.21.8 PVP', 'instance.cfg'), 'utf8');
+      const block = page.locator('.override', { hasText: 'Variables de entorno' });
+      const advanced = () => page.locator('.options-nav-item', { hasText: 'Avanzado' }).click();
+      await advanced();
+      await block.scrollIntoViewIfNeeded();
+      check(`${layout}: its own variables are off until asked`, (await block.locator('.env-vars.disabled').count()) === 1);
+      await block.locator('.override-toggle').click();
+      // (it starts with everyone's: the new one goes last)
+      await block.getByText('Añadir variable').click();
+      await block.locator('.env-name input').last().fill('MI RUTA');
+      await block.locator('.env-value input').last().fill('C:\\x; "dos", a=b');
+      check(`${layout}: a name with a space is pointed out`, /espacios/.test(await block.locator('.env-problem').innerText()));
+      await block.locator('.env-name input').last().fill('MI_RUTA');
+      await page.locator('.modal .btn-primary', { hasText: 'Guardar' }).click();
+      await page.waitForSelector('.options-layout', { state: 'detached' });
+      check(`${layout}: saved in the profile`, await until(() => /^OverrideEnv=true$/m.test(cfg()) && /^Env=.*MI_RUTA/m.test(cfg())), (/^Env=.*$/m.exec(cfg()) || [''])[0]);
+      // opened again: the rows are there, and one is taken out
+      await page.locator('.kebab').first().click();
+      await page.getByText('Opciones del perfil', { exact: true }).click();
+      await advanced();
+      check(`${layout}: opened again, the row is there`, (await block.locator('.env-value input').last().inputValue()) === 'C:\\x; "dos", a=b');
+      await block.locator('.env-remove').last().click();
+      await page.locator('.modal .btn-primary', { hasText: 'Guardar' }).click();
+      await page.waitForSelector('.options-layout', { state: 'detached' });
+      check(`${layout}: a row taken out is gone`, await until(() => /^Env=/m.test(cfg()) && !/MI_RUTA/.test(cfg())));
+    }
     check(`${layout}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
   } catch (e) {
     failed++;

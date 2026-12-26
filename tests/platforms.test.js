@@ -204,7 +204,9 @@ test('a locked mod is never offered an update, with or without metadata, and Pri
   assert.equal(item.locked, true);
   // in the metadata, where Prism Launcher looks
   const idx = path.join(data, 'instances', id, 'minecraft', 'mods', '.index');
-  assert.equal((await readMetadata(idx)).get(file.toLowerCase()).lockUpdate, true);
+  const meta = (await readMetadata(idx)).get(file.toLowerCase());
+  assert.equal(meta.lockUpdate, true);
+  assert.match(fs.readFileSync(meta.metaFile, 'utf8'), /^x-prismlauncher-lock-update = true$/m);
   assert.equal(Object.keys((await platforms.checkUpdates(id, 'mods')).updates).length, 0);
   const all = await platforms.updateAll(id, 'mods');
   assert.equal(all.installed.length, 0);
@@ -217,6 +219,7 @@ test('a locked mod is never offered an update, with or without metadata, and Pri
   // unlocked: offered again; removed: forgotten
   await content.setLocked(id, 'mods', file, false);
   assert.ok(Object.keys((await platforms.checkUpdates(id, 'mods')).updates).includes(file));
+  assert.match(fs.readFileSync(meta.metaFile, 'utf8'), /^x-prismlauncher-lock-update = false$/m);
   await content.remove(id, 'mods', 'handmade.jar');
   assert.equal(fs.existsSync(path.join(idx, 'havihub-locked.json')), false);
   // outside the folder: refused

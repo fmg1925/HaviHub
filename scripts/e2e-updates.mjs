@@ -111,6 +111,31 @@ for (const layout of ['curseforge', 'modrinth']) {
       };
       await openProfile();
 
+      // a locked one: its menu, no update for it, and unlocked it has it again
+      // (what is saved and what is checked: tests/platforms.test.js)
+      if (lang === 'es') {
+        const apple = page.locator(layout === 'modrinth' ? '.mr-tr' : '.ctable-row', { hasText: 'AppleSkin' });
+        const mark = page.locator(layout === 'modrinth' ? '.mr-pinned' : '.locked-pill');
+        const fromMenu = async (label) => {
+          await apple.click({ button: 'right', position: { x: 300, y: 20 } });
+          await page.locator('.menu-item', { hasText: label }).click();
+        };
+        const saved = async () => (await page.evaluate(() => window.havihub.call('content.list', '26.2 Vanilla', 'mods'))).value.items.find((i) => /appleskin/i.test(i.fileName)).locked;
+        check(`${tag} lock: AppleSkin has an update`, (await rowUpdate('AppleSkin').count()) === 1);
+        await fromMenu('Fijar versión (no actualizar)');
+        await mark.waitFor();
+        await page.waitForFunction((l) => [...document.querySelectorAll(l)].length === 1, layout === 'modrinth' ? '.mr-pinned' : '.locked-pill');
+        check(`${tag} lock: no update offered once locked`, (await saved()) === true && (await rowUpdate('AppleSkin').getByText('Actualizar').count()) === 0 && (layout !== 'modrinth' || (await rowUpdate('AppleSkin').count()) === 0));
+        await fromMenu('Dejar de fijar');
+        await mark.waitFor({ state: 'detached' });
+        check(`${tag} lock: unlocked`, (await saved()) === false);
+        // (a click while it still turns from the last one does nothing)
+        const again = page.locator('.refresh-btn:not(.busy)').and(page.locator(layout === 'modrinth' ? '.mr-ct-bar [aria-label="Recargar"]' : '[aria-label="Buscar actualizaciones"]'));
+        await again.click();
+        await rowUpdate('AppleSkin').waitFor();
+        check(`${tag} lock: unlocked, it has its update again`, (await rowUpdate('AppleSkin').count()) === 1);
+      }
+
       // A: the first time
       await rowUpdate('Sodium').first().click();
       const ask = page.locator('.update-review');

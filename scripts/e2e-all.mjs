@@ -6,7 +6,7 @@
 // Don't start this twice at the same time: tests failed that pass on their own.
 //
 //   npm run e2e                      every one
-//   npm run e2e -- modrinth lock     only e2e-modrinth.mjs and e2e-lock.mjs
+//   npm run e2e -- modrinth pause    only e2e-modrinth.mjs and e2e-pause.mjs
 //   npm run e2e -- --jobs=1          one after another
 //   npm run e2e -- --part=2/6        the second of six parts (CI: a machine each)
 //
