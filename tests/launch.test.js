@@ -121,6 +121,21 @@ test('a game left open by an earlier run: playing until it ends', async () => {
   assert.deepStrictEqual([said.at(-1).running, said.at(-1).crashed], [false, false]);
 });
 
+// (the terminal that started it gave its place to the window by becoming
+// another program, src/main/app/light.js: its children end with nobody to
+// collect them, and stay listed)
+test('a game that ended and nobody collected is over', { skip: process.platform !== 'linux' && 'only Linux keeps them so' }, async (t) => {
+  const { spawn } = require('node:child_process');
+  const parent = spawn('sh', ['-c', 'sleep 0.2 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => parent.kill('SIGKILL'));
+  const pid = Number(await new Promise((r) => parent.stdout.once('data', (d) => r(String(d)))));
+  const l = new Launcher(() => null, () => {}, { gameDir: async () => null });
+  await l.adopt('pack', { pid, startedAt: Date.now() });
+  for (let i = 0; i < 40 && l.isRunning('pack'); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), /\) Z /);
+  assert.strictEqual(l.isRunning('pack'), false);
+});
+
 // ---------------------------------------------------------------- stopping
 const engineOf = (exe = path.join(tmp, 'no-such-engine')) => ({ ensure: async () => exe });
 

@@ -16,7 +16,25 @@ const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '�
 // open({ onYield }) → session (session.js); become(resume): this process
 // goes on as one that asks the window (main.js); signals: where SIGHUP and
 // SIGTERM come from. Ends with the exit code.
-function runShell({ input, output, open, memory, resume = null, become = () => {}, signals = process }) {
+function runShell({ input, output: terminal, open, memory, resume = null, become = () => {}, signals = process }) {
+  // A terminal closed under it fails at whatever it is asked, and what is to
+  // be done on leaving is done all the same
+  const gone = (fn) => {
+    try {
+      return fn();
+    } catch {
+      return undefined;
+    }
+  };
+  const output = {
+    write: (s) => gone(() => terminal.write(s)),
+    get columns() {
+      return terminal.columns;
+    },
+    get rows() {
+      return terminal.rows;
+    },
+  };
   const screen = newScreen(output);
   let session = null;
   let instances = [];
@@ -188,9 +206,9 @@ function runShell({ input, output, open, memory, resume = null, become = () => {
     clearInterval(spinner);
     clearTimeout(hintTimer);
     input.off('keypress', onKey);
-    output.off('resize', draw);
+    terminal.off('resize', draw);
     output.write('\x1b[?2004l\x1b[?25h');
-    input.setRawMode(false);
+    gone(() => input.setRawMode(false));
     input.pause();
   };
   const onSignal = () => leave(1);
@@ -233,7 +251,8 @@ function runShell({ input, output, open, memory, resume = null, become = () => {
   // The window opened and has the data now. A command that was not to be cut
   // has ended already (session.js); any other is written again, not run
   function onYield() {
-    const text = active ? active.line : editor.text;
+    const text = active && !(active.name === 'logs' && editor.text) ? active.line : editor.text;
+    if (active && active.name === 'logs') active.stop.abort();
     finish();
     become({ mode: 'shell', text, greeted: true, ...(games.size ? { games: [...games.values()] } : {}) });
   }
@@ -299,7 +318,7 @@ function runShell({ input, output, open, memory, resume = null, become = () => {
   output.write('\x1b[?2004h'); // (what is pasted comes between marks)
   input.on('keypress', onKey);
   input.once('end', () => leave(0));
-  output.on('resize', draw);
+  terminal.on('resize', draw);
   for (const s of SIGNALS) signals.on(s, onSignal);
   input.resume();
   draw();

@@ -170,6 +170,20 @@ test('the terminal is closed half way of an update: it is undone before leaving'
   assert.equal(s.session.closed, 1);
 });
 
+test('the terminal is gone already: it can not be put back, and the place is left free all the same', async (t) => {
+  const s = setup(t);
+  await s.see(/PvP >/);
+  s.input.setRawMode = () => {
+    throw Object.assign(new Error('setRawMode EIO'), { code: 'EIO' });
+  };
+  s.out.write = () => {
+    throw new Error('write EIO');
+  };
+  s.signals.emit('SIGHUP');
+  assert.equal(await s.ended, 1);
+  assert.equal(s.session.closed, 1);
+});
+
 test('a question: the safe answer is marked, and what was being written comes back', async (t) => {
   const s = setup(t, { 'security.check': { changed: [{ file: 'a.jar', name: 'A', sha1: '1' }], since: [], suspicious: [] } });
   await s.see(/PvP >/);
@@ -239,6 +253,16 @@ test('the window takes the place: the same terminal goes on, with what was writt
   await r.see(/PvP > \/pl/);
   await r.see(/La ventana de Havi Hub está abierta/);
   assert.doesNotMatch(r.out.text(), /Havi Hub 1\.7\.0/);
+});
+
+test('looking at the console when the window opens: what was being written is kept', async (t) => {
+  const s = setup(t, { 'logs.read': { path: __filename, size: 1 } });
+  await s.see(/PvP >/);
+  await s.type('/logs\r');
+  await s.see(/Ctrl\+C para volver/);
+  await s.type('/pl');
+  await s.yield();
+  assert.equal(s.became[0].text, '/pl');
 });
 
 test('a command cut by the window is written again, not run', async (t) => {

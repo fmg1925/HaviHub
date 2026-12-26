@@ -6,6 +6,7 @@
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { killTree } = require('../engine');
 const { quitIn } = require('../gamestate');
@@ -474,11 +475,22 @@ class Launcher {
   }
 }
 
+// Linux: it is over, and only waits for who started it to collect it
+function ended(pid) {
+  if (process.platform !== 'linux') return false;
+  try {
+    const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return s[s.lastIndexOf(')') + 2] === 'Z'; // (its name, before, may have anything in it)
+  } catch {
+    return false;
+  }
+}
+
 // a process still there (one of another user, or isolated, can't be signalled but is)
 function alive(pid) {
   try {
     process.kill(pid, 0);
-    return true;
+    return !ended(pid);
   } catch (e) {
     return e.code === 'EPERM';
   }

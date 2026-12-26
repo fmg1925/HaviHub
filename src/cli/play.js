@@ -157,10 +157,11 @@ const stillOpen = (i) => t('{name} sigue abierto. Los puntos de sus mundos solo 
 
 // a game open already, until it ends (also for a terminal that gave its place
 // to the window and goes on waiting: main.js)
-async function waitEnd(ctx, i, { settle = 3000 } = {}) {
+async function waitEnd(ctx, i, { settle = 3000, every = 200 } = {}) {
   const news = follow(ctx, i, settle);
   try {
-    if (!(await ctx.session.call('instances.running')).includes(i.id)) return 0;
+    // (a window that has just opened looks for the open games after it answers)
+    for (const until = Date.now() + settle; !(await ctx.session.call('instances.running')).includes(i.id); await new Promise((r) => setTimeout(r, every))) if (Date.now() >= until || ctx.signal.aborted) return 0;
     return await untilEnd(ctx, i, news);
   } finally {
     news.stop();

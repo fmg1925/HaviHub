@@ -95,6 +95,12 @@ test('Ctrl+C, Ctrl+D and Esc', () => {
   assert.equal(type(['/p', esc, 'l']).mark, 0);
 });
 
+test('Tab opens again a list that was closed', () => {
+  const s = type(['/p', esc, tab]);
+  assert.deepEqual([s.text, s.mark], ['/p', 0]);
+  assert.equal(type(['/p', esc, tab, tab]).text, '/profile ');
+});
+
 test('pasting never runs anything', () => {
   const p = type([{ paste: '/play a\n/stop a\n' }]);
   assert.deepEqual([p.text, p.action], ['/play a /stop a', null]);

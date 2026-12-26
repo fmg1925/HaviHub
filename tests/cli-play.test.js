@@ -224,6 +224,18 @@ test('the window closes while the game is open: the wait goes on with whoever co
   assert.equal(await waitEnd(e.ctx, inst, { settle: 10 }), 0);
 });
 
+test('waiting through a window that has just opened: it takes a moment to see the game', async () => {
+  let asked = 0;
+  const s = setup({ 'instances.running': () => (++asked < 3 ? [] : ['pvp']) });
+  const p = waitEnd(s.ctx, inst, { settle: 2000, every: 5 });
+  let code = null;
+  p.then((c) => (code = c));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(code, null);
+  s.session.emit('instance:running', run(false, { code: 0 }));
+  assert.equal(await p, 0);
+});
+
 test('a site the game asks for: the answer of the person, and none in their name', async () => {
   const q = { req: 'r1', profile: 'pvp', name: 'PvP', host: 'x.com\x1b[2J', port: 8080 };
   for (const [said, sent] of [

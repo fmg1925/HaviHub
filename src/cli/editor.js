@@ -77,8 +77,8 @@ function press(state, key, suggestions) {
       return item.arg ? write(`${item.value} `) : run(item.value);
     }
     case 'tab': {
-      const item = open && suggestions.items[Math.max(0, mark)];
-      if (!item) return same();
+      if (!open) return same({ menuClosed: false });
+      const item = suggestions.items[Math.max(0, mark)];
       return write(item.arg ? `${item.value} ` : whole(item));
     }
     case 'escape':
