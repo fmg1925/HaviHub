@@ -59,6 +59,11 @@ test('it answers what the window asks for', async () => {
   assert.equal(instances.length, 5);
   assert.ok((await core.call('content.list', '26.2 Vanilla', 'mods')).items.length > 0);
   await assert.rejects(core.call('no.existe'), { code: 'NO_METHOD' });
+  const info = await core.call('terminal.info');
+  assert.deepEqual(Object.keys(info), ['version', 'language', 'account', 'sandbox']);
+  assert.equal(info.language, 'es');
+  assert.ok(info.account);
+  assert.equal(info.sandbox.on, true);
   await assert.rejects(core.call('toString'), { code: 'NO_METHOD' });
 });
 

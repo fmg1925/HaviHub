@@ -12,6 +12,7 @@
 //   sleep.js          putting the window away while hidden in the tray
 //   protocol.js       havihub:// (the page's files, pictures, previews)
 //   ipc.js + api/     what the page can ask for, by area
+//   owner.js, desk.js  who works on the data, and what a terminal may ask the window for
 //   light.js          "havihub cli": the terminal instead of the window (src/cli)
 //   second-launch.js Havi Hub opened again while open: keep this one or start a new one
 //   …and smaller ones: repair, server pings, the game's assets, shortcut
@@ -57,6 +58,7 @@ const { launchFromArgs } = require('./app/launch-args');
 const { openPack, openPackFromArgs } = require('./app/open-pack');
 const secondLaunch = require('./app/second-launch');
 const settingsNotice = require('./app/settings-notice');
+const { serve, takeOver } = require('./app/desk');
 const { syncLinuxMenu } = require('./app/linux-menu');
 const { socialAutoload, guardGuestPages } = require('./app/social-windows');
 const { guardSession, guardFiles } = require('./app/web-guard');
@@ -79,13 +81,6 @@ guardGuestPages();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  // Linux: the profiles, the engine, Java and the cache out of ~/.config (only
-  // the copy that stays open moves them, before anything reads them)
-  env.settleFolders();
-  // Havi Hub's own log (only the copy that stays open writes it)
-  applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
-  for (const m of env.xdg.moved) applog.write('INFO', [`[folders] ${m.from} -> ${m.to}`]);
-  for (const k of env.xdg.kept) applog.write('WARN', [`[folders] left in ${k} (in use, on another disk, or already moved)`]);
   // The main process stalls (downloads, the window and the tray all wait on
   // it): how long, in the log, to tell such a hang from a frozen page (window.js)
   let tick = Date.now();
@@ -110,6 +105,14 @@ if (!app.requestSingleInstanceLock()) {
     else app.whenReady().then(() => setTimeout(() => openPack(file), 0));
   });
   app.whenReady().then(async () => {
+    if (process.platform === 'linux') await takePlace();
+    // Linux: the profiles, the engine, Java and the cache out of ~/.config (only
+    // the copy that stays open moves them, before anything reads them)
+    env.settleFolders();
+    // Havi Hub's own log (only the copy that stays open writes it)
+    applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
+    for (const m of env.xdg.moved) applog.write('INFO', [`[folders] ${m.from} -> ${m.to}`]);
+    for (const k of env.xdg.kept) applog.write('WARN', [`[folders] left in ${k} (in use, on another disk, or already moved)`]);
     state.config = new AppConfig(app.getPath('userData'));
     const { config } = state;
     try {
@@ -126,6 +129,7 @@ if (!app.requestSingleInstanceLock()) {
     guardFiles(session.defaultSession);
     registerProtocol();
     await initPrism().catch((e) => console.error('initPrism', e));
+    coreReady();
     // the games' questions about sites (the sandbox's proxy, app/firewall.js),
     // and what an earlier run left of a profile passed over the network
     if (process.platform === 'linux' || process.platform === 'win32') require('./app/firewall').start().catch((e) => console.error('firewall', e.message));
@@ -197,6 +201,27 @@ if (!app.requestSingleInstanceLock()) {
     if (sleep.isAsleep() || BrowserWindow.getAllWindows().length) return; // put away in the tray, not closed
     app.quit();
   });
+}
+
+// Linux: a terminal ("havihub cli", src/cli) may be working on the same data:
+// the window takes its place, once it has ended what it was doing, and answers
+// from then on what the terminals ask for. The place is free again when this
+// process ends. A folder that can't be written is no reason not to open.
+let coreReady = () => {};
+async function takePlace() {
+  const dir = app.getPath('userData');
+  const over = new AbortController();
+  const es = /^es/i.test(systemLocale());
+  try {
+    await fsp.mkdir(dir, { recursive: true });
+    await takeOver(dir, { onWait: () => settingsNotice.showWaiting(es, over.signal, () => app.exit(0)).catch((e) => console.error('waiting for the terminal', e.message)) });
+    const ready = new Promise((r) => (coreReady = r));
+    await serve({ dir, ready, subscribe: events.subscribe, call: (method, ...args) => api[method](...args) });
+  } catch (e) {
+    console.error('terminal', e.message);
+  } finally {
+    over.abort();
+  }
 }
 
 module.exports = { api, readMetadata };

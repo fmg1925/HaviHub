@@ -11,7 +11,8 @@ const platforms = require('./platforms');
 const home = require('./home');
 const bench = require('./bench');
 const safety = require('./safety');
+const terminal = require('./terminal');
 
-const api = Object.assign({}, app, data, instances, content, worlds, logs, accounts, platforms, home, bench, safety);
+const api = Object.assign({}, app, data, instances, content, worlds, logs, accounts, platforms, home, bench, safety, terminal);
 
 module.exports = { api };
