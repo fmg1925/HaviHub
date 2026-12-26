@@ -3203,5 +3203,7 @@ export default {
  "{name} está abierto": "{name} is open",
  "{name} no está abierto.": "{name} is not open.",
  "{name} sigue abierto. Los puntos de sus mundos solo se guardan con Havi Hub abierto cuando se cierre.": "{name} is still open. The points of its worlds are only saved if Havi Hub is open when it closes.",
- "{name} ya está abierto": "{name} is already open"
+ "{name} ya está abierto": "{name} is already open",
+ "{name} todavía no tiene consola. Sale al abrir el juego.": "{name} has no console yet. It appears when the game is opened.",
+ "Consola de {name} · Ctrl+C para volver": "{name}'s console · Ctrl+C to go back"
 };

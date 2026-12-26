@@ -6,6 +6,7 @@
 const { t, tm, clean, cut, pad, width, paint } = require('./text');
 const { resolve } = require('./names');
 const { play, stop } = require('./play');
+const { logs } = require('./logs');
 
 // ends the command here, saying why
 class Stop extends Error {
@@ -180,7 +181,7 @@ const COMMANDS = [
   { name: 'updatemods', arg: 'profile', summary: () => t('Actualiza los mods del perfil'), run: updatemods },
   { name: 'play', arg: 'profile', summary: () => t('Abre el juego'), run: async (ctx, arg) => play(ctx, await pickWhole(ctx, arg), { wait: !ctx.flags.noWait }) },
   { name: 'stop', arg: 'profile', summary: () => t('Cierra el juego'), run: async (ctx, arg) => stop(ctx, await pick(ctx, arg)) },
-  { name: 'logs', arg: 'profile', summary: () => t('La consola del juego, en vivo') },
+  { name: 'logs', arg: 'profile', summary: () => t('La consola del juego, en vivo'), run: async (ctx, arg) => logs(ctx, await pick(ctx, arg)) },
   { name: 'help', arg: null, summary: () => t('Esta lista'), run: async (ctx) => (helpLines({ slash: '/' }).forEach((l) => ctx.ui.print(l)), 0) },
   { name: 'exit', arg: null, shellOnly: true, summary: () => t('Salir'), run: async () => 0 },
 ];
