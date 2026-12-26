@@ -31,7 +31,7 @@ test('cut to a number of columns, never past it', () => {
   assert.equal(cut('abc', 0), '');
 });
 
-test('the interface\'s own dictionary', async () => {
+test("the interface's own dictionary", async () => {
   const EN = (await import('../src/renderer/lib/i18n-en.js')).default;
   setLanguage('en');
   assert.equal(t('Cámara web'), EN['Cámara web']);

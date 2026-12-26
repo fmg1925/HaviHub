@@ -33,7 +33,7 @@ test('the change to Node mode, undone in the environment on the other side', () 
   assert.deepEqual(env, { PATH: '/bin' });
 });
 
-test("what the person had set themselves stays as it was", () => {
+test('what the person had set themselves stays as it was', () => {
   const calls = [];
   switchToLight([], { execve: (...a) => calls.push(a), execPath: '/h', script: '/c.js', env: { NODE_USE_SYSTEM_CA: '0' } });
   const env = calls[0][2];

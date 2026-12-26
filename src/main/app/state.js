@@ -3,6 +3,7 @@
 // data folder and its services when the person picks another folder.
 module.exports = {
   win: null, // the main window (null while put away in the tray, see sleep.js)
+  windowless: false, // true in the terminal (src/cli/core.js): no window, tray or Discord
   config: undefined, // AppConfig (appconfig.js), loaded once the app is ready
   ctx: null, // PrismContext for Havi Hub's own data folder
   services: null, // instances, content, platforms… (services.js)

@@ -1,0 +1,132 @@
+// The core without a window (src/cli/core.js), on made-up profiles and the
+// stand-in for the internet
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const { execFileSync } = require('node:child_process');
+
+const root = path.join(__dirname, '..');
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-core-'));
+const data = path.join(work, 'PrismLauncher');
+const userData = path.join(work, 'userdata');
+execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
+fs.mkdirSync(userData);
+const config = path.join(userData, 'config.json');
+Object.assign(process.env, {
+  HOME: work,
+  HAVIHUB_USER_DATA: userData,
+  HAVIHUB_PRISM_DIR: data,
+  HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'),
+  HAVIHUB_ENGINE_DIR: path.join(work, 'engine'),
+  HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'),
+  HAVIHUB_TEST_CF_KEY: 'test-key',
+  HAVIHUB_IMPORT_DIRS: '',
+});
+
+// as in dist/cli.js (scripts/build.mjs)
+const load = Module._load;
+Module._load = function (req, ...rest) {
+  return req === 'electron' ? require('../src/cli/electron') : load.call(this, req, ...rest);
+};
+const { startCore } = require('../src/cli/core');
+const state = require('../src/main/app/state');
+const events = require('../src/main/app/events');
+
+let core;
+const printed = [];
+const real = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+test.before(async () => {
+  // settings that can't be read: said, and nothing written
+  fs.mkdirSync(config);
+  await assert.rejects(startCore(), (e) => e.code === 'SETTINGS' && e.message.includes(config));
+  assert.deepEqual(fs.readdirSync(config), []);
+  fs.rmdirSync(config);
+  fs.writeFileSync(config, JSON.stringify({ closeOnLaunch: true, language: 'es' }));
+  core = await startCore();
+});
+test.after(async () => {
+  await core.stop();
+  Object.assign(console, real);
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  setTimeout(() => process.exit(), 500).unref();
+});
+
+test('it answers what the window asks for', async () => {
+  const { instances } = await core.call('instances.list');
+  assert.equal(instances.length, 5);
+  assert.ok((await core.call('content.list', '26.2 Vanilla', 'mods')).items.length > 0);
+  await assert.rejects(core.call('no.existe'), { code: 'NO_METHOD' });
+  await assert.rejects(core.call('toString'), { code: 'NO_METHOD' });
+});
+
+test('its messages go to the log, never to the terminal', () => {
+  const out = [process.stdout.write, process.stderr.write];
+  process.stdout.write = process.stderr.write = (s) => (printed.push(String(s)), true);
+  try {
+    console.error('something odd happened');
+    console.log('and this');
+  } finally {
+    [process.stdout.write, process.stderr.write] = out;
+  }
+  assert.deepEqual(
+    printed.filter((s) => /odd|and this/.test(s)),
+    [],
+  );
+  const log = fs.readFileSync(path.join(userData, 'logs', 'havihub.log'), 'utf8');
+  assert.match(log, /something odd happened/);
+});
+
+test('who listens hears what happens, until it stops listening', () => {
+  const heard = [];
+  const off = core.subscribe((channel, payload) => heard.push([channel, payload]));
+  events.emit('toast', { message: 'x' });
+  off();
+  events.emit('toast', { message: 'y' });
+  assert.deepEqual(heard, [['toast', { message: 'x' }]]);
+});
+
+test('a game: no window to put away, close or bring back, and no Discord', async () => {
+  const discord = require('../src/main/app/discord-presence');
+  const tray = require('../src/main/app/tray');
+  const { app } = require('../src/cli/electron');
+  const called = [];
+  const before = [discord.onRunning, tray.bringToFront, tray.restoreAfterGame, app.quit];
+  discord.onRunning = () => called.push('discord');
+  tray.bringToFront = () => called.push('front');
+  tray.restoreAfterGame = () => called.push('restore');
+  app.quit = () => called.push('quit');
+  try {
+    const away = require('../src/main/app/away');
+    away.expect('26.2 Vanilla', { mayQuit: true });
+    await away.go('26.2 Vanilla');
+    events.emit('instance:running', { id: '26.2 Vanilla', running: true, preparing: false });
+    events.emit('instance:running', { id: '26.2 Vanilla', running: false, failed: true });
+    await new Promise((r) => setTimeout(r, 1700)); // (closeOnLaunch quits after 1.5 s)
+  } finally {
+    [discord.onRunning, tray.bringToFront, tray.restoreAfterGame, app.quit] = before;
+  }
+  assert.deepEqual(called, []);
+});
+
+test('busy: while something downloads or a game is being opened', async () => {
+  assert.equal(core.busy(), false);
+  const { tasks, launcher } = state.services;
+  let end;
+  const p = tasks.run('x', {}, () => new Promise((r) => (end = r)));
+  assert.equal(core.busy(), true);
+  await new Promise((r) => setTimeout(r, 10));
+  end();
+  await p;
+  assert.equal(core.busy(), false);
+  launcher.starting.add('a');
+  assert.equal(core.busy(), true);
+  launcher.starting.delete('a');
+  launcher.running.set('a', { preparing: true, child: null });
+  assert.equal(core.busy(), true);
+  launcher.running.get('a').preparing = false; // (open: it goes on by itself)
+  assert.equal(core.busy(), false);
+  launcher.running.delete('a');
+});

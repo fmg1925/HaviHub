@@ -25,10 +25,17 @@ function worldPointsOnRunning(payload) {
 }
 let heldEvents = [];
 
+// who else hears what the page does: the terminal (src/cli, desk.js)
+const listeners = new Set();
+function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 function emit(channel, payloadIn) {
   const payload = channel === 'config:changed' && state.config ? state.config.snapshot() : payloadIn;
   // Discord: "Jugando X en Havi Hub" while a game is open
-  if (channel === 'instance:running') require('./discord-presence').onRunning(payload);
+  if (channel === 'instance:running' && !state.windowless) require('./discord-presence').onRunning(payload);
   // a game open: its world opened to LAN is said on the virtual networks too (lanworlds.js)
   if (channel === 'instance:running') require('./lanworlds').onRunning(payload);
   // Havi Hub out of the way once the game is there, and the start's own task (away.js, launchtask.js)
@@ -37,7 +44,7 @@ function emit(channel, payloadIn) {
     require('./launchtask').onRunning(payload);
   }
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.gamestate) state.services.gamestate.end(payload.id);
-  if (channel === 'instance:running' && payload && payload.running === false) setTimeout(payload.crash || payload.failed ? tray.bringToFront : tray.restoreAfterGame, 400);
+  if (channel === 'instance:running' && payload && payload.running === false && !state.windowless) setTimeout(payload.crash || payload.failed ? tray.bringToFront : tray.restoreAfterGame, 400);
   // a first game may just have been downloaded: its textures can be used now
   const mcAssets = gameAssets.currentMcAssets();
   if (channel === 'instance:running' && mcAssets && !mcAssets.lastKey) mcAssets.recheck().catch(() => {});
@@ -70,6 +77,8 @@ function emit(channel, payloadIn) {
       })
       .catch((e) => console.error('activity', e.message));
   }
+  for (const fn of [...listeners]) fn(channel, payload);
+  if (state.windowless) return;
   if (!rendererReady) {
     // the window is asleep (or just waking up): keep what its page must still
     // hear about (a game that closed or crashed, a request to open something)
@@ -103,4 +112,4 @@ function listenForTestEvents() {
   if (process.env.HAVIHUB_MOCK_NET) process.on('havihub-test-emit', (channel, payload) => emit(channel, payload));
 }
 
-Object.assign(module.exports, { emit, holdEvents, pageReady, listenForTestEvents });
+Object.assign(module.exports, { emit, subscribe, holdEvents, pageReady, listenForTestEvents });

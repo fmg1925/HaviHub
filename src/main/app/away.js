@@ -26,7 +26,7 @@ function onRunning(payload) {
 
 async function go(id) {
   const w = waiting.get(id);
-  if (!waiting.delete(id)) return;
+  if (!waiting.delete(id) || state.windowless) return;
   const c = state.config.get();
   if (c.closeOnLaunch) {
     if (w.mayQuit) setTimeout(() => app.quit(), 1500);
