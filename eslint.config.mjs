@@ -15,7 +15,7 @@ export default [
   // (texts are cleaned of control characters on purpose)
   { rules: { 'no-control-regex': 'off' } },
   {
-    files: ['src/main/**/*.js', 'src/shared/**/*.js', 'tests/**/*.js', 'scripts/**/*.js', 'scripts/**/*.cjs'],
+    files: ['src/main/**/*.js', 'src/cli/**/*.js', 'src/shared/**/*.js', 'tests/**/*.js', 'scripts/**/*.js', 'scripts/**/*.cjs'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node, __APP_VERSION__: 'readonly', __BUILD_COMMIT__: 'readonly' } },
     rules: { 'no-unused-vars': unused, 'no-empty': ['error', { allowEmptyCatch: true }] },
   },

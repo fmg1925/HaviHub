@@ -12,11 +12,23 @@
 //   sleep.js          putting the window away while hidden in the tray
 //   protocol.js       havihub:// (the page's files, pictures, previews)
 //   ipc.js + api/     what the page can ask for, by area
+//   light.js          "havihub cli": the terminal instead of the window (src/cli)
 //   second-launch.js Havi Hub opened again while open: keep this one or start a new one
 //   …and smaller ones: repair, server pings, the game's assets, shortcut
 //   launches, the Linux menu, CurseForge's site and the social networks' windows.
-const { app, BrowserWindow, session, shell, nativeImage } = require('electron');
+const { app, dialog, BrowserWindow, session, shell, nativeImage } = require('electron');
 const path = require('node:path');
+
+// "havihub cli": not this program but the terminal's, before the rest is loaded
+const light = require('./app/light');
+const cli = light.cliArgs(process.argv, { dev: Boolean(process.defaultApp) });
+if (cli) {
+  if (process.platform === 'linux') light.switchToLight(cli, { script: path.join(__dirname, 'cli.js') });
+  const es = /^es/i.test(app.getLocale() || Intl.DateTimeFormat().resolvedOptions().locale);
+  dialog.showErrorBox('Havi Hub', es ? 'La terminal solo está disponible en Linux por ahora.' : 'The terminal is only available on Linux for now.');
+  process.exit(1);
+}
+
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 

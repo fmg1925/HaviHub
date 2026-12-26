@@ -32,11 +32,11 @@ function extract() {
       }
     }
   };
-  // the interface: t('…')
-  collect(sources('src/renderer'), /\bt\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g);
+  // the interface and the terminal: t('…')
+  collect([...sources('src/renderer'), ...sources('src/cli'), ...sources('src/shared')], /\bt\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g);
   // texts of the main process the interface translates: tr('…') and
   // new UserError('…') (src/shared/usertext.js)
-  collect([...sources('src/main'), ...sources('src/shared')], /\b(?:tr|UserError)\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g);
+  collect([...sources('src/main'), ...sources('src/shared'), ...sources('src/cli')], /\b(?:tr|UserError)\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g);
   const theme = fs.readFileSync(path.join(root, 'src/shared/themes.js'), 'utf8');
   for (const m of theme.matchAll(/name: '([^']+)'/g)) set.add(m[1]);
   return [...set].sort();

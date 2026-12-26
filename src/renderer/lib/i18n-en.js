@@ -3154,5 +3154,16 @@ export default {
  "Descargando los archivos de Minecraft · {n} MB": "Downloading Minecraft's files · {n} MB",
  "Listo: el juego se abrió": "Done: the game opened",
  "No se pudo iniciar el juego": "The game couldn't start",
- "El motor de juego necesita preguntarte algo y no puede con otro juego abierto. Cierra el otro juego y vuelve a intentarlo.": "The game engine needs to ask you something and can't with another game open. Close the other game and try again."
+ "El motor de juego necesita preguntarte algo y no puede con otro juego abierto. Cierra el otro juego y vuelve a intentarlo.": "The game engine needs to ask you something and can't with another game open. Close the other game and try again.",
+ "Abre el juego": "Opens the game",
+ "Actualiza los mods del perfil": "Updates the profile's mods",
+ "Cierra el juego": "Closes the game",
+ "Elige un perfil, o los lista": "Picks a profile, or lists them",
+ "Esta lista": "This list",
+ "La consola del juego, en vivo": "The game's console, live",
+ "Los mods del perfil": "The profile's mods",
+ "No existe el comando \"{name}\". Los que hay: havihub cli help": "There is no \"{name}\" command. The ones there are: havihub cli help",
+ "Salir": "Exit",
+ "Uso: havihub cli [comando]": "Usage: havihub cli [command]",
+ "perfil": "profile"
 };
