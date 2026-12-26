@@ -85,6 +85,7 @@ test('one command and out: its answer, its code, and the place left free', { ski
     [],
   );
   assert.equal(cli(['mods']).code, 2);
+  assert.equal(cli(['/profile']).out, all.out); // (the bar of the interface, or none)
   assert.equal(cli(['profile', 'cave', 'dread']).code, 0); // (its name, without quotes)
   assert.equal(cli(['mods']).code, 0);
   const bad = cli(['mods', 'cave']);

@@ -32,6 +32,7 @@ function setup(answers = {}, { ask, signal } = {}) {
     'instances.launch': say(run(true, { preparing: true }), run(true, { preparing: false }), run(false, { code: 0 })),
     ...answers,
   });
+  session.step = (step, id = 'pvp') => session.emit('instance:step', { id, step });
   const ui = fakeUi(ask);
   const ctx = { session, ui, memory: { profile: 'pvp', history: [], save() {} }, flags: {}, signal: signal || new AbortController().signal };
   return { ctx, session, ui, say, names: () => session.asked.map((a) => a[0]) };
@@ -176,6 +177,72 @@ test('an end that comes before the answer to launch is not missed, nor said twic
   assert.equal(await play(s.ctx, inst, { wait: true }), 1);
   assert.equal(s.ui.errors().match(/sin espacio/g).length, 1);
   assert.equal(s.session.listening(), 0);
+});
+
+test('each step is told, with what it took, until the game shows its window', async () => {
+  const s = setup();
+  later(s, { 'instances.launch': s.say(run(true, { preparing: true })) });
+  const doing = [];
+  const did = [];
+  Object.assign(s.ui, { status: (text, o) => doing.push(text && [text, Boolean(o && o.clock)]), did: (l) => did.push(l) });
+  s.ctx.tells = true;
+  s.ctx.opened = () => (s.ctx.isOpen = true);
+  let code = null;
+  const p = play(s.ctx, inst, { wait: false }).then((c) => (code = c));
+  const go = async (f) => {
+    f();
+    for (let i = 0; i < 5; i++) await tick();
+  };
+  await go(() => {});
+  await go(() => s.session.step('java', 'other'));
+  await go(() => s.session.step('engine'));
+  await go(() => s.session.step('java'));
+  await go(() => s.session.emit('instance:running', run(true, { preparing: false })));
+  await go(() => s.session.step('java')); // (late: it never goes back)
+  assert.equal(code, null);
+  assert.ok(s.ctx.isOpen);
+  assert.doesNotMatch(s.ui.out(), /está abierto/);
+  await go(() => s.session.step('window'));
+  await p;
+  assert.equal(code, 0);
+  assert.deepEqual(
+    doing.filter(Boolean).map((x) => x[0]),
+    ['Revisando los mods…', 'Preparando el perfil…', 'Iniciando sesión y revisando los archivos del juego…', 'Abriendo Java…', 'Minecraft está cargando…'],
+  );
+  assert.ok(doing.filter(Boolean).every((x) => x[1]));
+  assert.equal(doing.at(-1), null);
+  assert.deepEqual(
+    did.map((l) => l.replace(/[\d,]+ s$/, 'N s')),
+    ['✔ Mods revisados · N s', '✔ Perfil preparado · N s', '✔ Sesión y archivos listos · N s', '✔ Java abierto · N s'],
+  );
+  assert.match(s.ui.out(), /PvP está abierto · [\d,]+ s$/);
+  assert.equal(s.session.listening(), 0);
+});
+
+test('a game that never says it shows its window is open all the same, after a while', async () => {
+  const s = setup();
+  later(s, { 'instances.launch': s.say(run(true, { preparing: false })) });
+  s.ctx.tells = true;
+  assert.equal(await play(s.ctx, inst, { wait: false, showFor: 20 }), 0);
+  assert.match(s.ui.out(), /está abierto/);
+});
+
+test('loading still: Ctrl+C leaves it alone, and its end is told once by who waits for it', async () => {
+  const c = new AbortController();
+  const s = setup({}, { signal: c.signal });
+  later(s, { 'instances.launch': s.say(run(true, { preparing: false })) });
+  s.ctx.tells = true;
+  const p = play(s.ctx, inst, { wait: false });
+  for (let i = 0; i < 5; i++) await tick();
+  c.abort();
+  assert.equal(await p, 0);
+  assert.ok(!s.names().includes('instances.stop'));
+  assert.match(s.ui.out(), /PvP sigue cargando/);
+  const e = setup();
+  later(e, { 'instances.launch': e.say(run(true, { preparing: false }), run(false, { crash: { file: 'c' } })) });
+  e.ctx.tells = true;
+  assert.equal(await play(e.ctx, inst, { wait: false }), 1);
+  assert.equal(e.ui.errors(), '');
 });
 
 test('without waiting it ends when the game is open; other games are not looked at', async () => {

@@ -285,3 +285,11 @@ test('discord: a friend\'s "Unirse" and a friend asking to join reach the page',
   assert.deepEqual(got.map((g) => g[0]), ['ACTIVITY_JOIN', 'ACTIVITY_JOIN_REQUEST']);
   assert.equal(got[0][1].secret, 'hh1|1.21|fabric|80|1.1.1.1');
 });
+
+test('the game says it has its window, in its own words and not in the chat', () => {
+  const { showsWindow } = require('../src/main/gamestate');
+  assert.ok(showsWindow(['[12:00:01] [main/INFO]: Loading 175 mods:', '[12:00:08] [Render thread/INFO]: Backend library: LWJGL version 3.4.3-snapshot']));
+  assert.ok(showsWindow(['[12:00:08] [Client thread/INFO]: LWJGL Version: 2.9.4']));
+  assert.ok(showsWindow(['[12:00:08] [Render thread/INFO] (Minecraft) Backend library: LWJGL version 3.3.1 build 7']));
+  assert.ok(!showsWindow(['[12:00:08] [Render thread/INFO]: [CHAT] Backend library: LWJGL version 3', '[12:00:08] [main/INFO]: Loading Minecraft']));
+});

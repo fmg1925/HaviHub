@@ -1,6 +1,6 @@
 // /play and /stop: what the window looks at before a game (its store.jsx
 // launch), in the same order and with the same words, and how the game ends.
-const { t, tm, clean } = require('./text');
+const { t, tm, clean, paint, seconds } = require('./text');
 const { permTexts, permAsk, permRisk, signTexts, modCheckTexts, failedText } = require('../shared/playtexts');
 
 const nameOf = (i) => clean(i.name) || clean(i.id);
@@ -129,6 +129,7 @@ function follow(ctx, i, settle) {
       if (!p.running) add({ end: p });
       else if (p.preparing === false) add({ open: true });
     }),
+    ctx.session.on('instance:step', (p) => p.id === i.id && add({ step: p.step })),
     // another one has the data now (the window closed, or opened): it takes
     // the open games as its own, unless this one ended in between
     ctx.session.on('role', async () => {
@@ -182,21 +183,63 @@ async function untilEnd(ctx, i, news) {
 
 const SIGN_IN = () => t('Inicia sesión en la ventana de Havi Hub y vuelve a intentarlo.');
 
-async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000 } = {}) {
+// What a start goes through, in order: what is said while it lasts, and once
+// it is done. The first two are known here; the others are told by the core
+// (prism/launch.js): the engine open, the game's Java, its first line, and
+// its window, with which it is over
+const STEPS = [
+  { id: 'mods', doing: () => t('Revisando los mods…'), done: () => t('Mods revisados') },
+  { id: 'profile', doing: () => t('Preparando el perfil…'), done: () => t('Perfil preparado') },
+  { id: 'engine', doing: () => t('Iniciando sesión y revisando los archivos del juego…'), done: () => t('Sesión y archivos listos') },
+  { id: 'java', doing: () => t('Abriendo Java…'), done: () => t('Java abierto') },
+  { id: 'game', doing: () => t('Minecraft está cargando…'), done: () => '' },
+];
+function newSteps(ui) {
+  const start = Date.now();
+  let at = -1;
+  let since = start;
+  return {
+    // (it never goes back: a step may be told late)
+    go: (id) => {
+      const next = STEPS.findIndex((s) => s.id === id);
+      if (next <= at) return;
+      if (at >= 0 && ui.did) ui.did(`${paint('good', '✔')} ${paint('dim', `${STEPS[at].done()} · ${seconds(Date.now() - since)}`)}`);
+      at = next;
+      since = Date.now();
+      ui.status(STEPS[at].doing(), { clock: true });
+    },
+    total: () => seconds(Date.now() - start),
+  };
+}
+
+// showFor: a game that doesn't say when it has its window (a very old
+// Minecraft, or a changed log) counts as open after this long
+async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000, showFor = 60000 } = {}) {
   const { session, ui, signal } = ctx;
   const info = await session.call('terminal.info');
   if (!info.account) {
     ui.error(SIGN_IN());
     return 1;
   }
-  if (info.sandbox.on && !info.sandbox.off.includes(i.id)) await askPerms(ctx, i);
-  const no = signal.aborted ? 1 : await askMods(ctx, i, checkFor);
-  if (no || signal.aborted) return no || 1;
+  ui.print(i.lastLaunch ? t('Iniciando {name}…', { name: nameOf(i) }) : t('Iniciando {name}… La primera vez descarga el juego y puede tardar unos minutos.', { name: nameOf(i) }));
+  const steps = newSteps(ui);
+  steps.go('mods');
+  const looked = async () => {
+    if (info.sandbox.on && !info.sandbox.off.includes(i.id)) await askPerms(ctx, i);
+    return signal.aborted ? 1 : askMods(ctx, i, checkFor);
+  };
+  const no = await looked().catch((e) => (ui.status(null), Promise.reject(e)));
+  if (no || signal.aborted) {
+    ui.status(null);
+    return no || 1;
+  }
 
   const news = follow(ctx, i, settle); // (before asking: an end can come first)
+  const tells = Boolean(ctx.tells && !wait); // (its end is told by who runs this)
+  let opened = false;
+  let timer = null;
   try {
-    ui.print(i.lastLaunch ? t('Iniciando {name}…', { name: nameOf(i) }) : t('Iniciando {name}… La primera vez descarga el juego y puede tardar unos minutos.', { name: nameOf(i) }));
-    ui.status(t('Iniciando {name}…', { name: nameOf(i) }));
+    steps.go('profile');
     session.call('instances.launch', i.id).then(
       (r) => news.add({ answer: r || {} }),
       (e) => news.add({ refused: e }),
@@ -233,27 +276,41 @@ async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000 } = {
           ui.error(t('Detenido.'));
           return 1;
         }
+        if (opened && tells) return x.end.error || x.end.crash || x.end.failed ? 1 : 0;
         return await sayEnd(ctx, i, x.end);
       }
+      if (x.gone && opened) return 0;
       if (x.gone) {
         ui.error(t('Havi Hub se cerró mientras abría el juego.'));
         return 1;
       }
       if (x.lost) throw x.lost;
+      if (x.left && opened) {
+        ui.print(tells ? t('{name} sigue cargando.', { name: nameOf(i) }) : stillOpen(i));
+        return 0;
+      }
       if (x.left && !stopping) {
         // not open yet: it is given up, and its end is waited for
         stopping = true;
         const there = await session.call('instances.stop', i.id).catch((e) => news.add({ refused: e }));
         if (there === false) news.add({ end: {} });
       }
-      if (x.open) {
-        ui.status(null);
+      if (x.step && x.step !== 'window') steps.go(x.step);
+      if (x.open && !opened) {
+        opened = true;
         if (ctx.opened) ctx.opened(i);
-        ui.print(t('{name} está abierto', { name: nameOf(i) }));
+        steps.go('game');
+        timer = setTimeout(() => news.add({ step: 'window' }), showFor);
+      }
+      // (a script asked only for the game to be open, not to see it)
+      if (opened && (x.step === 'window' || (!wait && !tells))) {
+        ui.status(null);
+        ui.print(`${paint('good', '✔')} ${t('{name} está abierto', { name: nameOf(i) })} · ${steps.total()}`);
         return wait ? await untilEnd(ctx, i, news) : 0;
       }
     }
   } finally {
+    clearTimeout(timer);
     ui.status(null);
     news.stop();
   }

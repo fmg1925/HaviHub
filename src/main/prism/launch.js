@@ -189,6 +189,7 @@ class Launcher {
     this.running.set(id, entry);
     // "Starting…" until the game itself writes its log
     this.emit('instance:running', { id, running: true, preparing: true, startedAt });
+    this.step(id, 'engine');
     this.watchGameStart(id, entry);
     this.follow(id, entry);
     if (hidden) this.watchHidden(id, entry);
@@ -219,6 +220,7 @@ class Launcher {
         if (entry.preparing) {
           this.onDownload(id, now.written - first.written);
           // (a very old Minecraft writes no log to tell by)
+          if (java === at) this.step(id, 'java');
           if (java && at - java > 20000) this.heard(id);
           if (at - since >= w.waiting) {
             await this.showEngine(id, entry);
@@ -318,6 +320,20 @@ class Launcher {
     if (!entry || !entry.preparing) return;
     entry.preparing = false;
     this.emit('instance:running', { id, running: true, preparing: false, startedAt: entry.startedAt });
+  }
+
+  // the game shows its window (its log says so)
+  shown(id) {
+    const entry = this.running.get(id);
+    if (!entry || entry.shown) return;
+    entry.shown = true;
+    this.step(id, 'window');
+  }
+
+  // how far a start has got: 'engine' (it signs in and brings what is
+  // missing), 'java', 'window'. For who shows it (src/cli/play.js)
+  step(id, step) {
+    this.emit('instance:step', { id, step });
   }
 
   // how a game goes on, until it ends

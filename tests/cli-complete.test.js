@@ -6,8 +6,8 @@ const { COMMANDS } = require('../src/cli/commands');
 const { resolve } = require('../src/cli/names');
 
 const instances = [
-  { id: 'Survival 1.20.1', name: 'Survival 1.20.1', mcVersion: '1.20.1', loader: { name: 'Fabric' }, lastPlayed: 5 },
-  { id: 'sky', name: 'Skyblock', mcVersion: '1.20.1', loader: { name: 'Forge' }, lastPlayed: 9 },
+  { id: 'Survival 1.20.1', name: 'Survival 1.20.1', mcVersion: '1.20.1', loader: { name: 'Fabric' }, lastLaunch: 5 },
+  { id: 'sky', name: 'Skyblock', mcVersion: '1.20.1', loader: { name: 'Forge' }, lastLaunch: 9 },
   { id: 'bad', name: 'Roto', broken: 'x' },
 ];
 const on = (text, list = instances) => suggest(text, { commands: COMMANDS, instances: list });
@@ -21,7 +21,9 @@ test('the commands, by how they start', () => {
   assert.deepEqual(values(on('/p')), ['/profile', '/play']);
   assert.deepEqual(values(on('/PL')), ['/play']);
   assert.ok(on('/').items.every((i) => i.hint));
-  for (const x of ['', 'hola', '/zzz', '/help x', ' ']) assert.equal(on(x), null, x);
+  assert.deepEqual(values(on('p')), ['profile', 'play']);
+  assert.deepEqual(values(on('play sky')), ['Skyblock']);
+  for (const x of ['', 'hola', '/zzz', '/help x', ' ', 'hola s']) assert.equal(on(x), null, x);
 });
 
 test('the profiles, after a command that takes one', () => {
@@ -36,19 +38,19 @@ test('the profiles, after a command that takes one', () => {
 
 test('the whole name is first, however recent the others', () => {
   const list = [
-    { id: 'a', name: 'pvp viejo', lastPlayed: 9 },
-    { id: 'b', name: 'PvP', lastPlayed: 1 },
+    { id: 'a', name: 'pvp viejo', lastLaunch: 9 },
+    { id: 'b', name: 'PvP', lastLaunch: 1 },
   ];
   assert.deepEqual(values(on('/play pvp', list)), ['PvP', 'pvp viejo']);
 });
 
 test('what is chosen in the list is always that profile, also with names that repeat', () => {
   const list = [
-    { id: 'pvp', name: 'PvP', lastPlayed: 1 },
-    { id: 'pvp-1', name: 'PvP', lastPlayed: 2 },
-    { id: 'PvP-1', name: 'pvp', lastPlayed: 3 },
-    { id: 'x', name: 'raro\x1b[2J', lastPlayed: 0 },
-    { id: 'y', name: '  ', lastPlayed: 0 },
+    { id: 'pvp', name: 'PvP', lastLaunch: 1 },
+    { id: 'pvp-1', name: 'PvP', lastLaunch: 2 },
+    { id: 'PvP-1', name: 'pvp', lastLaunch: 3 },
+    { id: 'x', name: 'raro\x1b[2J', lastLaunch: 0 },
+    { id: 'y', name: '  ', lastLaunch: 0 },
   ];
   const { items } = on('/play ', list);
   assert.equal(items.length, list.length);

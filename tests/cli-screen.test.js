@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { newScreen } = require('../src/cli/screen');
-const { width } = require('../src/cli/text');
+const { width, setColors } = require('../src/cli/text');
 const { fakeTerminal } = require('./helpers/screen');
 
 const items = (n, more = '') => Array.from({ length: n }, (_, i) => ({ label: `perfil ${i}${more}`, hint: `1.21.${i} Fabric` }));
@@ -47,8 +47,8 @@ test('the list: eight at a time, following the marked one', () => {
     s.live(view({ menu: { items: list, mark } }));
     const shown = T.lines().filter((l) => /perfil \d/.test(l));
     assert.equal(shown.length, 8);
-    if (mark >= 0) assert.match(shown.filter((l) => l.includes('›')).join('|'), new RegExp(`^\\s*› perfil ${mark} [^|]*$`));
-    else assert.ok(!shown.some((l) => l.includes('›')));
+    if (mark >= 0) assert.match(shown.filter((l) => l.includes('> ')).join('|'), new RegExp(`^\\s*> perfil ${mark} [^|]*$`));
+    else assert.ok(!shown.some((l) => l.includes('> ')));
   }
   const small = fakeTerminal({ columns: 60, rows: 8 });
   newScreen(small).live(view({ menu: { items: list, mark: 0 } }));
@@ -95,12 +95,27 @@ test('a question takes the place of the line', () => {
   const T = fakeTerminal({ columns: 40 });
   const s = newScreen(T);
   s.live(view({ question: { options: [{ label: 'No jugar' }, { label: 'Jugar igual' }], mark: 0 } }));
-  assert.match(T.text(), /› No jugar\n\s+Jugar igual/);
+  assert.match(T.text(), /> No jugar\n\s+Jugar igual/);
   assert.doesNotMatch(T.text(), /\/play/);
   assert.equal(T.cursor().shown, false);
   s.live(view());
   assert.deepEqual(T.lines(), ['pvp > /play s']);
   assert.equal(T.cursor().shown, true);
+});
+
+test('what is marked is green, with its hint beside; a long list fits in the terminal', () => {
+  const T = fakeTerminal({ columns: 40, rows: 10 });
+  const s = newScreen(T);
+  const options = Array.from({ length: 30 }, (_, i) => ({ label: `perfil ${i}`, hint: '1.21.8' }));
+  setColors(true);
+  try {
+    s.live(view({ question: { options, mark: 20 } }));
+  } finally {
+    setColors(false);
+  }
+  assert.match(T.written, /\x1b\[32m {2}> perfil 20\s+1\.21\.8/);
+  assert.ok(T.lines().length <= 9, T.text());
+  assert.match(T.text(), /> perfil 20 /);
 });
 
 test('drawn again without a change: nothing is written', () => {

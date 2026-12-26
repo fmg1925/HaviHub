@@ -31,7 +31,7 @@ function press(state, key, suggestions) {
 
   const open = Boolean(suggestions) && !state.menuClosed;
   const mark = marked(state, suggestions);
-  const whole = (item) => (suggestions.kind === 'profile' ? `${text.match(/^\/\S+/)[0]} ${item.value}` : item.value);
+  const whole = (item) => (suggestions.kind === 'profile' ? `${text.match(/^\S+/)[0]} ${item.value}` : item.value);
   const last = graphemes(before).at(-1) || '';
   const first = graphemes(after)[0] || '';
   const recall = (at) => {
@@ -74,9 +74,7 @@ function press(state, key, suggestions) {
       const item = open && suggestions.items[mark];
       if (!item) return run(text);
       if (suggestions.kind === 'profile') return run(whole(item));
-      const written = suggestions.items.some((i) => i.value === text.toLowerCase());
-      if (state.picked === null && written) return run(text);
-      return item.arg ? write(`${item.value} `) : run(item.value);
+      return run(item.value);
     }
     case 'tab': {
       if (!open) return same({ menuClosed: false });

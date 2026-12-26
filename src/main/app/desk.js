@@ -39,7 +39,7 @@ const METHODS = new Set([
   'tasks.cancel',
 ]);
 // (not the settings': they hold the person's keys)
-const CHANNELS = new Set(['tasks:update', 'instance:running', 'instances:changed', 'content:changed', 'toast', 'sandbox:netAsk']);
+const CHANNELS = new Set(['tasks:update', 'instance:running', 'instance:step', 'instances:changed', 'content:changed', 'toast', 'sandbox:netAsk']);
 
 // (it answers with all the settings, the keys too: only that it was done)
 const DONE_ONLY = new Set(['sandbox.setPerm']);

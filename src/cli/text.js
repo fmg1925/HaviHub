@@ -60,6 +60,9 @@ function cut(s, max) {
 }
 const pad = (s, n) => s + ' '.repeat(Math.max(0, n - width(s)));
 
+// how long something took, or has been going on
+const seconds = (ms, digits = 1) => t('{n} s', { n: (ms / 1000).toFixed(digits).replace('.', dict ? '.' : ',') });
+
 const STYLES = { dim: [2, 22], bold: [1, 22], good: [32, 39], bad: [31, 39], accent: [36, 39] };
 let colors = false;
 function setColors(on) {
@@ -71,4 +74,4 @@ const paint = (style, s) => (colors ? `\x1b[${STYLES[style][0]}m${s}\x1b[${STYLE
 // why a terminal is not gone yet (session.js close)
 const leavingText = (why) => (why === 'game' ? t('Guardando los puntos de los mundos… Ctrl+C para no esperar.') : t('Otra terminal está usando esta: se cierra en cuanto acabe. Ctrl+C para no esperar.'));
 
-module.exports = { leavingText, setLanguage, t, tm, clean, graphemes, width, cut, pad, setColors, wantsColors, paint };
+module.exports = { leavingText, seconds, setLanguage, t, tm, clean, graphemes, width, cut, pad, setColors, wantsColors, paint };

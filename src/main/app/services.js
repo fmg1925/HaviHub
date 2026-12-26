@@ -17,6 +17,7 @@ const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
 const { closeHungGames, openGames, gamesIn, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
+const { showsWindow } = require('../gamestate');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { acceptedJavaMajors, effectiveJavaPath, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const applog = require('../applog');
@@ -241,7 +242,10 @@ async function initPrism() {
             sandboxed: async () => Boolean(lastWrapper),
             onGameLines: (id, lines) => {
               if (!state.services) return;
-              if (state.services.launcher) state.services.launcher.heard(id);
+              if (state.services.launcher) {
+                state.services.launcher.heard(id);
+                if (showsWindow(lines)) state.services.launcher.shown(id);
+              }
               if (state.services.gamestate) state.services.gamestate.lines(id, lines);
             },
             where: { get: (id) => state.services.gamestate.get(id), set: (id, w) => state.services.gamestate.set(id, w) },

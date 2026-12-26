@@ -319,14 +319,14 @@ Antes de guardarlo se tapan las contraseñas, tokens, claves, nombres de cuenta,
 
 `havihub cli` abre Havi Hub dentro de la terminal, con los mismos perfiles, cuentas y ajustes. Con la AppImage: `./HaviHub-<versión>-linux-x86_64.AppImage cli`.
 
-Escribe `/` para ver los comandos y sigue escribiendo para filtrar la lista. **Tab** completa, **Enter** ejecuta y **Esc** cierra la lista.
+Escribe `/` para ver los comandos y sigue escribiendo para filtrar la lista. **Tab** completa, **Enter** ejecuta y **Esc** cierra la lista. La barra es opcional: `play` hace lo mismo que `/play`.
 
 | Comando | Qué hace |
 |---|---|
-| `/profile [perfil]` | Elige un perfil y lo recuerda. Sin nombre, los lista |
+| `/profile [perfil]` | Elige un perfil y lo recuerda. Sin nombre, sale la lista para elegirlo con ↑ ↓ y Enter |
 | `/mods [perfil]` | Sus mods, y las versiones nuevas que ya se conocen |
 | `/updatemods [perfil]` | Guarda un punto en el historial y actualiza sus mods, menos los bloqueados |
-| `/play [perfil]` | Abre el juego |
+| `/play [perfil]` | Abre el juego y te dice en qué va. Sin nombre, el último que jugaste o elegiste |
 | `/stop [perfil]` | Cierra el juego, preguntando antes |
 | `/logs [perfil]` | La consola del juego en vivo. **Esc** vuelve |
 | `/help` y `/exit` | La lista de comandos, y salir |

@@ -2,8 +2,8 @@
 // command at a time. The core loads behind it: what is written meanwhile
 // waits its turn.
 const readline = require('node:readline');
-const { t, tm, clean, paint, leavingText } = require('./text');
-const { COMMANDS, parse, runCommand, nameOf, gameOf, reason } = require('./commands');
+const { t, tm, clean, paint, seconds, leavingText } = require('./text');
+const { COMMANDS, current, parse, runCommand, nameOf, gameOf, reason } = require('./commands');
 const { watchAsks, sayEnd, stillOpen } = require('./play');
 const { suggest } = require('./complete');
 const { newEditor, press, marked } = require('./editor');
@@ -43,6 +43,7 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
   let active = null; // { line, name, stop, done }, the command going on
   let question = null; // { options, mark, answer }
   let status = '';
+  let since = 0; // when it began, for the one that shows it
   let progress = '';
   let hint = '';
   let hintTimer = null;
@@ -68,15 +69,16 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
       text: editor.text,
       cursor: editor.cursor,
       menu: list && !editor.menuClosed ? { items: list.items, mark: marked(editor, list) } : null,
-      status: status ? `${SPIN[frame]} ${status}${progress}` : hint,
+      status: status ? `${SPIN[frame]} ${status}${since ? ` · ${seconds(Date.now() - since, 0)}` : ''}${progress}` : hint,
       question,
     });
   }
   const print = (line) => {
     if (!over) screen.print(line);
   };
-  function setStatus(text) {
+  function setStatus(text, { clock = false } = {}) {
     status = text || '';
+    since = clock ? Date.now() : 0;
     if (!status) progress = '';
     clearInterval(spinner);
     spinner = null;
@@ -98,31 +100,31 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
   let asking = Promise.resolve();
   const askFor =
     (signal) =>
-    ({ title, lines = [], options, def, signal: own }) => {
+    ({ title, lines = [], options, def, signal: own, quiet = false }) => {
       const signalsOf = [all.signal, signal, own].filter(Boolean);
       const next = asking.then(
         () =>
           new Promise((resolve) => {
             if (signalsOf.some((s) => s.aborted)) return resolve('');
-            for (const l of [paint('bold', title), ...lines]) print(l);
+            if (!quiet) for (const l of [paint('bold', title), ...lines]) print(l);
             const answer = (id) => {
               for (const s of signalsOf) s.removeEventListener('abort', dismiss);
               question = null;
               const o = options.find((x) => x.id === id);
-              if (o) print(paint('dim', `› ${o.label}`));
+              if (o && !quiet) print(paint('dim', `> ${o.label}`));
               draw();
               resolve(id);
             };
             const dismiss = () => answer('');
             for (const s of signalsOf) s.addEventListener('abort', dismiss);
-            question = { options, mark: options.findIndex((o) => o.id === def), answer };
+            question = { options, mark: Math.max(0, options.findIndex((o) => o.id === def)), answer };
             return draw();
           }),
       );
       asking = next.catch(() => {});
       return next;
     };
-  const uiFor = (signal) => ({ interactive: true, print, error: print, status: setStatus, ask: askFor(signal) });
+  const uiFor = (signal) => ({ interactive: true, print, error: print, did: print, status: setStatus, ask: askFor(signal), choose: (q) => askFor(signal)({ ...q, quiet: true }) });
 
   async function run(line) {
     print(`${paint('dim', '>')} ${clean(line)}`);
@@ -131,11 +133,11 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
     if (!COMMANDS.some((c) => c.name === asked.name)) return print(t('No existe el comando "{name}". Escribe / para verlos.', { name: clean(asked.name) }));
     if (asked.name === 'exit') return leave(0);
     const stop = new AbortController();
-    const ctx = { session, ui: uiFor(stop.signal), memory, flags: { noWait: true }, signal: stop.signal, opened: (i) => games.set(i.id, { id: i.id, name: i.name }) };
-    const done = runCommand(ctx, asked.name, asked.arg);
-    active = { line, name: asked.name, stop, done };
+    const ctx = { session, ui: uiFor(stop.signal), memory, flags: { noWait: true }, signal: stop.signal, tells: true, opened: (i) => (games.set(i.id, { id: i.id, name: i.name }), (active.opened = true)) };
+    active = { line, name: asked.name, stop };
+    active.done = runCommand(ctx, asked.name, asked.arg);
     draw();
-    await done;
+    await active.done;
     active = null;
     setStatus('');
     return undefined;
@@ -255,7 +257,8 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
   // has ended already (session.js); any other is written again, not run
   function onYield() {
     if (leaving) return;
-    const text = active && !(active.name === 'logs' && editor.text) ? active.line : editor.text;
+    // (a game that is loading is open: it is not to be opened again)
+    const text = active && !active.opened && !(active.name === 'logs' && editor.text) ? active.line : editor.text;
     if (active && active.name === 'logs') active.stop.abort();
     finish();
     become({ mode: 'shell', text, greeted: true, ...(games.size ? { games: [...games.values()] } : {}) });
@@ -290,7 +293,8 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
     session.on('toast', (x) => x && print(clean(t(x.message, x.vars && Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v]))))));
     session.on('tasks:update', (list) => {
       const x = (list || []).find((k) => k.status === 'running' && k.progress > 0 && k.progress < 1);
-      progress = x ? ` ${Math.floor(x.progress * 100)}%` : '';
+      const files = (list || []).find((k) => k.status === 'running' && k.kind === 'launch' && k.detail); // (what the game downloads)
+      progress = x ? ` ${Math.floor(x.progress * 100)}%` : files ? ` · ${clean(tm(files.detail))}` : '';
     });
     const again = () => refresh().catch(() => {});
     session.on('instances:changed', again);
@@ -304,6 +308,11 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
     if (session.notice()) for (const l of session.notice().split('\n')) print(clean(l));
     try {
       await refresh();
+      // the last one played, if that was after choosing: from here on it only
+      // changes by what is done in this terminal
+      const now = !(resume && resume.greeted) && current(memory, instances);
+      if (now) memory.profile = now.id;
+      draw();
       if (resume && resume.greeted) print(paint('dim', t('La ventana de Havi Hub está abierta: la terminal sigue a través de ella.')));
       else {
         const info = await session.call('terminal.info');

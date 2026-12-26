@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rank, resolve } = require('../src/cli/names');
 
-const p = (id, name = id, lastPlayed = 0) => ({ id, name, lastPlayed });
+const p = (id, name = id, lastLaunch = 0) => ({ id, name, lastLaunch });
 const ids = (l) => l.map((i) => i.id);
 const list = [p('Survival 1.20.1', 'Survival 1.20.1', 5), p('sky', 'Skyblock', 9), p('Cave Dread', 'Cave Dread', 1), p('c', 'Cráfteo', 2), p('oss', 'Mis cosas', 50)];
 

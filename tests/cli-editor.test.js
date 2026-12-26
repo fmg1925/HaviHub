@@ -6,8 +6,8 @@ const { suggest } = require('../src/cli/complete');
 const { COMMANDS } = require('../src/cli/commands');
 
 const profiles = [
-  { id: 'Survival 1.20.1', name: 'Survival 1.20.1', lastPlayed: 5 },
-  { id: 'sky', name: 'Skyblock', lastPlayed: 1 },
+  { id: 'Survival 1.20.1', name: 'Survival 1.20.1', lastLaunch: 5 },
+  { id: 'sky', name: 'Skyblock', lastLaunch: 1 },
 ];
 const KEYS = {
   enter: { name: 'return', sequence: '\r' },
@@ -49,14 +49,21 @@ test('Enter takes what is marked, and runs it once it is whole', () => {
   assert.deepEqual(type(['/play s', enter]).action, { run: '/play Survival 1.20.1' });
   assert.deepEqual(type(['/play s', down, enter]).action, { run: '/play Skyblock' });
   assert.deepEqual(type(['/play s', esc, enter]).action, { run: '/play s' });
-  const half = type(['/pro', enter]);
-  assert.deepEqual([half.action, half.text], [null, '/profile ']);
+  assert.deepEqual(type(['/pro', enter]).action, { run: '/profile' }); // (it asks which one; Tab goes on to write it)
   assert.deepEqual(type(['/mods', enter]).action, { run: '/mods' });
   assert.deepEqual(type(['/ex', enter]).action, { run: '/exit' });
   const ran = type(['/mods', enter]);
   assert.deepEqual([ran.text, ran.cursor], ['', 0]);
   assert.equal(type([enter]).action, null);
   assert.equal(type(['  ', enter]).action, null);
+});
+
+test('the same without the bar', () => {
+  assert.equal(type(['pro', tab]).text, 'profile ');
+  assert.equal(type(['play s', tab]).text, 'play Survival 1.20.1');
+  assert.deepEqual(type(['play s', down, enter]).action, { run: 'play Skyblock' });
+  assert.deepEqual(type(['play', enter]).action, { run: 'play' });
+  assert.deepEqual(type(['mod', enter]).action, { run: 'mods' });
 });
 
 test('no name written: none is marked, and the chosen profile is the one', () => {
@@ -70,16 +77,16 @@ test('no name written: none is marked, and the chosen profile is the one', () =>
 
 test('a whole name that several have, or that is the folder of one: never another one', () => {
   const twins = [
-    { id: 'pvp', name: 'PvP', lastPlayed: 1 },
-    { id: 'pvp-2', name: 'PvP', lastPlayed: 9 },
+    { id: 'pvp', name: 'PvP', lastLaunch: 1 },
+    { id: 'pvp-2', name: 'PvP', lastLaunch: 9 },
   ];
   assert.deepEqual(type(['/play pvp', enter], { instances: twins }).action, { run: '/play pvp' }); // (refused, with their folders)
   assert.equal(type(['/play pvp'], { instances: twins }).mark, -1);
   assert.deepEqual(type(['/play pvp', down, enter], { instances: twins }).action, { run: '/play pvp-2/' });
   assert.deepEqual(type(['/play pv', enter], { instances: twins }).action, { run: '/play pvp-2/' });
   const other = [
-    { id: 'pvp', name: 'Zed', lastPlayed: 1 },
-    { id: 'x', name: 'PvP One', lastPlayed: 9 },
+    { id: 'pvp', name: 'Zed', lastLaunch: 1 },
+    { id: 'x', name: 'PvP One', lastLaunch: 9 },
   ];
   assert.deepEqual(type(['/play pvp', enter], { instances: other }).action, { run: '/play Zed' });
 });

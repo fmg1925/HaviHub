@@ -74,6 +74,8 @@ exec -a java sh "${work}/game" "-Djava.library.path=${path.join(instances, folde
     `
 mkdir -p "${game}/logs"
 echo "[12:00:00] [main/INFO]: Hello from the game" > "${game}/logs/latest.log"
+sleep 1
+echo "[12:00:01] [Render thread/INFO]: Backend library: LWJGL version 3.4.1" >> "${game}/logs/latest.log"
 while [ ! -e "${work}/quit" ]; do echo "[12:00:01] [main/INFO]: tick" >> "${game}/logs/latest.log"; sleep 0.3; done
 echo "[12:00:09] [main/INFO]: Stopping!" >> "${game}/logs/latest.log"
 mkdir -p "${game}/saves/Casa/region"
@@ -180,6 +182,11 @@ async function typed() {
     await t.see('opened again, it remembers the profile', /Survival 1\.20\.1 >$/);
     t.type(`/profile ${PROFILE}\r`);
     await t.see('a name with spaces and brackets', /\[26\.2\] Vanilla >$/);
+    t.mark();
+    t.type('profile\r');
+    await t.see('without a name: a list to choose from, on the one there is', /> \[26\.2\] Vanilla/);
+    t.type('\x1b[B\x1b[A\r');
+    await t.see('chosen with the arrows', /\[26\.2\] Vanilla >$/);
     t.type('/mods\r');
     await t.see('its mods', /Sodium/);
     t.type('/updatemods\r');
@@ -195,13 +202,14 @@ async function typed() {
     const good = fs.readFileSync(jar);
     fs.writeFileSync(jar, 'changed by someone');
     t.type('/play\r');
-    await t.see('a mod that changed is asked about first', /Revisa los mods[\s\S]*Cambiaron después[\s\S]*› No jugar/);
+    await t.see('a mod that changed is asked about first', /Revisa los mods[\s\S]*Cambiaron después[\s\S]*> No jugar/);
     t.type('\r');
     await sleep(1500);
     check('with a no, the game is not opened', w.starts().length === 0 && /Vanilla >$/.test(t.line()), t.line());
     fs.writeFileSync(jar, good);
 
-    t.type('/play\r');
+    t.type('play\r');
+    await t.see('each step of a start is told', /✔ Mods revisados · [\d,]+ s[\s\S]*✔ Perfil preparado[\s\S]*Minecraft está cargando… · \d+ s/, 30000);
     await t.see('the game opens', /\[26\.2\] Vanilla está abierto/, 30000);
     check('through the engine', w.starts().length === 1 && /--launch/.test(w.starts()[0]), w.starts().join('\n'));
     const env = read(path.join(w.work, 'env'));
@@ -288,7 +296,10 @@ async function single() {
     w.quit();
     check('until the game ends: 0', (await until(() => code !== null, 20000)) && code === 0, `${code} ${said}`);
     const through = once(w, 'profile');
-    check('a command with the window open is asked to it', through.code === 0 && through.out === list.out && w.owner() === 'window', through.out + through.err);
+    const unmarked = (x) => x.replace(/^ {2}[> ]/gm, '   ');
+    check('a command with the window open is asked to it', through.code === 0 && unmarked(through.out) === unmarked(list.out) && w.owner() === 'window', through.out + through.err);
+    const marks = through.out.split('\n').filter((l) => /^ {2}>/.test(l));
+    check('the one played is the one from then on', !/^ {2}>/m.test(list.out) && marks.length === 1 && marks[0].includes(PROFILE), through.out);
     await app.close();
     app = null;
     const quick = once(w, 'play', PROFILE, '--no-wait');

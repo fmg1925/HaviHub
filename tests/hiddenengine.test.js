@@ -31,14 +31,15 @@ function stage(hidden, seen = '', opts = {}) {
   );
   const said = [];
   const bytes = [];
-  const l = new Launcher(() => ({ dataDir: dir }), (_c, p) => said.push(p), {
+  const steps = [];
+  const l = new Launcher(() => ({ dataDir: dir }), (c, p) => (c === 'instance:step' ? steps.push(`${p.id} ${p.step}`) : said.push(p)), {
     engine: { ensure: async () => exe },
     hideEngine: async () => true,
     onDownload: (_id, b) => bytes.push(b),
     watching: { every: 100, waiting: 700, forwarded: 700, over: 700 },
     ...opts,
   });
-  return { l, dir, said, bytes, starts: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) };
+  return { l, dir, said, bytes, steps, starts: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) };
 }
 const ended = (s, id) => until(() => !s.l.isRunning(id));
 
@@ -59,6 +60,24 @@ test('it downloads: it is left alone, and what it brings is told', linux, async 
   assert.ok(await ended(s, 'a'));
   assert.equal(s.starts().length, 1);
   assert.ok(Math.max(...s.bytes) > 2e6, String(s.bytes));
+});
+
+test('how far a start has got is told, once each: the engine, Java, and the game with its window', linux, async () => {
+  const s = stage("require('node:child_process').spawn('sleep', ['30'], { argv0: 'java' }); stay()", '', {
+    watching: { every: 50, waiting: 5000, over: 60000, sample: async (pid) => ({ ...(await sample(pid)), children: [{ pid: 1, comm: 'java' }] }) },
+  });
+  await s.l.launch('a');
+  assert.deepEqual(s.steps, ['a engine']);
+  assert.ok(await until(() => s.steps.length > 1));
+  await wait(200);
+  assert.deepEqual(s.steps, ['a engine', 'a java']);
+  s.l.heard('a');
+  s.l.shown('a');
+  s.l.shown('a');
+  s.l.shown('b');
+  assert.deepEqual(s.steps, ['a engine', 'a java', 'a window']);
+  s.l.stop('a');
+  assert.ok(await ended(s, 'a'));
 });
 
 test('stopped while it asks: over, and nothing opens', linux, async () => {

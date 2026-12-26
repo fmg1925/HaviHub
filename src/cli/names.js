@@ -22,7 +22,7 @@ function rank(instances, typed) {
   return instances
     .map((i) => [place(i), i])
     .filter(([at]) => at < 3)
-    .sort(([a, x], [b, y]) => a - b || (y.lastPlayed || 0) - (x.lastPlayed || 0) || plain(x.name).localeCompare(plain(y.name)))
+    .sort(([a, x], [b, y]) => a - b || (y.lastLaunch || 0) - (x.lastLaunch || 0) || plain(x.name).localeCompare(plain(y.name)))
     .map(([, i]) => i);
 }
 

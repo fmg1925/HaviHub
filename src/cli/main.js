@@ -11,7 +11,7 @@ const { askLine } = require('./ask');
 const { watchAsks, waitEnd } = require('./play');
 const { COMMANDS, runCommand, helpLines, reason } = require('./commands');
 
-const { t, clean, setLanguage, setColors, wantsColors, leavingText } = text;
+const { t, clean, paint, setLanguage, setColors, wantsColors, leavingText } = text;
 const print = (line) => process.stdout.write(`${line}\n`);
 const error = (line) => process.stderr.write(`${line}\n`);
 
@@ -75,7 +75,9 @@ async function once(name, args) {
     error(reason(e));
     return 1;
   }
-  const ui = { interactive: Boolean(process.stdout.isTTY), print, error, status() {}, ask: (q) => askLine(q, { input: process.stdin, output: process.stderr, signal: stop.signal, interrupt }) };
+  // (of what has no line of its own when it is done, only what may take long)
+  const status = (line, { clock } = {}) => line && clock && process.stderr.isTTY && error(paint('dim', line));
+  const ui = { interactive: Boolean(process.stdout.isTTY), print, error, status, ask: (q) => askLine(q, { input: process.stdin, output: process.stderr, signal: stop.signal, interrupt }) };
   const ctx = { session, ui, memory: openMemory(dir), flags, signal: stop.signal, opened: (i) => (opened = i) };
   const off = watchAsks(ctx);
   if (session.notice())
@@ -94,7 +96,8 @@ async function once(name, args) {
   return code;
 }
 
-async function main([name, ...args]) {
+async function main([first, ...args]) {
+  const name = first && first.replace(/^\//, ''); // (as in the interface)
   setLanguage(languageNow());
   setColors(wantsColors(process.env, process.stdout));
   // (closed under it, there is nobody to tell: what is half done is still ended well)

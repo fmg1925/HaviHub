@@ -45,11 +45,11 @@ function newScreen(out) {
       some.forEach((i, n) => {
         const marked = from + n === mark;
         const label = i.hint ? pad(cut(i.label, wide), wide) : i.label;
-        lines.push([cut(`  ${marked ? '›' : ' '} ${label}${i.hint ? `  ${i.hint}` : ''}`, max).trimEnd(), marked ? 'accent' : '']);
+        lines.push([cut(`  ${marked ? '>' : ' '} ${label}${i.hint ? `  ${i.hint}` : ''}`, max).trimEnd(), marked ? 'good' : '']);
       });
     };
     if (question) {
-      list(question.options, question.mark, question.options.length);
+      list(question.options, question.mark, Math.max(1, (out.rows || 24) - lines.length - 2));
       lines.push([cut(t('↑↓ elegir · Enter aceptar · Esc cancelar'), max), 'dim']);
       row = lines.length - 1;
     } else {

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { COMMANDS, parse, runCommand } = require('../src/cli/commands');
+const { COMMANDS, parse, runCommand, current } = require('../src/cli/commands');
 const { openMemory } = require('../src/cli/memory');
 const { fakeSession, fakeUi } = require('./helpers/cli');
 
@@ -13,8 +13,8 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-cmd-'));
 test.after(() => fs.rmSync(work, { recursive: true, force: true }));
 
 const instances = [
-  { id: 'pvp', name: 'PvP', mcVersion: '1.21.8', loader: { name: 'Fabric', version: '0.17' }, lastPlayed: 2 },
-  { id: 'van', name: 'Vanilla\x1b[2J', mcVersion: '26.2', loader: null, lastPlayed: 1 },
+  { id: 'pvp', name: 'PvP', mcVersion: '1.21.8', loader: { name: 'Fabric', version: '0.17' }, lastPlayed: 1, lastLaunch: 2 },
+  { id: 'van', name: 'Vanilla\x1b[2J', mcVersion: '26.2', loader: null, lastPlayed: 900, lastLaunch: 1 },
   { id: 'bad', name: 'bad', broken: 'mmc-pack.json?' },
 ];
 const mods = [
@@ -48,6 +48,8 @@ const asked = (s) => s.asked.map((a) => a[0]);
 test('what is typed: a command and the rest of the line', () => {
   assert.deepEqual(parse('/play Cave Dread '), { name: 'play', arg: 'Cave Dread' });
   assert.deepEqual(parse('  /MODS'), { name: 'mods', arg: '' });
+  assert.deepEqual(parse('play Cave Dread'), { name: 'play', arg: 'Cave Dread' });
+  assert.deepEqual(parse('Mods'), { name: 'mods', arg: '' });
   assert.equal(parse('hola'), null);
   assert.equal(parse('/'), null);
   assert.deepEqual(
@@ -69,6 +71,60 @@ test('profile: the list with the chosen one marked; a name chooses it', async ()
   assert.equal(await s.run('profile', 'pv'), 1);
   assert.match(s.ui.errors(), /PvP/); // (the one like it, without choosing it)
   assert.equal(s.memory.profile, 'van');
+});
+
+test('profile without a name, where one can be chosen: from a list, the last played first', async () => {
+  const s = setup();
+  let q;
+  s.ui.choose = async (x) => ((q = x), 'van');
+  assert.equal(await s.run('profile'), 0);
+  assert.deepEqual(
+    q.options.map((o) => [o.id, o.label, o.hint]),
+    [
+      ['pvp', 'PvP', '1.21.8 Fabric'],
+      ['van', 'Vanilla', '26.2'],
+      ['bad', 'bad', 'dañado: mmc-pack.json?'],
+    ],
+  );
+  assert.equal(q.def, 'pvp');
+  assert.equal(s.memory.profile, 'van');
+  assert.match(s.ui.out(), /^Vanilla {2}26\.2$/);
+  // Esc: the one there was
+  s.ui.choose = async () => '';
+  assert.equal(await s.run('profile'), 0);
+  assert.equal(s.memory.profile, 'van');
+});
+
+test('the profile that goes: the one chosen, unless another was played after it', () => {
+  const at = (chosen, when, list = instances) => (current({ profile: chosen, at: when }, list) || {}).id;
+  assert.equal(at('van', 5), 'van');
+  assert.equal(at('van', 1), 'pvp');
+  assert.equal(at('', 0), 'pvp');
+  assert.equal(at('deleted', 9), 'pvp');
+  assert.equal(at('', 0, [{ id: 'new', name: 'new' }]), undefined);
+  assert.equal(at('new', 0, [{ id: 'new', name: 'new' }]), 'new');
+});
+
+test('play without a name: the last one played; with a name, that one from then on', async () => {
+  const launched = (s) => s.session.asked.filter((a) => a[0] === 'instances.launch').map((a) => a[1]);
+  const answers = { 'terminal.info': { account: 'Alex', sandbox: { on: false, off: [] }, preparing: [] }, 'security.check': null, 'instances.launch': { already: true } };
+  const s = setup(answers, { profile: '' });
+  assert.equal(await s.run('play'), 0);
+  assert.deepEqual(launched(s), ['pvp']);
+  assert.equal(await s.run('play', 'vanilla'), 0);
+  assert.equal(s.memory.profile, 'van');
+  assert.ok(s.memory.at > 0);
+  assert.equal(await s.run('play'), 0);
+  assert.deepEqual(launched(s), ['pvp', 'van', 'van']);
+  // nothing played ever: which one is asked, where it can be
+  const none = setup({ ...answers, 'instances.list': { instances: [{ id: 'new', name: 'New' }] } }, { profile: '' });
+  assert.equal(await none.run('play'), 2);
+  none.ui.choose = async () => '';
+  assert.equal(await none.run('play'), 1);
+  assert.deepEqual(launched(none), []);
+  none.ui.choose = async () => 'new';
+  assert.equal(await none.run('play'), 0);
+  assert.deepEqual(launched(none), ['new']);
 });
 
 test('no profiles yet, none chosen, one that is gone, and a broken one', async () => {
@@ -193,12 +249,13 @@ test("an error of the core's, said in the person's language", async () => {
 test('what it remembers: only for this user, short, and never a reason to stop', () => {
   const m = openMemory(work);
   m.profile = 'pvp';
+  m.at = 7;
   m.history.push(...Array.from({ length: 250 }, (_, i) => `/x${i}`));
   m.save();
   const file = path.join(work, 'terminal.json');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   const again = openMemory(work);
-  assert.equal(again.profile, 'pvp');
+  assert.deepEqual([again.profile, again.at], ['pvp', 7]);
   assert.equal(again.history.length, 200);
   assert.equal(again.history.at(-1), '/x249');
   fs.writeFileSync(file, '{"history":[1,null],"profile":{}}');

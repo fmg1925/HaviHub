@@ -9,8 +9,8 @@ const { fakeSession } = require('./helpers/cli');
 const { fakeTerminal } = require('./helpers/screen');
 
 const instances = [
-  { id: 'pvp', name: 'PvP', mcVersion: '1.21.8', loader: { name: 'Fabric' }, lastPlayed: 1, lastLaunch: 1 },
-  { id: 'sky', name: 'Skyblock', mcVersion: '1.20.1', lastPlayed: 9, lastLaunch: 1 },
+  { id: 'pvp', name: 'PvP', mcVersion: '1.21.8', loader: { name: 'Fabric' }, lastPlayed: 9, lastLaunch: 1 },
+  { id: 'sky', name: 'Skyblock', mcVersion: '1.20.1', lastPlayed: 1, lastLaunch: 2 },
 ];
 const upd = { source: 'modrinth', projectId: 'p', versionId: 'v', versionNumber: '2' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,7 +32,7 @@ function setup(t, answers = {}, { open, resume = null, columns = 80 } = {}) {
   const out = Object.assign(new EventEmitter(), fakeTerminal({ columns }));
   const input = Object.assign(new PassThrough(), { isTTY: true, raw: [], setRawMode: (on) => input.raw.push(on) });
   const signals = new EventEmitter();
-  const memory = { profile: 'pvp', history: ['/mods'], saved: 0, save: () => memory.saved++ };
+  const memory = { profile: 'pvp', at: 5, history: ['/mods'], saved: 0, save: () => memory.saved++ };
   const became = [];
   let yielded;
   const ended = runShell({
@@ -76,7 +76,7 @@ test('from the start to /exit, leaving the terminal as it was', async (t) => {
   assert.match(s.out.lines().at(-1), /^PvP >$/);
   assert.ok(s.out.modes.has('2004'));
   await s.type('/ex');
-  assert.match(s.out.text(), /› \/exit\s+Salir/);
+  assert.match(s.out.text(), /> \/exit\s+Salir/);
   await s.type('\r');
   assert.equal(await s.ended, 0);
   assert.deepEqual(s.input.raw, [true, false]);
@@ -93,12 +93,46 @@ test('profiles by Tab, and the chosen one in the line', async (t) => {
   const s = setup(t);
   await s.see(/PvP >/);
   await s.type('/profile s');
-  await s.see(/› Skyblock\s+1\.20\.1/);
+  await s.see(/> Skyblock\s+1\.20\.1/);
   await s.type('\t');
   assert.match(s.out.text(), /PvP > \/profile Skyblock/);
   await s.type('\r');
   await s.see(/Skyblock >$/);
   assert.equal(s.memory.profile, 'sky');
+});
+
+test('/profile alone: chosen with the arrows; Esc leaves the one there was', async (t) => {
+  const s = setup(t);
+  await s.see(/PvP >$/);
+  await s.type('/pro\r');
+  await s.see(/^ {4}Skyblock\s+1\.20\.1\n {2}> PvP\s+1\.21\.8 Fabric\n/m);
+  await s.type('\x1b[A');
+  await s.see(/> Skyblock/);
+  await s.type('\r');
+  await s.see(/Skyblock >$/);
+  assert.equal(s.memory.profile, 'sky');
+  await s.type('profile\r');
+  await s.see(/> Skyblock/);
+  await s.type('\x1b');
+  await sleep(80);
+  await s.see(/Skyblock >$/);
+  assert.equal(s.memory.profile, 'sky');
+});
+
+test('it opens with the last one played, when that was after choosing another', async (t) => {
+  const s = setup(t, { 'instances.list': { instances: [instances[0], { ...instances[1], lastLaunch: 8 }] } });
+  await s.see(/Skyblock >$/);
+  assert.equal(s.memory.profile, 'sky');
+});
+
+test('the window opens while the game loads: it is not opened again', async (t) => {
+  const s = setup(t, { 'instances.launch': () => (setImmediate(() => s.session.emit('instance:running', { id: 'pvp', running: true, preparing: false })), {}) });
+  await s.see(/PvP >/);
+  await s.type('/play\r');
+  await s.see(/Minecraft está cargando/);
+  s.yield();
+  assert.equal(s.became[0].text, '');
+  assert.deepEqual(s.became[0].games, [{ id: 'pvp', name: 'PvP' }]);
 });
 
 test('the line is there before the core, and what is written meanwhile runs once', async (t) => {
@@ -215,14 +249,14 @@ test('a question: the safe answer is marked, and what was being written comes ba
   const s = setup(t, { 'security.check': { changed: [{ file: 'a.jar', name: 'A', sha1: '1' }], since: [], suspicious: [] } });
   await s.see(/PvP >/);
   await s.type('/play\r');
-  await s.see(/› No jugar/);
+  await s.see(/> No jugar/);
   assert.match(s.out.text(), /Revisa los mods de PvP[\s\S]*a\.jar/);
   await s.type('\r');
   await s.see(/PvP >$/);
   assert.equal(s.asked('instances.launch').length, 0);
   // Esc is a no too
   await s.type('/play\r');
-  await s.see(/› No jugar/);
+  await s.see(/> No jugar/);
   await s.type('\x1b');
   await sleep(80);
   await s.see(/PvP >$/);
@@ -237,10 +271,14 @@ test('a game: opened, asked for a site, and how it ended, with the line free all
   });
   await s.see(/PvP >/);
   await s.type('/play\r');
+  await s.see(/Minecraft está cargando… · \d+ s/);
+  s.session.emit('tasks:update', [{ id: 1, status: 'running', kind: 'launch', instanceId: 'pvp', detail: 'Descargando · 12 MB' }]);
+  await s.see(/cargando… · \d+ s · Descargando · 12 MB/);
+  s.session.emit('instance:step', { id: 'pvp', step: 'window' });
   await s.see(/PvP está abierto/);
   await s.type('/mo');
   s.session.emit('sandbox:netAsk', { req: 'r', name: 'PvP', host: 'x.com', port: 443 });
-  await s.see(/› Bloquear/);
+  await s.see(/> Bloquear/);
   assert.match(s.out.text(), /x\.com/);
   await s.type('\x1b[B');
   await s.type('\r');
@@ -296,7 +334,7 @@ test('a command cut by the window is written again, not run', async (t) => {
   const s = setup(t, { 'security.check': { changed: [{ file: 'a.jar', name: 'A', sha1: '1' }], since: [], suspicious: [] } });
   await s.see(/PvP >/);
   await s.type('/play\r');
-  await s.see(/› No jugar/);
+  await s.see(/> No jugar/);
   await s.yield();
   assert.deepEqual(s.became, [{ mode: 'shell', text: '/play', greeted: true }]);
 });

@@ -2,10 +2,15 @@
 // Each run(ctx, arg) gives the exit code: 0 done, 1 it failed, 2 badly asked,
 // 3 it needed an answer and there was nobody to give it.
 //   ctx: { session (session.js), ui, memory (memory.js), flags, signal }
-//   ui: { interactive, print, error, status, ask({ title, lines, options, def }) }
+//        tells: whoever runs it says how a game it opened ends
+//   ui: { interactive, print, error, status(text, { clock }), did,
+//         ask({ title, lines, options, def }), choose({ options, def }) }
+//        clock: with how long it has been going on; did: a step that is done;
+//        choose: from a list, '' for none (only in the interface)
 const { t, tm, clean, cut, pad, width, paint } = require('./text');
 const { resolve } = require('./names');
 const { play, stop } = require('./play');
+const { gameOf: hintOf } = require('./complete');
 const { logs } = require('./logs');
 
 // ends the command here, saying why
@@ -21,8 +26,29 @@ const gameOf = (i) => [i.mcVersion, i.loader && i.loader.name].filter(Boolean).m
 const profiles = async (ctx) => (await ctx.session.call('instances.list')).instances;
 const reason = (e) => clean(tm(e && e.message, e && e.i18n));
 
-// the profile a command is for: the one named, or the one chosen before
-async function pick(ctx, arg) {
+// The profile that goes without naming one: the one chosen, unless another
+// was played after choosing it
+function current(memory, all) {
+  const chosen = all.find((i) => i.id === memory.profile);
+  const last = all.filter((i) => i.lastLaunch).sort((a, b) => b.lastLaunch - a.lastLaunch)[0];
+  return last && (!chosen || last.lastLaunch > (memory.at || 0)) ? last : chosen;
+}
+function remember(ctx, i) {
+  ctx.memory.profile = i.id;
+  ctx.memory.at = Date.now();
+  ctx.memory.save();
+}
+
+const byPlayed = (all) => [...all].sort((a, b) => (b.lastLaunch || 0) - (a.lastLaunch || 0));
+async function choose(ctx, all) {
+  const list = byPlayed(all);
+  const id = await ctx.ui.choose({ options: list.map((i) => ({ id: i.id, label: nameOf(i), hint: hintOf(i) })), def: ctx.memory.profile });
+  return list.find((i) => i.id === id) || null;
+}
+
+// the profile a command is for: the one named, or the one chosen before.
+// last: the last one played goes too
+async function pick(ctx, arg, { last = false } = {}) {
   const all = await profiles(ctx);
   if (!all.length) throw new Stop(1, t('Todavía no tienes perfiles. Crea uno en la ventana de Havi Hub.'));
   let found;
@@ -32,13 +58,18 @@ async function pick(ctx, arg) {
     if (!r.found) throw new Stop(1, t('No hay ningún perfil "{name}".', { name: clean(arg) }), ...(r.near.length ? [t('Se parecen: {list}', { list: r.near.map(nameOf).join(', ') })] : []));
     found = r.found;
   } else {
-    found = all.find((i) => i.id === ctx.memory.profile);
+    found = last ? current(ctx.memory, all) : all.find((i) => i.id === ctx.memory.profile);
+    if (!found && ctx.ui.choose) {
+      found = await choose(ctx, all);
+      if (!found) throw new Stop(1);
+      remember(ctx, found);
+    }
     if (!found) throw new Stop(2, t('Di qué perfil, o elige uno antes con "profile".'));
   }
   return found;
 }
-async function pickWhole(ctx, arg) {
-  const i = await pick(ctx, arg);
+async function pickWhole(ctx, arg, how) {
+  const i = await pick(ctx, arg, how);
   if (i.broken) throw new Stop(1, t('El perfil "{name}" está dañado: {why}', { name: nameOf(i), why: clean(i.broken) }));
   return i;
 }
@@ -51,21 +82,24 @@ function table(rows, limits) {
 }
 
 async function profile(ctx, arg) {
-  if (arg) {
-    const i = await pick(ctx, arg);
-    ctx.memory.profile = i.id;
-    ctx.memory.save();
+  const chosen = (i) => {
+    remember(ctx, i);
     ctx.ui.print(`${paint('accent', nameOf(i))}  ${gameOf(i)}`.trimEnd());
     return 0;
-  }
+  };
+  if (arg) return chosen(await pick(ctx, arg));
   const all = await profiles(ctx);
   if (!all.length) throw new Stop(1, t('Todavía no tienes perfiles. Crea uno en la ventana de Havi Hub.'));
-  const list = [...all].sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
+  if (ctx.ui.choose) {
+    const i = await choose(ctx, all);
+    return i ? chosen(i) : 0;
+  }
+  const list = byPlayed(all);
   const lines = table(
-    list.map((i) => [i.id === ctx.memory.profile ? '›' : ' ', nameOf(i), i.broken ? t('dañado: {why}', { why: clean(i.broken) }) : gameOf(i)]),
+    list.map((i) => [i.id === ctx.memory.profile ? '>' : ' ', nameOf(i), hintOf(i)]),
     [1, 40, 60],
   );
-  for (const [n, l] of lines.entries()) ctx.ui.print(list[n].id === ctx.memory.profile ? paint('accent', l) : l);
+  for (const [n, l] of lines.entries()) ctx.ui.print(list[n].id === ctx.memory.profile ? paint('good', l) : l);
   return 0;
 }
 
@@ -168,6 +202,12 @@ async function updatemods(ctx, arg) {
   }
 }
 
+async function start(ctx, arg) {
+  const i = await pickWhole(ctx, arg, { last: true });
+  if (arg) remember(ctx, i);
+  return play(ctx, i, { wait: !ctx.flags.noWait });
+}
+
 function helpLines({ slash = '' } = {}) {
   const list = COMMANDS.filter((c) => slash || !c.shellOnly);
   const uses = list.map((c) => `${slash}${c.name}${c.arg ? ` [${t('perfil')}]` : ''}`);
@@ -179,26 +219,29 @@ const COMMANDS = [
   { name: 'profile', arg: 'profile', summary: () => t('Elige un perfil, o los lista'), run: profile },
   { name: 'mods', arg: 'profile', summary: () => t('Los mods del perfil'), run: mods },
   { name: 'updatemods', arg: 'profile', summary: () => t('Actualiza los mods del perfil'), run: updatemods },
-  { name: 'play', arg: 'profile', summary: () => t('Abre el juego'), run: async (ctx, arg) => play(ctx, await pickWhole(ctx, arg), { wait: !ctx.flags.noWait }) },
+  { name: 'play', arg: 'profile', summary: () => t('Abre el juego'), run: start },
   { name: 'stop', arg: 'profile', summary: () => t('Cierra el juego'), run: async (ctx, arg) => stop(ctx, await pick(ctx, arg)) },
   { name: 'logs', arg: 'profile', summary: () => t('La consola del juego, en vivo'), run: async (ctx, arg) => logs(ctx, await pick(ctx, arg)) },
   { name: 'help', arg: null, summary: () => t('Esta lista'), run: async (ctx) => (helpLines({ slash: '/' }).forEach((l) => ctx.ui.print(l)), 0) },
   { name: 'exit', arg: null, shellOnly: true, summary: () => t('Salir'), run: async () => 0 },
 ];
 
-// "/play Cave Dread" → play, with all the rest of the line as its name
+// "/play Cave Dread" → play, with all the rest of the line as its name. The
+// bar may be left out of a command there is
 function parse(line) {
-  const m = /^\s*\/(\S+)\s*([\s\S]*?)\s*$/.exec(line);
-  return m ? { name: m[1].toLowerCase(), arg: m[2] } : null;
+  const m = /^\s*(\/?)(\S+)\s*([\s\S]*?)\s*$/.exec(line);
+  if (!m) return null;
+  const name = m[2].toLowerCase();
+  return m[1] || COMMANDS.some((c) => c.name === name) ? { name, arg: m[3] } : null;
 }
 
 async function runCommand(ctx, name, arg) {
   try {
     return await COMMANDS.find((c) => c.name === name).run(ctx, arg);
   } catch (e) {
-    for (const l of e instanceof Stop ? e.message.split('\n') : [reason(e)]) ctx.ui.error(l);
+    for (const l of e instanceof Stop ? e.message.split('\n').filter(Boolean) : [reason(e)]) ctx.ui.error(l);
     return e instanceof Stop ? e.exit : 1;
   }
 }
 
-module.exports = { COMMANDS, parse, runCommand, helpLines, Stop, pick, pickWhole, nameOf, gameOf, reason };
+module.exports = { current, COMMANDS, parse, runCommand, helpLines, Stop, pick, pickWhole, nameOf, gameOf, reason };
