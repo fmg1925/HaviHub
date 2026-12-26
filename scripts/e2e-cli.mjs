@@ -76,6 +76,9 @@ mkdir -p "${game}/logs"
 echo "[12:00:00] [main/INFO]: Hello from the game" > "${game}/logs/latest.log"
 while [ ! -e "${work}/quit" ]; do echo "[12:00:01] [main/INFO]: tick" >> "${game}/logs/latest.log"; sleep 0.3; done
 echo "[12:00:09] [main/INFO]: Stopping!" >> "${game}/logs/latest.log"
+mkdir -p "${game}/saves/Casa/region"
+head -c 20000000 /dev/urandom > "${game}/saves/Casa/region/r.0.0.mca"
+echo played > "${game}/saves/Casa/level.dat"
 `,
   );
   const userdata = path.join(work, 'userdata');
@@ -100,6 +103,7 @@ echo "[12:00:09] [main/INFO]: Stopping!" >> "${game}/logs/latest.log"
     mods,
     jar,
     env,
+    data,
     starts: () => read(path.join(work, 'starts')).split('\n').filter(Boolean),
     quit: () => fs.writeFileSync(path.join(work, 'quit'), ''),
     owner: () => {
@@ -299,6 +303,46 @@ async function single() {
   }
 }
 
+// what a game leaves, and the terminal given back as it was
+async function kept() {
+  const w = await world('es');
+  let app = null;
+  try {
+    const p = spawn(exe, ['--no-sandbox', root, 'cli', 'play', PROFILE], { env: w.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let said = '';
+    p.stdout.on('data', (d) => (said += d));
+    p.stderr.on('data', (d) => (said += d));
+    const code = new Promise((r) => p.on('exit', r));
+    check('a game with a world', await until(() => /está abierto/.test(said), 30000), said);
+    w.quit();
+    check('play ends with it: 0', (await code) === 0, said);
+    const files = fs.readdirSync(path.join(w.data, 'havihub-worlds'), { recursive: true }).map(String);
+    const points = files.filter((f) => f.endsWith('points.json'));
+    check("…once the world's restore point is kept, whole", points.length === 1 && JSON.parse(read(path.join(w.data, 'havihub-worlds', points[0]))).points.length === 1 && !files.some((f) => f.endsWith('.part')), files.join(' '));
+
+    // the window opens in the middle of a question
+    fs.writeFileSync(w.jar, 'changed by someone');
+    const tty = spawn('script', ['-qec', `stty cols 90 rows 30; '${exe}' --no-sandbox '${root}' cli play '${PROFILE}'; echo "code $?"; stty -a`, '/dev/null'], { env: w.env, stdio: ['pipe', 'pipe', 'inherit'] });
+    let seen = '';
+    tty.stdout.on('data', (d) => (seen += d));
+    const gone = new Promise((r) => tty.on('exit', r));
+    const questions = () => seen.split('No jugar').length - 1;
+    check('a question', await until(() => questions() === 1), seen);
+    app = await window(w);
+    check('the window opens: asked again', await until(() => questions() === 2, 30000), seen);
+    tty.stdin.write('\r');
+    await gone;
+    check('answered, and the keyboard is as it was', /code 1/.test(seen) && /\sisig\s/.test(seen) && /\sicanon\s/.test(seen) && /\secho\s/.test(seen), seen);
+  } catch (e) {
+    check('to its end (kept)', false, e.stack);
+  } finally {
+    if (app) await app.close().catch(() => {});
+    w.quit();
+    await sleep(400);
+    fs.rmSync(w.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
 // (each in a folder of its own)
-await Promise.all([typed(), single()]);
+await Promise.all([typed(), single(), kept()]);
 process.exit(failed ? 1 : 0);

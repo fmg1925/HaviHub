@@ -184,6 +184,33 @@ test('the terminal is gone already: it can not be put back, and the place is lef
   assert.equal(s.session.closed, 1);
 });
 
+test('leaving with something to be ended first: said, and waited for', async (t) => {
+  const s = setup(t);
+  await s.see(/PvP >/);
+  let go;
+  s.session.close = ({ onWait }) => (onWait('game'), new Promise((r) => (go = r)));
+  let code = null;
+  s.ended.then((c) => (code = c));
+  await s.type('\x04');
+  await s.see(/Guardando los puntos de los mundos/);
+  assert.equal(code, null);
+  assert.equal(s.input.raw.at(-1), false); // (Ctrl+C is the system's again: it ends it at once)
+  go();
+  assert.equal(await s.ended, 0);
+});
+
+test('the window opens while it is leaving: it leaves', async (t) => {
+  const s = setup(t);
+  await s.see(/PvP >/);
+  let go;
+  s.session.close = () => new Promise((r) => (go = r));
+  await s.type('\x04');
+  s.yield();
+  go();
+  assert.equal(await s.ended, 0);
+  assert.deepEqual(s.became, []);
+});
+
 test('a question: the safe answer is marked, and what was being written comes back', async (t) => {
   const s = setup(t, { 'security.check': { changed: [{ file: 'a.jar', name: 'A', sha1: '1' }], since: [], suspicious: [] } });
   await s.see(/PvP >/);

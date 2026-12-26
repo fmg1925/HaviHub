@@ -31,13 +31,18 @@ function fakeCore(name, log = []) {
   const core = {
     log,
     isBusy: false,
+    left: '', // what is not to be cut on leaving
     notice: '',
     emit: (c, p) => listeners.forEach((fn) => fn(c, p)),
     start: async () => (log.push(`start ${name}`), core),
     call: async (method, ...args) => (log.push([method, ...args]), name),
     subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
     busy: () => core.isBusy,
-    stop: async () => void log.push(`stop ${name}`),
+    unfinished: () => core.left,
+    stop: async () => {
+      await core.stopping;
+      log.push(`stop ${name}`);
+    },
   };
   return core;
 }
@@ -139,6 +144,82 @@ test('the window opens: the terminal ends what it is doing, stops its core and g
   await back.close();
   desk.close();
   window.release();
+});
+
+test('leaving while another terminal is using it: that is ended first, and what comes after goes to the next owner', { skip }, async () => {
+  const dir = folder();
+  const a = fakeCore('a');
+  let end;
+  a.call = async (method, x) => (a.log.push([method, x]), x === 1 ? new Promise((r) => (end = () => r('done'))) : 'a');
+  const b = fakeCore('b');
+  const first = await openSession({ dir, start: a.start });
+  const second = await openSession({ dir, start: b.start });
+  const going = second.call('content.update', 1);
+  await until(() => end);
+  const said = [];
+  const closing = first.close({ onWait: (why) => said.push(why) });
+  const next = second.call('content.update', 2); // (asked for while it is leaving)
+  await sleep(500);
+  assert.deepEqual(said, ['others']);
+  assert.ok(!a.log.includes('stop a'));
+  end();
+  assert.equal(await going, 'done');
+  await closing;
+  assert.equal(await next, 'b');
+  assert.deepEqual(b.log, ['start b', ['content.update', 2]]);
+  await second.close();
+});
+
+test('leaving just after a game: what is kept of it is ended first, and said if it takes long', { skip }, async () => {
+  const dir = folder();
+  const core = fakeCore('a');
+  const s = await openSession({ dir, start: core.start });
+  core.left = 'game';
+  const said = [];
+  let closed = false;
+  const closing = s.close({ onWait: (why) => said.push(why) }).then(() => (closed = true));
+  await sleep(500);
+  assert.deepEqual([said, closed], [['game'], false]);
+  core.left = '';
+  await closing;
+  assert.equal(core.log.at(-1), 'stop a');
+});
+
+test('the window opens while the terminal is leaving: it leaves, and does not start again', { skip }, async () => {
+  const dir = folder();
+  const core = fakeCore('a');
+  let go;
+  core.stopping = new Promise((r) => (go = r));
+  let again = 0;
+  const s = await openSession({ dir, start: core.start, onYield: () => again++ });
+  const closing = s.close();
+  const taking = takeOver(dir);
+  await sleep(300);
+  go();
+  await closing;
+  (await taking).release();
+  assert.equal(again, 0);
+  assert.equal(core.log.filter((l) => l === 'stop a').length, 1);
+});
+
+test('the terminal leaves while it is giving its place: it waits for that, and does not start again', { skip }, async () => {
+  const dir = folder();
+  const core = fakeCore('a');
+  let go;
+  core.stopping = new Promise((r) => (go = r));
+  let again = 0;
+  const s = await openSession({ dir, start: core.start, onYield: () => again++ });
+  const taking = takeOver(dir);
+  await sleep(250);
+  let closed = false;
+  const closing = s.close().then(() => (closed = true));
+  await sleep(50);
+  assert.equal(closed, false);
+  go();
+  await closing;
+  (await taking).release();
+  assert.equal(again, 0);
+  assert.equal(core.log.filter((l) => l === 'stop a').length, 1);
 });
 
 test('an older window is open: nothing is touched', { skip }, async () => {

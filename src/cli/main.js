@@ -11,7 +11,7 @@ const { askLine } = require('./ask');
 const { watchAsks, waitEnd } = require('./play');
 const { COMMANDS, runCommand, helpLines, reason } = require('./commands');
 
-const { t, clean, setLanguage, setColors, wantsColors } = text;
+const { t, clean, setLanguage, setColors, wantsColors, leavingText } = text;
 const print = (line) => process.stdout.write(`${line}\n`);
 const error = (line) => process.stderr.write(`${line}\n`);
 
@@ -49,7 +49,12 @@ async function once(name, args) {
   const { openSession } = require('./session');
   const stop = new AbortController();
   let since = 0;
-  const interrupt = () => {
+  let leaving = false;
+  const interrupt = (signal) => {
+    if (leaving) {
+      if (signal !== 'SIGHUP') process.exit(1); // (what was said to be waited for is not)
+      return;
+    }
     // (what is being undone gets its time; asked again after it, it ends here)
     if (since && Date.now() - since > 5000) process.exit(1);
     since = since || Date.now();
@@ -84,7 +89,8 @@ async function once(name, args) {
     code = await waitEnd(ctx, opened).catch((e) => (error(reason(e)), 1));
   } else code = await runCommand(ctx, name, words.join(' '));
   off();
-  await session.close();
+  leaving = true;
+  await session.close({ onWait: (why) => error(leavingText(why)) });
   return code;
 }
 

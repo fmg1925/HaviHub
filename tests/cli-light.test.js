@@ -42,6 +42,14 @@ test('what the person had set themselves stays as it was', () => {
   assert.deepEqual(env, { NODE_USE_SYSTEM_CA: '0' });
 });
 
+test('the keyboard goes back to how it was, also in the middle of a question', () => {
+  const raw = [];
+  const input = { isRaw: true, setRawMode: (on) => raw.push(on) };
+  const order = [];
+  switchToLight([], { execve: () => order.push(...raw, 'execve'), execPath: '/h', script: '/c.js', env: {}, resume: { mode: 'again' }, input });
+  assert.deepEqual(order, [false, 'execve']);
+});
+
 test('what a terminal that gave its place was doing comes with the change', () => {
   const calls = [];
   switchToLight([], { execve: (...a) => calls.push(a), execPath: '/h', script: '/c.js', env: {}, resume: { mode: 'wait', id: 'p' } });

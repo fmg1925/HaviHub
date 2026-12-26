@@ -194,9 +194,40 @@ test('the window takes the place of a terminal once it has ended what it was doi
   mine.release();
 });
 
-test('nothing in the way: the window has it at once, and says nothing', { skip }, async () => {
+test('nothing in the way: the window has it at once, and says nothing, however slow the computer', { skip }, async () => {
   let waits = 0;
-  const lock = await takeOver(folder(), { onWait: () => waits++ });
-  lock.release();
+  const taking = takeOver(folder(), { onWait: () => waits++, after: 20 });
+  const until = Date.now() + 100;
+  while (Date.now() < until); // (the whole program held up)
+  (await taking).release();
   assert.equal(waits, 0);
+});
+
+test('a terminal stopped with Ctrl+Z goes on, so the window can open', { skip }, async (t) => {
+  const { spawn } = require('node:child_process');
+  const dir = folder();
+  const src = (f) => JSON.stringify(path.join(__dirname, '../src/main/app', f));
+  const code = `const {own}=require(${src('owner')});const {serve}=require(${src('desk')});const dir=${JSON.stringify(dir)};
+    own(dir,'terminal').then(async(l)=>{const d=await serve({dir,call:async()=>1,subscribe:()=>()=>{},busy:()=>false,onYield:async()=>{l.release();d.close();process.exit()}});console.log('up')})`;
+  const kid = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => kid.kill('SIGKILL'));
+  await new Promise((r) => kid.stdout.once('data', r));
+  kid.kill('SIGSTOP');
+  await sleep(100);
+  const lock = await Promise.race([takeOver(dir), sleep(4000)]);
+  assert.ok(lock, 'the window went on waiting');
+  lock.release();
+});
+
+test('making the socket changes nothing for the files others are making', { skip }, async () => {
+  const real = process.umask;
+  let changed = 0;
+  process.umask = (...a) => (a.length && changed++, real.apply(process, a));
+  try {
+    const { dir } = await owner();
+    assert.equal(fs.statSync(path.join(dir, 'owner.sock')).mode & 0o777, 0o600);
+  } finally {
+    process.umask = real;
+  }
+  assert.equal(changed, 0);
 });

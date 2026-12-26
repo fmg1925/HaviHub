@@ -2,14 +2,14 @@
 // command at a time. The core loads behind it: what is written meanwhile
 // waits its turn.
 const readline = require('node:readline');
-const { t, tm, clean, paint } = require('./text');
+const { t, tm, clean, paint, leavingText } = require('./text');
 const { COMMANDS, parse, runCommand, nameOf, gameOf, reason } = require('./commands');
 const { watchAsks, sayEnd, stillOpen } = require('./play');
 const { suggest } = require('./complete');
 const { newEditor, press, marked } = require('./editor');
 const { newScreen } = require('./screen');
 
-const LEAVING = 5000; // what is being undone has this long, when leaving
+const LEAVING = 5000; // what this terminal was doing has this long to be undone, when leaving
 const AGAIN = 2000; // the second Ctrl+C counts for this long
 const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
@@ -235,7 +235,10 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
       for (const id of open || []) print(stillOpen(instances.find((i) => i.id === id) || { id }));
     }
     finish();
-    if (session) await soon(session.close()).catch(() => {});
+    // (Ctrl+C is the system's again: it ends this at once. The terminal's
+    // window closed under it does not)
+    signals.on('SIGHUP', () => {});
+    if (session) await session.close({ onWait: (why) => output.write(`${leavingText(why)}\n`) }).catch(() => {});
     memory.history = editor.history;
     memory.save();
     end(code);
@@ -251,6 +254,7 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
   // The window opened and has the data now. A command that was not to be cut
   // has ended already (session.js); any other is written again, not run
   function onYield() {
+    if (leaving) return;
     const text = active && !(active.name === 'logs' && editor.text) ? active.line : editor.text;
     if (active && active.name === 'logs') active.stop.abort();
     finish();

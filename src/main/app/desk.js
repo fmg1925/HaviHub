@@ -11,7 +11,8 @@ const fsp = require('node:fs/promises');
 const net = require('node:net');
 const path = require('node:path');
 const { StringDecoder } = require('node:string_decoder');
-const { own } = require('./owner');
+const { UserError } = require('../../shared/usertext');
+const { own, goOn } = require('./owner');
 
 // what src/cli uses, and nothing else of the API
 const METHODS = new Set([
@@ -48,7 +49,9 @@ const MAX_WAITING = 64 * 1024 * 1024; // said to someone who doesn't read it
 const socketFile = (dir) => path.join(dir, 'owner.sock');
 
 const refused = (method) => Object.assign(new Error(`Not allowed from the terminal: ${String(method).slice(0, 80)}`), { code: 'NOT_ALLOWED' });
-const gone = () => Object.assign(new Error('Havi Hub closed'), { code: 'OWNER_GONE' });
+const gone = () => new UserError('La ventana o la terminal que lo hacía se cerró antes de terminar.', null, { code: 'OWNER_GONE' });
+// not started: to be asked of whoever comes next (src/cli/session.js)
+const leaving = () => Object.assign(new Error('Leaving'), { code: 'LEAVING' });
 
 // calls fn with each line's JSON; false when it is not one, or too long
 function eachMessage(socket, max, fn, bad) {
@@ -90,21 +93,28 @@ async function serve({ dir, call, subscribe, ready = null, busy = null, onYield 
   const file = socketFile(dir);
   const sockets = new Set();
   let yielding = false;
+  let resting = false; // nothing new is started
+  let answering = 0;
   const giveWay = async () => {
     if (yielding || !onYield) return;
     yielding = true;
-    while (busy()) await new Promise((r) => setTimeout(r, 100));
+    while (busy() || answering) await new Promise((r) => setTimeout(r, 100));
+    resting = true;
     await onYield();
   };
   const answer = async (socket, m) => {
     if (m.yield === true) return giveWay();
+    answering++;
     try {
       if (typeof m.method !== 'string' || !METHODS.has(m.method)) throw refused(m.method);
+      if (resting) throw leaving();
       await ready;
       const value = await call(m.method, ...(Array.isArray(m.args) ? m.args : []));
       say(socket, { id: m.id, ok: true, value: DONE_ONLY.has(m.method) ? true : value });
     } catch (e) {
       say(socket, { id: m.id, ok: false, error: { message: String((e && e.message) || e), code: (e && e.code) || 'ERROR', data: e && e.data, i18n: e && e.i18n } });
+    } finally {
+      answering--;
     }
     return undefined;
   };
@@ -120,20 +130,25 @@ async function serve({ dir, call, subscribe, ready = null, busy = null, onYield 
     );
   });
   await fsp.rm(file, { force: true }); // (one left by a crash: the lock is ours)
-  const mask = process.umask(0o177);
-  try {
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(file, resolve);
-    });
-  } finally {
-    process.umask(mask);
-  }
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(file, resolve);
+    // (not with umask: it is the whole process's, and Chromium may be making
+    // its folders in this moment. The socket is there as soon as listen returns)
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      /* it could not be made: 'error' says so */
+    }
+  });
   server.on('error', (e) => console.error('desk', e.message));
   const off = subscribe((event, payload) => {
     if (CHANNELS.has(event)) for (const s of sockets) say(s, { event, payload });
   });
   return {
+    // before leaving: what is being answered is ended, and nothing else started
+    rest: () => (resting = true),
+    answering: () => answering > 0,
     // (nothing here waits: also called as the process ends)
     close: () => {
       off();
@@ -194,11 +209,18 @@ async function connect(dir, { onEvent = () => {}, onGone = () => {} } = {}) {
 // For the window, which opens whatever a terminal is doing: the lock, once the
 // terminal has ended it. onWait: called once if that takes longer than `after`
 async function takeOver(dir, { onWait = () => {}, after = 1000 } = {}) {
-  const timer = setTimeout(onWait, after);
+  let timer = null;
+  let wakes = null;
   try {
     for (;;) {
       const r = await own(dir, 'window');
       if (r.owned) return r;
+      if (!timer) {
+        timer = setTimeout(onWait, after);
+        // (stopped with Ctrl+Z it would never answer)
+        goOn(r.owner.pid);
+        wakes = setInterval(() => goOn(r.owner.pid), 500);
+      }
       await new Promise((resolve) => {
         connect(dir, { onGone: resolve }).then(
           (c) => c.askToYield(),
@@ -208,6 +230,7 @@ async function takeOver(dir, { onWait = () => {}, after = 1000 } = {}) {
     }
   } finally {
     clearTimeout(timer);
+    clearInterval(wakes);
   }
 }
 

@@ -12,11 +12,16 @@ function suggest(text, { commands, instances }) {
   const typed = m[1].toLowerCase();
   let kind = 'command';
   let items;
+  let same = false; // the whole name of several: none of them is the one meant
   if (/\s/.test(text)) {
     const command = commands.find((c) => c.name === typed);
     if (!command || command.arg !== 'profile') return null;
     kind = 'profile';
-    items = rank(instances, m[2] || '').map((i) => {
+    const said = m[2] && m[2].trim() ? resolve(instances, m[2]) : {};
+    same = Boolean(said.same);
+    const list = rank(instances, m[2] || '');
+    if (said.found) list.sort((a, b) => (b === said.found) - (a === said.found));
+    items = list.map((i) => {
       const name = clean(i.name).trim();
       const { found } = resolve(instances, name);
       // (its name says another one, or several: its folder)
@@ -24,7 +29,7 @@ function suggest(text, { commands, instances }) {
       return { value: `${clean(i.id)}/`, label: `${clean(i.id)}/`, hint: [name, gameOf(i)].filter(Boolean).join(' · ') };
     });
   } else items = commands.filter((c) => c.name.startsWith(typed)).map((c) => ({ value: `/${c.name}`, label: `/${c.name}`, hint: c.summary(), arg: c.arg }));
-  return items.length ? { kind, items } : null;
+  return items.length ? { kind, items, same } : null;
 }
 
 module.exports = { suggest };

@@ -34,6 +34,7 @@ Module._load = function (req, ...rest) {
 const { startCore } = require('../src/cli/core');
 const state = require('../src/main/app/state');
 const events = require('../src/main/app/events');
+const { keyOf } = require('../src/main/prism/worldpoints');
 
 let core;
 const printed = [];
@@ -134,4 +135,33 @@ test('busy: while something downloads or a game is being opened', async () => {
   launcher.running.get('a').preparing = false; // (open: it goes on by itself)
   assert.equal(core.busy(), false);
   launcher.running.delete('a');
+});
+
+test('a game that has just ended: its restore point is there before the core is stopped', { timeout: 20000 }, async () => {
+  const id = '26.2 Vanilla';
+  const { instances } = await core.call('instances.list');
+  const { root: folder } = await state.services.instances.get(id);
+  assert.ok(instances.some((i) => i.id === id));
+  const game = fs.existsSync(path.join(folder, 'minecraft')) ? 'minecraft' : '.minecraft';
+  const world = path.join(folder, game, 'saves', 'Casa');
+  fs.mkdirSync(path.join(world, 'region'), { recursive: true });
+  fs.writeFileSync(path.join(world, 'region', 'r.0.0.mca'), require('node:crypto').randomBytes(8 * 1024 * 1024));
+  events.emit('instance:running', { id, running: true, preparing: false });
+  assert.equal(core.unfinished(), '');
+  fs.writeFileSync(path.join(world, 'level.dat'), 'played');
+  events.emit('instance:running', { id, running: false, code: 0 });
+  assert.equal(core.unfinished(), 'game');
+  assert.equal(core.busy(), true); // (the window does not take the place in the middle either)
+  await core.stop();
+  assert.equal(core.unfinished(), '');
+  const points = path.join(data, 'havihub-worlds', keyOf(id), keyOf('Casa'), 'points.json');
+  assert.equal(JSON.parse(fs.readFileSync(points, 'utf8')).points.length, 1);
+});
+
+test('unfinished: a game that another terminal is opening', () => {
+  const { launcher } = state.services;
+  assert.equal(core.unfinished(), '');
+  launcher.starting.add('a');
+  assert.equal(core.unfinished(), 'others');
+  launcher.starting.delete('a');
 });

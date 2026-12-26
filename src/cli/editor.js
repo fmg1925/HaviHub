@@ -10,10 +10,12 @@ const { clean, graphemes } = require('./text');
 const newEditor = ({ history = [] } = {}) => ({ text: '', cursor: 0, picked: null, menuClosed: false, history, at: history.length, draft: '' });
 
 // which of the list is marked, -1 for none. With no name written there is
-// none: Enter then means the profile chosen before, not the first of the list
+// none: Enter then means the profile chosen before, not the first of the list.
+// Nor with a name that several have: Enter then says which ones
 function marked(state, suggestions) {
   if (!suggestions || state.menuClosed) return -1;
   if (state.picked !== null) return Math.min(state.picked, suggestions.items.length - 1);
+  if (suggestions.same) return -1;
   return suggestions.kind === 'profile' && /\s$/.test(state.text) && !/\S\s+\S/.test(state.text) ? -1 : 0;
 }
 

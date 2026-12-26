@@ -22,6 +22,7 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
   let link = null; // { role, call, close }, while there is one
   let linking = null; // the next one, on its way
   let closed = false;
+  let given = null; // the place, on its way to the window
   let holds = 0;
   let notice = ''; // something the core said as it started
 
@@ -47,12 +48,16 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
       subscribe: (fn) => (others.add(fn), () => others.delete(fn)),
       busy: () => !core || holds > 0 || core.busy(),
       onYield: async () => {
-        closed = true;
+        if (closed) return; // (leaving: close() frees the place)
         link = null;
         linking = new Promise(() => {}); // (what is asked for from here on is for the next process)
-        await core.stop();
-        lock.release();
-        desk.close();
+        given = core.stop().then(() => {
+          desk.close();
+          lock.release();
+        });
+        await given;
+        if (closed) return; // (it was left meanwhile)
+        closed = true;
         await onYield();
       },
     }).catch((e) => {
@@ -71,7 +76,15 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
     return {
       role: 'owner',
       call: (...a) => core.call(...a),
-      close: async () => {
+      close: async (onWait) => {
+        desk.rest();
+        const since = Date.now();
+        let said = false;
+        for (let why; (why = desk.answering() ? 'others' : core.unfinished()); await wait(50)) {
+          if (said || Date.now() - since < 300) continue;
+          said = true;
+          onWait(why);
+        }
         await core.stop();
         desk.close();
         lock.release();
@@ -115,7 +128,7 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
     linking.catch((e) => push('lost', e));
   }
   function settle(l) {
-    if (closed) l.close();
+    if (closed) l.close(() => {});
     link = l;
     push('role', l.role);
     return l;
@@ -129,7 +142,17 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
   settle(await establish());
 
   return {
-    call: async (method, ...args) => (link || (await linking)).call(method, ...args),
+    call: async (method, ...args) => {
+      for (;;) {
+        const l = link || (await linking);
+        try {
+          return await l.call(method, ...args);
+        } catch (e) {
+          if (e.code !== 'LEAVING') throw e;
+          while (link === l) await wait(20); // (it goes: the next one is asked)
+        }
+      }
+    },
     on: (channel, fn) => {
       if (!listeners.has(channel)) listeners.set(channel, new Set());
       listeners.get(channel).add(fn);
@@ -146,10 +169,14 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
         held = false;
       };
     },
-    close: async () => {
+    // what another terminal is having done here is ended first, and what is kept
+    // of a game that has just ended. onWait: told why ('others' or 'game') if
+    // that takes a while
+    close: async ({ onWait = () => {} } = {}) => {
       if (closed) return;
       closed = true;
-      if (link) await link.close();
+      if (given) await given;
+      else if (link) await link.close(onWait);
     },
   };
 }

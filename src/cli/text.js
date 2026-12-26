@@ -68,4 +68,7 @@ function setColors(on) {
 const wantsColors = (env, out) => Boolean(out.isTTY) && !env.NO_COLOR && env.TERM !== 'dumb';
 const paint = (style, s) => (colors ? `\x1b[${STYLES[style][0]}m${s}\x1b[${STYLES[style][1]}m` : s);
 
-module.exports = { setLanguage, t, tm, clean, graphemes, width, cut, pad, setColors, wantsColors, paint };
+// why a terminal is not gone yet (session.js close)
+const leavingText = (why) => (why === 'game' ? t('Guardando los puntos de los mundos… Ctrl+C para no esperar.') : t('Otra terminal está usando esta: se cierra en cuanto acabe. Ctrl+C para no esperar.'));
+
+module.exports = { leavingText, setLanguage, t, tm, clean, graphemes, width, cut, pad, setColors, wantsColors, paint };

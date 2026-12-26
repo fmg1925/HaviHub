@@ -6,6 +6,19 @@ const tray = require('./tray');
 const gameAssets = require('./game-assets');
 
 let rendererReady = true;
+
+// what is kept of a game after it ends (its worlds' points, its settings, its
+// record): a terminal, which closes with the game, waits for it (src/cli/core.js)
+const keeping = new Set();
+function keep(p) {
+  keeping.add(p);
+  p.finally(() => keeping.delete(p));
+}
+const unfinished = () => keeping.size > 0;
+async function settled() {
+  while (keeping.size) await Promise.all(keeping);
+}
+
 const gameStarted = new Map(); // instance id -> when its game started
 
 function worldPointsOnRunning(payload) {
@@ -18,10 +31,12 @@ function worldPointsOnRunning(payload) {
   const svc = state.services && state.services.worldpoints;
   const on = !state.config || state.config.get().worldPoints !== false;
   if (!svc || !on || !since || payload.failed) return;
-  svc
-    .afterGame(payload.id, since - 2000)
-    .then((kept) => kept.length && emit('worldpoints:changed', { id: payload.id, folders: kept }))
-    .catch((e) => console.error('world points', e.message));
+  keep(
+    svc
+      .afterGame(payload.id, since - 2000)
+      .then((kept) => kept.length && emit('worldpoints:changed', { id: payload.id, folders: kept }))
+      .catch((e) => console.error('world points', e.message)),
+  );
 }
 let heldEvents = [];
 
@@ -57,25 +72,29 @@ function emit(channel, payloadIn) {
   }
   // what the player changed in that game, for the other profiles (sharedsettings.js)
   if (channel === 'instance:running' && payload && payload.running === false && payload.id && state.services && state.services.sharedsettings) {
-    state.services.sharedsettings
-      .afterGame(payload.id)
-      .then((r) => r && (r.options.length || r.servers) && emit('sharedsettings:changed', { id: payload.id }))
-      .catch((e) => console.error('shared settings', e.message));
+    keep(
+      state.services.sharedsettings
+        .afterGame(payload.id)
+        .then((r) => r && (r.options.length || r.servers) && emit('sharedsettings:changed', { id: payload.id }))
+        .catch((e) => console.error('shared settings', e.message)),
+    );
   }
   // a restore point of each world played in that game (prism/worldpoints.js)
   if (channel === 'instance:running' && payload && payload.id) worldPointsOnRunning(payload);
   // a recorded game's activity (activity.js) into the profile's record
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.activity) {
-    state.services.activity
-      .onGameEnded(payload)
-      .then(async (r) => {
-        if (!r) return;
-        emit('activity:recorded', { id: payload.id, run: r.run });
-        // what the mods did, as notes to review (modreview.js)
-        const added = state.services.modreview ? await state.services.modreview.fromActivity(payload.id, r) : 0;
-        if (added) emit('modreview:changed', { added });
-      })
-      .catch((e) => console.error('activity', e.message));
+    keep(
+      state.services.activity
+        .onGameEnded(payload)
+        .then(async (r) => {
+          if (!r) return;
+          emit('activity:recorded', { id: payload.id, run: r.run });
+          // what the mods did, as notes to review (modreview.js)
+          const added = state.services.modreview ? await state.services.modreview.fromActivity(payload.id, r) : 0;
+          if (added) emit('modreview:changed', { added });
+        })
+        .catch((e) => console.error('activity', e.message)),
+    );
   }
   for (const fn of [...listeners]) fn(channel, payload);
   if (state.windowless) return;
@@ -112,4 +131,4 @@ function listenForTestEvents() {
   if (process.env.HAVIHUB_MOCK_NET) process.on('havihub-test-emit', (channel, payload) => emit(channel, payload));
 }
 
-Object.assign(module.exports, { emit, subscribe, holdEvents, pageReady, listenForTestEvents });
+Object.assign(module.exports, { emit, subscribe, unfinished, settled, holdEvents, pageReady, listenForTestEvents });

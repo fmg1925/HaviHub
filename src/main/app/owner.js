@@ -28,6 +28,16 @@ function startOf(pid) {
   }
 }
 
+// An owner that was stopped (Ctrl+Z in its terminal) goes on
+function goOn(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    if (stat[stat.lastIndexOf(')') + 2] === 'T') process.kill(pid, 'SIGCONT');
+  } catch {
+    /* it has ended */
+  }
+}
+
 async function read(file) {
   let text;
   try {
@@ -131,4 +141,4 @@ function oldWindowOpen(dir) {
   });
 }
 
-module.exports = { own, ownerOf, oldWindowOpen, startOf };
+module.exports = { own, ownerOf, oldWindowOpen, startOf, goOn };

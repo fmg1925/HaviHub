@@ -27,11 +27,13 @@ function cliArgs(argv, { dev = false } = {}) {
 }
 
 // Does not return: this process becomes the terminal's
-function switchToLight(args, { execve = process.execve, execPath = process.execPath, env = process.env, script, resume = null }) {
+function switchToLight(args, { execve = process.execve, execPath = process.execPath, env = process.env, script, resume = null, input = resume ? process.stdin : null }) {
   const added = Object.keys(WANTED).filter((k) => env[k] === undefined);
   const next = { ...env, ELECTRON_RUN_AS_NODE: '1', [ADDED]: added.join(',') };
   for (const k of added) next[k] = WANTED[k];
   if (resume) next[RESUME] = JSON.stringify(resume);
+  // (in the middle of a question: the next program would take that keyboard for the usual one)
+  if (input && input.isRaw) input.setRawMode(false);
   execve.call(process, execPath, [execPath, script, ...args], next);
 }
 

@@ -5,7 +5,7 @@ const { newEditor, press, marked } = require('../src/cli/editor');
 const { suggest } = require('../src/cli/complete');
 const { COMMANDS } = require('../src/cli/commands');
 
-const instances = [
+const profiles = [
   { id: 'Survival 1.20.1', name: 'Survival 1.20.1', lastPlayed: 5 },
   { id: 'sky', name: 'Skyblock', lastPlayed: 1 },
 ];
@@ -26,7 +26,7 @@ const KEYS = {
 const ctrl = (name) => ({ name, ctrl: true, sequence: String.fromCharCode(name.charCodeAt(0) - 96) });
 
 // types each part (a text, or a key) and gives what came of the last one
-function type(parts, { history = [], state = newEditor({ history }) } = {}) {
+function type(parts, { history = [], state = newEditor({ history }), instances = profiles } = {}) {
   let action = null;
   const send = (key) => ({ state, action } = press(state, key, suggest(state.text, { commands: COMMANDS, instances })));
   for (const p of parts) {
@@ -66,6 +66,22 @@ test('no name written: none is marked, and the chosen profile is the one', () =>
   assert.deepEqual(type(['/play ', down, enter]).action, { run: '/play Survival 1.20.1' });
   assert.deepEqual(type(['/play ', up, enter]).action, { run: '/play Skyblock' });
   assert.equal(type(['/play s']).mark, 0);
+});
+
+test('a whole name that several have, or that is the folder of one: never another one', () => {
+  const twins = [
+    { id: 'pvp', name: 'PvP', lastPlayed: 1 },
+    { id: 'pvp-2', name: 'PvP', lastPlayed: 9 },
+  ];
+  assert.deepEqual(type(['/play pvp', enter], { instances: twins }).action, { run: '/play pvp' }); // (refused, with their folders)
+  assert.equal(type(['/play pvp'], { instances: twins }).mark, -1);
+  assert.deepEqual(type(['/play pvp', down, enter], { instances: twins }).action, { run: '/play pvp-2/' });
+  assert.deepEqual(type(['/play pv', enter], { instances: twins }).action, { run: '/play pvp-2/' });
+  const other = [
+    { id: 'pvp', name: 'Zed', lastPlayed: 1 },
+    { id: 'x', name: 'PvP One', lastPlayed: 9 },
+  ];
+  assert.deepEqual(type(['/play pvp', enter], { instances: other }).action, { run: '/play Zed' });
 });
 
 test('up and down: in the list, going round; without one, what was written before', () => {

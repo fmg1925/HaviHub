@@ -42,6 +42,10 @@ async function startCore() {
     .catch((e) => console.error('firewall', e.message));
   if (state.engine) setTimeout(() => state.engine.check(), ENGINE_CHECK).unref();
 
+  const opening = () => {
+    const { launcher } = state.services || {};
+    return Boolean(launcher && (launcher.starting.size || [...launcher.running.values()].some((r) => r.preparing)));
+  };
   const recovered = config.recovered ? recoveredText(es, config.recovered) : null;
   return {
     notice: recovered ? `${recovered.title}\n${recovered.detail}` : '',
@@ -50,13 +54,18 @@ async function startCore() {
       return api[method](...args);
     },
     subscribe: events.subscribe,
-    // something that must not be cut half way: a download or an install, or a
-    // game that is not open yet (once it is, it goes on by itself)
+    // something that must not be cut half way: a download or an install, a
+    // game that is not open yet (once it is, it goes on by itself), or what is
+    // kept of one that has just ended
     busy: () => {
-      const { tasks, launcher } = state.services || {};
-      return Boolean(tasks && tasks.running().length) || Boolean(launcher && (launcher.starting.size || [...launcher.running.values()].some((r) => r.preparing)));
+      const { tasks } = state.services || {};
+      return Boolean(tasks && tasks.running().length) || opening() || events.unfinished();
     },
+    // of that, what is waited for also on leaving: a game another terminal is
+    // opening (this one's own has been given up by then), or 'game'
+    unfinished: () => (opening() ? 'others' : events.unfinished() ? 'game' : ''),
     stop: async () => {
+      await events.settled();
       await sealAccounts();
       await Promise.resolve(config.last).catch(() => {});
     },
