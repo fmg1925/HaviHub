@@ -40,6 +40,9 @@ const METHODS = new Set([
 // (not the settings': they hold the person's keys)
 const CHANNELS = new Set(['tasks:update', 'instance:running', 'instances:changed', 'content:changed', 'toast', 'sandbox:netAsk']);
 
+// (it answers with all the settings, the keys too: only that it was done)
+const DONE_ONLY = new Set(['sandbox.setPerm']);
+
 const MAX_ASK = 1024 * 1024; // a request
 const MAX_WAITING = 64 * 1024 * 1024; // said to someone who doesn't read it
 const socketFile = (dir) => path.join(dir, 'owner.sock');
@@ -98,7 +101,8 @@ async function serve({ dir, call, subscribe, ready = null, busy = null, onYield 
     try {
       if (typeof m.method !== 'string' || !METHODS.has(m.method)) throw refused(m.method);
       await ready;
-      say(socket, { id: m.id, ok: true, value: await call(m.method, ...(Array.isArray(m.args) ? m.args : [])) });
+      const value = await call(m.method, ...(Array.isArray(m.args) ? m.args : []));
+      say(socket, { id: m.id, ok: true, value: DONE_ONLY.has(m.method) ? true : value });
     } catch (e) {
       say(socket, { id: m.id, ok: false, error: { message: String((e && e.message) || e), code: (e && e.code) || 'ERROR', data: e && e.data, i18n: e && e.i18n } });
     }

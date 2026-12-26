@@ -7,6 +7,8 @@ takeStartEnv(process.env); // first: nothing started from here may inherit it
 const text = require('./text');
 const { languageNow, settingsDir } = require('./place');
 const { openMemory } = require('./memory');
+const { askLine } = require('./ask');
+const { watchAsks } = require('./play');
 const { COMMANDS, runCommand, helpLines, reason } = require('./commands');
 
 const { t, clean, setLanguage, setColors, wantsColors } = text;
@@ -40,7 +42,13 @@ async function once(name, args) {
   const dir = settingsDir();
   const { openSession } = require('./session');
   const stop = new AbortController();
-  const interrupt = () => stop.abort();
+  let since = 0;
+  const interrupt = () => {
+    // (what is being undone gets its time; asked again after it, it ends here)
+    if (since && Date.now() - since > 5000) process.exit(1);
+    since = since || Date.now();
+    stop.abort();
+  };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, interrupt);
   let session;
   try {
@@ -49,26 +57,13 @@ async function once(name, args) {
     error(reason(e));
     return 1;
   }
-  const ui = { interactive: false, print, error, status() {}, ask: (q) => askLine(q, stop.signal) };
-  const code = await runCommand({ session, ui, memory: openMemory(dir), flags, signal: stop.signal }, name, words.join(' '));
+  const ui = { interactive: Boolean(process.stdout.isTTY), print, error, status() {}, ask: (q) => askLine(q, { input: process.stdin, output: process.stderr, signal: stop.signal, interrupt }) };
+  const ctx = { session, ui, memory: openMemory(dir), flags, signal: stop.signal };
+  const off = watchAsks(ctx);
+  const code = await runCommand(ctx, name, words.join(' '));
+  off();
   await session.close();
   return code;
-}
-
-// a question on the terminal itself; null with nobody there to answer it
-async function askLine({ title, lines = [], options }, signal) {
-  if (!process.stdin.isTTY || !process.stderr.isTTY) return null;
-  for (const l of [title, ...lines]) error(l);
-  options.forEach((o, i) => error(`  ${i + 1}. ${o.label}`));
-  const rl = require('node:readline/promises').createInterface({ input: process.stdin, output: process.stderr });
-  try {
-    const said = Number(await rl.question('> ', { signal }));
-    return options[said - 1] ? options[said - 1].id : undefined;
-  } catch {
-    return undefined; // (Ctrl+C)
-  } finally {
-    rl.close();
-  }
 }
 
 async function main([name, ...args]) {

@@ -1,4 +1,5 @@
 // Global app state and actions (React context).
+import { failedText } from '../../shared/playtexts.js';
 import { toastClocks, toastMs } from './toasts.js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { call, on, saved } from './api.js';
@@ -520,21 +521,7 @@ export function AppProvider({ children }) {
           });
       } else if (failed) {
         // the engine's Java check said no (it says so only in its own console, kept closed)
-        const text =
-          why && why.kind === 'incompatible'
-            ? t('{name} no se pudo iniciar: necesita Java {list} y usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
-            : why && why.kind === 'missing'
-              ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
-              : why && why.kind === 'forgeFiles'
-                ? t('Forge tuvo que preparar {name} la primera vez. Ya está: vuelve a darle a Jugar.', { name })
-              : why && why.kind === 'vmOption' && why.removed && why.removed.length
-                ? t('Java {have} no acepta {options}, así que lo quité de los argumentos de {name}. Vuelve a darle a Jugar.', { name, have: why.have, options: why.removed.join(', ') })
-                : why && why.kind === 'vmOption'
-                ? why.own
-                  ? t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos de Java del perfil.', { name, have: why.have, option: why.option })
-                  : t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos en Ajustes → Java y memoria.', { name, have: why.have, option: why.option })
-                : t('{name} no se pudo iniciar.', { name });
-        toast(text, { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
+        toast(failedText(t, name, why), { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
       }
     };
     window.addEventListener('havihub:crashed', onCrash);

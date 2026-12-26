@@ -3191,5 +3191,17 @@ export default {
  "{name} no tiene mods.": "{name} has no mods.",
  "{n} actualizados": "{n} updated",
  "{n} al día": "{n} up to date",
- "{service} no respondió: sus mods no se revisaron ({why}).": "{service} did not respond: its mods were not checked ({why})."
+ "{service} no respondió: sus mods no se revisaron ({why}).": "{service} did not respond: its mods were not checked ({why}).",
+ "Cerrando {name}…": "Closing {name}…",
+ "Dejarlo abierto": "Leave it open",
+ "El detalle está en {file}, en la carpeta del perfil.": "The details are in {file}, in the profile's folder.",
+ "Havi Hub se cerró mientras abría el juego.": "Havi Hub closed while it was opening the game.",
+ "Inicia sesión en la ventana de Havi Hub y vuelve a intentarlo.": "Sign in from the Havi Hub window and try again.",
+ "Nadie puede contestar aquí: el juego no se abrió.": "Nobody can answer here: the game was not opened.",
+ "Nadie puede contestar aquí: el juego sigue abierto.": "Nobody can answer here: the game is still open.",
+ "{mods} no tiene permiso para: {perm}. Sin eso, esa parte del mod no funciona.": "{mods} is not allowed to use: {perm}. Without it, that part of the mod does not work.",
+ "{name} está abierto": "{name} is open",
+ "{name} no está abierto.": "{name} is not open.",
+ "{name} sigue abierto. Los puntos de sus mundos solo se guardan con Havi Hub abierto cuando se cierre.": "{name} is still open. The points of its worlds are only saved if Havi Hub is open when it closes.",
+ "{name} ya está abierto": "{name} is already open"
 };

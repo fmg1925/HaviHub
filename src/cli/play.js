@@ -1,0 +1,332 @@
+// /play and /stop: what the window looks at before a game (its store.jsx
+// launch), in the same order and with the same words, and how the game ends.
+const { t, tm, clean } = require('./text');
+const { permTexts, permAsk, permRisk, signTexts, modCheckTexts, failedText } = require('../shared/playtexts');
+
+const nameOf = (i) => clean(i.name) || clean(i.id);
+const reason = (e) => clean(tm(e && e.message, e && e.i18n));
+const cleaned = (vars) => Object.fromEntries(Object.entries(vars || {}).map(([k, v]) => [k, typeof v === 'string' ? clean(t(v)) : v]));
+
+// a mod wants something its profile doesn't give. An answer is needed to give
+// it, and only after the risks; without one it stays as it is
+async function askPerms(ctx, i) {
+  const list = await ctx.session.call('sandbox.checkMods', i.id).catch(() => []);
+  for (const { perm, mods } of Array.isArray(list) ? list : []) {
+    if (ctx.signal.aborted) return;
+    const about = { name: nameOf(i), mods: mods.map((m) => clean(m.name)) };
+    const first = permAsk(t, perm, about);
+    const no = { id: 'no', label: t('Dejarlo bloqueado') };
+    let said = await ctx.ui.ask({ ...first, options: [no, { id: 'yes', label: t('Permitir…') }], def: 'no' });
+    if (said === null) {
+      ctx.ui.error(t('{mods} no tiene permiso para: {perm}. Sin eso, esa parte del mod no funciona.', { mods: about.mods.join(', '), perm: permTexts(t, perm).label }));
+      continue;
+    }
+    if (said === 'yes')
+      said = await ctx.ui.ask({
+        ...permRisk(t, perm, about),
+        options: [
+          { id: 'no', label: t('Mantenerlo bloqueado') },
+          { id: 'yes', label: t('Permitir de todas formas') },
+        ],
+        def: 'no',
+      });
+    if (ctx.signal.aborted) return;
+    const done =
+      said === 'yes'
+        ? ctx.session.call('sandbox.setPerm', i.id, perm, true)
+        : ctx.session.call(
+            'sandbox.ackMods',
+            i.id,
+            perm,
+            mods.map((m) => m.fileName),
+          );
+    await done.catch((e) => ctx.ui.error(reason(e)));
+  }
+}
+
+function modLines(found) {
+  const texts = modCheckTexts(t);
+  const signs = signTexts(t);
+  const lines = [];
+  for (const kind of ['changed', 'since', 'suspicious']) {
+    const mods = found[kind] || [];
+    if (!mods.length) continue;
+    lines.push(texts[kind].title, texts[kind].hint);
+    for (const m of mods) lines.push(`  • ${clean(m.name)}  ${clean(m.file)}`, ...(m.signs || []).map((s) => `      ${signs[s] || clean(s)}`));
+    lines.push('');
+  }
+  return lines;
+}
+
+// 0: go on
+async function askMods(ctx, i, checkFor) {
+  let timer;
+  const late = new Promise((r) => {
+    timer = setTimeout(() => r(null), checkFor);
+  });
+  const found = await Promise.race([ctx.session.call('security.check', i.id).catch(() => null), late]);
+  clearTimeout(timer);
+  const all = found ? [...found.changed, ...found.since, ...found.suspicious] : [];
+  if (!all.length || ctx.signal.aborted) return 0;
+  const title = t('Revisa los mods de {name} antes de jugar', { name: nameOf(i) });
+  const lines = modLines(found);
+  const said = await ctx.ui.ask({
+    title,
+    lines: [...lines, t('Si juegas igual, no se volverá a preguntar por estos archivos.')],
+    options: [
+      { id: 'no', label: t('No jugar') },
+      { id: 'play', label: t('Jugar igual') },
+    ],
+    def: 'no',
+  });
+  if (said === null) {
+    for (const l of [title, ...lines, t('Nadie puede contestar aquí: el juego no se abrió.')]) ctx.ui.error(l);
+    return 3;
+  }
+  if (said !== 'play') return 1;
+  await ctx.session
+    .call(
+      'security.accept',
+      i.id,
+      all.map((m) => m.sha1),
+    )
+    .catch(() => {});
+  return 0;
+}
+
+// how a game ended, said; the exit code
+async function sayEnd(ctx, i, end) {
+  const name = nameOf(i);
+  if (end.error) {
+    ctx.ui.error(t('No se pudo iniciar el juego: {e}', { e: clean(tm(end.error)) }));
+    return 1;
+  }
+  if (end.crash) {
+    const d = await ctx.session.call('crash.diagnose', i.id, end.crash.file).catch(() => null);
+    if (d) for (const l of [d.title, d.detail].filter(Boolean)) ctx.ui.error(t(l, cleaned(d.vars)));
+    else ctx.ui.error(t('{name} se cerró por un error.', { name }));
+    ctx.ui.error(t('El detalle está en {file}, en la carpeta del perfil.', { file: clean(end.crash.file) }));
+    return 1;
+  }
+  if (end.failed) {
+    ctx.ui.error(clean(failedText(t, name, end.why)));
+    return 1;
+  }
+  return 0;
+}
+
+// The game's news from now on. next(): the next one that matters ({ open },
+// { end }, { gone } when nobody will say how it ended, { lost } without an
+// owner to ask, { left } on Ctrl+C)
+function follow(ctx, i, settle) {
+  const news = [];
+  let wake = () => {};
+  const add = (x) => (news.push(x), wake());
+  const left = () => add({ left: true });
+  const offs = [
+    ctx.session.on('instance:running', (p) => {
+      if (p.id !== i.id) return;
+      if (!p.running) add({ end: p });
+      else if (p.preparing === false) add({ open: true });
+    }),
+    // another one has the data now (the window closed, or opened): it takes
+    // the open games as its own, unless this one ended in between
+    ctx.session.on('role', async () => {
+      await new Promise((r) => setTimeout(r, settle));
+      const now = await ctx.session.call('instances.running').catch(() => null);
+      if (now && !now.includes(i.id)) add({ gone: true });
+    }),
+    ctx.session.on('lost', (e) => add({ lost: e })),
+  ];
+  ctx.signal.addEventListener('abort', left);
+  if (ctx.signal.aborted) left();
+  return {
+    add,
+    next: async () => {
+      while (!news.length) await new Promise((r) => (wake = r));
+      return news.shift();
+    },
+    stop: () => {
+      offs.forEach((off) => off());
+      ctx.signal.removeEventListener('abort', left);
+    },
+  };
+}
+
+const stillOpen = (i) => t('{name} sigue abierto. Los puntos de sus mundos solo se guardan con Havi Hub abierto cuando se cierre.', { name: nameOf(i) });
+
+// a game open already, until it ends (also for a terminal that gave its place
+// to the window and goes on waiting: main.js)
+async function waitEnd(ctx, i, { settle = 3000 } = {}) {
+  const news = follow(ctx, i, settle);
+  try {
+    if (!(await ctx.session.call('instances.running')).includes(i.id)) return 0;
+    return await untilEnd(ctx, i, news);
+  } finally {
+    news.stop();
+  }
+}
+async function untilEnd(ctx, i, news) {
+  for (;;) {
+    const x = await news.next();
+    if (x.end) return sayEnd(ctx, i, x.end);
+    if (x.gone) return 0;
+    if (x.lost) throw x.lost;
+    if (x.left) {
+      ctx.ui.print(stillOpen(i));
+      return 0;
+    }
+  }
+}
+
+const SIGN_IN = () => t('Inicia sesión en la ventana de Havi Hub y vuelve a intentarlo.');
+
+async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000 } = {}) {
+  const { session, ui, signal } = ctx;
+  const info = await session.call('terminal.info');
+  if (!info.account) {
+    ui.error(SIGN_IN());
+    return 1;
+  }
+  if (info.sandbox.on && !info.sandbox.off.includes(i.id)) await askPerms(ctx, i);
+  const no = signal.aborted ? 1 : await askMods(ctx, i, checkFor);
+  if (no || signal.aborted) return no || 1;
+
+  const news = follow(ctx, i, settle); // (before asking: an end can come first)
+  try {
+    ui.print(i.lastLaunch ? t('Iniciando {name}…', { name: nameOf(i) }) : t('Iniciando {name}… La primera vez descarga el juego y puede tardar unos minutos.', { name: nameOf(i) }));
+    ui.status(t('Iniciando {name}…', { name: nameOf(i) }));
+    session.call('instances.launch', i.id).then(
+      (r) => news.add({ answer: r || {} }),
+      (e) => news.add({ refused: e }),
+    );
+    let answered = false;
+    let early = null; // an end that came before the answer
+    let stopping = false;
+    for (;;) {
+      let x = await news.next();
+      if (x.answer) {
+        answered = true;
+        if (x.answer.already) {
+          ui.print(t('{name} ya está abierto', { name: nameOf(i) }));
+          return 0;
+        }
+        if (!early) continue;
+        x = early;
+      }
+      if (x.refused) {
+        const { refused } = x;
+        if (refused.code === 'CANCELLED') ui.error(t('Detenido.'));
+        else if (['NO_ACCOUNT', 'NEEDS_LOGIN'].includes(refused.code)) ui.error(SIGN_IN());
+        else if (refused.code === 'OWNER_GONE') ui.error(t('Havi Hub se cerró mientras abría el juego.'));
+        else ui.error(t('No se pudo iniciar el juego: {e}', { e: reason(refused) }));
+        return 1;
+      }
+      if (x.end) {
+        // (what goes wrong while it is prepared comes in the answer too: said once)
+        if (!answered) {
+          early = x;
+          continue;
+        }
+        if (stopping) {
+          ui.error(t('Detenido.'));
+          return 1;
+        }
+        return await sayEnd(ctx, i, x.end);
+      }
+      if (x.gone) {
+        ui.error(t('Havi Hub se cerró mientras abría el juego.'));
+        return 1;
+      }
+      if (x.lost) throw x.lost;
+      if (x.left && !stopping) {
+        // not open yet: it is given up, and its end is waited for
+        stopping = true;
+        const there = await session.call('instances.stop', i.id).catch((e) => news.add({ refused: e }));
+        if (there === false) news.add({ end: {} });
+      }
+      if (x.open) {
+        ui.status(null);
+        ui.print(t('{name} está abierto', { name: nameOf(i) }));
+        return wait ? await untilEnd(ctx, i, news) : 0;
+      }
+    }
+  } finally {
+    ui.status(null);
+    news.stop();
+  }
+}
+
+// The sites a game asks for (network "Solo servidores y LAN"), one at a time.
+// Whoever answers first, here or in the window, counts; nobody here to ask,
+// or leaving, is not a "no" in the person's name: it is blocked in a minute.
+function watchAsks(ctx) {
+  const open = new Map(); // req → its question's abort
+  let line = Promise.resolve();
+  const off = ctx.session.on('sandbox:netAsk', (q) => {
+    if (!q || !q.req) return;
+    if (q.done) {
+      if (open.has(q.req)) open.get(q.req).abort();
+      return;
+    }
+    if (open.has(q.req)) return;
+    const over = new AbortController();
+    open.set(q.req, over);
+    line = line
+      .then(async () => {
+        if (over.signal.aborted) return;
+        const said = await ctx.ui.ask({
+          title: t('{name} quiere conectarse a un sitio', { name: clean(q.name) }),
+          lines: [
+            `${clean(q.host)}${[80, 443].includes(q.port) ? '' : `:${q.port}`}`,
+            t('El juego quiere abrir esta página web. Puede ser el paquete de texturas de un servidor o la skin de un jugador.'),
+            t('Permítelo solo si conoces el sitio. Si no respondes en un minuto, se bloquea.'),
+          ],
+          options: [
+            { id: 'deny', label: t('Bloquear') },
+            { id: 'once', label: t('Permitir esta vez') },
+            { id: 'always', label: t('Permitir siempre en este perfil') },
+          ],
+          def: 'deny',
+          signal: over.signal,
+        });
+        if (said === null || over.signal.aborted || ctx.signal.aborted) return;
+        await ctx.session.call('firewall.answer', q.req, said || 'deny');
+      })
+      .catch((e) => ctx.ui.error(reason(e)))
+      .finally(() => open.delete(q.req));
+  });
+  return () => {
+    off();
+    for (const o of open.values()) o.abort();
+  };
+}
+
+async function stop(ctx, i) {
+  const { session, ui } = ctx;
+  const name = nameOf(i);
+  const closed = () => (ui.error(t('{name} no está abierto.', { name })), 1);
+  if (!(await session.call('instances.running')).includes(i.id)) return closed();
+  // (one that isn't open yet has nothing to lose)
+  if (!(await session.call('terminal.info')).preparing.includes(i.id)) {
+    const said = await ui.ask({
+      title: t('¿Detener el juego?'),
+      lines: [t('{name} se cierra de golpe y se pierde lo que el juego no haya guardado. Para guardar todo, sal desde el menú del juego.', { name })],
+      options: [
+        { id: 'no', label: t('Dejarlo abierto') },
+        { id: 'yes', label: t('Detener') },
+      ],
+      def: 'no',
+    });
+    if (said === null) {
+      ui.error(t('Nadie puede contestar aquí: el juego sigue abierto.'));
+      return 3;
+    }
+    if (said !== 'yes') return 1;
+  }
+  if (!(await session.call('instances.stop', i.id))) return closed();
+  ui.print(t('Cerrando {name}…', { name }));
+  return 0;
+}
+
+module.exports = { play, stop, watchAsks, waitEnd, stillOpen, sayEnd };

@@ -6,12 +6,26 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { serve, connect, takeOver, METHODS, CHANNELS } = require('../src/main/app/desk');
+const desks = require('../src/main/app/desk');
+
+const { takeOver, METHODS, CHANNELS } = desks;
+// (closed at the end whatever happens: a test that fails must not hang the rest)
+const left = [];
+const kept =
+  (make) =>
+  async (...args) => {
+    const x = await make(...args);
+    left.push(x);
+    return x;
+  };
+const serve = kept(desks.serve);
+const connect = kept(desks.connect);
 const { own } = require('../src/main/app/owner');
 const { UserError } = require('../src/shared/usertext');
 
 const skip = process.platform !== 'linux' && 'the terminal is only for Linux';
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-desk-'));
+test.after(() => left.forEach((x) => x.close()));
 test.after(() => fs.rmSync(work, { recursive: true, force: true }));
 let n = 0;
 const folder = () => {
@@ -78,6 +92,14 @@ test('only what the terminal uses can be asked for', { skip }, async () => {
   const c = await connect(dir);
   for (const m of ['app.state', 'accounts.list', 'instances.remove', 'app.updateConfig', 'toString', '__proto__', 7]) await assert.rejects(c.call(m), { code: 'NOT_ALLOWED' });
   assert.deepEqual(asked, []);
+  c.close();
+  desk.close();
+});
+
+test('giving a permission answers with nothing of the settings', { skip }, async () => {
+  const { dir, desk } = await owner({ 'sandbox.setPerm': async () => ({ curseforgeApiKey: 'secret' }) });
+  const c = await connect(dir);
+  assert.equal(await c.call('sandbox.setPerm', 'pvp', 'mic', true), true);
   c.close();
   desk.close();
 });

@@ -5,6 +5,7 @@
 //   ui: { interactive, print, error, status, ask({ title, lines, options, def }) }
 const { t, tm, clean, cut, pad, width, paint } = require('./text');
 const { resolve } = require('./names');
+const { play, stop } = require('./play');
 
 // ends the command here, saying why
 class Stop extends Error {
@@ -177,8 +178,8 @@ const COMMANDS = [
   { name: 'profile', arg: 'profile', summary: () => t('Elige un perfil, o los lista'), run: profile },
   { name: 'mods', arg: 'profile', summary: () => t('Los mods del perfil'), run: mods },
   { name: 'updatemods', arg: 'profile', summary: () => t('Actualiza los mods del perfil'), run: updatemods },
-  { name: 'play', arg: 'profile', summary: () => t('Abre el juego') },
-  { name: 'stop', arg: 'profile', summary: () => t('Cierra el juego') },
+  { name: 'play', arg: 'profile', summary: () => t('Abre el juego'), run: async (ctx, arg) => play(ctx, await pickWhole(ctx, arg), { wait: !ctx.flags.noWait }) },
+  { name: 'stop', arg: 'profile', summary: () => t('Cierra el juego'), run: async (ctx, arg) => stop(ctx, await pick(ctx, arg)) },
   { name: 'logs', arg: 'profile', summary: () => t('La consola del juego, en vivo') },
   { name: 'help', arg: null, summary: () => t('Esta lista'), run: async (ctx) => (helpLines({ slash: '/' }).forEach((l) => ctx.ui.print(l)), 0) },
   { name: 'exit', arg: null, shellOnly: true, summary: () => t('Salir'), run: async () => 0 },

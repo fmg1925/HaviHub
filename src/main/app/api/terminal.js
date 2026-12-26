@@ -13,7 +13,9 @@ const handlers = {
       .list()
       .catch(() => []);
     const account = accounts.find((a) => a.active) || accounts[0];
-    return { version: env.APP_VERSION, language: state.config.get().language || '', account: account ? account.name : '', sandbox: { on: sb.enabled, off: sb.off } };
+    const { starting, running } = need('launcher');
+    const preparing = [...starting, ...[...running].filter(([, r]) => r.preparing).map(([id]) => id)];
+    return { version: env.APP_VERSION, language: state.config.get().language || '', account: account ? account.name : '', sandbox: { on: sb.enabled, off: sb.off }, preparing };
   },
 };
 

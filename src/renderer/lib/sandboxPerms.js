@@ -5,6 +5,7 @@
 import { call, platform } from './api.js';
 import { t } from './i18n.js';
 import { sandboxOn, permInfo, confirmPermOn } from './sandbox.js';
+import { permAsk } from '../../shared/playtexts.js';
 
 // app: { config, instances, confirm, showError } (the store's)
 export async function checkModPerms(app, instanceId) {
@@ -16,19 +17,16 @@ export async function checkModPerms(app, instanceId) {
   const inst = (app.instances || []).find((i) => i.id === instanceId);
   const name = inst ? inst.name : instanceId;
   for (const { perm, mods } of list) {
-    const info = permInfo(perm);
+    const { icon } = permInfo(perm);
     const names = mods.map((m) => m.name);
     const files = mods.map((m) => m.fileName);
+    const ask = permAsk(t, perm, { name, mods: names });
     const want = await app.confirm({
-      title: names.length === 1 ? t('{mod} necesita: {perm}', { mod: names[0], perm: info.label }) : t('{n} mods necesitan: {perm}', { n: names.length, perm: info.label }),
-      message: [
-        t('En "{name}", {mods} quiere usar algo bloqueado: {perm}. Sin permiso, esa parte del mod no funciona.', { name, mods: names.join(', '), perm: info.label }),
-        '',
-        t('No es un mod verificado. Antes de permitirlo verás los riesgos.'),
-      ].join('\n'),
+      title: ask.title,
+      message: ask.lines.join('\n'),
       confirmLabel: t('Permitir…'),
       cancelLabel: t('Dejarlo bloqueado'),
-      icon: info.icon,
+      icon,
       width: 520,
     });
     try {
