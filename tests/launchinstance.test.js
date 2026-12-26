@@ -24,7 +24,7 @@ test('a game that is open keeps its own record when "Jugar" is pressed again', a
   state.services = {
     instances: { get: async () => null, getSettings: async () => ({}) },
     accounts: { list: async () => [{ name: 'Ana', active: true }] },
-    launcher: { isRunning: () => true, launch: async () => (done.push('launch'), { already: true }) },
+    launcher: { ready: async () => false, launch: async () => (done.push('launch'), { already: true }) },
     activity: { prepare: async () => (done.push('prepare'), {}), cancel: async () => done.push('cancel') },
   };
   assert.deepEqual(await launchInstance('p'), { already: true });

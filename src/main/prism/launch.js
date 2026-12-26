@@ -14,7 +14,7 @@ const enginewatch = require('./enginewatch');
 const { UserError, textOf } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, restoring, hideEngine, onDownload, watching, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, openGame, hasQuit, closing, restoring, hideEngine, onDownload, watching, console: gameConsole } = {}) {
     // whether the engine opens this profile without showing its own windows
     // (services.js), and what is told of the files it downloads meanwhile
     this.hideEngine = hideEngine || (async () => false);
@@ -23,6 +23,13 @@ class Launcher {
     this.watching = { sample: enginewatch.sample, every: 1000, waiting: 8000, forwarded: 20000, over: 20000, ...watching };
     // the process (Java) of a profile's open game, or 0 (hunggames.js)
     this.gamePid = gamePid || (async () => 0);
+    // a profile's game among the computer's processes, started by whoever it
+    // was: { pid, started, quit }, null (none) or undefined (can't tell)
+    this.openGame = openGame || (async () => undefined);
+    // the player quit the profile's game started at that moment (its log says so)
+    this.hasQuit = hasQuit || (async () => false);
+    // (how often a game that is closing is looked at, and for how long)
+    this.closing = { every: 250, limit: 90000, ...closing };
     // the accounts the engine reads, out of their encryption before it
     // starts, and back in once no engine is open (accountvault.js)
     this.beforeEngine = beforeEngine || (async () => {});
@@ -52,6 +59,7 @@ class Launcher {
     this.starting = new Set();
     this.using = new Set(); // being started, with the engine already chosen
     this.unwanted = new Set(); // being started, and stopped meanwhile
+    this.waiting = new Set(); // to be started, once their last game has closed
   }
 
   // an engine is open, or about to be opened: its files can't be changed. (A
@@ -67,6 +75,63 @@ class Launcher {
 
   anyEngineRunning() {
     return this.engineOpen() || this.starting.size > 0;
+  }
+
+  // Before a start: whether the profile has no game open. One Havi Hub didn't
+  // know of is followed from here on; one the player quit, that hasn't closed
+  // yet, is waited for. (Its engine would take the new start and open nothing.)
+  async ready(id) {
+    if (this.starting.has(id) || this.waiting.has(id)) return false;
+    this.waiting.add(id);
+    // ("Detener" meanwhile)
+    const wanted = () => {
+      if (!this.waiting.has(id)) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
+    };
+    try {
+      const entry = this.running.get(id);
+      let there;
+      if (entry) {
+        if (!entry.stopped && !(await this.hasQuit(id, entry.startedAt).catch(() => false))) return false;
+        there = async () => {
+          if (this.running.get(id) !== entry) return false;
+          // in an engine that goes on with another game, only its Java tells
+          if (![...this.running.values()].some((o) => o !== entry && o.child === entry.child)) return true;
+          if ((await this.openGame(id).catch(() => undefined)) !== null) return true;
+          if (this.running.get(id) !== entry) return false;
+          this.running.delete(id);
+          this.emit('instance:running', { id, running: false, code: 0, startedAt: entry.startedAt, endedAt: Date.now() });
+          this.closeConsole(id, { kind: 'closed', code: 0 });
+          return false;
+        };
+      } else {
+        const g = await this.openGame(id).catch(() => undefined);
+        wanted();
+        if (!g) return true;
+        if (!g.quit) {
+          await this.adopt(id, { pid: g.pid, startedAt: g.started });
+          return false;
+        }
+        there = async () => alive(g.pid);
+      }
+      const { every, limit } = this.closing;
+      const since = Date.now();
+      let looked = since;
+      this.step(id, 'closing');
+      while (await there()) {
+        wanted();
+        if (Date.now() - since > limit) throw new UserError('La partida anterior todavía se está cerrando. Espera un momento y vuelve a intentarlo.');
+        // (one that got stuck is closed)
+        if (Date.now() - looked > 5000) {
+          await this.closeHung().catch(() => {});
+          looked = Date.now();
+        }
+        await new Promise((r) => setTimeout(r, every));
+      }
+      wanted();
+      return !this.isRunning(id);
+    } finally {
+      this.waiting.delete(id);
+    }
   }
 
   // extraEnv: variables for this start's engine and game (a benchmark's agent,
@@ -330,8 +395,9 @@ class Launcher {
     this.step(id, 'window');
   }
 
-  // how far a start has got: 'engine' (it signs in and brings what is
-  // missing), 'java', 'window'. For who shows it (src/cli/play.js)
+  // how far a start has got: 'closing' (the last game hasn't closed yet),
+  // 'engine' (it signs in and brings what is missing), 'java', 'window'. For
+  // who shows it (src/cli/play.js)
   step(id, step) {
     this.emit('instance:step', { id, step });
   }
@@ -463,6 +529,7 @@ class Launcher {
   }
 
   stop(id) {
+    if (this.waiting.delete(id)) return true; // (it closes by itself: only the start is given up)
     if (this.starting.has(id)) {
       this.unwanted.add(id);
       return true;

@@ -127,7 +127,7 @@ function follow(ctx, i, settle) {
     ctx.session.on('instance:running', (p) => {
       if (p.id !== i.id) return;
       if (!p.running) add({ end: p });
-      else if (p.preparing === false) add({ open: true });
+      else add(p.preparing === false ? { open: true } : { starting: true });
     }),
     ctx.session.on('instance:step', (p) => p.id === i.id && add({ step: p.step })),
     // another one has the data now (the window closed, or opened): it takes
@@ -185,11 +185,12 @@ const SIGN_IN = () => t('Inicia sesión en la ventana de Havi Hub y vuelve a int
 
 // What a start goes through, in order: what is said while it lasts, and once
 // it is done. The first two are known here; the others are told by the core
-// (prism/launch.js): the engine open, the game's Java, its first line, and
-// its window, with which it is over
+// (prism/launch.js): the last game closed (if it hadn't yet), the engine open,
+// the game's Java, its first line, and its window, with which it is over
 const STEPS = [
   { id: 'mods', doing: () => t('Revisando los mods…'), done: () => t('Mods revisados') },
   { id: 'profile', doing: () => t('Preparando el perfil…'), done: () => t('Perfil preparado') },
+  { id: 'closing', doing: () => t('Esperando a que se cierre la partida anterior…'), done: () => t('Partida anterior cerrada') },
   { id: 'engine', doing: () => t('Iniciando sesión y revisando los archivos del juego…'), done: () => t('Sesión y archivos listos') },
   { id: 'java', doing: () => t('Abriendo Java…'), done: () => t('Java abierto') },
   { id: 'game', doing: () => t('Minecraft está cargando…'), done: () => '' },
@@ -258,6 +259,7 @@ async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000, show
         if (!early) continue;
         x = early;
       }
+      if (x.starting) early = null; // (that end was the last game's, which was closing)
       if (x.refused) {
         const { refused } = x;
         if (refused.code === 'CANCELLED') ui.error(t('Detenido.'));
@@ -274,6 +276,11 @@ async function play(ctx, i, { wait = true, checkFor = 10000, settle = 3000, show
         }
         if (stopping) {
           ui.error(t('Detenido.'));
+          return 1;
+        }
+        // (an engine that was open already took the start, and opened nothing)
+        if (!opened && x.end.forwarded && !x.end.error && !x.end.crash && !x.end.failed) {
+          ui.error(t('{name} no se abrió: otra partida todavía se está cerrando. Espera un momento y vuelve a intentarlo.', { name: nameOf(i) }));
           return 1;
         }
         if (opened && tells) return x.end.error || x.end.crash || x.end.failed ? 1 : 0;

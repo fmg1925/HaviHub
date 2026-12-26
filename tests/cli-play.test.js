@@ -276,6 +276,35 @@ test('open already: said, and nothing else', async () => {
   assert.match(s.ui.out(), /PvP ya está abierto/);
 });
 
+test("the last game is still closing: said, waited for, and its end is not the new one's", async () => {
+  const s = setup();
+  later(s, {
+    'instances.launch': async () => {
+      s.session.step('closing');
+      await tick();
+      s.session.emit('instance:running', run(false, { code: 0 })); // (the old one)
+      s.session.emit('instance:running', run(true, { preparing: true }));
+      setTimeout(() => s.session.emit('instance:running', run(true, { preparing: false })), 20);
+      return { pid: 2 };
+    },
+  });
+  const doing = [];
+  s.ui.status = (text) => text && doing.push(text);
+  assert.equal(await play(s.ctx, inst, { wait: false }), 0);
+  assert.ok(doing.includes('Esperando a que se cierre la partida anterior…'), doing.join('\n'));
+  assert.match(s.ui.out(), /PvP está abierto/);
+});
+
+test('an engine already open took the start and opened nothing: said, not left in silence', async () => {
+  for (const wait of [true, false]) {
+    const s = setup();
+    s.ctx.tells = !wait;
+    later(s, { 'instances.launch': s.say(run(true, { preparing: true }), run(false, { code: 0, forwarded: true })) });
+    assert.equal(await play(s.ctx, inst, { wait }), 1);
+    assert.match(s.ui.errors(), /PvP no se abrió/);
+  }
+});
+
 test('the window closes while the game is open: the wait goes on with whoever comes next', async () => {
   const s = setup();
   later(s, { 'instances.launch': s.say(run(true, { preparing: false })) });

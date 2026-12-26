@@ -201,6 +201,14 @@ async function initPrism() {
             const g = (await gamesIn(path.dirname(root))).filter((x) => x.id === path.basename(root));
             return g.length === 1 ? g[0].pid : 0;
           },
+          // (Linux: on Windows each look starts a PowerShell, too slow for every start)
+          openGame: async (id) => {
+            if (process.platform !== 'linux') return undefined;
+            const root = await need('instances').locate(id);
+            const g = (await gamesIn(path.dirname(root))).find((x) => x.id === path.basename(root));
+            return g ? { ...g, quit: (await quitAt(gameDirOf(root), g.started - 2000)) !== null } : null;
+          },
+          hasQuit: async (id, started) => (await quitAt(gameDirOf(await need('instances').locate(id)), started)) !== null,
           engine: state.engine,
           restoring: (id) => Boolean(state.services && state.services.worldpoints && state.services.worldpoints.restoring(id)),
           prepare: async (exe, id) => {

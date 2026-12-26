@@ -81,6 +81,7 @@ echo "[12:00:09] [main/INFO]: Stopping!" >> "${game}/logs/latest.log"
 mkdir -p "${game}/saves/Casa/region"
 head -c 20000000 /dev/urandom > "${game}/saves/Casa/region/r.0.0.mca"
 echo played > "${game}/saves/Casa/level.dat"
+while [ -e "${work}/slow" ]; do sleep 0.1; done
 `,
   );
   const userdata = path.join(work, 'userdata');
@@ -108,6 +109,8 @@ echo played > "${game}/saves/Casa/level.dat"
     data,
     starts: () => read(path.join(work, 'starts')).split('\n').filter(Boolean),
     quit: () => fs.writeFileSync(path.join(work, 'quit'), ''),
+    // the game takes this long to end after it was quit
+    slow: (on) => (on ? fs.writeFileSync(path.join(work, 'slow'), '') : fs.rmSync(path.join(work, 'slow'), { force: true })),
     owner: () => {
       try {
         return JSON.parse(read(path.join(userdata, 'owner.lock'))).kind;
@@ -354,6 +357,52 @@ async function kept() {
   }
 }
 
+// a game an earlier terminal left open, and then one that is still closing
+async function closing() {
+  const w = await world('es');
+  let t = null;
+  try {
+    w.slow(true);
+    const first = spawn(exe, ['--no-sandbox', root, 'cli', 'play', PROFILE, '--no-wait'], { env: w.env, stdio: 'ignore' });
+    check('a game left open by a terminal that ended', (await new Promise((r) => first.on('exit', r))) === 0 && w.starts().length === 1);
+    t = terminal(w);
+    await t.see('another terminal', /\[26\.2\] Vanilla >$/);
+    t.type('play\r');
+    await t.see('the game is open: said', /Vanilla ya está abierto/);
+    t.type('/exit\r');
+    await t.code;
+    w.quit();
+    await sleep(700);
+    t = terminal(w);
+    await t.see('and another, with the game closing', /\[26\.2\] Vanilla >$/);
+    t.type('play\r');
+    await t.see('it says it waits for it', /Esperando a que se cierre la partida anterior/);
+    await sleep(700);
+    check('and starts nothing meanwhile', w.starts().length === 1, w.starts().join('\n'));
+    w.slow(false);
+    await t.see('closed: the new one opens', /✔ Partida anterior cerrada[\s\S]*Vanilla está abierto/, 30000);
+    check('started once', w.starts().length === 2, w.starts().join('\n'));
+    // the same, in the terminal that opened it
+    w.slow(true);
+    t.mark();
+    w.quit();
+    await sleep(700);
+    t.type('play\r');
+    await t.see('closing, in the same terminal: waited for too', /Esperando a que se cierre la partida anterior/);
+    w.slow(false);
+    check('and opened again', await until(() => w.starts().length === 3, 20000), w.starts().join('\n'));
+    await t.see('to its window', /Partida anterior cerrada[\s\S]*Vanilla está abierto/, 20000);
+  } catch (e) {
+    check('to its end (closing)', false, e.stack);
+  } finally {
+    if (t) t.child.kill('SIGKILL');
+    w.slow(false);
+    w.quit();
+    await sleep(400);
+    fs.rmSync(w.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
 // (each in a folder of its own)
-await Promise.all([typed(), single(), kept()]);
+await Promise.all([typed(), single(), kept(), closing()]);
 process.exit(failed ? 1 : 0);
