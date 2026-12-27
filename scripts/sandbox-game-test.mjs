@@ -7,6 +7,7 @@
 //            graphics card, Mesa's DLLs next to java.exe (GLFW loads
 //            opengl32.dll from there first)
 //   node scripts/sandbox-game-test.mjs [download folder]
+// HH_GAME_VERSION: another Minecraft than 1.21.1 (26.1 and later need Java 25)
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -19,7 +20,8 @@ const require = createRequire(import.meta.url);
 const sandbox = require('../src/main/sandbox.js');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.platform === 'win32';
-const VERSION = '1.21.1';
+// (since 26.3 the game draws, sounds and opens its folders through SDL)
+const VERSION = process.env.HH_GAME_VERSION || '1.21.1';
 const WAIT = 240_000;
 
 if (!sandbox.supported()) {
@@ -89,12 +91,22 @@ for (const lib of version.libraries) {
 const client = await get(version.downloads.client.url, path.join(store, 'com', 'mojang', 'minecraft', VERSION, `minecraft-${VERSION}-client.jar`), version.downloads.client.sha1);
 cp.push(client);
 const index = version.assetIndex;
-await get(index.url, path.join(cache, 'assets', 'indexes', `${index.id}.json`), index.sha1);
+const indexFile = await get(index.url, path.join(cache, 'assets', 'indexes', `${index.id}.json`), index.sha1);
+// what a newer game doesn't start without (its fonts, its icon…): all but the sounds
+if (Number(VERSION.split('.')[0]) > 1) {
+  const objects = Object.entries(JSON.parse(fs.readFileSync(indexFile, 'utf8')).objects).filter(([name]) => !/\/sounds\//.test(name));
+  const queue = [...new Set(objects.map(([, o]) => o.hash))];
+  await Promise.all(
+    Array.from({ length: 16 }, async () => {
+      for (let h = queue.pop(); h; h = queue.pop()) await get(`https://resources.download.minecraft.net/${h.slice(0, 2)}/${h}`, path.join(cache, 'assets', 'objects', h.slice(0, 2), h), h);
+    }),
+  );
+}
 fs.cpSync(store, libs, { recursive: true });
 fs.cpSync(path.join(cache, 'assets'), assets, { recursive: true });
 const inLibs = (f) => path.join(libs, path.relative(store, f));
 
-const env = { ...process.env, INST_ID: 'Mi perfil', INST_DIR: inst, INST_MC_DIR: mc, INST_JAVA: java, GALLIUM_DRIVER: 'llvmpipe' };
+const env = { ...process.env, INST_ID: 'Mi perfil', INST_DIR: inst, INST_MC_DIR: mc, INST_JAVA: java, GALLIUM_DRIVER: 'llvmpipe', ...(win ? {} : { SDL_VIDEO_FORCE_EGL: '1' }) }; // (the virtual screen has no GLX visual SDL takes)
 
 const settings = sandbox.settingsOf({ sandbox: { enabled: true, network: true, downloads: false } });
 const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: '', settings });

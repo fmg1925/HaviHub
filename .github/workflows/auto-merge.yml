@@ -21,8 +21,10 @@ jobs:
   # Only a push from someone who administers the repository goes straight to
   # main: anyone else who can push (a collaborator, a token that leaked) has
   # their branch kept for a pull request, which needs a review
+  # (a commit whose message starts with "WIP" stays in its branch: it is there
+  # to be tried first, on Windows too, with CI started by hand on that branch)
   who:
-    if: github.event.repository.fork == false
+    if: github.event.repository.fork == false && !startsWith(github.event.head_commit.message, 'WIP')
     runs-on: ubuntu-latest
     permissions:
       contents: read

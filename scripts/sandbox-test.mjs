@@ -10,7 +10,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const sandbox = require('../src/main/sandbox.js');
@@ -97,7 +97,7 @@ for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, env = {}, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {} }) {
+async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, env = {}, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {}, main = null, onReady = null }) {
   const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, netProfile, limits, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
@@ -105,7 +105,7 @@ async function run({ network, networkMode, netProfile, limits = false, downloads
   const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies, profiles: [path.join(dataDir, 'instances')] });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
-  const args = [...parts.slice(1), java, ...jvm, '-cp', classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })];
+  const args = [...parts.slice(1), java, ...jvm, '-cp', ...(main ? [main.cp, ...main.args] : [classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })])];
   const child = spawn(parts[0], args, {
     cwd: profile.mc,
     env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java, ...env },
@@ -113,7 +113,11 @@ async function run({ network, networkMode, netProfile, limits = false, downloads
   });
   let out = '';
   let err = '';
-  child.stdout.on('data', (d) => (out += d));
+  child.stdout.on('data', (d) => {
+    const was = out.includes('ready=1');
+    out += d;
+    if (onReady && !was && out.includes('ready=1')) onReady();
+  });
   child.stderr.on('data', (d) => (err += d));
   // the engine hands the game its settings through standard input (a start
   // that is refused ends without reading them)
@@ -175,6 +179,67 @@ async function windowsNoWeb() {
     expect(a.res['remote-example.com-443'] === 'connected', `with the whole network, the same page is reached (${a.res['remote-example.com-443']})`);
   }
   // another profile, with no rules of its own, doesn't start without web pages from Havi Hub (checked there): here, the helper alone only needs its proxy
+}
+
+// Links and folders the game asks to open, as it does since 26.3: through SDL
+// (its own library, from Mojang), in both systems. What is opened is told by
+// the part outside (Windows) or by a stand-in for the desktop's xdg-open
+// (Linux). And a file moved into the game's folder while it is open (a
+// resource pack cut from Downloads and pasted there) can be read right away.
+const LWJGL = '3.4.3-mojang';
+async function openingAndArrivals() {
+  const classpath = [classes];
+  const natives = win ? 'natives-windows' : 'natives-linux';
+  for (const lib of ['lwjgl', 'lwjgl-sdl']) {
+    for (const kind of ['', `-${natives}`]) {
+      const url = `https://libraries.minecraft.net/org/lwjgl/${lib}/${LWJGL}/${lib}-${LWJGL}${kind}.jar`;
+      const file = path.join(libs, path.basename(url));
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${res.status} ${url}`);
+      fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      classpath.push(file);
+    }
+  }
+  fs.copyFileSync(path.join(root, 'scripts', 'sandbox', 'Opener.java'), path.join(work, 'Opener.java'));
+  execFileSync(bin('javac'), ['--release', '17', '-cp', classpath.join(path.delimiter), '-d', classes, path.join(work, 'Opener.java')], { stdio: 'inherit' });
+  const packs = path.join(mc, 'resourcepacks');
+  fs.mkdirSync(packs, { recursive: true });
+  fs.mkdirSync(path.join(mc, 'logs'), { recursive: true });
+  const shot = path.join(mc, 'screenshots', 'foto.png');
+  fs.mkdirSync(path.dirname(shot), { recursive: true });
+  fs.writeFileSync(shot, Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'));
+  write(path.join(mc, 'evil.bat'), 'echo hi');
+  // the desktop's own xdg-open, outside the sandbox: says what it was given
+  const said = path.join(work, 'opened.txt');
+  const bins = path.join(work, 'bin');
+  if (!win) {
+    write(path.join(bins, 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" >>'${said}'\n`);
+    fs.chmodSync(path.join(bins, 'xdg-open'), 0o755);
+  }
+  const arriving = path.join(packs, 'pack movido.zip');
+  const folder = path.join(packs, 'carpeta movida');
+  const uris = [pathToFileURL(`${packs}${path.sep}`).href, pathToFileURL(shot).href, pathToFileURL(`${secrets}${path.sep}`).href, pathToFileURL(path.join(mc, 'evil.bat')).href];
+  const main = { cp: classpath.join(path.delimiter), args: ['Opener', path.join(mc, 'logs', 'latest.log'), '12', ...uris, `read:${arriving}`, `read:${path.join(folder, 'pack.mcmeta')}`] };
+  // (moved, not copied: it keeps the permissions of the folder it was in)
+  const from = path.join(work, 'de otro lado');
+  write(path.join(from, 'pack movido.zip'), 'pack');
+  write(path.join(from, 'carpeta movida', 'pack.mcmeta'), '{}');
+  const onReady = () => {
+    fs.renameSync(path.join(from, 'pack movido.zip'), arriving);
+    fs.renameSync(path.join(from, 'carpeta movida'), folder);
+  };
+  const before = process.env.PATH;
+  if (!win) process.env.PATH = `${bins}${path.delimiter}${before}`; // (the sandbox looks for it where Havi Hub does)
+  const o = await run({ network: true, downloadsOn: false, main, onReady });
+  process.env.PATH = before;
+  const opened = win ? o.err : fs.existsSync(said) ? fs.readFileSync(said, 'utf8') : '';
+  if (o.code !== 7) console.log('--- stdout\n' + o.out + '\n--- stderr\n' + o.err);
+  console.log(`(SDL said: ${[0, 1, 2, 3].map((i) => o.res[`open${i}`]).join(', ')})\n(opened: ${opened.trim().split('\n').filter((l) => !win || /opened/.test(l)).join(' | ')})`);
+  expect(o.code === 7 && opened.includes('resourcepacks'), 'the game opens its resource packs folder');
+  expect(/foto\.png/.test(opened), 'and a screenshot');
+  expect(!opened.includes('secret') && !opened.includes('evil'), 'but not a folder that is not its own, nor a program');
+  expect(o.res.read4 === 'read', `a resource pack moved in while it is open can be read (${o.res.read4})`);
+  expect(o.res.read5 === 'read', `and a folder moved in, with what is in it (${o.res.read5})`);
 }
 
 function probeFiles() {
@@ -471,6 +536,7 @@ try {
       expect(p2.code === 7 && p2.res.web === 'connected' && p2.res['stdin-all'] === 'param --demo|launch', `a profile with all the network, the general one being servers only: web pages and no proxy (${p2.res.web}, ${p2.res['stdin-all']})`);
     }
   }
+  await openingAndArrivals();
   if (win) await windowsNoWeb();
   if (!win) {
     // a profile without network, the general one being all of it, and the other way round

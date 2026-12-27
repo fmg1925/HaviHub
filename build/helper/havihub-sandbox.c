@@ -47,8 +47,9 @@
 // game ends with this program (job object). If the sandbox can't be made,
 // the game is not started. From outside, this program also does for the game
 // what Windows doesn't let it do inside: keep the mouse pointer in its window
-// while playing (keepPointer) and open the links and folders it asks for
-// (checkChild).
+// while playing (keepPointer), open the links and folders it asks for
+// (checkChild, watchLog) and let it read what the person moves into its
+// folder while it is open (watchArrivals).
 //
 // Build (from Linux or Windows): python -m ziglang cc -target x86_64-windows-gnu -Os -s
 //   havihub-sandbox.c havihub-sandbox.rc -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32 -luser32 -lole32
@@ -1289,6 +1290,242 @@ static void checkChild(DWORD pid) {
 }
 
 
+// ---------------------------------------------------------------- the game's log
+// Since 26.3 Minecraft opens links and folders through SDL, which asks Windows
+// from the game's own process: no program is started that checkChild could
+// see, and Windows says no to an AppContainer. The game then writes in its log
+//   [12:00:00] [IO-Worker-1/WARN]: Failed to open uri file:///C:/…/resourcepacks/: Couldn't open given URL.
+// and that is what this program goes by. It opens them by the same rules
+// (openForGame): what a mod could get by writing that line itself is no more
+// than by starting rundll32.
+#define MSG_OPEN 0x4848  // to the main loop, with the address (its to free)
+static HANDLE g_port;
+static wchar_t g_mcReal[MAX_PATH * 4];
+
+// a real path (handlePath) of the game folder, or of something in it
+static BOOL insideGame(const wchar_t *full) {
+  size_t n = wcslen(g_mcReal);
+  return n && !_wcsnicmp(full, g_mcReal, n) && (full[n] == 0 || full[n] == L'\\');
+}
+
+// the address in a line of the game's log, or NULL. (Not from the chat, where
+// anyone can write; an address has no spaces.)
+static char *failedToOpen(char *line) {
+  static const char SAID[] = "]: Failed to open uri ";
+  char *at = strstr(line, SAID);
+  if (!at) return NULL;
+  char *chat = strstr(line, "[CHAT]"), *warn = strstr(line, "/WARN]");
+  if ((chat && chat < at) || !warn || warn > at) return NULL;
+  char *uri = at + sizeof(SAID) - 1;
+  size_t n = strcspn(uri, " \t\r\n");
+  if (n && uri[n - 1] == ':') n--;
+  if (!n || n > 4000) return NULL;
+  uri[n] = 0;
+  return uri;
+}
+
+static void askedInLog(char *line) {
+  char *uri = failedToOpen(line);
+  if (!uri) return;
+  wchar_t *w = (wchar_t *)calloc(4096, sizeof(wchar_t));
+  if (!w) return;
+  if (!MultiByteToWideChar(CP_UTF8, 0, uri, -1, w, 4095) || !PostQueuedCompletionStatus(g_port, MSG_OPEN, 0, (LPOVERLAPPED)w)) free(w);
+}
+
+static DWORD WINAPI watchLog(LPVOID unused) {
+  (void)unused;
+  wchar_t file[MAX_PATH * 4 + 32];
+  _snwprintf(file, MAX_PATH * 4 + 31, L"%ls\\logs\\latest.log", g_mcReal);
+  file[MAX_PATH * 4 + 31] = 0;
+  static char buf[128 * 1024];
+  size_t kept = 0;  // the beginning of a line whose end isn't written yet
+  LARGE_INTEGER at;
+  at.QuadPart = 0;
+  DWORD idHigh = 0, idLow = 0;
+  BOOL first = TRUE;
+  while (!g_gameDone) {
+    HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    BY_HANDLE_FILE_INFORMATION fi;
+    wchar_t full[MAX_PATH * 4];
+    // (the game's own file, not a link to another one)
+    if (h != INVALID_HANDLE_VALUE && GetFileInformationByHandle(h, &fi) && !(fi.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) && handlePath(h, full, MAX_PATH * 4) && insideGame(full)) {
+      LARGE_INTEGER size;
+      size.HighPart = (LONG)fi.nFileSizeHigh;
+      size.LowPart = fi.nFileSizeLow;
+      BOOL other = fi.nFileIndexHigh != idHigh || fi.nFileIndexLow != idLow;
+      if (other || size.QuadPart < at.QuadPart) {
+        // the log of an earlier game is not looked at; this one's, from its start
+        at.QuadPart = first ? size.QuadPart : 0;
+        kept = 0;
+      }
+      idHigh = fi.nFileIndexHigh;
+      idLow = fi.nFileIndexLow;
+      // (a mod that writes without end: only the last of it)
+      if (size.QuadPart - at.QuadPart > 8 * 1024 * 1024) {
+        at.QuadPart = size.QuadPart - 1024 * 1024;
+        kept = 0;
+      }
+      while (at.QuadPart < size.QuadPart && SetFilePointerEx(h, at, NULL, FILE_BEGIN)) {
+        DWORD got = 0;
+        if (!ReadFile(h, buf + kept, (DWORD)(sizeof(buf) - 1 - kept), &got, NULL) || !got) break;
+        at.QuadPart += got;
+        size_t len = kept + got;
+        for (size_t i = 0; i < len; i++)
+          if (!buf[i]) buf[i] = ' ';
+        buf[len] = 0;
+        char *line = buf;
+        for (char *end; (end = strchr(line, '\n')); line = end + 1) {
+          *end = 0;
+          askedInLog(line);
+        }
+        kept = len - (size_t)(line - buf);
+        if (kept > 16 * 1024) kept = 0;  // (no address is that long)
+        else memmove(buf, line, kept);
+      }
+      first = FALSE;
+    } else if (h == INVALID_HANDLE_VALUE) {
+      first = FALSE;
+    }
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    Sleep(250);
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------- arrivals, while the game is open
+// What the person moves into the game's folder with the game open (a resource
+// pack cut from Downloads and pasted in the folder the game has just opened)
+// keeps the permissions of where it was, until the next start (sweep): the
+// game would see it and not be able to read it. So the folder is watched, and
+// what comes in is given to the game right away.
+//
+// The game is running meanwhile, and it may put links in the way: nothing is
+// done by name. Each thing is opened (never through a link at its end), and
+// only what that open file or folder is, and where it really is (inside the
+// game folder), counts. The game can't bring in what it can't already use.
+static int g_letIn;
+
+static void letIn(const wchar_t *p, PSID sid, int depth, int *left) {
+  if (depth > 32 || --*left < 0) return;
+  HANDLE h = CreateFileW(p, READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE) return;
+  BY_HANDLE_FILE_INFORMATION fi;
+  wchar_t *full = (wchar_t *)malloc(MAX_PATH * 4 * sizeof(wchar_t));
+  BOOL dir = FALSE;
+  // (a file with other names is one shared with other profiles: the next start sees to it)
+  if (full && GetFileInformationByHandle(h, &fi) && !(fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && handlePath(h, full, MAX_PATH * 4) && insideGame(full)) {
+    dir = (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    DWORD need = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | FILE_GENERIC_WRITE | DELETE;
+    PACL dacl = NULL;
+    PSECURITY_DESCRIPTOR was = NULL;
+    if ((dir || fi.nNumberOfLinks == 1) && GetSecurityInfo(h, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &was) == ERROR_SUCCESS) {
+      if (aclAllows(dacl, sid, need)) {
+        // the game made it, or it was given already, with everything in it
+        dir = FALSE;
+      } else if (dacl) {
+        // the entry it would have inherited here, after the ones it has
+        SECURITY_DESCRIPTOR_CONTROL control = 0, keep;
+        DWORD revision = 0;
+        GetSecurityDescriptorControl(was, &control, &revision);
+        keep = control & (SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED);
+        if (keep & SE_DACL_AUTO_INHERITED) keep |= SE_DACL_AUTO_INHERIT_REQ;
+        DWORD size = dacl->AclSize + sizeof(ACCESS_ALLOWED_ACE) + GetLengthSid(sid);
+        PACL next = (PACL)LocalAlloc(LPTR, size);
+        SECURITY_DESCRIPTOR sd;
+        BOOL ok = next && InitializeAcl(next, size, ACL_REVISION);
+        for (DWORD i = 0; ok && i < dacl->AceCount; i++) {
+          ACE_HEADER *ace;
+          ok = GetAce(dacl, i, (LPVOID *)&ace) && AddAce(next, ACL_REVISION, MAXDWORD, ace, ace->AceSize);
+        }
+        DWORD flags = (dir ? OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE : 0) | (control & SE_DACL_PROTECTED ? 0 : INHERITED_ACE);
+        ok = ok && AddAccessAllowedAceEx(next, ACL_REVISION, flags, need | (dir ? FILE_DELETE_CHILD : 0), sid);
+        ok = ok && InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION) && SetSecurityDescriptorDacl(&sd, TRUE, next, FALSE);
+        ok = ok && SetSecurityDescriptorControl(&sd, SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED | SE_DACL_AUTO_INHERIT_REQ, keep);
+        if (ok && SetKernelObjectSecurity(h, DACL_SECURITY_INFORMATION, &sd)) g_letIn++;
+        else dir = FALSE;
+        if (next) LocalFree(next);
+      }
+      LocalFree(was);
+    }
+  }
+  // and what came inside a folder
+  if (dir) {
+    BYTE *list = (BYTE *)malloc(32 * 1024);
+    FILE_INFO_BY_HANDLE_CLASS cls = FileFullDirectoryRestartInfo;
+    while (list && *left > 0 && GetFileInformationByHandleEx(h, cls, list, 32 * 1024)) {
+      cls = FileFullDirectoryInfo;
+      for (FILE_FULL_DIR_INFO *e = (FILE_FULL_DIR_INFO *)list;;) {
+        size_t n = e->FileNameLength / sizeof(wchar_t), dl = wcslen(full);
+        BOOL dot = (n == 1 && e->FileName[0] == L'.') || (n == 2 && e->FileName[0] == L'.' && e->FileName[1] == L'.');
+        wchar_t *one = dot ? NULL : (wchar_t *)calloc(dl + n + 2, sizeof(wchar_t));
+        if (one) {
+          memcpy(one, full, dl * sizeof(wchar_t));
+          one[dl] = L'\\';
+          memcpy(one + dl + 1, e->FileName, n * sizeof(wchar_t));
+          letIn(one, sid, depth + 1, left);
+          free(one);
+        }
+        if (!e->NextEntryOffset) break;
+        e = (FILE_FULL_DIR_INFO *)((BYTE *)e + e->NextEntryOffset);
+      }
+    }
+    free(list);
+  }
+  free(full);
+  CloseHandle(h);
+}
+
+// Whether something new there is worth a look: the game makes and renames
+// files in its worlds all the time, and those are its own. Of a world, only
+// the world itself and its data packs.
+static BOOL worthALook(const wchar_t *rel) {
+  if (_wcsnicmp(rel, L"saves\\", 6)) return TRUE;
+  const wchar_t *world = wcschr(rel + 6, L'\\');
+  return !world || !_wcsnicmp(world + 1, L"datapacks\\", 10);
+}
+
+static DWORD WINAPI watchArrivals(LPVOID arg) {
+  PSID sid = (PSID)arg;
+  HANDLE d = CreateFileW(g_mcReal, FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, NULL);
+  if (d == INVALID_HANDLE_VALUE) return 0;
+  static DWORD buf[16 * 1024];  // (aligned as Windows wants it)
+  OVERLAPPED ov;
+  ZeroMemory(&ov, sizeof(ov));
+  ov.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+  while (ov.hEvent && !g_gameDone) {
+    ResetEvent(ov.hEvent);
+    if (!ReadDirectoryChangesW(d, buf, sizeof(buf), TRUE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME, NULL, &ov, NULL)) break;
+    DWORD got = 0;
+    while (!g_gameDone && WaitForSingleObject(ov.hEvent, 500) == WAIT_TIMEOUT) {}
+    if (g_gameDone) {
+      CancelIo(d);
+      GetOverlappedResult(d, &ov, &got, TRUE);
+      break;
+    }
+    // (too many at once: Windows says so with nothing, and the next start sees to them)
+    if (!GetOverlappedResult(d, &ov, &got, FALSE) || !got) continue;
+    g_letIn = 0;
+    int left = 20000;
+    for (FILE_NOTIFY_INFORMATION *e = (FILE_NOTIFY_INFORMATION *)buf;;) {
+      size_t n = e->FileNameLength / sizeof(wchar_t), dl = wcslen(g_mcReal);
+      wchar_t *one = (e->Action == FILE_ACTION_ADDED || e->Action == FILE_ACTION_RENAMED_NEW_NAME) ? (wchar_t *)calloc(dl + n + 2, sizeof(wchar_t)) : NULL;
+      if (one) {
+        memcpy(one, g_mcReal, dl * sizeof(wchar_t));
+        one[dl] = L'\\';
+        memcpy(one + dl + 1, e->FileName, n * sizeof(wchar_t));
+        if (worthALook(one + dl + 1)) letIn(one, sid, 0, &left);
+        free(one);
+      }
+      if (!e->NextEntryOffset) break;
+      e = (FILE_NOTIFY_INFORMATION *)((BYTE *)e + e->NextEntryOffset);
+    }
+    if (g_letIn) say(L"Havi Hub sandbox: gave the game %d file(s) brought into its folder while it was open", g_letIn);
+  }
+  if (ov.hEvent) CloseHandle(ov.hEvent);
+  CloseHandle(d);
+  return 0;
+}
+
 // ---------------------------------------------------------------- the proxy
 // The engine's launch lines (our standard input) to the game, with Havi Hub's
 // proxy for Minecraft's own web requests before "launch" (not for the old
@@ -1734,11 +1971,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     relayThread = CreateThread(NULL, 0, relayStdin, &relay, 0, NULL);
     say(L"Havi Hub: the game reaches servers and LAN games but no web pages; Minecraft's own (sign-in, skins, Realms) goes only to Mojang and Microsoft.");
   }
+  // where the game folder really is, before the game can change anything
+  BOOL watching = isolate && realPath(g_mcDir, g_mcReal, MAX_PATH * 4);
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
-  HANDLE keeper = NULL;
+  HANDLE keeper = NULL, logWatch = NULL, arrivals = NULL;
   if (isolate) {
     g_gamePid = pi.dwProcessId;
+    if (watching) {
+      g_port = port;
+      if (port) logWatch = CreateThread(NULL, 0, watchLog, NULL, 0, NULL);
+      arrivals = CreateThread(NULL, 0, watchArrivals, sid, 0, NULL);
+    }
     sweepViews();
     keeper = CreateThread(NULL, 0, keepPointer, NULL, 0, NULL);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -1750,7 +1994,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
       LPOVERLAPPED ov = NULL;
       if (GetQueuedCompletionStatus(port, &msg, &key, &ov, 500)) {
         DWORD pid = (DWORD)(ULONG_PTR)ov;
-        if (msg == JOB_OBJECT_MSG_NEW_PROCESS && pid != pi.dwProcessId) checkChild(pid);
+        if (msg == MSG_OPEN) {
+          openForGame((const wchar_t *)ov);
+          free(ov);
+        } else if (msg == JOB_OBJECT_MSG_NEW_PROCESS && pid != pi.dwProcessId) checkChild(pid);
       }
       if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0) break;
     }
@@ -1759,9 +2006,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   }
   InterlockedExchange(&g_gameDone, 1);
   if (relayThread) CloseHandle(relayThread);
-  if (keeper) {
-    WaitForSingleObject(keeper, 1000);
-    CloseHandle(keeper);
+  HANDLE own[] = {keeper, logWatch, arrivals};
+  for (int i = 0; i < 3; i++) {
+    if (!own[i]) continue;
+    WaitForSingleObject(own[i], 1000);
+    CloseHandle(own[i]);
   }
   DWORD code = 1;
   GetExitCodeProcess(pi.hProcess, &code);

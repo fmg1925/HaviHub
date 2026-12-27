@@ -88,10 +88,13 @@ jobs:
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
-          java-version: 21
+          # 25 for the newest Minecraft (JAVA_HOME_25_X64); the last one is JAVA_HOME
+          java-version: |
+            25
+            21
       - name: Install bubblewrap, and a display for the game
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb libgl1-mesa-dri
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb libgl1-mesa-dri libegl1
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         if: runner.os == 'Windows'
         with:
@@ -120,7 +123,10 @@ jobs:
       # the real game, up to its title screen, inside the sandbox
       - name: Minecraft in the sandbox (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1280x720x24" node scripts/sandbox-game-test.mjs
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" node scripts/sandbox-game-test.mjs
+          # and a newer one, which draws and opens its folders through SDL
+          HH_GAME_VERSION=26.4.1 JAVA_HOME="$JAVA_HOME_25_X64" xvfb-run -a -s "-screen 0 1280x720x24" node scripts/sandbox-game-test.mjs
       - name: A software OpenGL for Windows (the machine has no graphics card)
         if: runner.os == 'Windows'
         shell: bash
@@ -132,6 +138,11 @@ jobs:
           7z x -y -omesa mesa.7z > /dev/null
           # next to java.exe, where GLFW looks for opengl32.dll first
           cp mesa/x64/*.dll "$(cygpath -u "$JAVA_HOME")/bin/"
+          cp mesa/x64/*.dll "$(cygpath -u "$JAVA_HOME_25_X64")/bin/"
       - name: Minecraft in the sandbox (Windows)
         if: runner.os == 'Windows'
         run: node scripts/sandbox-game-test.mjs
+      - name: A newer Minecraft in the sandbox (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: HH_GAME_VERSION=26.4.1 JAVA_HOME="$JAVA_HOME_25_X64" node scripts/sandbox-game-test.mjs
