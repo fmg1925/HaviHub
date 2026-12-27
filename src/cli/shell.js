@@ -2,7 +2,7 @@
 // command at a time. The core loads behind it: what is written meanwhile
 // waits its turn.
 const readline = require('node:readline');
-const { t, tm, clean, paint, seconds, leavingText } = require('./text');
+const { t, tm, clean, paint, seconds, leavingText, noticeText } = require('./text');
 const { COMMANDS, current, parse, runCommand, nameOf, gameOf, reason } = require('./commands');
 const { watchAsks, sayEnd, stillOpen } = require('./play');
 const { suggest } = require('./complete');
@@ -234,7 +234,9 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
     // (with the window, or another terminal, open the points are saved)
     if (session && session.role() === 'owner') {
       const open = await soon(session.call('instances.running')).catch(() => []);
-      for (const id of open || []) print(stillOpen(instances.find((i) => i.id === id) || { id }));
+      // (one that was quit is closing: its end is waited for below)
+      const { closing = [] } = (await soon(session.call('terminal.info')).catch(() => null)) || {};
+      for (const id of (open || []).filter((x) => !closing.includes(x))) print(stillOpen(instances.find((i) => i.id === id) || { id }));
     }
     finish();
     // (Ctrl+C is the system's again: it ends this at once. The terminal's
@@ -290,7 +292,7 @@ function runShell({ input, output: terminal, open, memory, resume = null, become
       leave(1);
     });
     session.on('notice', (text) => text.split('\n').forEach((l) => print(clean(l))));
-    session.on('toast', (x) => x && print(clean(t(x.message, x.vars && Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v]))))));
+    session.on('toast', (x) => x && (over ? output.write(`${noticeText(x)}\n`) : print(noticeText(x))));
     session.on('tasks:update', (list) => {
       const x = (list || []).find((k) => k.status === 'running' && k.progress > 0 && k.progress < 1);
       const files = (list || []).find((k) => k.status === 'running' && k.kind === 'launch' && k.detail); // (what the game downloads)

@@ -72,6 +72,7 @@ exec -a java sh "${work}/game" "-Djava.library.path=${path.join(instances, folde
   fs.writeFileSync(
     path.join(work, 'game'),
     `
+echo $$ > "${work}/pid"
 mkdir -p "${game}/logs"
 echo "[12:00:00] [main/INFO]: Hello from the game" > "${game}/logs/latest.log"
 sleep 1
@@ -109,6 +110,10 @@ while [ -e "${work}/slow" ]; do sleep 0.1; done
     data,
     starts: () => read(path.join(work, 'starts')).split('\n').filter(Boolean),
     quit: () => fs.writeFileSync(path.join(work, 'quit'), ''),
+    // the game has said that it was quit
+    said: () => read(path.join(game, 'logs', 'latest.log')).includes('Stopping!'),
+    // the game that was started last is still there
+    open: () => read(`/proc/${read(path.join(work, 'pid')).trim() || 'none'}/cmdline`).includes(work),
     // the game takes this long to end after it was quit
     slow: (on) => (on ? fs.writeFileSync(path.join(work, 'slow'), '') : fs.rmSync(path.join(work, 'slow'), { force: true })),
     owner: () => {
@@ -403,6 +408,48 @@ async function closing() {
   }
 }
 
+// a game that never ends after it was quit: closed, by a terminal that stays
+// and by one that is left right away. One being played is left alone
+async function stuck() {
+  const w = await world('es');
+  let t = null;
+  try {
+    w.slow(true);
+    t = terminal(w);
+    await t.see('a terminal, for a game that gets stuck', /Vanilla >$|>$/);
+    t.type(`play ${PROFILE}\r`);
+    await t.see('its game', /Vanilla está abierto/, 30000);
+    w.quit();
+    await t.see('stuck on exit: closed soon, and told', /se quedó pegado al salir, así que lo cerré/, 20000);
+    check('it is gone', await until(() => !w.open(), 5000));
+    t.type('play\r');
+    check('another one', await until(() => t.text().split('Vanilla está abierto').length === 3, 30000), t.text()); // (not the first one's)
+    w.quit();
+    check('quit', await until(w.said, 5000));
+    t.type('/exit\r');
+    await t.see('left right after: it says what it waits for', /Esperando a que el juego termine de cerrarse/);
+    check('and it leaves with code 0', (await t.code) === 0);
+    check('closed before leaving, and told', t.text().split('se quedó pegado al salir').length === 3, t.text());
+    check('with nothing left open', !w.open());
+    t = terminal(w);
+    await t.see('a third terminal', /Vanilla >$/);
+    t.type('play\r');
+    await t.see('and a game being played', /Vanilla está abierto/, 30000);
+    t.type('/exit\r');
+    check('it leaves at once', (await t.code) === 0 && !/Esperando a que el juego/.test(t.text()), t.text());
+    await sleep(6000);
+    check('and the game goes on', w.open());
+  } catch (e) {
+    check('to its end (stuck)', false, e.stack);
+  } finally {
+    if (t) t.child.kill('SIGKILL');
+    w.slow(false);
+    w.quit();
+    await sleep(400);
+    fs.rmSync(w.work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
 // (each in a folder of its own)
-await Promise.all([typed(), single(), kept(), closing()]);
+await Promise.all([typed(), single(), kept(), closing(), stuck()]);
 process.exit(failed ? 1 : 0);

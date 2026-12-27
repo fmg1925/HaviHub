@@ -60,6 +60,7 @@ class Launcher {
     this.using = new Set(); // being started, with the engine already chosen
     this.unwanted = new Set(); // being started, and stopped meanwhile
     this.waiting = new Set(); // to be started, once their last game has closed
+    this.ending = new Set(); // ended, and how is being looked at (it is told after that)
   }
 
   // an engine is open, or about to be opened: its files can't be changed. (A
@@ -75,6 +76,20 @@ class Launcher {
 
   anyEngineRunning() {
     return this.engineOpen() || this.starting.size > 0;
+  }
+
+  // The games the player quit that haven't ended yet: they are closing, or got
+  // stuck. For a terminal that is leaving (src/cli/core.js)
+  async quitting() {
+    const out = [];
+    for (const [id, entry] of [...this.running]) {
+      if (!(await this.hasQuit(id, entry.startedAt).catch(() => false))) continue;
+      // in an engine that goes on with another game, only its Java tells
+      const shared = [...this.running.values()].some((o) => o !== entry && o.child === entry.child);
+      if (shared && (await this.openGame(id).catch(() => undefined)) === null) continue;
+      if (this.running.get(id) === entry) out.push(id);
+    }
+    return [...new Set([...out, ...this.ending])];
   }
 
   // Before a start: whether the profile has no game open. One Havi Hub didn't
@@ -444,8 +459,10 @@ class Launcher {
         }
       }
       this.running.delete(id);
+      this.ending.add(id);
       idle();
       const done = (end) => {
+        this.ending.delete(id);
         this.closeConsole(id, { ...end, code });
         const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own), removed: end.why.removed || [] } : null;
         this.emit('instance:running', { id, running: false, code, forwarded: quick && code === 0, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', why, startedAt, endedAt: Date.now() });

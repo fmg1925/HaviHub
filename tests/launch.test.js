@@ -322,3 +322,39 @@ test('given up while it closes, or it never closes: nothing starts, and it is sa
   await assert.rejects(slow.l.ready('x'), /todavía se está cerrando/);
   assert.equal(slow.l.stop('x'), false);
 });
+
+// ---------------------------------------------- quit, and not ended yet
+// (what a terminal that is leaving waits for: src/cli/core.js)
+test('the games the player quit that have not ended: until what is told of their end is told', async () => {
+  const { EventEmitter } = require('node:events');
+  const quit = new Set();
+  const java = new Set(['a', 'b']);
+  let tell;
+  const { l, said } = closingStage({
+    hasQuit: async (id) => quit.has(id),
+    openGame: async (id) => (java.has(id) ? { pid: 1, quit: quit.has(id) } : null),
+    gameDir: () => new Promise((r) => (tell = () => r(null))),
+  });
+  const child = Object.assign(new EventEmitter(), { pid: 0, exitCode: null });
+  const entry = () => ({ child, startedAt: Date.now() - 60000, stopped: false, preparing: false });
+  l.running.set('a', entry());
+  l.follow('a', l.running.get('a'));
+  assert.deepEqual(await l.quitting(), [], 'being played');
+  quit.add('a');
+  assert.deepEqual(await l.quitting(), ['a']);
+  // in an engine that goes on with another game, only its Java tells
+  l.running.set('b', entry());
+  assert.deepEqual(await l.quitting(), ['a']);
+  java.delete('a');
+  assert.deepEqual(await l.quitting(), []);
+  l.running.delete('b');
+  // its engine ended, and how it ended is being looked at
+  child.exitCode = 0;
+  child.emit('exit', 0);
+  assert.deepEqual(l.runningIds(), []);
+  assert.deepEqual(await l.quitting(), ['a']);
+  tell();
+  await after(20);
+  assert.deepEqual(said, [false]);
+  assert.deepEqual(await l.quitting(), []);
+});

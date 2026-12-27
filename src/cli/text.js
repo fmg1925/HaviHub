@@ -72,6 +72,13 @@ const wantsColors = (env, out) => Boolean(out.isTTY) && !env.NO_COLOR && env.TER
 const paint = (style, s) => (colors ? `\x1b[${STYLES[style][0]}m${s}\x1b[${STYLES[style][1]}m` : s);
 
 // why a terminal is not gone yet (session.js close)
-const leavingText = (why) => (why === 'game' ? t('Guardando los puntos de los mundos… Ctrl+C para no esperar.') : t('Otra terminal está usando esta: se cierra en cuanto acabe. Ctrl+C para no esperar.'));
+const leavingText = (why) => {
+  if (why === 'game') return t('Guardando los puntos de los mundos… Ctrl+C para no esperar.');
+  if (why === 'closing') return t('Esperando a que el juego termine de cerrarse… Ctrl+C para no esperar.');
+  return t('Otra terminal está usando esta: se cierra en cuanto acabe. Ctrl+C para no esperar.');
+};
 
-module.exports = { leavingText, seconds, setLanguage, t, tm, clean, graphemes, width, cut, pad, setColors, wantsColors, paint };
+// a notice of the core (the 'toast' the window shows)
+const noticeText = (x) => clean(t(x.message, x.vars && Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v]))));
+
+module.exports = { leavingText, noticeText, seconds, setLanguage, t, tm, clean, graphemes, width, cut, pad, setColors, wantsColors, paint };

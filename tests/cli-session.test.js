@@ -38,7 +38,7 @@ function fakeCore(name, log = []) {
     call: async (method, ...args) => (log.push([method, ...args]), name),
     subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
     busy: () => core.isBusy,
-    unfinished: () => core.left,
+    unfinished: async () => core.left,
     stop: async () => {
       await core.stopping;
       log.push(`stop ${name}`);

@@ -16,6 +16,8 @@ const { languageNow } = require('./place');
 
 const ENGINE_CHECK = 30 * 1000; // a new version of the engine is looked for after this long open
 
+const LOOK = 2000; // on leaving, how often a game that got stuck is looked for
+
 async function startCore() {
   // what the core says goes to its log only: the screen is the person's
   for (const k of ['log', 'info', 'warn', 'error']) console[k] = () => {};
@@ -46,6 +48,26 @@ async function startCore() {
     const { launcher } = state.services || {};
     return Boolean(launcher && (launcher.starting.size || [...launcher.running.values()].some((r) => r.preparing)));
   };
+  // A game the player quit that hasn't ended yet. Nobody would look after it
+  // once this terminal is gone, so one that got stuck is closed first
+  // (prism/hunggames.js), as the window does while it is open
+  let since = 0;
+  let looking = null;
+  let looked = 0;
+  const closing = async () => {
+    const { launcher } = state.services || {};
+    if (!launcher || !(await launcher.quitting()).length) return false;
+    since = since || Date.now();
+    if (Date.now() - since >= launcher.closing.limit) return false;
+    if (!looking && Date.now() - looked > LOOK) {
+      looked = Date.now();
+      looking = Promise.resolve(launcher.closeHung())
+        .catch((e) => console.error('hung games', e.message))
+        .finally(() => (looking = null));
+    }
+    await new Promise((r) => setTimeout(r, launcher.closing.every));
+    return true;
+  };
   const recovered = config.recovered ? recoveredText(es, config.recovered) : null;
   return {
     notice: recovered ? `${recovered.title}\n${recovered.detail}` : '',
@@ -62,8 +84,8 @@ async function startCore() {
       return Boolean(tasks && tasks.running().length) || opening() || events.unfinished();
     },
     // of that, what is waited for also on leaving: a game another terminal is
-    // opening (this one's own has been given up by then), or 'game'
-    unfinished: () => (opening() ? 'others' : events.unfinished() ? 'game' : ''),
+    // opening (this one's own has been given up by then), 'game', or 'closing'
+    unfinished: async () => (opening() ? 'others' : events.unfinished() ? 'game' : (await closing()) ? 'closing' : ''),
     stop: async () => {
       await events.settled();
       await sealAccounts();

@@ -3229,6 +3229,7 @@ export default {
  "↑↓ elegir · Tab completar · Enter ejecutar · Esc cerrar": "↑↓ choose · Tab complete · Enter run · Esc close",
  "sin cuenta": "no account",
  "Guardando los puntos de los mundos… Ctrl+C para no esperar.": "Saving the worlds' restore points… Ctrl+C to not wait.",
+ "Esperando a que el juego termine de cerrarse… Ctrl+C para no esperar.": "Waiting for the game to finish closing… Ctrl+C to not wait.",
  "Otra terminal está usando esta: se cierra en cuanto acabe. Ctrl+C para no esperar.": "Another terminal is using this one: it closes as soon as that is done. Ctrl+C to not wait.",
  "La ventana o la terminal que lo hacía se cerró antes de terminar.": "The window or terminal doing it closed before it was done."
 };

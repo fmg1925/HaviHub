@@ -80,7 +80,7 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
         desk.rest();
         const since = Date.now();
         let said = false;
-        for (let why; (why = desk.answering() ? 'others' : core.unfinished()); await wait(50)) {
+        for (let why; (why = desk.answering() ? 'others' : await core.unfinished()); await wait(50)) {
           if (said || Date.now() - since < 300) continue;
           said = true;
           onWait(why);
@@ -170,8 +170,8 @@ async function openSession({ dir, start, onYield = () => {}, after = '', patienc
       };
     },
     // what another terminal is having done here is ended first, and what is kept
-    // of a game that has just ended. onWait: told why ('others' or 'game') if
-    // that takes a while
+    // of a game that has just ended, or the end of one that was quit. onWait:
+    // told why ('others', 'game' or 'closing') if that takes a while
     close: async ({ onWait = () => {} } = {}) => {
       if (closed) return;
       closed = true;

@@ -175,7 +175,9 @@ async function untilEnd(ctx, i, news) {
     if (x.gone) return 0;
     if (x.lost) throw x.lost;
     if (x.left) {
-      ctx.ui.print(stillOpen(i));
+      // (one that was quit is closing: its end is waited for on leaving)
+      const { closing = [] } = await ctx.session.call('terminal.info').catch(() => ({}));
+      if (!closing.includes(i.id)) ctx.ui.print(stillOpen(i));
       return 0;
     }
   }

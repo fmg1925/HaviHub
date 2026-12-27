@@ -11,7 +11,7 @@ const { askLine } = require('./ask');
 const { watchAsks, waitEnd } = require('./play');
 const { COMMANDS, runCommand, helpLines, reason } = require('./commands');
 
-const { t, clean, paint, setLanguage, setColors, wantsColors, leavingText } = text;
+const { t, clean, paint, setLanguage, setColors, wantsColors, leavingText, noticeText } = text;
 const print = (line) => process.stdout.write(`${line}\n`);
 const error = (line) => process.stderr.write(`${line}\n`);
 
@@ -92,6 +92,7 @@ async function once(name, args) {
   } else code = await runCommand(ctx, name, words.join(' '));
   off();
   leaving = true;
+  session.on('toast', (x) => x && error(noticeText(x))); // (a game that got stuck, closed)
   await session.close({ onWait: (why) => error(leavingText(why)) });
   return code;
 }

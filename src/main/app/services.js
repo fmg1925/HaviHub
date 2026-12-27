@@ -525,7 +525,8 @@ async function adoptGames() {
 }
 
 // every half minute (on Windows, where looking costs more, only while a
-// game Havi Hub started is open), and once soon after starting
+// game Havi Hub started is open), and once soon after starting. On Linux, one
+// that Havi Hub follows is looked at much sooner after it quits
 let hungTimer = null;
 async function someQuit(s) {
   const ids = s && s.launcher ? s.launcher.runningIds() : [];
@@ -540,22 +541,23 @@ async function someQuit(s) {
 function startHungWatch() {
   if (hungTimer) return;
   let busy = false;
-  const run = async (always) => {
+  const run = async ({ always = false, onlyQuit = process.platform === 'win32' } = {}) => {
     if (busy) return;
     const s = state.services;
     busy = true;
     try {
       // (on Windows, looking at the system's processes starts a PowerShell:
       // only while a game Havi Hub started says in its log that it quit)
-      if (!always && process.platform === 'win32' && !(await someQuit(s))) return;
+      if (!always && onlyQuit && !(await someQuit(s))) return;
       await closeHung(GRACE_WATCH);
     } finally {
       busy = false;
     }
   };
-  setTimeout(() => run(true).catch(() => {}), 10 * 1000).unref();
-  hungTimer = setInterval(() => run(false).catch(() => {}), 30 * 1000);
+  setTimeout(() => run({ always: true }).catch(() => {}), 10 * 1000).unref();
+  hungTimer = setInterval(() => run().catch(() => {}), 30 * 1000);
   hungTimer.unref();
+  if (process.platform === 'linux') setInterval(() => run({ onlyQuit: true }).catch(() => {}), 3000).unref();
 }
 
 // Minecraft sessions last a day: the Microsoft accounts' sessions are renewed

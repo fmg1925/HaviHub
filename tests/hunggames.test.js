@@ -52,6 +52,7 @@ test('only a game that quit, went quiet and is idle is closed', async (t) => {
       used.set(pid, n);
       return n === 1 ? 1000 : 1000 + cases[g.id][2];
     },
+    disk: async () => null, // (not known: Windows)
     kill: (pid) => killed.push(pid),
     wait: async () => {},
     now: () => now,
@@ -66,6 +67,55 @@ test('only a game that quit, went quiet and is idle is closed', async (t) => {
   // a game that ended between looking and closing is left alone
   const gone = await closeHungGames({ instancesDir: root, gameDir: (id) => path.join(root, id, 'minecraft'), sys: { ...sys, games: async () => [games[0]], cpu: async () => null } });
   assert.deepEqual(gone, []);
+});
+
+// where it can be seen that nothing is being written, there is no need to
+// wait that long
+test('a game that quit and writes nothing is closed in seconds; one still saving is not', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-quick-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const logs = path.join(root, 'a', 'minecraft', 'logs');
+  fs.mkdirSync(logs, { recursive: true });
+  const log = path.join(logs, 'latest.log');
+  const now = Date.parse('2026-12-15T01:30:00Z');
+  // quiet: seconds since the last line; disk: what was written, at each look
+  const look = async ({ text = '[Render thread/INFO]: Stopping!\n', quiet = 4, disk = ['7', '7'], cpu = 10 }) => {
+    fs.writeFileSync(log, text);
+    fs.utimesSync(log, new Date(now - quiet * 1000), new Date(now - quiet * 1000));
+    const killed = [];
+    let looks = 0;
+    let used = 0;
+    const sys = {
+      games: async () => [{ id: 'a', pid: 5, started: now - 3600000 }],
+      cpu: async () => (used += cpu),
+      disk: async () => disk[looks++],
+      kill: (pid) => killed.push(pid),
+      wait: async () => {},
+      now: () => now,
+    };
+    await closeHungGames({ instancesDir: root, gameDir: (id) => path.join(root, id, 'minecraft'), sys });
+    return killed.length === 1;
+  };
+  assert.equal(await look({}), true);
+  assert.equal(await look({ text: '[Render thread/INFO]: Loaded 12 advancements\n' }), false, 'being played');
+  assert.equal(await look({ quiet: 1 }), false, 'it has just quit');
+  assert.equal(await look({ disk: ['7', '9'] }), false, 'it is writing');
+  assert.equal(await look({ disk: [null, null] }), false, 'not known, or waiting for the disk');
+  assert.equal(await look({ disk: ['7', null] }), false);
+  assert.equal(await look({ cpu: 2400 }), false, 'busy');
+  // (after a minute what it writes doesn't matter: a mod may write for ever)
+  assert.equal(await look({ quiet: 90, disk: ['7', '9'] }), true);
+});
+
+test('what a process has written to the disk so far', { skip: process.platform !== 'linux' }, (t) => {
+  const { linuxDisk } = require('../src/main/prism/hunggames').forTests;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-disk-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const before = linuxDisk(process.pid);
+  assert.equal(typeof before, 'string');
+  fs.writeFileSync(path.join(dir, 'x'), 'saved');
+  assert.notEqual(linuxDisk(process.pid), before);
+  assert.equal(linuxDisk(2 ** 30), null);
 });
 
 // the game folder is the game's: a log that is a link to another file isn't

@@ -4,8 +4,11 @@
 // doesn't open it) stays. A game counts as hung only when all of this holds:
 //   - its log (logs/latest.log, written after the process started) says
 //     "Stopping!", which Minecraft writes only when the player quits;
-//   - the log hasn't changed for a while (`grace`);
+//   - the log hasn't changed for a while (`grace`, or QUIET where it can be
+//     seen that Java writes nothing to the disk);
 //   - Java is almost idle (a world still being saved is busy, not hung).
+// "Stopping!" alone is not enough: with the window closed from inside a world,
+// the game saves that world after saying it.
 // A game that is being played never writes "Stopping!", so two games open
 // at once (two profiles, two accounts) are never touched.
 const fs = require('node:fs');
@@ -18,6 +21,7 @@ const { quitIn } = require('../gamestate');
 // how long after its last log line a quit game may take to end
 const GRACE_WATCH = 60 * 1000; // looked for every so often
 const GRACE_PLAY = 20 * 1000; // looked for when another profile is started
+const QUIET = 3 * 1000; // and when it is seen to write nothing (Linux)
 // below this share of one core, Java is doing nothing
 const IDLE_SHARE = 0.25;
 const SAMPLE_MS = 2000;
@@ -91,6 +95,23 @@ function linuxCpu(pid) {
   return f ? ((Number(f[11]) + Number(f[12])) / TICK) * 1000 : null;
 }
 
+// What it has written so far, to compare with later; null when that can't be
+// told, or a thread of it is waiting for the disk right now
+function linuxDisk(pid) {
+  try {
+    for (const task of fs.readdirSync(`/proc/${pid}/task`)) {
+      const s = fs.readFileSync(`/proc/${pid}/task/${task}/stat`, 'utf8');
+      if (s[s.lastIndexOf(')') + 2] === 'D') return null;
+    }
+    const io = fs.readFileSync(`/proc/${pid}/io`, 'utf8');
+    // (what it asked to write, and what it wrote through memory)
+    const m = [/^wchar: (\d+)$/m.exec(io), /^write_bytes: (\d+)$/m.exec(io)];
+    return m[0] && m[1] ? `${m[0][1]} ${m[1][1]}` : null;
+  } catch {
+    return null;
+  }
+}
+
 // ------------------------------------------------------------ Windows
 function windowsQuery() {
   const ps =
@@ -123,6 +144,7 @@ async function windowsCpu(pid) {
 const system = {
   games: (instancesDir) => (process.platform === 'win32' ? windowsGames(instancesDir) : Promise.resolve(linuxGames(instancesDir))),
   cpu: (pid) => (process.platform === 'win32' ? windowsCpu(pid) : Promise.resolve(linuxCpu(pid))),
+  disk: async (pid) => (process.platform === 'linux' ? linuxDisk(pid) : null),
   // (it already ran its shutdown and is stuck in it: asking again does nothing)
   kill: (pid) => {
     if (process.platform === 'win32') execFile(sysExe('taskkill.exe'), ['/pid', String(pid), '/F'], { windowsHide: true }, () => {});
@@ -165,12 +187,19 @@ async function closeHungGames({ instancesDir, gameDir, grace = GRACE_WATCH, skip
     const dir = await Promise.resolve(gameDir(g.id)).catch(() => null);
     if (!dir) continue;
     const at = await quitAt(dir, g.started - 2000);
-    if (at === null || sys.now() - at < grace) continue;
+    if (at === null) continue;
+    const quiet = sys.now() - at;
+    if (quiet < Math.min(grace, QUIET)) continue;
+    // before its whole wait: only one that is seen to write nothing
+    const early = quiet < grace;
+    const written = early ? await sys.disk(g.pid) : null;
+    if (early && written === null) continue;
     const before = await sys.cpu(g.pid);
     if (before === null) continue;
     await sys.wait(SAMPLE_MS);
     const after = await sys.cpu(g.pid);
     if (after === null || (after - before) / SAMPLE_MS >= IDLE_SHARE) continue;
+    if (early && (await sys.disk(g.pid)) !== written) continue;
     // (the log is looked at again: a game it went on writing to is not hung)
     if ((await quitAt(dir, g.started - 2000)) !== at) continue;
     try {
@@ -199,4 +228,4 @@ async function openGames({ instancesDir, gameDir, sys = system } = {}) {
 // every game's Java in a profiles' folder: [{ id, pid, started }]
 const gamesIn = (instancesDir) => system.games(instancesDir);
 
-module.exports = { closeHungGames, openGames, gamesIn, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };
+module.exports = { closeHungGames, openGames, gamesIn, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames, linuxDisk } };

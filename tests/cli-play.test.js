@@ -270,6 +270,21 @@ test('Ctrl+C: a game being prepared is stopped; one that is open is left alone',
   }
 });
 
+test('Ctrl+C with the game quit and still closing: it is not said to be open', async () => {
+  const c = new AbortController();
+  const s = setup({}, { signal: c.signal });
+  later(s, {
+    'instances.launch': async () => (setImmediate(() => (s.session.emit('instance:running', run(true, { preparing: false })), s.session.step('window'))), { pid: 1 }),
+    'terminal.info': info({ closing: ['pvp'] }),
+  });
+  const p = play(s.ctx, inst, { wait: true });
+  await new Promise((r) => setTimeout(r, 50));
+  c.abort();
+  assert.equal(await p, 0);
+  assert.match(s.ui.out(), /PvP está abierto/);
+  assert.doesNotMatch(s.ui.out(), /sigue abierto/);
+});
+
 test('open already: said, and nothing else', async () => {
   const s = setup({ 'instances.launch': { already: true } });
   assert.equal(await play(s.ctx, inst, { wait: true }), 0);

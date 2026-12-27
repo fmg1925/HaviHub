@@ -63,7 +63,7 @@ test('it answers what the window asks for', { skip }, async () => {
   assert.ok((await core.call('content.list', '26.2 Vanilla', 'mods')).items.length > 0);
   await assert.rejects(core.call('no.existe'), { code: 'NO_METHOD' });
   const info = await core.call('terminal.info');
-  assert.deepEqual(Object.keys(info), ['version', 'language', 'account', 'sandbox', 'preparing']);
+  assert.deepEqual(Object.keys(info), ['version', 'language', 'account', 'sandbox', 'preparing', 'closing']);
   assert.equal(info.language, 'es');
   assert.ok(info.account);
   assert.equal(info.sandbox.on, true);
@@ -149,21 +149,43 @@ test('a game that has just ended: its restore point is there before the core is 
   fs.mkdirSync(path.join(world, 'region'), { recursive: true });
   fs.writeFileSync(path.join(world, 'region', 'r.0.0.mca'), require('node:crypto').randomBytes(8 * 1024 * 1024));
   events.emit('instance:running', { id, running: true, preparing: false });
-  assert.equal(core.unfinished(), '');
+  assert.equal(await core.unfinished(), '');
   fs.writeFileSync(path.join(world, 'level.dat'), 'played');
   events.emit('instance:running', { id, running: false, code: 0 });
-  assert.equal(core.unfinished(), 'game');
+  assert.equal(await core.unfinished(), 'game');
   assert.equal(core.busy(), true); // (the window does not take the place in the middle either)
   await core.stop();
-  assert.equal(core.unfinished(), '');
+  assert.equal(await core.unfinished(), '');
   const points = path.join(data, 'havihub-worlds', keyOf(id), keyOf('Casa'), 'points.json');
   assert.equal(JSON.parse(fs.readFileSync(points, 'utf8')).points.length, 1);
 });
 
-test('unfinished: a game that another terminal is opening', { skip }, () => {
+test('unfinished: a game that another terminal is opening', { skip }, async () => {
   const { launcher } = state.services;
-  assert.equal(core.unfinished(), '');
+  assert.equal(await core.unfinished(), '');
   launcher.starting.add('a');
-  assert.equal(core.unfinished(), 'others');
+  assert.equal(await core.unfinished(), 'others');
   launcher.starting.delete('a');
+});
+
+test('unfinished: a game the player quit that has not ended; one that got stuck is closed', { skip }, async (t) => {
+  const { launcher } = state.services;
+  const before = [launcher.quitting, launcher.closeHung, launcher.closing];
+  t.after(() => ([launcher.quitting, launcher.closeHung, launcher.closing] = before));
+  let left = ['a'];
+  let looked = 0;
+  launcher.quitting = async () => left;
+  launcher.closeHung = async () => (looked++, (left = []));
+  assert.deepEqual((await core.call('terminal.info')).closing, ['a']);
+  assert.equal(await core.unfinished(), 'closing');
+  assert.equal(looked, 1);
+  assert.equal(await core.unfinished(), '');
+  // one that can't be closed doesn't keep the terminal for ever
+  left = ['a'];
+  launcher.closeHung = async () => {
+    throw new Error('no');
+  };
+  assert.equal(await core.unfinished(), 'closing');
+  launcher.closing = { every: 10, limit: 0 };
+  assert.equal(await core.unfinished(), '');
 });

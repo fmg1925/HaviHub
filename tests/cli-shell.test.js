@@ -298,6 +298,21 @@ test('leaving with a game open: what is lost is said', async (t) => {
   assert.match(s.out.text(), /PvP sigue abierto/);
 });
 
+test('leaving with a game that is closing: it is not said to be open, and one closed for being stuck is told', async (t) => {
+  const info = { version: '1.7.0', language: 'es', account: 'Alex', sandbox: { on: false, off: [] }, preparing: [], closing: ['pvp'] };
+  const s = setup(t, { 'instances.running': ['pvp'], 'terminal.info': info });
+  s.session.close = async ({ onWait }) => {
+    onWait('closing');
+    s.session.emit('toast', { message: '«{name}» se quedó pegado al salir, así que lo cerré.', vars: { name: 'PvP' } });
+  };
+  await s.see(/PvP >/);
+  await s.type('/exit\r');
+  await s.ended;
+  assert.doesNotMatch(s.out.text(), /sigue abierto/);
+  // (the terminal is out of raw mode by then: this made-up one doesn't go back to the first column by itself)
+  assert.match(s.out.text().replace(/\s+/g, ''), /Esperandoaqueeljuegoterminedecerrarse….*«PvP»sequedópegadoalsalir/);
+});
+
 test('pasted lines are only written', async (t) => {
   const s = setup(t);
   await s.see(/PvP >/);
