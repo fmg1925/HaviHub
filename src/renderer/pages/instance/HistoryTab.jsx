@@ -8,21 +8,14 @@ import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
-import { formatDateTime, formatSize } from '../../lib/format.js';
+import { changesLabel, formatDateTime, formatSize } from '../../lib/format.js';
 import { REASON_LABEL } from '../../lib/safety.js';
 
 const fileName = (rel) => rel.split('/').pop();
 
 function Changes({ c }) {
   if (!c) return null;
-  const parts = [];
-  if (c.added.length) parts.push(t('{n} añadidos', { n: c.added.length }));
-  if (c.removed.length) parts.push(t('{n} quitados', { n: c.removed.length }));
-  if (c.changed.length) parts.push(t('{n} cambiados', { n: c.changed.length }));
-  if (c.disabled.length) parts.push(t('{n} desactivados', { n: c.disabled.length }));
-  if (c.enabled.length) parts.push(t('{n} activados', { n: c.enabled.length }));
-  if (c.settings) parts.push(t('{n} archivos de ajustes', { n: c.settings }));
-  return <span className="muted">{parts.length ? parts.join(' · ') : t('Sin cambios')}</span>;
+  return <span className="muted">{changesLabel(c)}</span>;
 }
 
 function ChangeList({ c }) {
@@ -53,8 +46,8 @@ function ChangeList({ c }) {
           </div>
         ) : null,
       )}
-      {c.settings ? <p className="muted">{t('Y {n} archivos de ajustes (config, opciones del juego).', { n: c.settings })}</p> : null}
-      {c.more ? <p className="muted">{t('Y {n} cambios más.', { n: c.more })}</p> : null}
+      {c.settings ? <p className="muted">{c.settings === 1 ? t('Y 1 archivo de ajustes (config, opciones del juego).') : t('Y {n} archivos de ajustes (config, opciones del juego).', { n: c.settings })}</p> : null}
+      {c.more ? <p className="muted">{c.more === 1 ? t('Y 1 cambio más.') : t('Y {n} cambios más.', { n: c.more })}</p> : null}
     </div>
   );
 }
@@ -116,8 +109,8 @@ export default function HistoryTab({ instance }) {
     setBusy(true);
     try {
       const r = await call('history.restore', instance.id, p.id);
-      if (r.missing && r.missing.length) app.toast(t('Listo, pero {n} archivos ya no se pueden recuperar.', { n: r.missing.length }), { type: 'warning', duration: 9000 });
-      else if (r.kept && r.kept.length) app.toast(t('Listo, pero {n} archivos quedaron como estaban: no se pudo guardar una copia de ellos.', { n: r.kept.length }), { type: 'warning', duration: 9000 });
+      if (r.missing && r.missing.length) app.toast(r.missing.length === 1 ? t('Listo, pero 1 archivo ya no se puede recuperar.') : t('Listo, pero {n} archivos ya no se pueden recuperar.', { n: r.missing.length }), { type: 'warning', duration: 9000 });
+      else if (r.kept && r.kept.length) app.toast(r.kept.length === 1 ? t('Listo, pero 1 archivo quedó como estaba: no se pudo guardar una copia de él.') : t('Listo, pero {n} archivos quedaron como estaban: no se pudo guardar una copia de ellos.', { n: r.kept.length }), { type: 'warning', duration: 9000 });
       else app.toast(t('El perfil volvió a ese punto.'), { type: 'success' });
       setOpen(null);
     } catch (e) {

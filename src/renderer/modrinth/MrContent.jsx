@@ -266,7 +266,7 @@ export default function MrContent({ instance }) {
       for (const key of Object.keys(out)) out[key].push(...(r[key] || []));
     }
     setSelected(new Set());
-    if (out.installed.length || out.failed.length || out.blocked.length) await showInstallResult(app, out, t('Actualización'));
+    if (out.installed.length || out.failed.length || out.blocked.length) await showInstallResult(app, out, t('Actualización'), { updated: true });
     await refreshUpdates();
     reload();
   };

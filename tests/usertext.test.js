@@ -50,6 +50,41 @@ test('a task keeps its texts in Spanish and as templates', async () => {
   assert.equal(plainTask.detailText, null);
 });
 
+test('a task that is done no longer says it is under way', async () => {
+  const tasks = new TaskManager(() => {});
+  const last = () => tasks.list()[0];
+  await tasks.run(tr('Instalando modpack {name}', { name: 'Cave Dread' }), {}, async (task) => task.progress(0.95, tr('Reconociendo los mods del modpack…')));
+  assert.equal(last().title, 'Modpack {name} instalado'.replace('{name}', 'Cave Dread'));
+  assert.deepEqual([last().titleText, last().detail, last().detailText], [{ text: 'Modpack {name} instalado', vars: { name: 'Cave Dread' } }, '', null]);
+  // a name of its own stays, and so does what done() says
+  await tasks.run('Java 21 (Eclipse Temurin)', {}, async (task) => task.progress(0.92, tr('Descomprimiendo…')));
+  assert.deepEqual([last().title, last().detail], ['Java 21 (Eclipse Temurin)', '']);
+  const task = tasks.create(tr('Preparando {name}', { name: 'x' }));
+  task.done(tr('Listo: el juego se abrió'));
+  assert.deepEqual([last().title, last().detail], ['x está listo', 'Listo: el juego se abrió']);
+  // one that failed or was stopped was not done
+  await assert.rejects(tasks.run(tr('Importando {file}', { file: 'a.zip' }), {}, async () => { throw new Error('x'); }));
+  assert.equal(last().title, 'Importando a.zip');
+});
+
+test('every task that says it is under way has its text for when it is done', () => {
+  const { DONE_TITLES } = require('../src/main/tasks');
+  const root = path.join(__dirname, '..', 'src/main');
+  const missing = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.js')) {
+        for (const [, args] of fs.readFileSync(p, 'utf8').matchAll(/(?:\.run|tasks\.create)\((.{0,200})/g)) {
+          for (const [, text] of args.split(', { kind')[0].matchAll(/tr\('([^']+)'/g)) if (/^\S+ndo\b/.test(text) && !DONE_TITLES[text]) missing.push(`${e.name}: ${text}`);
+        }
+      }
+    }
+  })(root);
+  assert.deepEqual(missing, []);
+});
+
 // Every text the main process shows has its English translation (run
 // scripts/i18n/gen.mjs and add the missing ones to src/renderer/lib/i18n-en.js).
 test('every text of the main process has an English translation', () => {

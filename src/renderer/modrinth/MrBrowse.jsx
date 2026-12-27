@@ -14,6 +14,7 @@ import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
+import { projectCategory } from '../lib/project-categories.js';
 import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
@@ -45,7 +46,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
   // client/server one; categories first, then loaders, the rest as "+N"
   const all = [...(p.categories || []).map((category) => ({ category })), ...(p.loaders || []).filter((l) => LOADER_NAME[l]).map((loader) => ({ loader }))];
   const max = env ? 4 : 5;
-  const tags = { shown: all.slice(0, max), more: Math.max(0, all.length - max), hidden: all.slice(max).map((x) => (x.loader ? LOADER_NAME[x.loader] : x.category)).join(', ') };
+  const tags = { shown: all.slice(0, max), more: Math.max(0, all.length - max), hidden: all.slice(max).map((x) => (x.loader ? LOADER_NAME[x.loader] : projectCategory(x.category))).join(', ') };
   return (
     <div className="mr-card mr-result" role="link" tabIndex={0} onClick={onOpen} onContextMenu={onContext} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()}>
       <SafeImg className="mr-result-icon" src={p.icon} loading="lazy" fallback={<span className="mr-result-icon ph"><Icon name={TYPE_ICON[p.type] || 'box'} size={36} /></span>} />
@@ -122,7 +123,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
             </span>
           ) : (
             <span key={`c:${x.category}`} className="mr-tag">
-              {x.category}
+              {projectCategory(x.category)}
             </span>
           ),
         )}
@@ -451,7 +452,7 @@ export default function MrBrowse() {
             <div className="mr-filter-list">
               {cats.map((c) => (
                 <label key={c.id} className="mr-check">
-                  <Checkbox checked={categories.includes(c.id)} onChange={(v) => toggleCat(c.id, v)} label={c.name} />
+                  <Checkbox checked={categories.includes(c.id)} onChange={(v) => toggleCat(c.id, v)} label={projectCategory(c.name)} />
                 </label>
               ))}
             </div>

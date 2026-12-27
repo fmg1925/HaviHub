@@ -26,8 +26,8 @@ body:
     id: version
     attributes:
       label: Versión de Havi Hub
-      description: Aparece en Ajustes, abajo a la izquierda (por ejemplo, «v. 1.0.0 · instalada»).
-      placeholder: "1.0.0"
+      description: Aparece en Ajustes, abajo a la izquierda (por ejemplo, «v. 1.7.3 · instalada»).
+      placeholder: "1.7.3"
     validations:
       required: true
   - type: dropdown

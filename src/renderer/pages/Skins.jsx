@@ -8,7 +8,7 @@ import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Spinner, ExpandingSearch } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu, useContextMenu } from '../components/Menu.jsx';
 import { useApp } from '../lib/store.jsx';
-import { call } from '../lib/api.js';
+import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { shownName } from '../lib/format.js';
 import { defaultSkinUrl, defaultCapeUrl, detectSlim, readPicture, dataUrlToBytes } from '../lib/skin.js';
@@ -121,9 +121,11 @@ const DEFAULT_SKINS = [
 const LEGACY_DEFAULTS = { steve: 'entity/steve', alex: 'entity/alex' }; // games before 1.19.3
 
 async function loadDefaultSkins() {
-  const names = DEFAULT_SKINS.flatMap(([id]) => [`entity/player/wide/${id}`, `entity/player/slim/${id}`]).concat(Object.values(LEGACY_DEFAULTS));
-  const r = await call('mc.textures', names).catch(() => ({ textures: {} }));
-  const tex = (r && r.textures) || {};
+  const read = async (names) => ((await call('mc.textures', names).catch(() => null)) || {}).textures || {};
+  let tex = await read(DEFAULT_SKINS.flatMap(([id]) => [`entity/player/wide/${id}`, `entity/player/slim/${id}`]));
+  // the old names only when they are needed: today's game doesn't have them, and
+  // what it lacks is looked for in all of its .jar, and then in the latest one
+  if (!Object.keys(tex).length) tex = await read(Object.values(LEGACY_DEFAULTS));
   return DEFAULT_SKINS.map(([id, name, model]) => {
     let wide = tex[`entity/player/wide/${id}`] || null;
     let slim = tex[`entity/player/slim/${id}`] || null;
@@ -292,7 +294,9 @@ export default function Skins() {
   const soundRef = useRef(null);
   const [viewerGen, setViewerGen] = useState(0); // a 3D view was put in place
   const [skins, setSkins] = useState(null);
-  const [defaults, setDefaults] = useState(null);
+  const [defaults, setDefaults] = useState(null); // (null: still looking for them, or being downloaded)
+  const [noDefaults, setNoDefaults] = useState(false); // their download failed
+  const [defaultsTry, setDefaultsTry] = useState(0); // looked for again ("Reintentar")
   // the skin the account wears (a library skin's name or "default:<id>") and the one being looked at
   const [inUse, setInUse] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -339,13 +343,30 @@ export default function Skins() {
       .catch(() => setSkins([]));
   }, []);
   useEffect(loadSkins, [loadSkins, app.skinsVersion]);
+  // The game's own skins. With no game on this computer yet, Havi Hub is
+  // downloading its files (mcassets.js): they come when that ends
   useEffect(() => {
     let alive = true;
-    loadDefaultSkins().then((d) => alive && setDefaults(d));
+    const look = async () => {
+      const d = await loadDefaultSkins();
+      const st = d.length ? null : await call('mc.status').catch(() => null);
+      if (!alive || (st && st.active)) return;
+      setDefaults(d);
+      setNoDefaults(Boolean(st && st.error && !st.ready));
+    };
+    look();
+    const offs = [on('mc:assets', look), on('mc:fetch', (s) => s && !s.active && s.error && look())];
     return () => {
       alive = false;
+      offs.forEach((off) => off());
     };
-  }, []);
+  }, [defaultsTry]);
+  const retryDefaults = async () => {
+    setDefaults(null);
+    setNoDefaults(false);
+    await call('mc.fetch').catch(() => {});
+    setDefaultsTry((n) => n + 1);
+  };
   const choose = (key) => {
     picked.current = true;
     setSelected(key);
@@ -363,13 +384,14 @@ export default function Skins() {
   // put on somewhere else (not in the list yet: then it is saved into it, so
   // every skin is kept in the one list).
   useEffect(() => {
-    if (!activeAccount || !activeAccount.skin.data || skins === null || defaults === null) {
+    if (!activeAccount || !activeAccount.skin.data || skins === null) {
       if (!activeAccount) setInUse(null);
       return undefined;
     }
     let alive = true;
     (async () => {
       let key = await call('skins.current', activeAccount.id).catch(() => null);
+      if (!key && defaults === null) return; // (it may be one of the game's: once they are here)
       if (!key) {
         for (const d of defaults) {
           if ((d.wide && (await sameSkin(activeAccount.skin.data, d.wide))) || (d.slim && (await sameSkin(activeAccount.skin.data, d.slim)))) {
@@ -426,10 +448,27 @@ export default function Skins() {
     return { name: t('Skin por defecto'), url: defaultSkinUrl(), model: 'CLASSIC' };
   }, [shownKey, skins, defaults, model, activeAccount, app.config]);
 
+  // A new 3D view waits for the list and its pictures (or a few seconds): the
+  // graphics card prepares it with the page held, and the first time that can
+  // take long
+  const [viewerDue, setViewerDue] = useState(hasKeptViewer);
+  useEffect(() => {
+    if (viewerDue) return undefined;
+    let alive = true;
+    const due = () => alive && setViewerDue(true);
+    const timer = setTimeout(due, 4000);
+    if (skins !== null && defaults !== null) Promise.all([...skins, ...defaults].map((s) => renderFront(s.url, s.model === 'SLIM'))).then(due, due);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [viewerDue, skins, defaults]);
+
   // The 3D view: one kept from the last visit is shown at once; a new one is
   // made right after this page is on screen, so the page never waits for it
   // (WebGL can be unavailable on very old drivers)
   useEffect(() => {
+    if (!viewerDue) return undefined;
     let live = null;
     let detach = null;
     let cancelled = false;
@@ -523,7 +562,7 @@ export default function Skins() {
       skyRef.current = null;
       if (live) keepViewer(live);
     };
-  }, []);
+  }, [viewerDue]);
 
   // skin + model
   useEffect(() => {
@@ -698,39 +737,45 @@ export default function Skins() {
               {fallbackFront ? <img src={fallbackFront} alt="" /> : null}
               <p className="muted small">{t('Tu tarjeta gráfica no pudo mostrar la vista animada (WebGL). Actualizar sus drivers suele arreglarlo.')}</p>
             </div>
+          ) : !viewerGen ? (
+            <div className="skin-loading">
+              <Spinner size={32} />
+            </div>
           ) : null}
         </div>
-        <div className="skin-toolbar">
-          <button ref={capeMenu.anchor} className={`skin-tool wide ${capeMenu.open ? 'active' : ''}`} onClick={capeMenu.toggle} title={t('Capas')} disabled={!activeAccount}>
-            <Icon name="cape" size={20} />
-            <span>{t('Capas')}</span>
-          </button>
-          <button className={`skin-tool ${elytra ? 'active' : ''}`} onClick={() => setElytra((e) => !e)} title={elytra ? t('Mostrar capa') : t('Mostrar con élitros')}>
-            <Icon name="wings" size={20} />
-          </button>
-          <button ref={bgMenu.anchor} className={`skin-tool ${bgMenu.open ? 'active' : ''}`} onClick={bgMenu.toggle} title={t('Fondo')}>
-            {FESTIVE_SCENES.includes(bg) ? <SeasonIcon season={bg} size={20} /> : <Icon name={bg === 'day' ? 'sun' : bg === 'night' ? 'sparkle' : 'noBg'} size={20} />}
-          </button>
-          {snowing ? (
-            <button className={`skin-tool ${snowShield ? '' : 'active'}`} onClick={() => app.updateConfig({ skins: { snowShield: !snowShield } }).catch(() => {})} title={snowShield ? t('La nieve no cae sobre la vista — hacer que caiga') : t('La nieve cae sobre la vista — quitarla de aquí')} aria-pressed={!snowShield}>
-              <Icon name="snowflake" size={20} />
+        <div className="skin-toolbar-row">
+          <div className="skin-toolbar">
+            <button ref={capeMenu.anchor} className={`skin-tool wide ${capeMenu.open ? 'active' : ''}`} onClick={capeMenu.toggle} title={t('Capas')} disabled={!activeAccount}>
+              <Icon name="cape" size={20} />
+              <span>{t('Capas')}</span>
             </button>
-          ) : null}
-          {bg !== 'none' ? (
-            <button className={`skin-tool ${sound ? 'active' : ''}`} onClick={() => app.updateConfig({ skins: { sound: !sound } }).catch(() => {})} title={sound ? t('Sonidos del fondo: activados — silenciar') : t('Sonidos del fondo: desactivados — activar')} aria-pressed={sound}>
-              <Icon name={sound ? 'volume' : 'volume-off'} size={20} />
+            <button className={`skin-tool ${elytra ? 'active' : ''}`} onClick={() => setElytra((e) => !e)} title={elytra ? t('Mostrar capa') : t('Mostrar con élitros')}>
+              <Icon name="wings" size={20} />
             </button>
-          ) : null}
-          <button className={`skin-tool ${paused ? 'active' : ''}`} onClick={() => setPaused((p) => !p)} title={paused ? t('Reanudar animación') : t('Pausar animación')}>
-            <Icon name={paused ? 'play' : 'pause'} size={paused ? 18 : 20} />
-          </button>
-          <button className={`skin-tool ${model === 'SLIM' ? 'active' : ''}`} onClick={() => setModel((m) => (m === 'SLIM' ? 'CLASSIC' : 'SLIM'))} title={model === 'SLIM' ? t('Brazos delgados (Slim) — cambiar a clásicos') : t('Brazos clásicos — cambiar a delgados (Slim)')}>
-            <Icon name="arms" size={20} />
-          </button>
-          <button ref={animMenu.anchor} className={`skin-tool ${animMenu.open ? 'active' : ''}`} onClick={animMenu.toggle} title={t('Animación')}>
-            <Icon name="user" size={20} />
-          </button>
-          <span className="skin-model-label">{model === 'SLIM' ? 'Slim' : t('Clásico')}</span>
+            <button ref={bgMenu.anchor} className={`skin-tool ${bgMenu.open ? 'active' : ''}`} onClick={bgMenu.toggle} title={t('Fondo')}>
+              {FESTIVE_SCENES.includes(bg) ? <SeasonIcon season={bg} size={20} /> : <Icon name={bg === 'day' ? 'sun' : bg === 'night' ? 'sparkle' : 'noBg'} size={20} />}
+            </button>
+            {snowing ? (
+              <button className={`skin-tool ${snowShield ? '' : 'active'}`} onClick={() => app.updateConfig({ skins: { snowShield: !snowShield } }).catch(() => {})} title={snowShield ? t('La nieve no cae sobre la vista — hacer que caiga') : t('La nieve cae sobre la vista — quitarla de aquí')} aria-pressed={!snowShield}>
+                <Icon name="snowflake" size={20} />
+              </button>
+            ) : null}
+            {bg !== 'none' ? (
+              <button className={`skin-tool ${sound ? 'active' : ''}`} onClick={() => app.updateConfig({ skins: { sound: !sound } }).catch(() => {})} title={sound ? t('Sonidos del fondo: activados — silenciar') : t('Sonidos del fondo: desactivados — activar')} aria-pressed={sound}>
+                <Icon name={sound ? 'volume' : 'volume-off'} size={20} />
+              </button>
+            ) : null}
+            <button className={`skin-tool ${paused ? 'active' : ''}`} onClick={() => setPaused((p) => !p)} title={paused ? t('Reanudar animación') : t('Pausar animación')}>
+              <Icon name={paused ? 'play' : 'pause'} size={paused ? 18 : 20} />
+            </button>
+            <button className={`skin-tool ${model === 'SLIM' ? 'active' : ''}`} onClick={() => setModel((m) => (m === 'SLIM' ? 'CLASSIC' : 'SLIM'))} title={model === 'SLIM' ? t('Brazos delgados (Slim) — cambiar a clásicos') : t('Brazos clásicos — cambiar a delgados (Slim)')}>
+              <Icon name="arms" size={20} />
+            </button>
+            <button ref={animMenu.anchor} className={`skin-tool ${animMenu.open ? 'active' : ''}`} onClick={animMenu.toggle} title={t('Animación')}>
+              <Icon name="user" size={20} />
+            </button>
+            <span className="skin-model-label">{model === 'SLIM' ? 'Slim' : t('Clásico')}</span>
+          </div>
         </div>
         <div className="skin-bottom">
           <span className="skin-current-name" title={currentSkin ? currentSkin.name : ''}>
@@ -806,7 +851,20 @@ export default function Skins() {
           {visibleSkins.map((s) => (
             <SkinCard key={s.name} skin={s} selected={shownKey === s.name} inUse={inUse === s.name} onSelect={() => choose(s.name)} onContext={(e) => cardMenu.show(e, s)} />
           ))}
-          {visibleDefaults.length ? <h3 className="skin-grid-head">{t('Skins por defecto')}</h3> : null}
+          {visibleDefaults.length || defaults === null || noDefaults ? <h3 className="skin-grid-head">{t('Skins por defecto')}</h3> : null}
+          {defaults === null ? (
+            <div className="skin-grid-note">
+              <Spinner size={20} />
+              <span>{t('Cargando las skins de Minecraft…')}</span>
+            </div>
+          ) : noDefaults ? (
+            <div className="skin-grid-note">
+              <span>{t('No se pudo descargar Minecraft. Revisa tu internet.')}</span>
+              <Button size="sm" variant="secondary" icon="refresh" onClick={retryDefaults}>
+                {t('Reintentar')}
+              </Button>
+            </div>
+          ) : null}
           {visibleDefaults.map((d) => (
             <SkinCard key={d.key} skin={d} selected={shownKey === d.key} inUse={inUse === d.key} onSelect={() => choose(d.key)} />
           ))}

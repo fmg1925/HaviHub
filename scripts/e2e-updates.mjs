@@ -187,6 +187,8 @@ for (const layout of ['curseforge', 'modrinth']) {
       await page.waitForTimeout(1500);
       const left = await rowUpdate('Sodium').count();
       check(`${tag} C: Sodium updated`, left === 0);
+      const said = (await page.locator('.toast').allInnerTexts()).join(' | ');
+      check(`${tag} C: and it says it was updated, not installed`, said.includes(L('Actualizado {name}').replace('{name}', 'Sodium')) && !said.includes(L('Instalado {name}').replace('{name}', '')), said);
       await shot('c-direct-done', 800);
 
       // D: Acción

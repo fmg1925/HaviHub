@@ -239,7 +239,8 @@ export async function createLogsZip(app, inst) {
   }
 }
 
-export async function showInstallResult(app, result, title) {
+// (updated: they were there already, in another version)
+export async function showInstallResult(app, result, title, { updated = false } = {}) {
   if (!result) return;
   // files that only CurseForge's own page may hand out: fetched from there
   // right now, and installed (dialogs/BlockedFilesDialog.jsx)
@@ -257,10 +258,12 @@ export async function showInstallResult(app, result, title) {
   const onlyOk = !result.blocked.length && !result.failed.length && !result.skipped.length;
   if (onlyOk && result.installed.length) {
     const deps = result.installed.filter((i) => i.isDep).length;
-    app.toast(deps ? t('Instalado {name} (+{n} dependencias)', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
+    const names = result.installed.filter((i) => !i.isDep).map((i) => i.title).join(', ');
+    if (updated && names) app.toast(!deps ? t('Actualizado {name}', { name: names }) : deps === 1 ? t('Actualizado {name} (+1 dependencia)', { name: names }) : t('Actualizado {name} (+{n} dependencias)', { name: names, n: deps }), { type: 'success' });
+    else app.toast(deps ? t('Instalado {name} (+{n} dependencias)', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
     return;
   }
-  await app.openDialog(InstallResultDialog, { result, title });
+  await app.openDialog(InstallResultDialog, { result, title, updated });
 }
 
 // After a modpack is in: what failed or is still to be fetched, if anything.

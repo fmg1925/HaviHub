@@ -8,7 +8,7 @@ const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { killTree } = require('../engine');
-const { quitIn } = require('../gamestate');
+const { quitIn, outOfMemoryIn, refusedIn } = require('../gamestate');
 const enginewatch = require('./enginewatch');
 const { UserError, textOf } = require('../../shared/usertext');
 
@@ -379,7 +379,10 @@ class Launcher {
   // never got to start), or 'closed' when the player closed it, normally or by
   // force. A crash leaves a crash report (Minecraft) or an hs_err_pid file
   // (Java itself); a game that dies with an error at the end of its log
-  // counts too. A non-zero exit with a calm log is the player ending it.
+  // counts too. So does one the mod loader refused to open, or one that ran out
+  // of memory and stayed open to say so: neither leaves a report, and the
+  // second one ends when the player closes it, as any other game. A non-zero
+  // exit with a calm log is the player ending it.
   async howItEnded(id, entry, code) {
     const dir = await this.gameDir(id).catch(() => null);
     const since = entry.startedAt - 1000;
@@ -392,9 +395,16 @@ class Launcher {
       // closed the game, so it is not a crash. The file stays for diagnosis.
       if (jvm && !(await closedThenJvmFell(dir, jvm))) return { kind: 'crash', file: jvm };
     }
+    const log = dir ? path.join(dir, 'logs', 'latest.log') : '';
+    const text = log ? await tailOf(log, 64 * 1024) : '';
+    if (outOfMemoryIn(text) || refusedIn(text)) {
+      // (the log of this game, not one from before)
+      const st = await fsp.stat(log).catch(() => null);
+      if (st && st.mtimeMs >= since) return { kind: 'crash', file: 'logs/latest.log' };
+    }
     if (code === 0 || code === null) return { kind: 'closed' };
     if (entry.preparing) return { kind: 'failed' };
-    const lines = dir ? (await tailOf(path.join(dir, 'logs', 'latest.log'), 64 * 1024)).split(/\r?\n/).filter(Boolean) : [];
+    const lines = text.split(/\r?\n/).filter(Boolean);
     if (quitIn(lines.join('\n'))) return { kind: 'closed' };
     if (lines.slice(-25).some((l) => CRASH_LINE.test(l))) return { kind: 'crash', file: 'logs/latest.log' };
     return { kind: 'closed' };

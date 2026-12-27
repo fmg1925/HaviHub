@@ -27,7 +27,8 @@ export function t(str, vars) {
     const d = DICTS[lang];
     if (d && d[str] !== undefined) s = d[str];
   }
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+  // (a value that ends in a dot, like "9:12 p. m.", already ends the phrase it closes)
+  if (vars) s = s.replace(/\{(\w+)\}(\.(?!\.))?/g, (m, k, dot = '') => (vars[k] === undefined ? m : dot && String(vars[k]).endsWith('.') ? String(vars[k]) : String(vars[k]) + dot));
   return s;
 }
 

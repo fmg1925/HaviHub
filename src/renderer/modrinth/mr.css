@@ -1753,6 +1753,10 @@ html[data-tone='light'] .mr-tag.loader-neoforge {
   font-size: 0.82rem;
   text-transform: capitalize;
 }
+/* (in Spanish the categories already have their capitals) */
+html[lang='es'] :is(.mr-tag, .mr-check) {
+  text-transform: none;
+}
 .mr-check:hover {
   background: rgba(255, 255, 255, 0.04);
 }

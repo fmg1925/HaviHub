@@ -38,6 +38,19 @@ function said(line) {
 // end of its log: not someone saying it in the chat
 const quitIn = (text) => String(text).split(/\r?\n/).some((l) => /^Stopping!\s*$/.test(said(l.slice(0, 2000))));
 
+// The game's own "Out of memory": it stays open, with a screen that says so
+// (1.12 and before write nothing)
+const outOfMemoryIn = (text) => String(text).split(/\r?\n/).some((l) => /^Out of memory\s*$/.test(said(l.slice(0, 2000))));
+
+// Fabric or Quilt refusing to open the game with those mods (one that lacks
+// another, or two that don't go together): it writes this and ends
+const REFUSED = /^Incompatible mods?(?: set)?(?: found)?!/;
+const REFUSED_ERROR = /^(?:net\.fabricmc|org\.quiltmc)\.loader\.[\w.$]{0,200}(?:Formatted|Resolution|Solving)\w{0,40}Exception\b/;
+const refusedIn = (text) =>
+  String(text)
+    .split(/\r?\n/)
+    .some((l) => REFUSED.test(said(l.slice(0, 2000))) || REFUSED_ERROR.test(l));
+
 const portOk = (p) => Number.isInteger(p) && p > 0 && p < 65536;
 
 class GameState {
@@ -104,4 +117,4 @@ class GameState {
   }
 }
 
-module.exports = { GameState, said, quitIn };
+module.exports = { GameState, said, quitIn, outOfMemoryIn, refusedIn };

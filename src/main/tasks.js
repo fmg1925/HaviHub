@@ -15,6 +15,29 @@ function setText(t, field, value) {
   t[`${field}Text`] = value === null || value === undefined || value === '' ? null : textOf(value);
 }
 
+// A finished task's title: what was done, not what is being done
+const DONE_TITLES = {
+  'Actualizando modpack {name}': tr('Modpack {name} actualizado').text,
+  'Actualizando {name}': tr('{name} actualizado').text,
+  'Compartiendo perfiles con Prism Launcher': tr('Perfiles compartidos con Prism Launcher').text,
+  'Dejando de sincronizar {name}': tr('{name} ya no se sincroniza').text,
+  'Exportando {name}': tr('{name} exportado').text,
+  'Exportando {name} (.mrpack)': tr('{name} exportado (.mrpack)').text,
+  'Exportando {name} (servidor)': tr('{name} exportado (servidor)').text,
+  'Exportando {name} ({format})': tr('{name} exportado ({format})').text,
+  'Exportando los datos para las listas de avisos': tr('Datos para las listas de avisos exportados').text,
+  'Importando desde {from}': tr('Importado desde {from}').text,
+  'Importando {file}': tr('{file} importado').text,
+  'Instalando modpack': tr('Modpack instalado').text,
+  'Instalando modpack {name}': tr('Modpack {name} instalado').text,
+  'Instalando {name}': tr('{name} instalado').text,
+  'Juntando archivos repetidos': tr('Archivos repetidos juntados').text,
+  'Leyendo el contenido del modpack': tr('Contenido del modpack leído').text,
+  'Preparando {name}': tr('{name} está listo').text,
+  'Reparando perfil': tr('Perfil reparado').text,
+  'Sincronizando {name}': tr('{name} sincronizado').text,
+};
+
 let nextId = 1;
 
 // waits for `promise` at most `ms`; the timer never outlives the wait
@@ -107,7 +130,9 @@ class TaskManager {
         t.status = 'done';
         t.paused = false;
         t.progress = 1;
-        if (detail !== undefined) setText(t, 'detail', detail);
+        // (the last step it said is over too)
+        setText(t, 'detail', detail === undefined ? '' : detail);
+        if (t.titleText && Object.hasOwn(DONE_TITLES, t.titleText.text)) setText(t, 'title', tr(DONE_TITLES[t.titleText.text], t.titleText.vars));
         t.finishedAt = Date.now();
         this.flush();
         this.cleanup();
@@ -254,4 +279,4 @@ class TaskManager {
   }
 }
 
-module.exports = { TaskManager };
+module.exports = { TaskManager, DONE_TITLES };

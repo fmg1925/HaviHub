@@ -12,6 +12,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { useDialogFocus } from '../lib/focus.js';
 import { formatCount, formatDate, timeAgo, formatSize } from '../lib/format.js';
+import { projectCategory } from '../lib/project-categories.js';
 import { useInstalled, isInstalled, useInstaller, useHiddenProjects, useFavorites, packProfile } from './browseShared.jsx';
 import { projectKey } from '../../shared/hiddenProjects.js';
 import BrandLogo from '../components/BrandLogo.jsx';
@@ -195,7 +196,7 @@ export default function Project() {
             {p.type === 'mod' ? <EnvBadge env={p.env} /> : null}
             {(p.categories || []).slice(0, 5).map((c) => (
               <span key={c} className="chip">
-                {c}
+                {projectCategory(c)}
               </span>
             ))}
           </div>

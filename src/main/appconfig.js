@@ -35,6 +35,7 @@ const DEFAULTS = {
   writePrismMetadata: true,
   checkUpdatesOnOpen: true,
   libraryView: 'grid',
+  contentColumns: { action: true, author: true, env: true }, // the columns shown in a profile's content, as a table
   libraryTileSize: 236, // width of the profile and group cards in My modpacks
   librarySort: 'lastPlayed',
   libraryOrder: [], // profile ids in the order left by dragging (librarySort 'custom')

@@ -11,6 +11,7 @@ import { useApp } from '../../lib/store.jsx';
 import { call, pathForFile } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatSize, formatDate } from '../../lib/format.js';
+import { projectCategory } from '../../lib/project-categories.js';
 import { showInstallResult } from '../../lib/actions.js';
 import * as act from '../../lib/contentActions.js';
 import SwitchVersionDialog from '../../dialogs/SwitchVersionDialog.jsx';
@@ -67,6 +68,7 @@ const LOADER_SLUGS = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloade
 function categoryNames(list) {
   return (list || [])
     .filter((c) => !LOADER_SLUGS.has(String(c).toLowerCase()))
+    .map(projectCategory)
     .map((c) => (/^[a-z0-9-]+$/.test(c) ? c.replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()) : c))
     .slice(0, 3);
 }
@@ -88,7 +90,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState({ key: 'name', dir: 1 });
-  const [cols, setCols] = useState({ author: true, env: true, action: true });
+  const cols = { author: true, env: true, action: true, ...((app.config && app.config.contentColumns) || {}) };
   const [compact, setCompact] = useState(false);
   const [extra, setExtra] = useState(seen && seen.extra ? seen.extra : {});
   const [dropping, setDropping] = useState(false);
@@ -277,7 +279,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
     const r = await updateProjects(app, { instance, kind, world, entries, onBusy: (files) => setUpdating(new Set(files)) });
     if (!r) return;
     setSelected(new Set());
-    await showInstallResult(app, r, t('Actualización'));
+    await showInstallResult(app, r, t('Actualización'), { updated: true });
     const cached = await call('content.cachedUpdates', instance.id, kind, opts).catch(() => null);
     setUpdates(cached ? cached.updates : {});
     load();
@@ -504,7 +506,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
             ['author', t('Autor')],
             ['env', t('Entorno')],
           ].map(([k, l]) => (
-            <MenuItem key={k} label={l} checked={cols[k]} onClick={() => setCols((c) => ({ ...c, [k]: !c[k] }))} />
+            <MenuItem key={k} label={l} checked={cols[k]} onClick={() => app.updateConfig({ contentColumns: { [k]: !cols[k] } }).catch(app.showError)} />
           ))}
         </Popover>
       </div>
@@ -513,7 +515,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       {view === 'table' ? (
         <div
           className={`ctable ${compact ? 'compact' : ''}`}
-          style={{ '--cols': `56px minmax(200px, 2.4fr) ${cols.action ? 'minmax(140px, 170px) ' : ''}${cols.author ? 'minmax(100px, 1fr) ' : ''}${cols.env ? 'minmax(130px, 150px) ' : ''}140px 64px` }}
+          style={{ '--cols': `56px minmax(var(--col-name), 2.4fr) ${cols.action ? 'minmax(var(--col-action), 170px) ' : ''}${cols.author ? 'minmax(var(--col-author), 1fr) ' : ''}${cols.env ? 'minmax(var(--col-env), 150px) ' : ''}140px 64px` }}
         >
           <div className="ctable-head">
             <span className="cell-check">

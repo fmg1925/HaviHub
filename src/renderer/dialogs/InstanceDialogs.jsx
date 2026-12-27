@@ -378,7 +378,7 @@ export function MoveGroupDialog({ instance, instances, onResolve }) {
 
 // Summary after installing content/modpacks, including CurseForge files whose
 // authors don't allow third-party downloads.
-export function InstallResultDialog({ result, title, onResolve }) {
+export function InstallResultDialog({ result, title, updated = false, onResolve }) {
   const { installed = [], skipped = [], blocked = [], failed = [] } = result || {};
   return (
     <Modal
@@ -395,7 +395,7 @@ export function InstallResultDialog({ result, title, onResolve }) {
       <div className="stack result-list">
         {installed.length ? (
           <div>
-            <h4>{t('Instalado')}</h4>
+            <h4>{updated ? t('Actualizados') : t('Instalado')}</h4>
             {installed.map((i) => (
               <div key={i.fileName} className="result-row ok">
                 <Icon name="check" size={16} />

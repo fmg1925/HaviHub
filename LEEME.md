@@ -99,7 +99,7 @@ Los dos tienen **todas** las funciones; solo cambia dónde está cada cosa. Para
 
 **Dónde está cada cosa en el diseño Modrinth:**
 
-- **Inicio** (el botón ▶ de arriba a la izquierda): **Volver a jugar** y tu **Biblioteca** con grupos, búsqueda, **Ordenar**, **Agrupar**, **Nuevo grupo**, **Importar** y **Crear instancia**. Los modpacks del catálogo están en **Descubrir** y **Explorar**, para que tus perfiles salgan primero; con **Jugado recientemente**, un perfil recién creado sale arriba aunque todavía no lo juegues.
+- **Inicio** (el botón ▶ de arriba a la izquierda): **Volver a jugar** y tu **Biblioteca** con grupos, búsqueda, **Ordenar**, **Agrupar**, **Nuevo grupo**, **Importar** y **Crear perfil**. Los modpacks del catálogo están en **Descubrir** y **Explorar**, para que tus perfiles salgan primero; con **Jugado recientemente**, un perfil recién creado sale arriba aunque todavía no lo juegues.
 - **Un perfil**: arriba **Jugar** (la flechita al lado elige mundo o servidor), el engranaje abre sus opciones y **⋮** tiene todo lo demás. Abajo están las pestañas **Contenido**, **Mundos**, **Capturas**, **Consola** (con **En vivo** para lo que pasa ahora y **Logs guardados** para los archivos) y **Avanzado** (con **Rendimiento**, **Historial** y **Seguridad**).
 - **Ajustes**: el engranaje de abajo a la izquierda. Se abren en una ventana encima de la página (ciérrala con la **X** o con **Esc**).
 - **Cuenta**: tu avatar abajo a la izquierda, o **Jugando como** en la columna derecha.
@@ -244,7 +244,7 @@ Si el juego se cae, Havi Hub vuelve al frente y abre el registro del perfil (la 
 | El driver de la tarjeta de video falta o falló | Qué instalar |
 | Una criatura o un bloque del mundo lo causa | **Desactivar** el mod que aparece en el error |
 
-Desactivar un mod no lo borra: vuelve a activarlo cuando quieras en **Contenido**. Lo mismo aparece arriba del informe, con **Cómo arreglarlo**. Si no logra entender el error, te avisa como siempre y puedes subir el informe con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto.
+Desactivar un mod no lo borra: vuelve a activarlo cuando quieras en **Contenido**. Lo mismo aparece arriba del informe, con **Cómo arreglarlo**. Si no logra entender el error, te avisa como siempre y puedes subir el informe con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto; salvo que Minecraft se haya quedado sin memoria y te haya mostrado su propia pantalla para decirlo: al cerrarlo, Havi Hub te ofrece darle más.
 
 Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**. Cuando la Java elegida no acepta una opción de los argumentos de Java (una de otra versión, como `-XX:+UseCompactObjectHeaders`, que es de Java 24 en adelante, en un perfil con Java 17), Havi Hub prueba esa Java con esos argumentos, quita la opción que rechaza de los argumentos de ese perfil (si eran los globales, el perfil pasa a tener los suyos, iguales pero sin ella; los de los demás perfiles no cambian) y te dice cuál quitó: vuelve a iniciarlo. Si un juego se queda abierto después de salir de él (algunos mods dejan Java funcionando sin ventana, y entonces el siguiente perfil no abre), Havi Hub lo cierra: al minuto, o a los 20 segundos si pulsas **Jugar** en otro perfil. Solo cierra los que ya escribieron en su registro que salían y llevan ese rato sin hacer nada; un juego abierto, aunque tengas dos a la vez, no se toca. La pestaña **Consola** del perfil, en **En vivo**, muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs guardados** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del equipo tapados, listos para subir con un clic.
 
@@ -569,7 +569,7 @@ Arrastra un perfil y suéltalo sobre otro: queda justo antes o después, según 
 3. A la derecha elige un **Fondo** (la fila se desliza con la rueda del mouse) y, debajo, un símbolo.
 4. Presiona **Guardar ícono**. También se ve en Prism Launcher.
 
-Los símbolos son **bloques y objetos de Minecraft** (138: bloque de pasto, dinamita, espadas, perla de ender…), con las texturas del propio juego sobre el fondo de color.
+Los símbolos son **bloques y objetos de Minecraft** (más de 400: bloque de pasto, dinamita, espadas, perla de ender…), con las texturas del propio juego sobre el fondo de color.
 
 > **De dónde salen las texturas:** Havi Hub las lee del **Minecraft que ya está en tu PC** (el archivo del juego que se descarga para jugar). Si todavía no hay ningún Minecraft descargado (o solo uno anterior a 1.13), baja ese archivo una vez desde los servidores de Mojang (unos 30 MB) antes de entrar, en el paso **Preparando Minecraft** de la bienvenida. Havi Hub no trae texturas de Mojang dentro del instalador.
 
@@ -772,7 +772,7 @@ Modrinth funciona sin configurar nada. CurseForge exige que cada app use su prop
 
 Las texturas y las skins por defecto salen del Minecraft de tu PC, igual que las de los íconos (punto 9).
 
-## 19. Havi Hub 1.0.0
+## 19. Havi Hub 1.7
 
 La primera versión. Esto es todo lo que trae:
 
@@ -793,9 +793,9 @@ La primera versión. Esto es todo lo que trae:
 | **Importar** desde CurseForge, Modrinth, Prism Launcher, ATLauncher, la FTB App y Technic, con grupos, imagen, tiempo jugado y ajustes de inicio (memoria, Java, argumentos, variables de entorno, resolución y comandos). De Prism Launcher también se traen las cuentas, las skins y sus ajustes generales | Importar → Desde otro launcher (punto 4) |
 | **Sincronizar perfiles** con Prism Launcher, CurseForge y la app de Modrinth (los cuatro a la vez), desde una sola ventana | Ajustes → Launcher → Sincronizar perfiles (punto 11) |
 | **Ordenar perfiles arrastrando** uno sobre otro, con **Deshacer** | Mis perfiles / Biblioteca (punto 8) |
-| **Versiones antiguas y de prueba** al crear un perfil (alpha, beta, snapshots, pre-releases), cada una dice qué es | Crear instancia (punto 5) |
+| **Versiones antiguas y de prueba** al crear un perfil (alpha, beta, snapshots, pre-releases), cada una dice qué es | Crear perfil (punto 5) |
 | **Grupos** en mosaicos grandes, con una imagen propia o las de sus perfiles, que se ordenan arrastrando | Mis perfiles / Biblioteca (punto 8) |
-| **Editor de ícono** con 138 bloques y objetos de Minecraft sobre un fondo de color, y tus propias imágenes sin perder calidad | Clic derecho → Cambiar ícono… (punto 9) |
+| **Editor de ícono** con más de 400 bloques y objetos de Minecraft sobre un fondo de color, y tus propias imágenes sin perder calidad | Clic derecho → Cambiar ícono… (punto 9) |
 | **Compartir un perfil** como .zip de CurseForge, .mrpack de Modrinth o .zip de Prism, o **exportar solo los mods de servidor** | Clic derecho → Compartir perfil (punto 10) |
 | **Accesos directos** que abren Havi Hub y empiezan a jugar ese perfil | Clic derecho → Crear acceso directo (punto 5) |
 | **Capturas de todos tus perfiles**, con filtros y un visor para copiarlas, abrirlas o borrarlas | Capturas (punto 12) |

@@ -87,6 +87,17 @@ try {
   await page.waitForSelector('.skin-card .skin-in-use');
   await page.waitForTimeout(1200);
   check('opening the page again saves nothing twice', index().filter((s) => s.url === 'https://textures.minecraft.net/texture/elsewhere').length === 1 && fs.readdirSync(path.join(data, 'skins')).filter((f) => f.endsWith('.png')).length === 4);
+  // the bar under the 3D view: whole and in one row, however narrow the window
+  for (const w of [1536, 1200, 1050, 950, 820]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 864), w);
+    await page.waitForTimeout(500);
+    const bar = await page.evaluate(() => {
+      const panel = document.querySelector('.skin-viewer-panel').getBoundingClientRect();
+      const tools = [...document.querySelectorAll('.skin-tool')].map((el) => el.getBoundingClientRect());
+      return { spare: Math.round(panel.right - document.querySelector('.skin-toolbar').getBoundingClientRect().right), rows: new Set(tools.map((r) => Math.round(r.top))).size };
+    });
+    check(`at ${w} the bar of buttons is inside the viewer, in one row`, bar.spare >= 14 && bar.rows === 1, JSON.stringify(bar));
+  }
 } catch (e) {
   console.error(e);
   failed++;

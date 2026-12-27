@@ -14,6 +14,12 @@ export function formatDateTime(ms) {
   return new Date(ms).toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+// only the time, written as formatDateTime writes it
+export function formatTime(ms) {
+  if (!ms) return '—';
+  return new Date(ms).toLocaleTimeString(loc(), { timeStyle: 'short' });
+}
+
 export function timeAgo(input) {
   const ms = typeof input === 'number' ? input : Date.parse(input);
   if (!ms) return '—';
@@ -100,6 +106,19 @@ export function compareVersions(a, b) {
     } else if (x !== y) return x < y ? -1 : 1;
   }
   return 0;
+}
+
+// what is different in a point of a profile's history (HistoryTab)
+export function changesLabel(c) {
+  const parts = [];
+  const say = (n, one, many) => n && parts.push(n === 1 ? one : many);
+  say(c.added.length, t('1 añadido'), t('{n} añadidos', { n: c.added.length }));
+  say(c.removed.length, t('1 quitado'), t('{n} quitados', { n: c.removed.length }));
+  say(c.changed.length, t('1 cambiado'), t('{n} cambiados', { n: c.changed.length }));
+  say(c.disabled.length, t('1 desactivado'), t('{n} desactivados', { n: c.disabled.length }));
+  say(c.enabled.length, t('1 activado'), t('{n} activados', { n: c.enabled.length }));
+  say(c.settings, t('1 archivo de ajustes'), t('{n} archivos de ajustes', { n: c.settings }));
+  return parts.length ? parts.join(' · ') : t('Sin cambios');
 }
 
 // the notice after reloading screenshots: what came and went, or nothing new

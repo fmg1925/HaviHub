@@ -13,6 +13,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
+import { projectCategory } from '../lib/project-categories.js';
 import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, LoadFailed, useFillPage, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
@@ -94,7 +95,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, is
           <div className="ac-cats">
             {p.categories.slice(0, 4).map((c) => (
               <span key={c} className="ac-cat">
-                {c}
+                {projectCategory(c)}
               </span>
             ))}
             {p.categories.length > 4 ? <span className="ac-cat more">+{p.categories.length - 4}</span> : null}
@@ -268,7 +269,7 @@ export default function AddContent({ instance }) {
     app.updateConfig({ discoverSource: v });
   };
   const close = () => app.navigate({ page: 'instance', id: instance.id, tab: 'content', sub: SUB_OF[type] || 'mods' });
-  const catName = useMemo(() => new Map(catList.map((c) => [String(c.id), c.name])), [catList]);
+  const catName = useMemo(() => new Map(catList.map((c) => [String(c.id), projectCategory(c.name)])), [catList]);
   const cfBanner = errors.curseforge && (errors.curseforge.code === 'CF_NO_KEY' || errors.curseforge.code === 'CF_BAD_KEY') ? cfKeyMissingBanner(app) : null;
   const filterCount = (version ? 1 : 0) + (effLoader ? 1 : 0) + categories.length + (type !== 'world' && source !== 'both' ? 1 : 0);
   const changed = version !== (rules.gameVersion || '') || (usesLoader && effLoader !== profileLoader) || categories.length > 0 || (type === 'world' && !olderMaps);
@@ -388,7 +389,7 @@ export default function AddContent({ instance }) {
               <span className="label">{t('Categorías')}</span>
               <div className="ac-cat-grid">
                 {catList.map((c) => (
-                  <Checkbox key={c.id} checked={categories.includes(c.id)} onChange={(v) => toggleCat(c.id, v)} label={c.name} />
+                  <Checkbox key={c.id} checked={categories.includes(c.id)} onChange={(v) => toggleCat(c.id, v)} label={projectCategory(c.name)} />
                 ))}
               </div>
             </div>

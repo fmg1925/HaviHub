@@ -1172,6 +1172,11 @@
   margin-right: 8px;
 }
 .ctable {
+  /* the least each column takes (ContentTab.jsx) */
+  --col-name: 200px;
+  --col-action: 140px;
+  --col-author: 100px;
+  --col-env: 130px;
   border-radius: 2px;
   overflow: hidden;
 }
@@ -4216,15 +4221,28 @@ body.col-resizing * {
 .skin-canvas-wrap canvas:active {
   cursor: grabbing;
 }
+/* while the 3D view is being made */
+.skin-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+/* one row at any width: in a narrow viewer the bar leaves out its words (the
+   buttons' tooltips say the same), and its buttons get closer */
+.skin-toolbar-row {
+  container-type: inline-size;
+  margin: 12px 14px 0;
+}
 .skin-toolbar {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 12px 14px 0;
   padding: 8px;
   background: var(--surface2);
   border-radius: 3px;
   width: fit-content;
+  max-width: 100%;
 }
 .skin-tool {
   height: 40px;
@@ -4254,6 +4272,23 @@ body.col-resizing * {
   color: var(--text-muted);
   font-size: 14px;
   padding: 0 6px;
+}
+@container (max-width: 530px) {
+  .skin-model-label {
+    display: none;
+  }
+}
+@container (max-width: 460px) {
+  .skin-tool {
+    width: 40px;
+    min-width: 0;
+  }
+  .skin-tool.wide {
+    padding: 0 8px;
+  }
+  .skin-tool.wide > span {
+    display: none;
+  }
 }
 .skin-bottom {
   display: flex;
@@ -4362,6 +4397,16 @@ body.col-resizing * {
   margin: 14px 0 -6px;
   font-size: 18px;
   font-weight: 700;
+  color: var(--text2);
+}
+/* the default skins on their way, or not */
+.skin-grid-note {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
   color: var(--text2);
 }
 .skin-card-img img {
@@ -6804,10 +6849,32 @@ span.season-preset-state:not(.btn) {
   image-rendering: pixelated;
 }
 
+/* (the names of categories in Spanish already have the capitals they take:
+   lib/project-categories.js) */
+html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
+  text-transform: none;
+}
+
 /* ---- A window forced very narrow (a tile of a tiling window manager, which
    ignores the smallest size): the layout gives way instead of being cut off.
    Sizes here are those of the layout, after the window's own scaling. */
 @media (max-width: 1039px) {
+  /* a profile's content: narrower columns, the environment as its icon only
+     (its words are in its tooltip), and a scroll of its own past that */
+  .ctable {
+    --col-name: 120px;
+    --col-action: 120px;
+    --col-author: 70px;
+    --col-env: 80px;
+    overflow-x: auto;
+  }
+  .ctable-head,
+  .ctable-row {
+    min-width: 704px;
+  }
+  .ctable .cell-env .badge-text {
+    display: none;
+  }
   .game-header {
     flex-wrap: wrap;
     row-gap: 10px;
@@ -7716,12 +7783,24 @@ span.season-preset-state:not(.btn) {
 .lab-option.focus {
   outline: 2px solid var(--accent);
 }
+/* as wide as its words, and its text on the same line as the ones above it */
+.lab-option > div > .btn {
+  align-self: flex-start;
+  margin-left: -12px;
+}
 .lab-mods {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 4px 12px;
   max-height: 220px;
   overflow: auto;
+}
+/* (their own color is the one of the box they are in) */
+.lab-mods .checkbox-box:not(.checked) {
+  background: var(--surface3);
+}
+.lab-mods .checkbox:hover .checkbox-box:not(.checked) {
+  filter: brightness(1.2);
 }
 .lab-culprit {
   display: flex;

@@ -75,6 +75,39 @@ test('closing the game, normally or by force, is not reported', async () => {
   assert.deepEqual(await launcherFor(killed).howItEnded('x', started(), 1), { kind: 'closed' });
 });
 
+// What Fabric writes when a mod lacks another one: no crash report, and none
+// of the words an error usually has
+const REFUSED = `[12:00:01] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.9
+[12:00:02] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+\t - Install fabric-api, any version.
+More details:
+\t - Mod 'Sodium Extra' (sodium-extra) 0.6.0 requires any version of fabric-api, which is missing!
+${'\tat net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:196) ~[fabric-loader-0.16.9.jar:?]\n'.repeat(30)}`;
+
+test('a game Fabric or Quilt refused to open is a crash its log explains', async () => {
+  const dir = game('refused', { 'logs/latest.log': REFUSED });
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 1), { kind: 'crash', file: 'logs/latest.log' });
+  // it can end before Havi Hub sees its log for the first time
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(true), 1), { kind: 'crash', file: 'logs/latest.log' });
+  // the log of an earlier start says nothing of this one
+  const old = new Date(Date.now() - 3600 * 1000);
+  fs.utimesSync(path.join(dir, 'logs', 'latest.log'), old, old);
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(true), 1), { kind: 'failed' });
+  // nor does someone who writes it in the chat
+  const chat = game('refused-chat', { 'logs/latest.log': `${PLAYING}[12:05:01] [Render thread/INFO]: [CHAT] <ana> Incompatible mods found!\n` });
+  assert.deepEqual(await launcherFor(chat).howItEnded('x', started(), 1), { kind: 'closed' });
+});
+
+test('a game that ran out of memory and went on to its own screen says so once closed', async () => {
+  const oom = `${PLAYING}[12:05:01] [Render thread/ERROR]: Out of memory\njava.lang.OutOfMemoryError: Java heap space\n\tat x.y(Z.java:1)\n${PLAYING.repeat(20)}[12:06:00] [Render thread/INFO]: Stopping!\n`;
+  const dir = game('oom-screen', { 'logs/latest.log': oom });
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 0), { kind: 'crash', file: 'logs/latest.log' });
+  const chat = game('oom-chat', { 'logs/latest.log': `${PLAYING}[12:05:01] [Render thread/INFO]: [CHAT] Out of memory\n[12:06:00] [Render thread/INFO]: Stopping!\n` });
+  assert.deepEqual(await launcherFor(chat).howItEnded('x', started(), 0), { kind: 'closed' });
+});
+
 // a game left open after quitting would take the next start (prism/hunggames.js)
 test('starting a profile first closes the games left open after quitting', async () => {
   const order = [];

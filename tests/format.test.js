@@ -45,3 +45,49 @@ test('in streamer mode the account has no name', () => {
   assert.equal(shownName({ name: 'Steve' }, null), 'Steve');
   assert.equal(shownName(null, {}), '');
 });
+
+test('a phrase that ends with a time has one dot, not two', async () => {
+  const { t } = await import('../src/renderer/lib/i18n.js');
+  const { formatDateTime } = format;
+  setLanguage('es');
+  const at = new Date(2026, 11, 25, 21, 12).getTime();
+  assert.match(formatDateTime(at), /p\.\sm\.$/);
+  assert.match(t('"{world}" volvió al {when}.', { world: 'Mi mundo', when: formatDateTime(at) }), /p\.\sm\.$/);
+  assert.equal(t('{name} queda como estaba el {date}. Puedes deshacerlo.', { name: 'A', date: '9:12 p. m.' }), 'A queda como estaba el 9:12 p. m. Puedes deshacerlo.');
+  assert.equal(t('Ya está: {name}.', { name: 'Sodium' }), 'Ya está: Sodium.');
+  assert.equal(t('{name}...', { name: 'Inc.' }), 'Inc....'); // (three dots are not the end of a phrase)
+});
+
+test('the time of a screenshot is the same in the list and in its viewer', () => {
+  const { formatTime, formatDateTime } = format;
+  const at = new Date(2026, 11, 25, 17, 36).getTime();
+  for (const l of ['es', 'en']) {
+    setLanguage(l);
+    assert.ok(formatDateTime(at).endsWith(formatTime(at)), `${formatDateTime(at)} | ${formatTime(at)}`);
+  }
+  setLanguage('es');
+});
+
+test('what changed since a point of the history is counted right', async () => {
+  const { changesLabel } = format;
+  const none = { added: [], removed: [], changed: [], disabled: [], enabled: [], settings: 0 };
+  setLanguage('es');
+  assert.equal(changesLabel(none), 'Sin cambios');
+  assert.equal(changesLabel({ ...none, added: ['a'], settings: 1 }), '1 añadido · 1 archivo de ajustes');
+  assert.equal(changesLabel({ added: ['a', 'b'], removed: ['a'], changed: ['a'], disabled: ['a'], enabled: ['a'], settings: 2 }), '2 añadidos · 1 quitado · 1 cambiado · 1 desactivado · 1 activado · 2 archivos de ajustes');
+  setLanguage('en');
+  assert.equal(changesLabel({ ...none, added: ['a'], settings: 1 }), '1 added · 1 settings file');
+  setLanguage('es');
+});
+
+test("Modrinth's and CurseForge's categories are in the interface's language", async () => {
+  const { projectCategory } = await import('../src/renderer/lib/project-categories.js');
+  setLanguage('es');
+  assert.deepEqual(['adventure', 'kitchen-sink', 'game-mechanics', 'Adventure and RPG', 'Armor, Tools, and Weapons', 'World Gen'].map(projectCategory), ['Aventura', 'De todo un poco', 'Mecánicas de juego', 'Aventura y RPG', 'Armaduras, herramientas y armas', 'Generación de mundos']);
+  assert.equal(projectCategory('Something New'), 'Something New');
+  assert.equal(projectCategory('something-new'), 'Something new');
+  assert.equal(projectCategory('constructor'), 'Constructor');
+  setLanguage('en');
+  assert.deepEqual(['adventure', 'kitchen-sink', 'Adventure and RPG'].map(projectCategory), ['adventure', 'kitchen-sink', 'Adventure and RPG']);
+  setLanguage('es');
+});

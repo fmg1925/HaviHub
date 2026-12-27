@@ -26,8 +26,8 @@ body:
     id: version
     attributes:
       label: Havi Hub version
-      description: Shown at the bottom left of Settings (for example, "v. 1.0.0 · installed").
-      placeholder: "1.0.0"
+      description: Shown at the bottom left of Settings (for example, "v. 1.7.3 · installed").
+      placeholder: "1.7.3"
     validations:
       required: true
   - type: dropdown

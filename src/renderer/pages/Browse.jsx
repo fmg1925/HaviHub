@@ -8,6 +8,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, timeAgo } from '../lib/format.js';
+import { projectCategory } from '../lib/project-categories.js';
 import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
@@ -38,7 +39,7 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, a
           <TrustMark p={p} />
           {(p.categories || []).slice(0, 3).map((c) => (
             <span key={c} className="chip">
-              {c}
+              {projectCategory(c)}
             </span>
           ))}
         </div>
@@ -145,7 +146,7 @@ function Explore() {
   const types = TYPE_TABS();
   const cfBanner = errors.curseforge && (errors.curseforge.code === 'CF_NO_KEY' || errors.curseforge.code === 'CF_BAD_KEY') ? cfKeyMissingBanner(app) : null;
 
-  const catOptions = useMemo(() => catList.map((c) => ({ value: c.id, label: c.name })), [catList]);
+  const catOptions = useMemo(() => catList.map((c) => ({ value: c.id, label: projectCategory(c.name) })), [catList]);
 
   return (
     <div className="page browse">

@@ -128,6 +128,18 @@ try {
   const flags2 = await page.locator('.ctable-row').evaluateAll((rows) => rows.map((r) => r.classList.contains('has-update')));
   check('also when sorting by another column', flags2.indexOf(false) === flags.filter(Boolean).length && flags2.slice(flags2.indexOf(false)).every((f) => !f));
 
+  // a column that is hidden stays hidden
+  await page.locator('.content-toolbar .icon-btn[aria-label="Columnas"]').click();
+  await page.locator('.menu-item', { hasText: 'Entorno' }).last().click();
+  await page.waitForFunction(() => !document.querySelector('.ctable-row .cell-env'));
+  await page.keyboard.press('Escape');
+  await page.locator('.top-tab', { hasText: 'Capturas' }).click();
+  await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
+  await page.locator('.group-card', { hasText: 'Vanilla y más' }).click();
+  await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
+  await page.waitForSelector('.ctable-row');
+  check('a hidden column stays hidden, in the settings too', (await page.locator('.ctable-row .cell-env').count()) === 0 && (await page.locator('.ctable-row .cell-author').count()) > 0 && config().contentColumns.env === false && config().contentColumns.author === true, JSON.stringify(config().contentColumns));
+
   await page.locator('.content-toolbar .view-btn').click();
   const items = await page.locator('.view-menu .menu-item').allTextContents();
   check('the view menu offers tiles, table and list', ['Mosaico', 'Tabla', 'Lista'].every((n) => items.some((i) => i.includes(n))), items.join(' | '));
