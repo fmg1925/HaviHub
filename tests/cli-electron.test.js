@@ -17,7 +17,8 @@ const program = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/s
 const electron = require('../src/cli/electron');
 const { app, shell, Notification } = electron;
 
-test('the same folders as the window', { skip: process.platform !== 'linux' && 'the terminal is only for Linux' }, () => {
+const skip = process.platform !== 'linux' && 'the terminal is only for Linux';
+test('the same folders as the window', { skip }, () => {
   assert.equal(app.getPath('appData'), path.join(home, '.config'));
   assert.equal(app.getPath('home'), home);
   app.setPath('userData', '/x');
@@ -44,7 +45,7 @@ test('what a terminal has not: loading it is fine, using it says which', () => {
   assert.equal(electron.net, undefined); // (util/http.js goes on with Node's)
 });
 
-test("the trash: the system's, and an error with nothing deleted when it fails", async () => {
+test("the trash: the system's, and an error with nothing deleted when it fails", { skip }, async () => {
   const file = path.join(home, '-a mod.jar');
   fs.writeFileSync(file, 'x');
   program('gio', 'echo "no trash here" >&2; exit 1');
@@ -55,7 +56,7 @@ test("the trash: the system's, and an error with nothing deleted when it fails",
   assert.ok(!fs.existsSync(file));
 });
 
-test('a notice on the desktop, where there is a way to give it', async () => {
+test('a notice on the desktop, where there is a way to give it', { skip }, async () => {
   const said = path.join(home, 'said');
   program('notify-send', `printf '%s|' "$@" > "${said}"`);
   assert.equal(Notification.isSupported(), true);
