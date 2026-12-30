@@ -25,7 +25,7 @@ Havi Hub es un launcher completo para Windows y Linux:
 3. Al terminar, presiona **Terminar**: Havi Hub se abre solo, con la bienvenida (punto 3).
 4. Desde ahora está en el **menú Inicio** (escribe "Havi Hub"), en el **escritorio** y en **Aplicaciones instaladas**.
 
-Para actualizar, descarga el instalador nuevo y ábrelo de la misma forma: ya trae elegida la carpeta donde lo instalaste. Si Havi Hub está abierto, el instalador te avisa y lo cierra (presiona **Aceptar**). Se conservan tus perfiles, cuentas, ajustes y el diseño que elegiste.
+Para actualizar, di que sí cuando Havi Hub te avise (mira **Actualizar Havi Hub**, más abajo). También puedes descargar el instalador nuevo y abrirlo de la misma forma: ya trae elegida la carpeta donde lo instalaste. Si Havi Hub está abierto, el instalador te avisa y lo cierra (presiona **Aceptar**). Se conservan tus perfiles, cuentas, ajustes y el diseño que elegiste.
 
 Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, por ejemplo, **"v. 1.7.3 · instalada"**. El último número sube con cada cambio que entra a Havi Hub, así que una versión más nueva siempre tiene un número más alto. En los nombres de los archivos de abajo, `<versión>` es ese número.
 
@@ -47,7 +47,7 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, 
 
 > **Si no abre y dice algo de FUSE o `libfuse.so.2`**: instala FUSE 2. En Ubuntu 24.04: `sudo apt install libfuse2t64`. En Ubuntu 22.04 y Debian: `sudo apt install libfuse2`. En Fedora: `sudo dnf install fuse-libs`. En Arch: `sudo pacman -S fuse2`.
 
-**Para todos los usuarios del equipo (opcional):** **Ajustes → Launcher → Menú de aplicaciones → Instalar para todos**. Copia Havi Hub a `/opt/havihub` y lo agrega a `/usr/share/applications`. Te pide la contraseña de administrador.
+**Para todos los usuarios del equipo (opcional):** **Ajustes → Launcher → Menú de aplicaciones → Instalar para todos**. Copia Havi Hub a `/opt/havihub` y lo agrega a `/usr/share/applications`. Te pide la contraseña de administrador. Esa copia no se actualiza desde la ventana de aviso: repite este paso con la versión nueva.
 
 ### Linux: paquete .deb (Ubuntu, Debian, Mint, Pop!_OS)
 
@@ -57,9 +57,24 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, 
    sudo apt install ./HaviHub-<versión>-linux-amd64.deb
    ```
 3. Listo: aparece en el menú de aplicaciones (`/usr/share/applications/havihub.desktop`) para todos los usuarios.
-4. Para actualizar, instala el `.deb` nuevo de la misma forma. Para desinstalar: `sudo apt remove havihub`.
+4. Para actualizar, di que sí cuando Havi Hub te avise (tu sistema te pide la contraseña), o instala el `.deb` nuevo de la misma forma. Para desinstalar: `sudo apt remove havihub`.
 
 > En Linux tus perfiles, cuentas, Java y el motor están en `~/.local/share/havihub`, los ajustes en `~/.config/havihub` y lo que se puede volver a descargar en `~/.cache/havihub` (si venías de una versión que lo guardaba todo en `~/.config/havihub`, se mueve solo la primera vez que abres la nueva). Desinstalar no los borra. El paquete se instala en `/opt/havihub`.
+
+### Actualizar Havi Hub
+
+Al abrirlo y cada 6 horas, Havi Hub mira si hay una versión nueva publicada en GitHub. Si la hay, una ventana te pregunta: **Actualizar** o **Ahora no**.
+
+- **Actualizar**: la descarga, comprueba su huella SHA-256, la instala y vuelve a abrir Havi Hub con ella. Tus perfiles, cuentas y ajustes se conservan. Si algo falla, sigues con la versión que tenías.
+- **Ahora no**: te pregunta otra vez en unos días. Mientras tanto está en **Ajustes → Launcher**, con el botón **Actualizar**.
+- Nunca pregunta ni instala nada mientras juegas. Si abres un juego a media descarga, espera a que lo cierres.
+- En **Ajustes → Launcher** puedes apagar el aviso (entonces no se conecta para buscar) o usar **Buscar actualización**.
+
+Según cómo lo tengas:
+
+- **Instalador de Windows, portable y AppImage**: se actualizan ahí mismo. El portable y el AppImage **conservan el nombre del archivo**, aunque diga una versión anterior: así siguen funcionando el menú y los accesos directos. La versión que usas está en **Ajustes**, abajo a la izquierda. Tienen que estar en una carpeta donde puedas escribir.
+- **`.deb`**: tu sistema te pide la contraseña para instalar el paquete.
+- **`.zip` de Windows**: la ventana te lleva a la descarga, y lo descomprimes tú.
 
 ### Desinstalar (Windows)
 
@@ -869,6 +884,7 @@ La primera versión. Esto es todo lo que trae:
 | **Privacidad**: la política nombra cada servicio al que se conecta Havi Hub (las imágenes de una descripción se cargan desde el sitio donde las puso su autor, que ve tu IP), y puedes apagar el registro del tiempo de juego | Ajustes → Privacidad |
 | **Al cerrar con algo a medias** (una descarga, una instalación, una importación), Havi Hub pregunta si seguir o detenerlo | Al cerrar con la X (punto 4) |
 | **Gasta poco**: las texturas del juego quedan guardadas para abrir rápido, y las animaciones se detienen cuando usas otra ventana | Automático |
+| **Se actualiza desde una ventana**: cuando sale una versión nueva te pregunta y, si dices que sí, la descarga, la comprueba y se reinicia con ella | Ajustes → Launcher (punto 2) |
 | **Windows y Linux**: instalador, portable y .zip para Windows; AppImage y .deb para Linux, en el menú de aplicaciones | Punto 2 |
 | **Español e inglés** | Ajustes → Idiomas |
 | **Licencias** de todo lo que va dentro de Havi Hub, con sus textos completos | Ajustes → Licencias |
@@ -880,6 +896,9 @@ La primera versión. Esto es todo lo que trae:
 Todas las carpetas de Havi Hub se llaman `havihub`:
 - Windows: perfiles en `%APPDATA%\havihub\launcher` (o en la carpeta de Prism Launcher si compartes los perfiles), motor en `%LOCALAPPDATA%\havihub\engine` y la app en `%LOCALAPPDATA%\Programs\havihub` (o en la carpeta que elegiste al instalar).
 - Linux: perfiles en `~/.local/share/havihub/launcher`, motor en `~/.local/share/havihub/engine`, ajustes en `~/.config/havihub` y caché en `~/.cache/havihub`. El paquete `.deb` se instala en `/opt/havihub`.
+
+**Mi antivirus o Windows dice que Havi Hub es peligroso. ¿Lo es?**
+No. Es un falso positivo: les pasa a los programas nuevos que todavía no tienen firma digital. Descárgalo solo desde la [página oficial](https://havihub.github.io/) o su GitHub, y compara la suma SHA-256 con la de `SHA256SUMS.txt` si quieres estar seguro. En el aviso azul de Windows (SmartScreen): **Más información → Ejecutar de todas formas**. Si tu antivirus lo borra, [cuéntalo aquí](https://github.com/havihub/HaviHub/issues/new/choose) con el nombre del antivirus, y no hace falta que lo apagues. El instalador da menos problemas que el portable.
 
 **¿Cambiar de diseño borra algo?**
 No. El diseño solo cambia cómo se ordenan las cosas. Tus perfiles, grupos, cuentas y ajustes son los mismos en los dos.

@@ -136,7 +136,7 @@ Los instaladores se publican en la página de [Releases](https://github.com/havi
 | Linux (x86-64), cualquier distribución | `HaviHub-<versión>-linux-x86_64.AppImage` |
 | Debian, Ubuntu y derivadas | `HaviHub-<versión>-linux-amd64.deb` |
 
-Las versiones para Windows todavía no tienen firma digital, por lo que SmartScreen puede mostrar un aviso la primera vez que se abren ("Más información" y luego "Ejecutar de todas formas"). Cada release indica la suma SHA-256 de cada archivo. Cómo se compilan y cómo se van a firmar los archivos está en la [Code signing policy](https://havihub.github.io/code-signing-policy/).
+Las versiones para Windows todavía no tienen firma digital, por lo que SmartScreen puede mostrar un aviso la primera vez que se abren ("Más información" y luego "Ejecutar de todas formas"). Cada release indica la suma SHA-256 de cada archivo. Cuando sale una versión nueva, Havi Hub pregunta si quieres actualizar, y comprueba esa suma antes de instalarla. Cómo se compilan y cómo se van a firmar los archivos está en la [Code signing policy](https://havihub.github.io/code-signing-policy/).
 
 Para jugar se necesita una cuenta de Microsoft que tenga Minecraft Java Edition. La primera vez que se abre, Havi Hub descarga su motor de juego, de unos 45 MB.
 

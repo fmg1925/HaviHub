@@ -9,6 +9,7 @@
 //   events.js         what the main process tells the page
 //   window.js         the main window and its size
 //   tray.js           the tray icon, quitting, bringing the window back
+//   update.js         Havi Hub's own updates
 //   sleep.js          putting the window away while hidden in the tray
 //   protocol.js       havihub:// (the page's files, pictures, previews)
 //   ipc.js + api/     what the page can ask for, by area
@@ -44,11 +45,15 @@ const { api } = require('./app/api');
 const { launchFromArgs, secondArgs } = require('./app/launch-args');
 const { openPack, openPackFromArgs } = require('./app/open-pack');
 const secondLaunch = require('./app/second-launch');
+const update = require('./app/update');
 const settingsNotice = require('./app/settings-notice');
 const { syncLinuxMenu } = require('./app/linux-menu');
 const { socialAutoload, guardGuestPages } = require('./app/social-windows');
 const { guardSession, guardFiles } = require('./app/web-guard');
 
+// a version just downloaded, tried before it takes this one's place: it says
+// which one it is and quits, before touching anything (appupdate.js)
+update.answerTry(process.argv);
 env.start();
 // Windows starts a program in the folder of the file it was opened with: from
 // here on Havi Hub works in its own
@@ -175,12 +180,15 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     // (no engine yet: the data folder isn't there, app.retryDataDir)
     if (state.engine) setTimeout(() => state.engine.check({ force: true }), 2500);
     setInterval(() => state.engine && state.engine.check(), 6 * 3600 * 1000).unref();
+    // and for a new version of Havi Hub itself
+    update.start().catch((e) => console.error('update', e));
     // Discord: where a friend's "Unirse" reaches this computer (discord-presence.js)
     setTimeout(() => require('./app/discord-presence').start(), 6000).unref?.();
   });
   app.on('before-quit', () => {
     state.quitting = true;
     secondLaunch.onQuit();
+    if (state.updater) state.updater.stop();
     closeLogins();
     require('./app/discord-presence').shutdown();
     require('./app/lan').stopShare().catch(() => {});

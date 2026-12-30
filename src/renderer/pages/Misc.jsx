@@ -63,7 +63,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo se actualiza Havi Hub?'),
-          a: t('El motor se actualiza solo. Para actualizar el launcher, instala la versión nueva encima: no pierdes nada.'),
+          a: t('Cuando sale una versión nueva, una ventana te pregunta si quieres actualizar: di que sí y lo demás es automático. No pierdes nada. También está en Ajustes → Launcher.'),
         },
       ],
     },

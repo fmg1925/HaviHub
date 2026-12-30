@@ -1,11 +1,13 @@
 // Version info and icon of havihub-windows.exe (shown in Task Manager)
+// (0.0.0: Havi Hub's own version, put here by scripts/build-helper.mjs)
 #include <winver.h>
 
 1 ICON "../icon.ico"
+1 24 "havihub.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,3,0,0
-PRODUCTVERSION 1,3,0,0
+FILEVERSION 0,0,0,0
+PRODUCTVERSION 0,0,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -15,11 +17,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Havi Hub"
       VALUE "FileDescription", "Havi Hub - ventanas del motor"
-      VALUE "FileVersion", "1.3.0"
+      VALUE "FileVersion", "0.0.0"
       VALUE "InternalName", "havihub-windows"
       VALUE "OriginalFilename", "havihub-windows.exe"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Havikun. GPL-3.0"
       VALUE "ProductName", "Havi Hub"
-      VALUE "ProductVersion", "1.3.0"
+      VALUE "ProductVersion", "0.0.0"
     END
   END
   BLOCK "VarFileInfo"

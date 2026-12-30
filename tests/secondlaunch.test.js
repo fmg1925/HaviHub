@@ -16,7 +16,7 @@ Module._load = function load(req, parent, ...rest) {
   }
   return realLoad.call(this, req, parent, ...rest);
 };
-const { handleSecondLaunch, cancelNewOnQuit, onQuit, texts } = require('../src/main/app/second-launch');
+const { handleSecondLaunch, restart, cancelNewOnQuit, onQuit, texts } = require('../src/main/app/second-launch');
 Module._load = realLoad;
 
 const started = () => relaunched.length + spawned.length;
@@ -54,6 +54,7 @@ test('closing it quits, and the new one starts only when the quit happens', asyn
     assert.deepStrictEqual(args.slice(2), [String(process.pid), '/opt/havihub/havihub']);
     assert.match(args[1], /kill -0/);
     assert.strictEqual(opts.detached, true);
+    assert.ok(!('APPIMAGE_EXTRACT_AND_RUN' in opts.env));
     assert.ok(!('APPDIR' in opts.env) && !/\.mount_gone/.test(opts.env.LD_LIBRARY_PATH || ''));
   } else {
     assert.deepStrictEqual(relaunched, [{ execPath: '/opt/havihub/havihub', args: [] }]);
@@ -66,6 +67,19 @@ test('a quit called off (tasks kept running) leaves no new start waiting', async
   cancelNewOnQuit();
   onQuit();
   assert.strictEqual(started(), before);
+});
+
+test('without FUSE, or without Chromium\'s sandbox, the new copy starts the same way', { skip: process.platform !== 'linux' }, () => {
+  const mount = process.env.APPDIR;
+  process.env.APPDIR = '/tmp/appimage_extracted_0a1b';
+  process.argv.push('--no-sandbox');
+  restart({ quit() {} });
+  onQuit();
+  process.argv.pop();
+  process.env.APPDIR = mount;
+  const [, args, opts] = spawned[spawned.length - 1];
+  assert.deepStrictEqual(args.slice(-1), ['--no-sandbox']);
+  assert.strictEqual(opts.env.APPIMAGE_EXTRACT_AND_RUN, '1');
 });
 
 test('a second question while one is open is ignored', async () => {
@@ -81,4 +95,18 @@ test('the question is in both languages', () => {
   assert.match(texts(true).message, /ya está abierto/);
   assert.match(texts(false).message, /already open/);
   assert.strictEqual(Object.keys(texts(true)).join(), Object.keys(texts(false)).join());
+});
+
+test("an update that another program installs: that one is started, and not this copy again", () => {
+  const before = started();
+  let ran = 0;
+  restart({ quit() {}, start: () => ran++ });
+  assert.strictEqual(ran, 0);
+  onQuit();
+  assert.deepStrictEqual([ran, started()], [1, before]);
+  // called off: nothing waits
+  restart({ quit() {}, start: () => ran++ });
+  cancelNewOnQuit();
+  onQuit();
+  assert.deepStrictEqual([ran, started()], [1, before]);
 });

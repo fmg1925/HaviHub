@@ -171,6 +171,28 @@ test('what a sudden stop left half way is put right', async (t) => {
   assert.ok(!fs.existsSync(stage));
 });
 
+test('stopped twice, with a world half deleted left by the first time: the whole one takes its place', async (t) => {
+  const s = await setup(t);
+  const stages = require('../src/main/prism/worldstage');
+  const game = path.join(s.inst, 'minecraft');
+  // (in whichever order the folders are read)
+  for (const [half, whole] of [['0', 'f'], ['f', '0']]) {
+    const made = await stages.makeStage(game, s.saves);
+    await stages.dropStage(made);
+    const stage = (c) => path.join(path.dirname(made), path.basename(made).replace(/[0-9a-f]+$/, c.repeat(12)));
+    // the first time, while the world that was replaced was being deleted
+    await fsp.mkdir(path.join(stage(half), 'old', 'Mundo', 'region'), { recursive: true });
+    // the second one, with the world out of its place
+    await fsp.mkdir(path.join(stage(whole), 'old'), { recursive: true });
+    await fsp.rename(s.world, path.join(stage(whole), 'old', 'Mundo'));
+    await s.worlds.tidy('Pack');
+    assert.equal(s.level(), 'v1');
+    assert.equal(fs.readFileSync(path.join(s.world, 'region', 'r.0.0.mca'), 'utf8'), 'casa');
+    assert.deepEqual(s.saved(), ['Mundo'], 'and no other one appears');
+    for (const c of [half, whole]) await fsp.rm(stage(c), { recursive: true, force: true });
+  }
+});
+
 test('Havi Hub stopped at any moment of going back: the world is whole, one or the other', { skip: WIN }, async (t) => {
   const s = await setup(t);
   for (let i = 0; i < 40; i++) await fsp.writeFile(path.join(s.world, 'region', `r.${i}.1.mca`), 'v1'.repeat(5000));

@@ -51,6 +51,8 @@ function emit(channel, payloadIn) {
     if (payload.running && payload.preparing === false) state.engine.gameStarted().catch(() => {});
     else if (payload.running === false && payload.failed && !payload.why) state.engine.gameFailed().catch((e) => console.error('engine game check', e));
   }
+  // the look for a new version of Havi Hub that waited for the game (appupdate.js)
+  if (channel === 'instance:running' && payload && payload.running === false && state.updater) state.updater.afterGame();
   // what the player changed in that game, for the other profiles (sharedsettings.js)
   if (channel === 'instance:running' && payload && payload.running === false && payload.id && state.services && state.services.sharedsettings) {
     state.services.sharedsettings
@@ -76,7 +78,7 @@ function emit(channel, payloadIn) {
   if (!rendererReady) {
     // the window is asleep (or just waking up): keep what its page must still
     // hear about (a game that closed or crashed, a request to open something)
-    const keep = channel === 'app:launch-request' || channel === 'app:open-pack' || (channel === 'instance:running' && payload && payload.running === false);
+    const keep = channel === 'app:launch-request' || channel === 'app:open-pack' || channel === 'update:ready' || channel === 'update:available' || (channel === 'instance:running' && payload && payload.running === false);
     if (keep) {
       heldEvents.push([channel, payload]);
       if (heldEvents.length > 50) heldEvents.shift();

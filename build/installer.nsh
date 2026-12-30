@@ -281,8 +281,8 @@ Var pid
   ${endIf}
   ; electron-builder leaves a copy of this installer (about 100 MB) in
   ; %LOCALAPPDATA%\havihub-updater (havi-hub-updater under the old name), for an
-  ; automatic updater to build smaller updates from. Havi Hub does not update
-  ; itself yet, so the copy only takes space.
+  ; automatic updater to build smaller updates from. Havi Hub downloads each new
+  ; installer whole (src/main/appupdate.js), so the copy only takes space.
   ${if} $installMode == "all"
     SetShellVarContext current
   ${endif}

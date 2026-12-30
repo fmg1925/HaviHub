@@ -175,7 +175,9 @@ async function pausedOnce(answer, opts = {}) {
     await http.download(URL_, dest, { ...opts, onProgress: (n) => (seen = n) });
   });
   job.catch(() => {});
-  for (let i = 0; i < 500 && seen < 4096; i++) await wait(5);
+  // (received, and on the disk: with nothing there yet, the whole file is asked for)
+  const onDisk = () => fs.statSync(`${dest}.part`, { throwIfNoEntry: false })?.size || 0;
+  for (let i = 0; i < 500 && (seen < 4096 || !onDisk()); i++) await wait(5);
   tm.pause(id);
   await wait(50);
   tm.resume(id);

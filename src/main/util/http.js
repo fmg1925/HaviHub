@@ -359,6 +359,7 @@ const DISK = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS', 'EIO', 'EM
 // or is cut half way is started again, twice at most. Inside a task it can be
 // paused: it stops where it is, keeps what it received and asks the server for
 // the rest when the task goes on (from the start if the server can't do that).
+// ownSlot: it doesn't take one of the slots of the person's own downloads.
 // allowFile: url may be a file: address (only for one Havi Hub itself fetched)
 // as: the file's own path, when dest goes through an open folder (gamefs.js hold)
 async function download(url, dest, opts = {}) {
@@ -374,7 +375,7 @@ async function download(url, dest, opts = {}) {
     for (let attempt = 0; ;) {
       try {
         if (task && task.waitIfPaused) await task.waitIfPaused();
-        return await downloadSlot(() => downloadOnce(url, dest, { ...opts, signal, task, resume, tmp: part.file, seen }));
+        return await (opts.ownSlot ? (fn) => fn() : downloadSlot)(() => downloadOnce(url, dest, { ...opts, signal, task, resume, tmp: part.file, seen }));
       } catch (e) {
         if (e && e.code === 'PAUSED') {
           resume = true;

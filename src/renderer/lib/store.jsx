@@ -7,6 +7,7 @@ import { now, setClockOffset } from './clock.js';
 import { activeSeason, seasonColorsOn } from '../../shared/seasons.js';
 import { setLanguage, t, tm } from './i18n.js';
 import { ConfirmDialog, PromptDialog } from '../components/Modal.jsx';
+import UpdateDialog from '../dialogs/UpdateDialog.jsx';
 import ModpackKeysDialog from '../dialogs/ModpackKeysDialog.jsx';
 import CrashDoctorDialog from '../dialogs/CrashDoctorDialog.jsx';
 import { capturingInput } from './inputCapture.js';
@@ -60,6 +61,8 @@ export function AppProvider({ children }) {
   const notStarted = useRef(new Map()); // and the ones that didn't start: when it was said
   const [launching, setLaunching] = useState(new Set());
   const [engineStatus, setEngineStatus] = useState(null);
+  const [updateStatus, setUpdateStatus] = useState(null); // Havi Hub's own updates
+  const updateAsked = useRef(false); // its window is open
   const [toasts, setToasts] = useState([]);
   const [dialogs, setDialogs] = useState([]);
   const [history, setHistory] = useState(() => ({ stack: [resumeRoute() || { page: 'library' }], index: 0 }));
@@ -196,6 +199,16 @@ export function AppProvider({ children }) {
       }),
     [],
   );
+  // The window of a new version of Havi Hub, one at a time (start: they said yes already)
+  const askUpdate = useCallback(
+    async (props) => {
+      if (updateAsked.current) return;
+      updateAsked.current = true;
+      await openDialog(UpdateDialog, props).catch(() => {});
+      updateAsked.current = false;
+    },
+    [openDialog],
+  );
   const confirm = useCallback((opts) => openDialog(ConfirmDialog, opts), [openDialog]);
   const prompt = useCallback((opts) => openDialog(PromptDialog, opts), [openDialog]);
 
@@ -228,6 +241,7 @@ export function AppProvider({ children }) {
     if (!freshConfig(s.config) && lastConfig.current) s.config = lastConfig.current;
     setAppState(s);
     if (s.engine) setEngineStatus(s.engine);
+    if (s.update) setUpdateStatus(s.update);
     return s;
   }, [freshConfig]);
 
@@ -388,6 +402,17 @@ export function AppProvider({ children }) {
       }),
       on('window:maximized', (m) => setMaximized(m)),
       on('engine:status', (st) => setEngineStatus(st)),
+      on('update:status', (st) => setUpdateStatus(st)),
+      // (the window that asks says it by itself, when it is open: UpdateDialog)
+      on('update:ready', ({ version, gameOpen }) => {
+        if (updateAsked.current) return;
+        toast(t('Havi Hub {v} está lista: reinícialo para usarla.', { v: version }), {
+          type: 'success',
+          duration: 12000,
+          action: gameOpen ? undefined : { label: t('Reiniciar ahora'), onClick: () => call('update.restart').catch(showError) },
+        });
+      }),
+      on('update:available', ({ version }) => askUpdate({ version })),
       // a modpack installed with key bindings of its own: whose to use (ModpackKeysDialog)
       on('modpack:keys', async ({ id, name }) => {
         const choice = await openDialog(ModpackKeysDialog, { name });
@@ -420,7 +445,7 @@ export function AppProvider({ children }) {
       }),
     ];
     return () => offs.forEach((f) => f());
-  }, [refreshState, refreshInstances, refreshAccounts, freshConfig, openDialog, showError, toast]);
+  }, [refreshState, refreshInstances, refreshAccounts, freshConfig, openDialog, askUpdate, showError, toast]);
 
   // keyboard / mouse navigation (mouse back/forward buttons, Alt+arrows)
   useEffect(() => {
@@ -579,6 +604,8 @@ export function AppProvider({ children }) {
       appState,
       config,
       engineStatus,
+      updateStatus,
+      askUpdate,
       launching,
       instances,
       groups,
@@ -619,7 +646,7 @@ export function AppProvider({ children }) {
       seasonPreview,
       setSeasonPreview,
     }),
-    [season, seasonColors, seasonPreview, appState, config, engineStatus, launching, instances, groups, groupImages, instancesLoaded, accounts, activeAccount, tasks, running, toasts, route, history, maximized, langVersion, contentVersion, skinsVersion, navigate, back, forward, patchRoute, toast, dismissToast, holdToast, showError, confirm, prompt, openDialog, refreshState, refreshInstances, refreshAccounts, updateConfig, setConfigKey, setLayout, launch],
+    [season, seasonColors, seasonPreview, appState, config, engineStatus, updateStatus, launching, instances, groups, groupImages, instancesLoaded, accounts, activeAccount, tasks, running, toasts, route, history, maximized, langVersion, contentVersion, skinsVersion, navigate, back, forward, patchRoute, toast, dismissToast, holdToast, showError, confirm, prompt, openDialog, askUpdate, refreshState, refreshInstances, refreshAccounts, updateConfig, setConfigKey, setLayout, launch],
   );
 
   return (

@@ -12,6 +12,13 @@
 // One helper runs at a time. It ends when Havi Hub has closed and no engine is
 // running, or after 45 seconds without engines.
 //
+//   havihub-windows.exe --replace <new file> <file>
+//
+// The portable .exe of Havi Hub updated (src/main/updateways.js): waits until
+// the one that is open has closed (Windows doesn't let anyone move it before),
+// puts the new file in its place in one step, and opens it. If it can't, the
+// one there was opens again.
+//
 // Build (from Linux or Windows): python -m ziglang cc -target x86_64-windows-gnu -Os -s
 //   havihub-windows.c havihub-windows.rc -o havihub-windows.exe -luser32 -lshell32 -lole32
 //   -Wl,--subsystem,windows        (see scripts/build-helper.mjs)
@@ -318,6 +325,34 @@ static void copyArg(wchar_t *dst, size_t cap, const wchar_t *src) {
   dst[cap - 1] = 0;
 }
 
+// ms: how long to wait for the file to be free. FALSE: it is as it was
+static BOOL hh_replace(const wchar_t *from, const wchar_t *to, DWORD ms) {
+  for (ULONGLONG until = GetTickCount64() + ms;;) {
+    if (MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return TRUE;
+    DWORD e = GetLastError();
+    BOOL busy = e == ERROR_SHARING_VIOLATION || e == ERROR_ACCESS_DENIED || e == ERROR_USER_MAPPED_FILE || e == ERROR_LOCK_VIOLATION;
+    if (!busy || GetTickCount64() >= until) return FALSE;
+    Sleep(250);
+  }
+}
+
+static int hh_replaceAndOpen(const wchar_t *from, const wchar_t *to) {
+  BOOL ok = hh_replace(from, to, 90000);
+  if (!ok) DeleteFileW(from);
+  wchar_t line[PATHCAP * 4 + 4];
+  int n = _snwprintf(line, PATHCAP * 4 + 3, L"\"%ls\"", to);
+  if (n < 0 || n >= PATHCAP * 4 + 3) return 1;
+  line[n] = 0;
+  STARTUPINFOW si;
+  PROCESS_INFORMATION pi;
+  ZeroMemory(&si, sizeof(si));
+  si.cb = sizeof(si);
+  if (!CreateProcessW(to, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return 1;
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  return ok ? 0 : 2;
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   (void)inst;
   (void)prev;
@@ -326,6 +361,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   int argc = 0;
   LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (!argv) return 1;
+  if (argc == 4 && wcscmp(argv[1], L"--replace") == 0) return hh_replaceAndOpen(argv[2], argv[3]);
   wchar_t icon[PATHCAP] = L"";
   DWORD parent = 0;
   for (int i = 1; i + 1 < argc; i += 2) {

@@ -122,6 +122,9 @@ jobs:
       - name: The benchmark agent is in it
         shell: bash
         run: test -s dist/bench/havihub-bench.jar
+      # (Havi Hub updates itself with them: src/main/updateways.js)
+      - name: The installer and the portable .exe update Havi Hub
+        run: node scripts/setup-test.mjs release
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: HaviHub-Windows-Setup

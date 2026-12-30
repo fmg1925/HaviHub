@@ -170,8 +170,12 @@ await run('season-theme-button', '2026-12-12T17:00:00', async ({ page, app, cap,
   if (await page.locator('.preset-grid .preset.active').count()) throw new Error('a theme below is marked as in use while the season colors show');
   await cap('1-in-use', 400);
   await page.locator('.preset-grid .preset').nth(2).click();
-  await page.waitForTimeout(600);
+  // (as long as a busy computer takes to paint it)
+  const from = Date.now();
+  while ((await accent()) === seasonal && Date.now() - from < 5000) await page.waitForTimeout(50);
+  console.log('chosen theme shown after', Date.now() - from, 'ms');
   if ((await accent()) === seasonal) throw new Error('the chosen theme did not show');
+  await page.waitForTimeout(300);
   const back = card.locator('.season-preset-state', { hasText: 'Volver al tema de Navidad' });
   if ((await back.count()) !== 1) throw new Error('no "Volver al tema de Navidad" button after choosing another theme');
   if ((await page.locator('.preset-grid .preset.active').count()) !== 1) throw new Error('the chosen theme is not marked');

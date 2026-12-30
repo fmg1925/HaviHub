@@ -123,6 +123,7 @@ async function tidy(game, saves) {
   if (!g) return;
   const s = await fsp.realpath(saves).catch(() => null);
   const own = `${NAME}${which(g)}-`;
+  const found = []; // the folders left: { dir, worlds: [{ kind, name, whole }] }
   for (const dir of new Set([path.dirname(g), s].filter(Boolean))) {
     for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
       const stage = path.join(dir, e.name);
@@ -130,23 +131,37 @@ async function tidy(game, saves) {
       // (up to December 2026, in saves/: only ever a copy of a point)
       const before = dir === s && /^\.havihub-restore-[0-9a-f]+$/.test(e.name);
       if (!before && !e.name.startsWith(own)) continue;
-      try {
-        for (const kind of before ? [] : OLD) {
-          for (const w of await fsp.readdir(path.join(stage, kind), { withFileTypes: true }).catch(() => [])) {
-            if (!w.isDirectory()) continue;
-            // (a whole one goes next to the one that is there: it may have come
-            // back here from the trash, where the person looked for it)
-            if (kind === 'only' || !(await there(path.join(saves, w.name))) || (await there(path.join(stage, kind, w.name, 'level.dat')))) {
-              await fsp.mkdir(saves, { recursive: true });
-              await place(path.join(stage, kind, w.name), game, saves, w.name);
-            }
-          }
+      const worlds = [];
+      for (const kind of before ? [] : OLD) {
+        for (const w of await fsp.readdir(path.join(stage, kind), { withFileTypes: true }).catch(() => [])) {
+          if (w.isDirectory()) worlds.push({ stage, kind, name: w.name, whole: await there(path.join(stage, kind, w.name, 'level.dat')).catch(() => false) });
         }
-        // (an hour: another Havi Hub, on the same folder, may be using it)
-        if (Date.now() - (await fsp.stat(stage)).mtimeMs > HOUR) await fsp.rm(stage, { recursive: true, force: true });
-      } catch (x) {
-        console.error('world left half way', x.message);
       }
+      found.push({ stage, worlds });
+    }
+  }
+  // The whole ones first: of two stops, one can have left a world that was
+  // being deleted, and it must not take the place of the one that was there
+  const failed = new Set();
+  for (const w of found.flatMap((f) => f.worlds).sort((a, b) => Number(b.whole) - Number(a.whole))) {
+    try {
+      // (a whole one goes next to the one that is there: it may have come
+      // back here from the trash, where the person looked for it)
+      if (w.kind !== 'only' && !w.whole && (await there(path.join(saves, w.name)))) continue;
+      await fsp.mkdir(saves, { recursive: true });
+      await place(path.join(w.stage, w.kind, w.name), game, saves, w.name);
+    } catch (x) {
+      failed.add(w.stage);
+      console.error('world left half way', x.message);
+    }
+  }
+  for (const { stage } of found) {
+    if (failed.has(stage)) continue;
+    // (an hour: another Havi Hub, on the same folder, may be using it)
+    try {
+      if (Date.now() - (await fsp.stat(stage)).mtimeMs > HOUR) await fsp.rm(stage, { recursive: true, force: true });
+    } catch (x) {
+      console.error('world left half way', x.message);
     }
   }
 }

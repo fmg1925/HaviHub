@@ -56,10 +56,18 @@ test('a profile never started: no file, and one made with only what was changed'
   assert.equal(fs.statSync(file).mtimeMs, before);
 });
 
+// (a file can be opened through its folder, held open: util/gamefs.js)
+const whereIs = (p) => {
+  try {
+    return path.join(fs.realpathSync(path.dirname(String(p))), path.basename(String(p)));
+  } catch {
+    return String(p);
+  }
+};
 // options.txt can't be opened, `times` times (an antivirus, a backup)
 function refused(t, file, times) {
   const open = fsp.open;
-  const m = t.mock.method(fsp, 'open', (p, ...a) => (path.resolve(String(p)) === file && times-- > 0 ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : open(p, ...a)));
+  const m = t.mock.method(fsp, 'open', (p, ...a) => (whereIs(p) === whereIs(file) && times-- > 0 ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : open(p, ...a)));
   t.after(() => m.mock.restore());
 }
 

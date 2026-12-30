@@ -291,6 +291,14 @@ test('off: nothing is touched', async () => {
   assert.equal(fs.existsSync(path.join(e.base, 'shared')), false);
 });
 
+// (a file can be opened through its folder, held open: util/gamefs.js)
+const whereIs = (p) => {
+  try {
+    return path.join(fs.realpathSync(path.dirname(String(p))), path.basename(String(p)));
+  } catch {
+    return String(p);
+  }
+};
 test("joining with an options.txt that can't be read waits for another start", async (t) => {
   const e = setup();
   e.add('a', '1.21.1', { version: 1, fov: 0.5 });
@@ -299,7 +307,7 @@ test("joining with an options.txt that can't be read waits for another start", a
   const file = path.join(e.profiles.b.root, 'minecraft', 'options.txt');
   const before = fs.readFileSync(file, 'utf8');
   const open = fsp.open;
-  const m = t.mock.method(fsp, 'open', (p, ...a) => (path.resolve(String(p)) === file ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : open(p, ...a)));
+  const m = t.mock.method(fsp, 'open', (p, ...a) => (whereIs(p) === whereIs(file) ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : open(p, ...a)));
   await assert.rejects(e.s.beforeLaunch('b'), /No se pudo leer/);
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   m.mock.restore();

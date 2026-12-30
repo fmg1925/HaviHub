@@ -858,6 +858,22 @@ async function mockFetch(input, init = {}) {
   if (u.host === 'github.com' && /^\/adoptium\/temurin(\d+)-binaries\//.test(u.pathname)) {
     return bin(temurinZip(/temurin(\d+)-binaries/.exec(u.pathname)[1]), 'application/zip');
   }
+  // Havi Hub's own releases: HAVIHUB_MOCK_UPDATES is a folder of AppImages with
+  // their real names; the newest is the latest
+  if (u.host === 'github.com' && u.pathname.startsWith('/havihub/HaviHub/releases')) {
+    const dir = process.env.HAVIHUB_MOCK_UPDATES;
+    const found = (dir ? fs.readdirSync(dir) : [])
+      .map((name) => ({ name, v: (/^HaviHub-(\d+\.\d+\.\d+)-linux-x86_64\.AppImage$/.exec(name) || [])[1] }))
+      .filter((x) => x.v)
+      .sort((a, b) => b.v.localeCompare(a.v, undefined, { numeric: true }));
+    if (u.pathname.endsWith('/releases/latest')) return new Response(null, { status: 302, headers: { location: `https://github.com/havihub/HaviHub/releases${found[0] ? `/tag/v${found[0].v}` : ''}` } });
+    const [, v, name] = /\/download\/v([^/]+)\/([^/]+)$/.exec(u.pathname) || [];
+    const one = found.find((x) => x.v === v);
+    if (!one) return json({}, 404);
+    const data = fs.readFileSync(path.join(dir, one.name));
+    if (name === 'SHA256SUMS.txt') return bin(Buffer.from(`${crypto.createHash('sha256').update(data).digest('hex')}  ${one.name}\n`), 'text/plain');
+    return name === one.name ? bin(data, 'application/octet-stream') : json({}, 404);
+  }
   // several engine versions: HAVIHUB_MOCK_ENGINE_DIR is a folder of archives named
   // as Prism's, each with its SHA-256; GitHub is out of reach while it has a file named "down"
   const engines = process.env.HAVIHUB_MOCK_ENGINE_DIR;

@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,13 +29,25 @@ function zig() {
   throw new Error('Zig no está instalado (pip install ziglang)');
 }
 
+// Both say the version of the Havi Hub they come with, as every program of it
+// does: an antivirus trusts less one that doesn't say who it is.
+const version = createRequire(import.meta.url)('./version.cjs').appVersion();
+function resources(name) {
+  const text = fs.readFileSync(path.join(dir, `${name}.rc`), 'utf8');
+  const made = `${name}.made.rc`;
+  fs.writeFileSync(path.join(dir, made), text.replaceAll('0,0,0,0', `${version.split('.').join(',')},0`).replaceAll('"0.0.0"', `"${version}"`));
+  return made;
+}
+
 const [cmd, pre] = zig();
 const cc = (args) => execFileSync(cmd, [...pre, 'cc', '-target', 'x86_64-windows-gnu', ...args], { cwd: dir, stdio: 'inherit' });
 
-cc(['-Os', '-s', '-Wall', 'havihub-windows.c', 'havihub-windows.rc', '-o', 'havihub-windows.exe', '-luser32', '-lshell32', '-lole32', '-Wl,--subsystem,windows']);
+cc(['-Os', '-s', '-Wall', 'havihub-windows.c', resources('havihub-windows'), '-o', 'havihub-windows.exe', '-luser32', '-lshell32', '-lole32', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-windows.exe'), fs.statSync(path.join(dir, 'havihub-windows.exe')).size, 'bytes');
-cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', 'havihub-sandbox.rc', '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32', '-Wl,--subsystem,windows']);
+cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', resources('havihub-sandbox'), '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-sandbox.exe'), fs.statSync(path.join(dir, 'havihub-sandbox.exe')).size, 'bytes');
+
+for (const n of ['havihub-windows', 'havihub-sandbox']) fs.rmSync(path.join(dir, `${n}.made.rc`), { force: true });
 
 if (process.argv.includes('--test')) {
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });

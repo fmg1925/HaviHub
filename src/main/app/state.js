@@ -8,6 +8,7 @@ module.exports = {
   dataProblem: null, // { dir, why }: the data folder could not be opened (datadir.js); nothing is loaded
   services: null, // instances, content, platforms… (services.js)
   engine: null, // EngineManager: the private Prism Launcher build (engine.js)
+  updater: null, // AppUpdater: Havi Hub's own updates (appupdate.js)
   sharing: null, // profiles shared with Prism Launcher (sharing.js)
   openGames: null, // the search for games left open by an earlier run, a promise (services.js)
   login: null, // a Microsoft sign-in going on through the engine
