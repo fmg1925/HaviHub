@@ -57,8 +57,9 @@ const THEME_ID = 'havihub';
 // files, lines of its log, the strings engine-brand.js replaces), and the
 // start check before switching engines (checkVersion) cannot see those. So a
 // newer release is not installed until it has been checked: run
-// scripts/engine-smoke.mjs with it, then raise this. Releases up to this one
-// are still installed as they come out.
+// scripts/engine-smoke.mjs with it, then raise this. On its own Havi Hub
+// installs this one and no other: a release with a lower number that comes out
+// later wasn't tested either. An older one is there for the person to choose.
 const TESTED_VERSION = '12.0.0';
 
 // Windows antivirus scanners briefly lock freshly extracted files
@@ -435,10 +436,10 @@ class EngineManager {
     return null;
   }
 
-  // The release to install: the newest one, unless it is newer than the one
-  // this Havi Hub was tested with; then that one (see TESTED_VERSION).
+  // The release to install: the one this Havi Hub was tested with, whatever
+  // the newest one is (see TESTED_VERSION).
   async releaseToInstall(newest) {
-    if (this.isTested(newest.version)) return newest;
+    if (!this.testedVersion || newest.version === this.testedVersion) return newest;
     return this.releaseByTag(this.testedVersion);
   }
 

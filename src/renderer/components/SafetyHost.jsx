@@ -19,6 +19,7 @@ export default function SafetyHost() {
       if (q.done) setAsks((l) => l.filter((x) => x.req !== q.req));
       else setAsks((l) => (l.some((x) => x.req === q.req) ? l : [...l, q].slice(-5)));
     });
+    const off4 = on('sandbox:netQuiet', () => app.toast(t('Los demás sitios que pida el juego en esta partida se bloquean sin preguntar. Quedan en Avanzado → Seguridad.'), { type: 'info', duration: 10000 }));
     const off3 = on('game:dropped', (d) => d && d.req && setDrop(d));
     const setLab = (s) => {
       window.havihubLab = s && !s.result && s.phase !== 'done' && s.phase !== 'cancelled' ? { id: s.id } : null;
@@ -29,8 +30,9 @@ export default function SafetyHost() {
       off1();
       off2();
       off3();
+      off4();
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const q = asks[0];
   if (!q) return drop ? <DroppedPack drop={drop} app={app} onDone={() => setDrop(null)} /> : null;
   const answer = (d) => {
@@ -38,21 +40,21 @@ export default function SafetyHost() {
     call('firewall.answer', q.req, d).catch(() => {});
   };
   return (
-    <Modal title={t('{name} quiere conectarse a un sitio', { name: q.name })} icon="globe" width={500} onClose={() => answer('deny')} closeOnBackdrop={false}>
+    <Modal title={t('{name} quiere conectarse a un sitio', { name: q.name })} icon="globe" width={700} onClose={() => answer('deny')} closeOnBackdrop={false}>
       <div className="stack">
         <p className="firewall-host">
           <b>{q.host}</b>
           {q.port !== 443 && q.port !== 80 ? <span className="muted">:{q.port}</span> : null}
         </p>
-        <p className="muted">{t('El juego quiere abrir esta página web. Puede ser el paquete de texturas de un servidor o la skin de un jugador.')}</p>
+        <p className="muted">{t('Lo pide el juego o uno de sus mods. No se sabe cuál ni para qué.')}</p>
         <p className="muted">{t('Permítelo solo si conoces el sitio. Si no respondes en un minuto, se bloquea.')}</p>
         <div className="row-end">
-          <Button variant="ghost" onClick={() => answer('deny')}>
-            {t('Bloquear')}
+          <Button variant="ghost" onClick={() => answer('always')}>
+            {t('Permitir siempre en este perfil')}
           </Button>
           <Button onClick={() => answer('once')}>{t('Permitir esta vez')}</Button>
-          <Button variant="primary" onClick={() => answer('always')}>
-            {t('Permitir siempre en este perfil')}
+          <Button variant="primary" autoFocus onClick={() => answer('deny')}>
+            {t('Bloquear')}
           </Button>
         </div>
       </div>

@@ -372,6 +372,13 @@ function isInside(child, parent) {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+// What a crash of Java or of the system leaves in the folder of a game, or a
+// tool that looks into its memory: it has the account's session, and the names
+// and folders of the computer. rel: the file's path in the game folder, with /
+// (a "core" is only looked for at its top, where the system puts it)
+const CRASH_DUMP = /(?:^|\/)(?:(?:hs_err|replay)_pid[^/]*|[^/]+\.(?:hprof|heapdump|jfr|m?dmp)(?:\.gz)?)$|^core(?:[.-](?=[^/]*\d)[^/]*)?$/i;
+const isCrashDump = (rel) => CRASH_DUMP.test(rel);
+
 module.exports = {
   inTurn,
   withFile,
@@ -399,5 +406,6 @@ module.exports = {
   uniqueDirName,
   isChildName,
   isInside,
+  isCrashDump,
   stripBom,
 };

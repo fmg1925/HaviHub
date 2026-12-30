@@ -14,6 +14,7 @@ const unfinished = require('./unfinished');
 const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/mckeys-legacy');
 const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
+const { throwIfCancelled } = require('../util/cancel');
 const { readImage } = require('../util/image');
 const { baseOf } = require('../../shared/gamedefaults.js');
 const oldLoaders = require('../platforms/oldloaders');
@@ -782,13 +783,16 @@ class Instances {
       linked = await fsp.realpath(game).catch(() => null);
       if (!linked) throw new UserError('No se encontró la carpeta compartida de "{name}".', { name: from });
     }
-    await copyDir(src, dest, (p) => !skip.has(p) && !(linked && p === game));
-    if (linked) {
+    await copyDir(src, dest, (p) => !skip.has(p) && p !== game);
+    // (the game folder as the game sees it: its mods may be changing it now)
+    const copyGame = (from, leave) => gamefs.copyTree(from, from, path.join(dest, gameRel), { skip: leave, check: throwIfCancelled });
+    if (!linked) await copyGame(game, (p) => skip.has(p));
+    else {
       const inGame = [...skip].filter((p) => p.startsWith(game + path.sep)).map((p) => path.join(linked, path.relative(game, p)));
       const out = new Set(inGame);
       // (.havihub/respaldo-…: what the sync put aside when the profiles were joined)
       const aside = path.join(linked, '.havihub', 'respaldo-');
-      await copyDir(linked, path.join(dest, gameRel), (p) => !out.has(p) && !p.startsWith(aside));
+      await copyGame(linked, (p) => out.has(p) || p.startsWith(aside));
     }
     const cfg = await IniFile.load(path.join(dest, 'instance.cfg'));
     cfg.set('name', displayName);

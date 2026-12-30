@@ -21,7 +21,7 @@ function profile() {
 test('before playing: a mod changed after it was installed, one replaced since the last game, one that looks like malware', async () => {
   const { base, mods } = profile();
   try {
-    fs.writeFileSync(path.join(mods, 'sodium.jar'), 'INFECTED');
+    fs.writeFileSync(path.join(mods, 'sodium.jar'), 'clean sodium');
     fs.writeFileSync(path.join(mods, 'lithium.jar'), 'clean');
     fs.writeFileSync(path.join(mods, 'mine.jar'), 'v2');
     fs.writeFileSync(path.join(mods, 'evil.jar'), 'evil');
@@ -35,15 +35,27 @@ test('before playing: a mod changed after it was installed, one replaced since t
     ];
     const content = { list: async () => ({ items }) };
     const history = { points: async () => [{ files: { 'mods/mine.jar': [sha('sha1', 'v1'), 2] } }] };
-    // known.jar is found on a platform by its hash now
-    const adopt = async () => new Map([['known.jar', 'x']]);
+    // what the platforms have, by its hash: these files as they were published
+    const published = new Set(['known', 'clean', 'clean sodium'].map((x) => sha('sha1', x)));
+    const adopt = async (id, list) => {
+      const out = new Map();
+      for (const it of list) {
+        const h = fs.existsSync(it.path) ? sha('sha1', fs.readFileSync(it.path)) : '';
+        if (published.has(h)) out.set(it.baseName, { sha1: h });
+      }
+      return out;
+    };
     const cache = { get: async (file) => (file.endsWith('evil.jar') ? { risk: 'high', signs: ['webhook'] } : { risk: 'none', signs: [] }) };
     const s = new Security({ content, history, adopt, dir: path.join(base, 'sec'), cache });
+    const clean = await s.check('p');
+    assert.deepEqual([clean.changed, clean.mismatch], [[], []]);
+    // a mod of the last game wrote itself into this one
+    fs.writeFileSync(path.join(mods, 'sodium.jar'), 'INFECTED');
     const r = await s.check('p');
     assert.deepEqual(r.changed.map((m) => m.file), ['sodium.jar']);
     assert.deepEqual(r.since.map((m) => m.file), ['mine.jar']);
     assert.deepEqual(r.suspicious.map((m) => [m.file, m.signs]), [['evil.jar', ['webhook']]]);
-    assert.equal(r.unknown, 2);
+    assert.equal(r.unknown, 3);
     // "Jugar igual": those very files aren't asked about again
     await s.accept('p', [...r.changed, ...r.since, ...r.suspicious].map((m) => m.sha1));
     const again = await s.check('p');
@@ -52,7 +64,7 @@ test('before playing: a mod changed after it was installed, one replaced since t
     fs.writeFileSync(path.join(mods, 'sodium.jar'), 'INFECTED 2');
     assert.deepEqual((await s.check('p')).changed.map((m) => m.file), ['sodium.jar']);
     // and the mods no platform knows, for the Safety tab
-    assert.deepEqual((await s.unknownFiles('p')).map((m) => [m.file, m.risk]), [['mine.jar', 'none'], ['evil.jar', 'high']]);
+    assert.deepEqual((await s.unknownFiles('p')).map((m) => [m.file, m.risk]), [['sodium.jar', 'none'], ['mine.jar', 'none'], ['evil.jar', 'high']]);
     // one that can't be read is said too: it isn't "all well"
     items.push({ baseName: 'closed.jar', fileName: 'closed.jar', name: 'Closed', path: path.join(mods, 'closed.jar'), enabled: true, meta: null });
     assert.deepEqual((await s.unknownFiles('p')).filter((m) => m.unread).map((m) => m.file), ['closed.jar']);

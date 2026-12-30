@@ -110,6 +110,42 @@ test('gamestate: a server stays while playing on it, and only there', () => {
   assert.equal(server(), null);
 });
 
+// the reason a server gives to close the connection goes in the log as it comes:
+// after a line break it can write what looks like another line of the game's
+test('gamestate: a server can not write lines of the log when it closes the connection', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 30, 12, 0, 9, 300) });
+  const kick = (...forged) => ['[12:00:09] [Render thread/WARN]: Client disconnected with reason: bye', ...forged];
+  for (const at of ['12:00:09', '12:00:10', '12:00:30', '11:00:00', '23:59:59', '00:00:00'])
+    for (const said of ['Connecting to evil.example, 25566', 'Published LAN server on port 3389', 'Starting integrated minecraft server version x']) {
+      const g = new GameState();
+      g.lines('a', ['[12:00:01] [Render thread/INFO]: Connecting to good.example, 25565']);
+      const forged = `[${at}] [Render thread/INFO]: ${said}`;
+      g.lines('a', kick(forged));
+      assert.deepEqual(g.get('a'), { lan: null, server: null, world: false }, forged);
+      // (read in two times, with a second line that says it is another disconnection)
+      g.lines('a', kick());
+      g.lines('a', [`[${at}] [Render thread/WARN]: Client disconnected with reason: x`, forged]);
+      assert.deepEqual(g.get('a'), { lan: null, server: null, world: false }, forged);
+    }
+  // nor in the middle of a line, or in one with no time and thread
+  const g = new GameState();
+  g.lines('a', ['[12:00:09] [Render thread/INFO]: x]: Connecting to evil.example, 1', '[x] Connecting to evil.example, 1', ' [12:00:09] [Render thread/INFO]: Connecting to evil.example, 1', '[12:00:09] [Render thread/INFO] Connecting to evil.example, 1']);
+  assert.equal(g.get('a').server, null);
+  // the player goes on: another server, a moment later
+  g.lines('a', kick());
+  t.mock.timers.setTime(new Date(2026, 11, 30, 12, 0, 14).getTime());
+  g.lines('a', ['[12:00:13] [Render thread/INFO]: Connecting to next.example, 25565']);
+  assert.deepEqual(g.get('a').server, { host: 'next.example', port: 25565 });
+  // the log of a game read whole (Havi Hub opened again): every line has its time
+  t.mock.timers.setTime(new Date(2026, 11, 31, 1, 0, 0).getTime());
+  g.lines('b', ['[23:59:58] [Render thread/WARN]: Client disconnected with reason: Disconnected', '[00:00:20] [Render thread/INFO]: Connecting to next.example, 25565']);
+  assert.deepEqual(g.get('b').server, { host: 'next.example', port: 25565 });
+  // leaving a world of one player still closes it
+  g.lines('c', ['[00:10:00] [Server thread/INFO]: Starting integrated minecraft server version x', '[00:10:05] [Server thread/INFO]: Started serving on 51234']);
+  g.lines('c', ['[00:20:00] [Server thread/INFO]: Steve lost connection: Disconnected', '[00:20:00] [Server thread/INFO]: Stopping singleplayer server as player logged out']);
+  assert.deepEqual(g.get('c'), { lan: null, server: null, world: false });
+});
+
 test('gamestate: every version\'s way of opening a world to LAN and closing it', () => {
   // the lines each version writes, taken from its own code
   for (const [mc, open] of [

@@ -509,7 +509,7 @@ export default function Settings() {
           {section === 'privacy' ? (
             <>
               <h1>{t('Privacidad')}</h1>
-              <Section desc={t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar; sin key, CurseForge va por el mirror MCIM), GitHub y Prism Launcher (el motor y, una vez al día, los avisos sobre mods), Adoptium (Java), Fabric, Forge y los otros cargadores, los servidores que agregas, Discord (lo que juegas y las invitaciones, con la dirección de tu servidor o mundo en LAN), mclo.gs (los logs que subes) y las redes de Havikun en Inicio.')}>
+              <Section desc={`${t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar; sin key, CurseForge va por el mirror MCIM), GitHub y Prism Launcher (el motor y, una vez al día, los avisos sobre mods), Adoptium (Java), Fabric, Forge y los otros cargadores, los servidores que agregas, Discord (lo que juegas y las invitaciones, con la dirección de tu servidor o mundo en LAN), mclo.gs (los logs que subes) y las redes de Havikun en Inicio.')} ${t('Las imágenes de una descripción se cargan desde el sitio donde las puso su autor, que ve tu IP como cualquier página web.')}`}>
                 <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
                   {t('Ver la política de privacidad')}
                 </button>
@@ -1638,7 +1638,7 @@ function SandboxSection({ app, config, cset }) {
   return (
     <Section
       title={t('Aislamiento del juego')}
-      desc={t('Los mods solo ven la carpeta de su perfil y lo que permitas aquí, no tus cuentas, navegadores ni Discord. Ayuda mucho, pero no es una garantía.')}
+      desc={t('Los mods solo ven la carpeta de su perfil y lo que permitas aquí, no tus cuentas guardadas, navegadores ni Discord. Sí pueden usar la sesión de Minecraft con la que juegas. Ayuda mucho, pero no es una garantía.')}
     >
       {!supported ? <p className="muted small">{t('Disponible en Windows y Linux.')}</p> : null}
       {supported && st && !st.available ? (
@@ -1651,6 +1651,12 @@ function SandboxSection({ app, config, cset }) {
                 ? t('Falta bubblewrap, y sin él los perfiles no se abren. Instálalo con: {cmd} y vuelve a esta página.', { cmd: st.install || 'sudo apt install bubblewrap' })
                 : t('Tu sistema no deja aislar el juego con bubblewrap: {detail}', { detail: st.detail || '?' })}
           </span>
+        </div>
+      ) : null}
+      {st && st.pages === false ? (
+        <div className="info-box">
+          <Icon name="alert" size={20} />
+          <span>{t('Tu sistema no deja que el AppImage proteja las páginas que se ven dentro de Havi Hub (videos y redes). El aislamiento del juego es aparte. Con el paquete .deb sí quedan protegidas.')}</span>
         </div>
       ) : null}
       <Field label={t('Aislar el juego del resto del equipo')} hint={on ? t('Recomendado. Se aplica la próxima vez que juegues.') : t('Desactivado: los mods tienen acceso a todo tu PC.')}>
@@ -1706,7 +1712,7 @@ function SandboxSection({ app, config, cset }) {
           <p className="muted small">{t('El micrófono, la cámara y el USB se permiten en Opciones del perfil → Sandbox. Simple Voice Chat y Plasmo Voice ya pueden usar el micrófono.')}</p>
           <p className="muted small">
             {platform === 'win32'
-              ? t('Un juego aislado no puede entrar a servidores de este mismo PC (localhost).')
+              ? `${t('Un juego aislado no puede entrar a servidores de este mismo PC (localhost).')} ${t('En Windows, un mod todavía podría leer o cambiar lo que copias (el portapapeles).')}`
               : t('Con X11 o Xwayland (lo que suele usar Minecraft), un mod todavía podría ver lo que escribes en otras ventanas.')}
           </p>
         </>

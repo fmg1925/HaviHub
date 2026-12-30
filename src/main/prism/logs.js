@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { listDir, statSafe, isInside } = require('../util/fsx');
+const { promisify } = require('node:util');
+const { listDir, statSafe, isInside, isCrashDump } = require('../util/fsx');
 const { toTrash } = require('../util/trash');
 const gamefs = require('../util/gamefs');
 const { gameDirOf } = require('./instances');
@@ -17,11 +18,35 @@ const { fileUrl } = require('../urls');
 const { UserError } = require('../../shared/usertext');
 
 const MAX_BYTES = 6 * 1024 * 1024;
+const gunzip = promisify(zlib.gunzip);
+const gzip = promisify(zlib.gzip);
 
 const { CONSOLE_FILE, headOf } = require('./gameconsole');
 const CONSOLE = `logs/${CONSOLE_FILE}`;
 
 const UPLOAD_MAX = 10 * 1024 * 1024; // mclo.gs takes no more
+const ZIP_MAX = 32 * 1024 * 1024; // of each log in logs.zip: its end
+
+// A log as it goes in logs.zip: covered by redact (diagnostics.js), and packed
+// again if it was. null: what isn't text, or can't be unpacked, can't be covered
+async function coveredLog(game, file, redact) {
+  const packed = /\.gz$/i.test(file);
+  let buf = await gamefs.readFile(game, file, { max: ZIP_MAX + 1, tail: !packed });
+  if (buf && packed) buf = await gunzip(buf, { maxOutputLength: 8 * ZIP_MAX }).catch(() => null);
+  if (!buf) return null;
+  // (a power cut can leave zeros in a log)
+  if (!/\.(log|txt)(\.gz)?$/i.test(file) && buf.subarray(0, 8192).includes(0)) return null;
+  let note = '';
+  if (buf.length > ZIP_MAX) {
+    const size = packed ? buf.length : ((await gamefs.stat(game, file)) || {}).size || buf.length;
+    note = `(…only the last ${ZIP_MAX / 1048576} MB of ${Math.round(size / 1048576)} MB)\n`;
+    buf = buf.subarray(buf.length - ZIP_MAX);
+    // (half a line could have half a token, that nothing would know)
+    buf = buf.subarray(buf.indexOf(10) + 1);
+  }
+  const out = Buffer.from(note + redact(buf.toString('utf8')), 'utf8');
+  return packed ? gzip(out) : out;
+}
 
 class Logs {
   // consoleFile(id): the game's console of a profile (gameconsole.js)
@@ -166,12 +191,18 @@ class Logs {
     this.watchers.delete(id);
   }
 
-  async createZip(id) {
+  // redact: what covers their text (diagnostics.js redactorFor): the ZIP is
+  // made to be sent to someone
+  async createZip(id, redact) {
     const root = await this.instances.locate(id);
     const game = gameDirOf(root);
     const items = [];
     for (const dir of ['logs', 'crash-reports']) {
-      items.push(...(await zip.collectFiles(path.join(game, dir), `${dir}/`, () => false, game)));
+      for (const it of await zip.collectFiles(path.join(game, dir), `${dir}/`, () => false, game)) {
+        if (isCrashDump(path.basename(it.abs))) continue;
+        const buffer = await coveredLog(game, it.abs, redact);
+        if (buffer) items.push({ name: it.name, buffer });
+      }
     }
     const dest = path.join(root, 'logs.zip');
     await zip.writeZip(dest, items);
@@ -253,9 +284,11 @@ class Screenshots {
   // forever: without the trash (util/trash.js). path: where the one the person
   // sees is (as list gave it): never another profile's with the same name
   async remove(id, name, trashFn, { path: seen, ...opts } = {}) {
-    const full = path.join(await this.dir(id), path.basename(name));
-    if (seen && seen !== full) throw new UserError('La lista de capturas cambió. Prueba otra vez.');
-    await toTrash(full, trashFn, opts);
+    const dir = await this.dir(id);
+    const real = path.join(dir, path.basename(name));
+    if (seen && seen !== real) throw new UserError('La lista de capturas cambió. Prueba otra vez.');
+    // (never through a folder that a mod changed for a link to the person's own pictures)
+    await gamefs.holding(path.dirname(dir), dir, {}, (h) => toTrash(path.join(h.path, path.basename(name)), trashFn, { ...opts, real }));
   }
 }
 

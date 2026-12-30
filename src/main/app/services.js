@@ -159,15 +159,7 @@ async function initPrism() {
     const sb = require('../sandbox');
     const s = sb.settingsOf(config.get());
     if (!s.enabled || !sb.supported() || s.off.includes(path.basename(path.dirname(game)))) return null;
-    const list = s.folders
-      .filter((f) => {
-        try {
-          return want(f) && Boolean(sandbox.checkFolder(f.path));
-        } catch {
-          return false;
-        }
-      })
-      .map((f) => f.path);
+    const list = sandbox.givenFolders(s.folders).filter(want).map((f) => f.path);
     return { list, downloads: s.downloads };
   };
   require('../util/gamefs').configure({
@@ -323,6 +315,8 @@ async function initPrism() {
   const { Security } = require('../security');
   const { Activity } = require('../activity');
   const { adoptUnknown } = require('../platforms/adopt');
+  const { knownFiles } = require('../knownfiles');
+  knownFiles.use(() => path.join(app.getPath('userData'), 'security'));
   const jars = new JarInfoCache(ownDir('cache'));
   const where = async (id) => {
     const root = await instances.locate(id);
@@ -335,18 +329,19 @@ async function initPrism() {
   // and about servers (pay to win, scams…)
   services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: ownDir('cache'), onChange: () => events.emit('servernotes:changed', {}) });
   // and the ones found here, from what the games did, waiting to be reviewed (modreview.js)
-  services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get() });
+  services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get(), projectOf: (sha1) => knownFiles.get(sha1) });
   // the notes about servers the person wrote (serverreview.js)
   services.serverreview = new (require('../serverreview').ServerReview)({ file: path.join(app.getPath('userData'), 'server-review.json') });
   services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning });
   services.security = new Security({
     content,
     history: services.history,
-    // the files no platform has metadata for, looked up by their hash (a
-    // few seconds at most: the game is waiting)
-    adopt: (id, items) => Promise.race([adoptUnknown({ content, appConfig: config }, id, 'mods', { items }), new Promise((resolve) => setTimeout(() => resolve(new Map()), 6000).unref())]),
+    // the files that aren't known, looked up by their hash (a few seconds at
+    // most: the game is waiting)
+    adopt: (id, items) => Promise.race([adoptUnknown({ content, appConfig: config }, id, 'mods', { items, check: true }), new Promise((resolve) => setTimeout(() => resolve(new Map()), 6000).unref())]),
     dir: path.join(app.getPath('userData'), 'security'),
     cache: jars,
+    known: knownFiles,
   });
   services.activity = new Activity({
     dir: path.join(app.getPath('userData'), 'activity'),

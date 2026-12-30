@@ -13,7 +13,8 @@
 //     every line the game writes to its log;
 //   - and how it ended.
 // Nothing secret goes in it: no account tokens, no values of variables or of
-// Java options (-Dname=value).
+// Java options (-Dname=value). (Minecraft 1.12 and before write the account's
+// token in their log: it is covered here.)
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -21,7 +22,7 @@ const { gameDirOf } = require('./instances');
 const { IniFile, qtBool } = require('../util/ini');
 const crypto = require('node:crypto');
 const gamefs = require('../util/gamefs');
-const { cleanJvmArgs } = require('../diagnostics');
+const { cleanJvmArgs, coverTokens } = require('../diagnostics');
 
 // the name the interface knows the console by (as if it were one of the game's logs)
 const FILE = 'havihub-console.log';
@@ -413,7 +414,7 @@ class GameConsole {
         }
       }
       const add = [...engine, ...game];
-      if (add.length) await fsp.appendFile(s.file, `${add.join('\n')}\n`);
+      if (add.length) await fsp.appendFile(s.file, `${coverTokens(add.join('\n'))}\n`);
       if (game.length) await this.leaveNote(s);
     } finally {
       s.busy = false;
@@ -423,7 +424,7 @@ class GameConsole {
   // up to where its log was read, and where the game is: for resume
   async leaveNote(s) {
     const { ino, offset, head, rest } = s.latest;
-    await fsp.writeFile(noteFile(s.file), JSON.stringify({ at: Date.now(), ino, offset, head, rest, where: this.where ? this.where.get(s.id) : null }));
+    await fsp.writeFile(noteFile(s.file), JSON.stringify({ at: Date.now(), ino, offset, head, rest, where: this.where ? this.where.get(s.id) : null }), { mode: 0o600 });
   }
 
   // How it ended: { kind: 'closed' | 'stopped' | 'crash' | 'failed', code, file }
@@ -437,7 +438,7 @@ class GameConsole {
     for (let i = 0; i < 20 && s.busy; i++) await new Promise((r) => setTimeout(r, 50));
     await this.poll(s).catch(() => {});
     await fsp.rm(noteFile(s.file), { force: true }).catch(() => {});
-    for (const src of [s.latest]) if (src.rest) await fsp.appendFile(s.file, `${src.rest}\n`).catch(() => {});
+    for (const src of [s.latest]) if (src.rest) await fsp.appendFile(s.file, `${coverTokens(src.rest)}\n`).catch(() => {});
     const T = this.text();
     const r = result || {};
     // a start that failed: why, before saying it failed

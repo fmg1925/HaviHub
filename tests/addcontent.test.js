@@ -168,7 +168,9 @@ test('a mod replaced from Havi Hub is not reported as changed by something else'
   const { hashFile } = require('../src/main/util/hash');
   const meta = async () => writeMetadata(index, { filename: 'a.jar', name: 'A', slug: 'a', hash: await hashFile(path.join(s.mods, 'a.jar')), hashFormat: 'sha1', provider: 'modrinth', projectId: 'P', fileId: 'V1' });
   await meta();
-  const security = new Security({ content: s.content, dir: path.join(s.dir, 'sec') });
+  const { KnownFiles } = require('../src/main/knownfiles');
+  const known = new KnownFiles();
+  const security = new Security({ content: s.content, dir: path.join(s.dir, 'sec'), known });
   const changed = async () => (await security.check('A', { lookup: false })).changed.map((c) => c.file);
   await s.content.setLocked('A', 'mods', 'a.jar', true);
   // the very same file again: nothing to forget
@@ -180,6 +182,8 @@ test('a mod replaced from Havi Hub is not reported as changed by something else'
   assert.deepEqual(await changed(), []);
   // changed by something else: still said
   await meta();
+  await known.add(await hashFile(path.join(s.mods, 'a.jar')), { source: 'modrinth', projectId: 'P' });
+  assert.deepEqual(await changed(), []);
   fs.copyFileSync(await s.make('3/a.jar', fabric('a', '3')), path.join(s.mods, 'a.jar'));
   assert.deepEqual(await changed(), ['a.jar']);
 });

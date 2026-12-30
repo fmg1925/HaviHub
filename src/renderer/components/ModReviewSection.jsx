@@ -54,7 +54,7 @@ export default function ModReviewSection({ profileId = null }) {
     });
   const propose = (m) =>
     act(`gh:${m.key}`, async () => {
-      const entry = await call('modreview.entry', m.key);
+      const entry = await call('modreview.entry', m.key, true);
       const body = `${t('Avisos vistos en mis partidas para {mod}. Falta un enlace que pruebe cada uno.', { mod: m.name })}\n\n\`\`\`json\n${entry}\n\`\`\`\n`;
       const url = `${ISSUES}?${new URLSearchParams({ title: t('Avisos para {mod}', { mod: m.name }), body })}`;
       await call('app.openExternal', url);
@@ -88,10 +88,15 @@ export default function ModReviewSection({ profileId = null }) {
             <div key={m.key} className="modreview-mod">
               <div className="modreview-head">
                 <strong>{m.name}</strong>
-                {m.file ? <span className="muted small">{m.file}</span> : null}
+                {m.file ? (
+                  <span className="muted small" data-tip={m.sha1 ? `SHA-1 ${m.sha1}` : undefined}>
+                    {m.file}
+                    {m.sha1 ? ` · SHA-1 ${m.sha1.slice(0, 8)}…` : ''}
+                  </span>
+                ) : null}
                 <span className="spacer" />
                 <IconButton icon="copy" size={18} title={t('Copiar')} disabled={Boolean(busy)} onClick={() => copy(m)} />
-                <IconButton icon="external" size={18} title={t('Proponer en GitHub')} disabled={Boolean(busy)} onClick={() => propose(m)} />
+                {m.canPropose ? <IconButton icon="external" size={18} title={t('Proponer en GitHub')} disabled={Boolean(busy)} onClick={() => propose(m)} /> : null}
                 {m.notes.some((n) => !n.own) ? (
                   <Button size="sm" variant="ghost" icon="x" onClick={() => dismiss(m, null)}>
                     {t('Descartar todo')}
@@ -161,7 +166,7 @@ export default function ModReviewSection({ profileId = null }) {
             {t('Ver todos los perfiles')}
           </button>
         </div>
-        <p className="bench-text">{t('Lo que se vio en tus partidas. Puede ser normal: descarta lo que no importe.')}</p>
+        <p className="bench-text">{t('Lo que se vio en tus partidas. Puede ser normal: descarta lo que no importe.')} {t('Un mod malicioso puede esconderse o culpar a otro.')}</p>
         {body(false)}
       </section>
     );
@@ -170,7 +175,7 @@ export default function ModReviewSection({ profileId = null }) {
   return (
     <section className="set-section" ref={ref}>
       <h3>{t('Avisos en tu PC')}</h3>
-      <p className="muted set-desc">{t('Lo que se vio en tus partidas y los avisos que escribiste.')}</p>
+      <p className="muted set-desc">{t('Lo que se vio en tus partidas y los avisos que escribiste.')} {t('Un mod malicioso puede esconderse o culpar a otro.')}</p>
       <div className="row wrap">
         <Button icon="download" loading={busy === 'export'} onClick={exportAll}>
           {t('Exportar todo (.zip)…')}

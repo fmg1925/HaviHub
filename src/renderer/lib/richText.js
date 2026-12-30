@@ -33,6 +33,8 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
     const player = videoPlayer(data.attrValue);
     if (player) data.attrValue = player;
   }
+  // a look that asks a server for something: nobody would see that it does
+  if (data.attrName === 'style' && /\\|(?:url|src|var)\s*\(|image/i.test(data.attrValue)) data.keepAttr = false;
 });
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -72,7 +74,7 @@ export function renderBody(body, format) {
   const html = format === 'markdown' ? marked.parse(body || '', { gfm: true, breaks: false }) : body || '';
   return DOMPurify.sanitize(html, {
     // (nothing of the page's own look or names, and no sound by itself)
-    FORBID_ATTR: ['class', 'id', 'name', 'autoplay'],
+    FORBID_ATTR: ['class', 'id', 'name', 'autoplay', 'background'],
     FORBID_TAGS: ['style', 'script', 'form', 'input', 'button', 'object', 'embed'],
     ADD_TAGS: ['iframe'],
     ADD_ATTR: ['allowfullscreen'],

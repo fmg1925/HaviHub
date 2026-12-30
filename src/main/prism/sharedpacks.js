@@ -64,7 +64,8 @@ const lexists = (p) =>
 
 // from → dest: a hard link for a file (a copy if it can't be, or on Windows if
 // the path is too long: contentStore.js), a copy for a folder
-async function place(from, dest) {
+// as: dest's own path, when it goes through an open folder (gamefs.js hold)
+async function place(from, dest, as = dest) {
   const st = await fsp.stat(from);
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   if (st.isDirectory()) {
@@ -73,7 +74,7 @@ async function place(from, dest) {
   }
   try {
     // (a game that is open could write in a link, and change it for every profile)
-    if (tooLong(dest) || inUse(dest)) throw new Error('a copy');
+    if (tooLong(as) || inUse(as)) throw new Error('a copy');
     await fsp.link(from, dest);
     return 'link';
   } catch (e) {
@@ -100,8 +101,8 @@ async function fill(root, data, inst) {
       p.skip[inst.id] = 'had';
     } else {
       try {
-        await gamefs.ownDir(inst.gameDir, path.join(inst.gameDir, p.kind));
-        await place(master, path.join(inst.gameDir, p.kind, p.fileName));
+        const dir = path.join(inst.gameDir, p.kind);
+        await gamefs.holding(inst.gameDir, dir, { make: true }, (h) => place(master, path.join(h.path, p.fileName), path.join(dir, p.fileName)));
         p.placed[inst.id] = true;
       } catch (e) {
         console.error('shared pack', p.fileName, inst.id, e.message);
@@ -159,12 +160,14 @@ function unshare(root, id, instances, trashFn, keep, opts) {
     let failed = null;
     for (const inst of instances) {
       if (inst.id === keep || !p.placed[inst.id] || !inst.gameDir) continue;
-      if (!(await gamefs.ownDir(inst.gameDir, path.join(inst.gameDir, p.kind)).catch(() => null))) continue;
+      const dir = path.join(inst.gameDir, p.kind);
+      const h = await gamefs.hold(inst.gameDir, dir).catch(() => null);
+      if (!h && (await lexists(dir))) continue;
       try {
-        for (const n of [p.fileName, `${p.fileName}.disabled`]) {
-          const f = path.join(inst.gameDir, p.kind, n);
+        for (const n of h ? [p.fileName, `${p.fileName}.disabled`] : []) {
+          const f = path.join(h.path, n);
           if (!(await lexists(f))) continue;
-          await toTrash(f, trashFn, opts);
+          await toTrash(f, trashFn, { ...opts, real: path.join(dir, n) });
           removed++;
         }
         // (if the others can't go now, it doesn't come back to this one)
@@ -172,6 +175,8 @@ function unshare(root, id, instances, trashFn, keep, opts) {
         p.skip[inst.id] = 'removed';
       } catch (e) {
         failed = failed || e;
+      } finally {
+        if (h) await h.close();
       }
     }
     if (failed) {

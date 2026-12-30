@@ -97,7 +97,83 @@ async function ownDir(game, dir) {
       if (r && inside(d, r)) return dir;
     }
   }
-  throw new UserError('La carpeta {folder} de este perfil es un enlace a otro lugar, así que no se cambió nada. Si el enlace es tuyo, agrega el lugar al que lleva en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.', { folder: path.relative(game, dir) || path.basename(dir) }, { code: 'LINKED_FOLDER' });
+  throw linkedFolder(game, dir);
+}
+
+// ---- a folder held open while it is changed ----
+// A check of where a folder leads is only good for that moment: a mod in an
+// open game can put a link in its place right after it, and what Havi Hub then
+// deletes or writes by its path would be somewhere else. On Linux the folder is
+// opened, looked at where it really is once open, and what is done in it goes
+// through that (/proc/self/fd/<n>/<name>), whatever takes its name meanwhile.
+// On Windows a sandboxed game can only make links to where it may write
+// already, so its path is checked again and used.
+const HOLDS = process.platform === 'linux' && fs.existsSync('/proc/self/fd');
+const FOLDER = fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY || 0);
+const through = (fh) => `/proc/self/fd/${fh.fd}`;
+
+const linkedFolder = (game, dir) => new UserError('La carpeta {folder} de este perfil es un enlace a otro lugar, así que no se cambió nada. Si el enlace es tuyo, agrega el lugar al que lleva en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.', { folder: path.relative(game, dir) || path.basename(dir) }, { code: 'LINKED_FOLDER' });
+
+async function mayWrite(game, realGame, real) {
+  if (inside(real, realGame)) return true;
+  const ok = await linkTargets(path.resolve(game));
+  if (ok === null) return true;
+  for (const t of ok) {
+    const r = await realOf(t);
+    if (r && inside(real, r)) return true;
+  }
+  return false;
+}
+
+// { path: what to use for the names in it, real: its path as it is, close() }.
+// make: the folders that aren't there are made. An error when it leads where
+// this game may not write (LINKED_FOLDER), or it isn't there (ENOENT).
+async function hold(game, dir, { make = false } = {}) {
+  const parts = path.relative(path.resolve(game), path.resolve(dir));
+  if (!inside(path.resolve(dir), path.resolve(game))) throw linkedFolder(game, dir);
+  if (!HOLDS) {
+    await ownDir(game, dir);
+    if (make) await fsp.mkdir(dir, { recursive: true });
+    else await fsp.access(dir);
+    return { path: await ownDir(game, dir), real: dir, close: async () => {} };
+  }
+  if (make) await fsp.mkdir(game, { recursive: true });
+  let fh = await fsp.open(game, FOLDER);
+  try {
+    const realGame = await fsp.readlink(through(fh));
+    for (const part of parts.split(path.sep).filter(Boolean)) {
+      const next = `${through(fh)}/${part}`;
+      if (make) await fsp.mkdir(next).catch((e) => e.code !== 'EEXIST' && Promise.reject(e));
+      const n = await fsp.open(next, FOLDER).catch(async (e) => {
+        // (a link that leads nowhere)
+        throw e.code === 'ENOENT' && !(await fsp.lstat(next).then(() => true, () => false)) ? e : linkedFolder(game, dir);
+      });
+      await fh.close();
+      fh = n;
+      if (!(await mayWrite(game, realGame, await fsp.readlink(through(fh))))) throw linkedFolder(game, dir);
+    }
+    const held = fh;
+    return { path: through(held), real: await fsp.readlink(through(held)), close: () => held.close().catch(() => {}) };
+  } catch (e) {
+    await fh.close().catch(() => {});
+    throw e;
+  }
+}
+
+async function holding(game, dir, opts, fn) {
+  const h = await hold(game, dir, opts);
+  try {
+    return await fn(h);
+  } finally {
+    await h.close();
+  }
+}
+
+// An open file or folder is really in `root` (nothing was put in its way while it was opened)
+async function openedIn(root, fh) {
+  if (!HOLDS) return true;
+  const [real, r] = await Promise.all([fsp.readlink(through(fh)).catch(() => null), realOf(root)]);
+  return Boolean(real && r && inside(real, r));
 }
 
 // A plain file of the game folder (no link, nothing else): its lstat, or null
@@ -136,7 +212,7 @@ async function openRead(root, file) {
   }
   try {
     const now = await fh.stat();
-    if (!now.isFile() || now.ino !== st.ino || now.dev !== st.dev) throw new Error('changed');
+    if (!now.isFile() || now.ino !== st.ino || now.dev !== st.dev || !(await openedIn(root, fh))) throw new Error('changed');
     return { fh, st: now };
   } catch {
     await fh.close().catch(() => {});
@@ -210,10 +286,47 @@ async function readdir(root, dir) {
     return [];
   }
   if (!(await safeDir(root, dir))) return [];
+  let fh = null;
   try {
-    return await fsp.readdir(dir, { withFileTypes: true });
+    if (!HOLDS) return await fsp.readdir(dir, { withFileTypes: true });
+    fh = await fsp.open(dir, FOLDER | NOFOLLOW);
+    return (await openedIn(root, fh)) ? await fsp.readdir(through(fh), { withFileTypes: true }) : [];
   } catch {
     return [];
+  } finally {
+    if (fh) await fh.close().catch(() => {});
+  }
+}
+
+// Everything in `from` (a folder of `root`, what nothing may lead out of) copied
+// to `to`, which is not the game's: each folder and file as readdir and openRead
+// give them. A link goes as a link, to the same place. skip(path): left out.
+// check(): called before each file (a cancelled task)
+async function copyTree(root, from, to, { skip = () => false, check = () => {} } = {}) {
+  await fsp.mkdir(to, { recursive: true });
+  for (const e of await readdir(root, from)) {
+    const src = path.join(from, e.name);
+    const dest = path.join(to, e.name);
+    if (skip(src)) continue;
+    check();
+    if (e.isDirectory()) await copyTree(root, src, dest, { skip, check });
+    else if (e.isSymbolicLink()) {
+      const link = await fsp.readlink(src).catch(() => null);
+      if (link === null) continue;
+      const st = process.platform === 'win32' ? await fsp.stat(src).catch(() => null) : null;
+      await fsp.symlink(path.resolve(path.dirname(src), link), dest, st && st.isFile() ? 'file' : 'junction');
+    } else if (e.isFile()) {
+      const o = await openRead(root, src);
+      if (!o) {
+        if (await stillThere(root, src)) throw new UserError('No se pudo leer {name}', { name: e.name }, { code: 'UNREADABLE' });
+        continue;
+      }
+      try {
+        await fsp.copyFile(HOLDS ? through(o.fh) : src, dest);
+      } finally {
+        await o.fh.close().catch(() => {});
+      }
+    }
   }
 }
 
@@ -223,11 +336,33 @@ async function readdir(root, dir) {
 async function writeFile(root, file, data) {
   const dir = path.dirname(file);
   if (!inside(path.resolve(dir), path.resolve(root))) throw new Error(`outside the game folder: ${file}`);
-  await fsp.mkdir(dir, { recursive: true });
-  if (!(await safeDir(root, dir))) throw new Error(`not inside the game folder: ${dir}`);
+  if (!HOLDS) {
+    await fsp.mkdir(dir, { recursive: true });
+    if (!(await safeDir(root, dir))) throw new Error(`not inside the game folder: ${dir}`);
+    return writeIn(dir, path.basename(file), data);
+  }
+  await fsp.mkdir(root, { recursive: true });
+  let fh = await fsp.open(root, FOLDER);
+  try {
+    for (const part of path.relative(path.resolve(root), path.resolve(dir)).split(path.sep).filter(Boolean)) {
+      const next = `${through(fh)}/${part}`;
+      await fsp.mkdir(next).catch((e) => e.code !== 'EEXIST' && Promise.reject(e));
+      const n = await fsp.open(next, FOLDER);
+      await fh.close();
+      fh = n;
+    }
+    if (!(await openedIn(root, fh))) throw new Error(`not inside the game folder: ${dir}`);
+    return await writeIn(through(fh), path.basename(file), data);
+  } finally {
+    await fh.close().catch(() => {});
+  }
+}
+
+async function writeIn(dir, name, data) {
+  const file = path.join(dir, name);
   const old = await fsp.lstat(file).catch(() => null);
-  if (old && old.isDirectory()) throw new Error(`a folder, not a file: ${file}`);
-  const tmp = path.join(dir, `.${path.basename(file)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  if (old && old.isDirectory()) throw new Error(`a folder, not a file: ${name}`);
+  const tmp = path.join(dir, `.${name}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   const fh = await fsp.open(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | NOFOLLOW, 0o644);
   try {
     try {
@@ -254,4 +389,4 @@ async function renameOver(from, to) {
   }
 }
 
-module.exports = { configure, ownDir, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };
+module.exports = { configure, ownDir, hold, holding, copyTree, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };

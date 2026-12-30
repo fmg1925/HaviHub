@@ -10,6 +10,7 @@ const { modrinth } = require('./modrinth');
 const { curseforge, LOADER_TYPES } = require('./curseforge');
 const http = require('../util/http');
 const store = require('../contentStore');
+const { knownFiles } = require('../knownfiles');
 const { hashFile, hashFileMulti, curseFingerprint } = require('../util/hash');
 const { writeMetadata, readMetadata } = require('../prism/content');
 const { isPlainFileName, resolveInside } = require('../util/safepath');
@@ -562,70 +563,78 @@ class Platforms {
       return;
     }
 
-    // never through a folder that leads out of the profile (before anything goes)
-    await this.content.ownFolder(instance.id, kind, { world });
-    // the old version(s) of this project: taken out only once the new one is here
-    const old = [];
-    for (const f of new Set([existing && existing.filename, replaceFile].filter(Boolean))) {
-      if (!isPlainFileName(f)) continue; // never delete outside the folder
-      for (const name of [f, `${f}.disabled`]) {
-        const p = await resolveInside(idx.folder, name).catch(() => null);
-        if (p && (await exists(p))) old.push({ p, off: name !== f });
+    // In the folder as it is now, held open until the end (gamefs.js hold): the
+    // game may be open, and its mods could put a link in its place while the
+    // file is downloaded. Never through one that leads out of the profile.
+    const put = async ({ folder, index, real }) => {
+      // the old version(s) of this project: taken out only once the new one is here
+      const old = [];
+      for (const f of new Set([existing && existing.filename, replaceFile].filter(Boolean))) {
+        if (!isPlainFileName(f)) continue; // never delete outside the folder
+        for (const name of [f, `${f}.disabled`]) {
+          const p = await resolveInside(folder, name).catch(() => null);
+          if (p && (await exists(p))) old.push({ p, off: name !== f });
+        }
       }
-    }
-    const wasDisabled = old.length > 0 && old.every((o) => o.off);
+      const wasDisabled = old.length > 0 && old.every((o) => o.off);
 
-    const dest = await resolveInside(idx.folder, file.filename + (wasDisabled ? '.disabled' : ''));
-    task.progress(0, tr('Descargando {file}', { file: file.filename }));
-    // (some CurseForge files only have an MD5: it still tells a broken download)
-    const hashAlgo = ['sha512', 'sha1', 'md5'].find((a) => file.hashes[a]) || null;
-    // mods, resource packs and shaders: from the shared store when another profile has the file
-    const get = kind === 'datapacks' ? http.download : store.download;
-    // (put in place in one step, checked: a failure or Cancel leaves the old one as it is)
-    await get(fileUrl, dest, {
-      sha1: file.hashes.sha1,
-      hash: hashAlgo ? file.hashes[hashAlgo] : undefined,
-      hashAlgo: hashAlgo || 'sha1',
-      allowFile: isCaptured(fileUrl),
-      onProgress: (r, t) => task.progress(t ? r / t : 0, `${file.filename} (${Math.round(r / 1024)} KB)`),
-    });
-    for (const o of old) {
-      if (sameName(o.p, dest)) continue;
-      try {
-        await fsp.rm(o.p, { recursive: true, force: true });
-      } catch (e) {
-        // in use (the game is open, on Windows): two copies of a mod stop the game
-        if (!old.some((x) => sameName(x.p, dest))) await fsp.rm(dest, { force: true }).catch(() => {});
-        throw new UserError('No se pudo reemplazar {file}: cierra el juego y prueba otra vez.', { file: path.basename(o.p) }, { code: e.code });
-      }
-    }
-    const oldMeta = existing || (idx.orphans && idx.orphans.get(key));
-
-    let written = null;
-    if (this.appConfig.get().writePrismMetadata) {
-      const known = hashAlgo && hashAlgo !== 'md5';
-      written = await writeMetadata(idx.indexDir, {
-        slug: (proj && proj.slug) || file.filename.replace(/\.[^.]+$/, ''),
-        name: projTitle,
-        filename: file.filename,
-        side: proj && (proj.env || (proj.clientSide && proj.serverSide)) ? sideOf(proj) : 'both',
-        loaders: version.loaders.filter((l) => !['minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla'].includes(l)),
-        mcVersions: version.gameVersions,
-        releaseType: capitalize(version.type),
-        versionNumber: version.versionNumber,
-        hash: known ? file.hashes[hashAlgo] : await hashFile(dest, 'sha1'),
-        hashFormat: known ? hashAlgo : 'sha1',
-        provider: source,
-        url: file.url,
-        projectId: String(projectId),
-        fileId: String(version.id),
-        lockUpdate: Boolean(existing && existing.lockUpdate), // locked: another version of it is too
-        dependencies: version.dependencies
-          .filter((d) => d.projectId)
-          .map((d) => ({ addonId: d.projectId, type: d.type.toUpperCase(), version: d.versionId || '' })),
+      const dest = await resolveInside(folder, file.filename + (wasDisabled ? '.disabled' : ''));
+      task.progress(0, tr('Descargando {file}', { file: file.filename }));
+      // (some CurseForge files only have an MD5: it still tells a broken download)
+      const hashAlgo = ['sha512', 'sha1', 'md5'].find((a) => file.hashes[a]) || null;
+      // mods, resource packs and shaders: from the shared store when another profile has the file
+      const get = kind === 'datapacks' ? http.download : store.download;
+      // (put in place in one step, checked: a failure or Cancel leaves the old one as it is)
+      await get(fileUrl, dest, {
+        as: real(path.basename(dest)),
+        sha1: file.hashes.sha1,
+        hash: hashAlgo ? file.hashes[hashAlgo] : undefined,
+        hashAlgo: hashAlgo || 'sha1',
+        allowFile: isCaptured(fileUrl),
+        onProgress: (r, t) => task.progress(t ? r / t : 0, `${file.filename} (${Math.round(r / 1024)} KB)`),
       });
-    }
-    if (oldMeta && oldMeta.metaFile && !(written && sameName(written, oldMeta.metaFile))) await fsp.rm(oldMeta.metaFile, { force: true }).catch(() => {});
+      // (outside the game folder: the check before playing goes by it, not by the metadata)
+      if (kind === 'mods' && file.hashes.sha1) await knownFiles.add(file.hashes.sha1, { source, projectId }).then(() => knownFiles.save());
+      for (const o of old) {
+        if (sameName(o.p, dest)) continue;
+        try {
+          await fsp.rm(o.p, { recursive: true, force: true });
+        } catch (e) {
+          // in use (the game is open, on Windows): two copies of a mod stop the game
+          if (!old.some((x) => sameName(x.p, dest))) await fsp.rm(dest, { force: true }).catch(() => {});
+          throw new UserError('No se pudo reemplazar {file}: cierra el juego y prueba otra vez.', { file: path.basename(o.p) }, { code: e.code });
+        }
+      }
+      const oldMeta = existing || (idx.orphans && idx.orphans.get(key));
+
+      let written = null;
+      if (this.appConfig.get().writePrismMetadata) {
+        const known = hashAlgo && hashAlgo !== 'md5';
+        written = await writeMetadata(index, {
+          slug: (proj && proj.slug) || file.filename.replace(/\.[^.]+$/, ''),
+          name: projTitle,
+          filename: file.filename,
+          side: proj && (proj.env || (proj.clientSide && proj.serverSide)) ? sideOf(proj) : 'both',
+          loaders: version.loaders.filter((l) => !['minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla'].includes(l)),
+          mcVersions: version.gameVersions,
+          releaseType: capitalize(version.type),
+          versionNumber: version.versionNumber,
+          hash: known ? file.hashes[hashAlgo] : await hashFile(dest, 'sha1'),
+          hashFormat: known ? hashAlgo : 'sha1',
+          provider: source,
+          url: file.url,
+          projectId: String(projectId),
+          fileId: String(version.id),
+          lockUpdate: Boolean(existing && existing.lockUpdate), // locked: another version of it is too
+          dependencies: version.dependencies
+            .filter((d) => d.projectId)
+            .map((d) => ({ addonId: d.projectId, type: d.type.toUpperCase(), version: d.versionId || '' })),
+        });
+      }
+      const oldFile = oldMeta && oldMeta.metaFile && path.join(index, path.basename(oldMeta.metaFile));
+      if (oldFile && !(written && sameName(written, oldFile))) await fsp.rm(oldFile, { force: true }).catch(() => {});
+    };
+    await this.content.withFolder(instance.id, kind, { world }, put, { make: true, makeIndex: Boolean(this.appConfig.get().writePrismMetadata) });
     result.installed.push({ title: projTitle, fileName: file.filename, version: version.versionNumber, isDep });
     // a mod that came with another is written down as such, so the profile
     // can say so and offer to remove it when nothing needs it; one the person
@@ -847,9 +856,12 @@ class Platforms {
       if (wasLocked) for (const i of result.installed) if (i.fileName && !i.isDep) await this.content.setLocked(instanceId, kind, i.fileName, true, { world }).catch(() => {});
       if (wasDisabled) {
         for (const i of result.installed) {
-          const folder = (await this.content.metadataFor(instanceId, kind, { world })).folder;
-          const p = await resolveInside(folder, i.fileName).catch(() => null);
-          if (p) await fsp.rename(p, `${p}.disabled`).catch(() => {});
+          await this.content
+            .withFolder(instanceId, kind, { world }, async ({ folder }) => {
+              const p = await resolveInside(folder, i.fileName);
+              await fsp.rename(p, `${p}.disabled`);
+            })
+            .catch(() => {});
         }
       }
       const cache = await this.cachedUpdates(instanceId, kind, world);

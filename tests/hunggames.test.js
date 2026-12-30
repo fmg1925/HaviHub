@@ -23,7 +23,8 @@ test("a game's profile, from its Java's command line", () => {
 test('only a game that quit, went quiet and is idle is closed', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const now = Date.parse('2026-12-15T01:30:00Z');
+  const now = new Date(2026, 11, 15, 1, 30).getTime();
+  const KICK = '[01:00:00] [Render thread/WARN]: Client disconnected with reason: bye\n';
   const started = now - 60 * 60 * 1000;
   // id → [log text, minutes since the log last changed, CPU ms used in 2 s]
   const cases = {
@@ -33,6 +34,12 @@ test('only a game that quit, went quiet and is idle is closed', async (t) => {
     'just quit': ['[Render thread/INFO]: Stopping!\n', 0.1, 10],
     'old log': ['[Render thread/INFO]: Stopping!\n', 120, 10],
     'said in the chat': ['[12:00:00] [Render thread/INFO]: [System] [CHAT] <x> Stopping!\n[12:00:01] [Render thread/INFO]: <x> Stopping!\n[12:00:02] [Render thread/INFO]: Disconnected: full\nStopping!\n', 30, 10],
+    // a server closed the connection with a reason of several lines, made to look like the game's
+    kicked: [`${KICK}[01:00:00] [Render thread/INFO]: Stopping!\n`, 30, 10],
+    'kicked, with a time to come': [`${KICK}[01:02:00] [Render thread/INFO]: Stopping!\n`, 30, 10],
+    'kicked, then in a world': [`${KICK}[01:00:05] [Render thread/INFO]: Stopping!\n[01:00:30] [Server thread/INFO]: Starting integrated minecraft server version x\n`, 29.5, 10],
+    'kicked, then in another server': [`${KICK}[01:00:05] [Render thread/INFO]: Stopping!\n[01:00:30] [Render thread/INFO]: Connecting to a.example, 25565\n`, 29.5, 10],
+    'kicked, then quit': [`${KICK}[01:00:30] [Render thread/INFO]: Stopping!\n[01:00:31] [Render thread/INFO]: Saved\n`, 29.4, 10],
     skipped: ['[Render thread/INFO]: Stopping!\n', 30, 10],
   };
   const games = Object.keys(cases).map((id, i) => ({ id, pid: 100 + i, started }));
@@ -58,8 +65,8 @@ test('only a game that quit, went quiet and is idle is closed', async (t) => {
     now: () => now,
   };
   const closed = await closeHungGames({ instancesDir: root, gameDir: (id) => path.join(root, id, 'minecraft'), skip: (id) => id === 'skipped', sys });
-  assert.deepEqual(closed, [{ id: 'hung', pid: 100 }]);
-  assert.deepEqual(killed, [100]);
+  assert.deepEqual(closed.map((c) => c.id), ['hung', 'kicked, then quit']);
+  assert.deepEqual(killed, closed.map((c) => c.pid));
   // when another profile is started, the wait is shorter, still not nothing
   used.clear();
   const soon = await closeHungGames({ instancesDir: root, gameDir: (id) => path.join(root, id, 'minecraft'), grace: 20 * 1000, sys: { ...sys, games: async () => games.filter((g) => g.id === 'just quit') } });

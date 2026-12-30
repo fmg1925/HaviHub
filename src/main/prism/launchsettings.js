@@ -26,6 +26,7 @@ const RISKY_JVM = /(^|[\s"'])(-javaagent|-agentpath|-agentlib|-Xrun|-XX:OnError|
 // library or a script too), that say which programs open a link or a folder,
 // or that say which profile starts and where it is (INST_*), which the
 // sandbox goes by
+const WINDOWS_ENV = 'SystemRoot|windir|SystemDrive|ComSpec|PATHEXT|ProgramFiles.*|ProgramW6432|ProgramData|ALLUSERSPROFILE|CommonProgram.*|COR_\\w+|CORECLR_\\w+|DOTNET_\\w+|COMPLUS_\\w+|__COMPAT_LAYER';
 const RISKY_ENV = new RegExp(
   `^(${[
     'LD_\\w+|DYLD_\\w+|GCONV_PATH|LOCPATH|PATH|HOME',
@@ -35,6 +36,8 @@ const RISKY_ENV = new RegExp(
     'GIO_EXTRA_MODULES|GIO_MODULE_DIR|GTK_PATH|GTK_MODULES|GTK3_MODULES|QT_PLUGIN_PATH|QT_QPA_PLATFORM_PLUGIN_PATH|QML2?_IMPORT_PATH',
     'PIPEWIRE_CONFIG_\\w+|PIPEWIRE_MODULE_DIR|SPA_PLUGIN_DIR|SPA_DATA_DIR|ALSA_PLUGIN_DIR|ALSA_CONFIG_\\w+|PULSE_SERVER',
     'BROWSER|XDG_(DATA|CONFIG)_(HOME|DIRS)|XDG_RUNTIME_DIR|PERL5LIB|PERL5OPT|PERL5DB|PYTHON\\w+',
+    // (Windows: where its own programs are, and what .NET loads)
+    WINDOWS_ENV,
     'INST_\\w*',
   ].join('|')})$`,
   'i',
@@ -114,6 +117,7 @@ function javaAgents(icfg, gcfg) {
 // they only name the system's own (a memory allocator, GameMode…).
 // (PATH: the script goes by Havi Hub's, sandbox.js)
 const OUTSIDE_ENV = /^(LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH|GCONV_PATH|LOCPATH|BASH_ENV|SHELLOPTS|BASHOPTS|PS4|BASH_FUNC_.*|PIPEWIRE_CONFIG_\w+|PIPEWIRE_MODULE_DIR|SPA_PLUGIN_DIR|BROWSER)$/;
+const OUTSIDE_WINDOWS = new RegExp(`^(${WINDOWS_ENV})$`, 'i');
 const SYSTEM_DIR = /^\/(usr|lib|lib32|lib64|libx32|bin|sbin|opt|nix|gnu|run\/current-system|run\/opengl-driver|run\/opengl-driver-32)(\/|$)/;
 function onlySystem(name, value) {
   const bare = /^(LD_PRELOAD|LD_AUDIT|BROWSER)$/.test(name);
@@ -131,7 +135,7 @@ function outsideEnv(icfg, gcfg, platform = process.platform) {
   for (const r of envOf(own ? icfg : gcfg) || []) {
     const name = r.name.split('=')[0].trim();
     const value = r.name.includes('=') ? `${r.name.slice(r.name.indexOf('=') + 1)}=${r.value}` : r.value;
-    if (/^INST_/i.test(name) || (platform === 'linux' && OUTSIDE_ENV.test(name) && value && !onlySystem(name, value))) found.push({ key: name, value, own });
+    if (/^INST_/i.test(name) || (platform === 'linux' && OUTSIDE_ENV.test(name) && value && !onlySystem(name, value)) || (platform === 'win32' && OUTSIDE_WINDOWS.test(name))) found.push({ key: name, value, own });
   }
   return found;
 }
@@ -179,6 +183,8 @@ function settleImported(cfg) {
   // (the sandbox of the computer it comes from: each one puts its own)
   const wrapper = asText(cfg.get('WrapperCommand', ''));
   if (stripSandbox(wrapper) !== wrapper) cfg.set('WrapperCommand', stripSandbox(wrapper));
+  // (whether what its mods do is watched is chosen here, never by who made it: activity.js)
+  cfg.remove('HaviHubActivity');
   if (isOn(cfg, 'OverrideJavaLocation') && isOn(cfg, 'AutomaticJava') && valueOf(cfg, 'JavaPath')) {
     cfg.remove('JavaPath');
     cfg.set('OverrideJavaLocation', false);
@@ -217,8 +223,17 @@ function dropPersonalSettings(cfg) {
   return n;
 }
 
+// What is of the person and never goes in a shared profile, whatever is chosen:
+// the account it is played with, and their notes. True if there was something
+const OWN_KEYS = ['useaccountforinstance', 'instanceaccountid', 'notes'];
+function dropOwn(cfg) {
+  const own = [...cfg.entries()].map((e) => e.key).filter((k) => OWN_KEYS.includes(k.toLowerCase()));
+  for (const k of own) cfg.remove(k);
+  return own.length > 0;
+}
+
 // Whether, and with what, a profile replaces the general commands
 const ownCommands = (cfg) => isOn(cfg, 'OverrideCommands');
 const ownWrapper = (cfg) => asText(cfg.get('WrapperCommand', cfg.get(OLD_NAMES.WrapperCommand, '')));
 
-module.exports = { riskyLaunchSettings, dropLaunchSettings, settleImported, restoredSettings, personalSettings, dropPersonalSettings, javaAgents, outsideEnv, globalDataPacks, ownCommands, ownWrapper, isRiskyEnv, COMMAND_KEYS, RISKY_JVM };
+module.exports = { riskyLaunchSettings, dropLaunchSettings, settleImported, restoredSettings, personalSettings, dropPersonalSettings, dropOwn, javaAgents, outsideEnv, globalDataPacks, ownCommands, ownWrapper, isRiskyEnv, COMMAND_KEYS, RISKY_JVM };

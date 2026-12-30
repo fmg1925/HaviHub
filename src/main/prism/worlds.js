@@ -2,7 +2,7 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const nbt = require('../util/nbt');
-const { readFolder, statSafe, exists, safeName, isChildName, copyDir, inTurn, isMissing } = require('../util/fsx');
+const { readFolder, statSafe, exists, safeName, isChildName, inTurn, isMissing } = require('../util/fsx');
 const { LIMITS, cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const { gameDirOf } = require('./instances');
@@ -11,6 +11,7 @@ const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
 const { toTrash } = require('../util/trash');
 const stages = require('./worldstage');
+const { throwIfCancelled } = require('../util/cancel');
 
 // the profile's backups folder (in the game folder: a real folder inside it)
 async function backupsDir(game) {
@@ -25,6 +26,8 @@ const HALF_BACKUP = /_\d{4}(-\d\d){5}\.zip\.part$/;
 
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
+const textOf = (v, max) => (['string', 'number', 'bigint'].includes(typeof v) ? String(v).slice(0, max) : '');
+
 async function readLevel(worldDir, name = 'level.dat') {
   const file = path.join(worldDir, name);
   // (a plain file: a pipe, say, would never end)
@@ -33,11 +36,12 @@ async function readLevel(worldDir, name = 'level.dat') {
   const root = nbt.simplify(nbt.parse(buf).value);
   const data = root.Data || root.data || {};
   return {
-    levelName: data.LevelName || path.basename(worldDir),
+    // (as text: a mod can write anything there)
+    levelName: textOf(data.LevelName, 200) || path.basename(worldDir),
     gameMode: GAME_MODES[Number(data.GameType)] || 'survival',
     hardcore: Boolean(data.hardcore),
     lastPlayed: Number(data.LastPlayed) || 0,
-    version: (data.Version && data.Version.Name) || '',
+    version: textOf(data.Version && data.Version.Name, 100),
     seed: data.WorldGenSettings && data.WorldGenSettings.seed !== undefined ? String(data.WorldGenSettings.seed) : data.RandomSeed !== undefined ? String(data.RandomSeed) : '',
     cheats: Boolean(data.allowCommands),
   };
@@ -61,7 +65,7 @@ function serverText({ name, ip }) {
 }
 
 // a server of servers.dat, with the name and address the list shows
-const shownServer = (s) => ({ name: s.name || s.ip || 'Minecraft Server', ip: s.ip || '' });
+const shownServer = (s) => ({ name: textOf(s.name, 500) || textOf(s.ip, 500) || 'Minecraft Server', ip: textOf(s.ip, 500) });
 function sameServer(item, was) {
   if (!was) return;
   const now = shownServer(nbt.simplify(item));
@@ -151,7 +155,10 @@ class Worlds {
     worldFolder(folder);
     const [dest] = await this.addWorlds(id, async (stage, saves) => {
       const dir = path.join(stage, '0');
-      await copyDir(path.join(saves, folder), dir, (p) => !p.endsWith('session.lock'));
+      // (read as the game can: a mod of an open game could change a folder of the
+      // world for a link, and get a copy of what it leads to)
+      const from = await stages.readFrom(path.dirname(saves), saves);
+      await gamefs.copyTree(from.root, path.join(from.saves, folder), dir, { skip: (p) => p.endsWith('session.lock'), check: throwIfCancelled });
       return [{ dir, name: `${folder} - copia` }];
     });
     return dest;
@@ -257,7 +264,7 @@ class Worlds {
       return {
         index,
         ...shownServer(s),
-        icon: s.icon ? `data:image/png;base64,${s.icon}` : null,
+        icon: typeof s.icon === 'string' && /^[A-Za-z0-9+/=\s]+$/.test(s.icon) ? `data:image/png;base64,${s.icon}` : null,
         hidden: Boolean(s.hidden),
         acceptTextures: s.acceptTextures,
       };

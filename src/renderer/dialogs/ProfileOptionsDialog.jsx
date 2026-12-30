@@ -158,6 +158,7 @@ function ProfileSandbox({ app, id, name }) {
               );
             })
           )}
+          {platform === 'win32' ? <p className="muted small">{t('En Windows, un mod todavía podría leer o cambiar lo que copias (el portapapeles).')}</p> : null}
         </div>
       ) : null}
     </div>

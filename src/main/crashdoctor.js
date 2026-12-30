@@ -69,7 +69,19 @@ async function readCrash(gameDir, rel) {
   }
 }
 
-const prettyId = (id) => KNOWN[String(id).toLowerCase()] || String(id);
+// The log is the game's, and any mod can write in it: of what it says, only
+// ids and versions are shown, never a sentence of its own ("…, get it at…")
+const prettyId = (id) => KNOWN[String(id).toLowerCase()] || String(id).replace(/[^\w.-]/g, '').slice(0, 64);
+const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// a name the log gives: only when it is the id written with spaces and capitals
+const logName = (id, name) => (name && squash(name) && squash(name) === squash(id) ? String(name).slice(0, 80) : prettyId(id));
+const VERSION_WORDS = new Set(['any', 'version', 'versions', 'or', 'and', 'later', 'newer', 'earlier', 'older', 'above', 'below', 'between', 'compatible', 'with', 'than', 'inclusive', 'exclusive', '(inclusive)', '(exclusive)']);
+const versionText = (s) =>
+  String(s || '')
+    .split(/\s+/)
+    .filter((w) => VERSION_WORDS.has(w.toLowerCase().replace(/,$/, '')) || /^[[(<>=~^*]*[\d.*][\w.+\-*,[\]()<>=]{0,40}$/.test(w))
+    .join(' ')
+    .slice(0, 80) || '?';
 
 function finder(mods = []) {
   const byId = new Map();
@@ -78,7 +90,7 @@ function finder(mods = []) {
     for (const p of m.provides || []) if (!byId.has(String(p).toLowerCase())) byId.set(String(p).toLowerCase(), m);
   }
   const of = (id) => byId.get(String(id || '').toLowerCase()) || null;
-  const nameOf = (id, fallback) => (of(id) ? of(id).name : fallback || prettyId(id));
+  const nameOf = (id, name) => (of(id) ? of(id).name : logName(id, name));
   return { of, nameOf };
 }
 
@@ -98,7 +110,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   const refused = refusedMods(text);
   const missingFab = refused.filter((m) => m.kind === 'missing');
   if (missingFab.length) {
-    const deps = [...new Map(missingFab.map((m) => [m.depId.toLowerCase(), { id: m.depId, name: m.depName || prettyId(m.depId) }])).values()].filter((d) => !['minecraft', 'java', 'fabricloader'].includes(d.id.toLowerCase()));
+    const deps = [...new Map(missingFab.map((m) => [m.depId.toLowerCase(), { id: m.depId, name: nameOf(m.depId, m.depName) }])).values()].filter((d) => !['minecraft', 'java', 'fabricloader'].includes(d.id.toLowerCase()));
     if (deps.length) {
       const needer = nameOf(missingFab[0].id, missingFab[0].name);
       const dep = deps[0];
@@ -129,7 +141,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
         kind: 'wrongGame',
         title: tr('{mod} es para otra versión de Minecraft').text,
         detail: tr('{mod} pide Minecraft {want} y este perfil usa {have}.').text,
-        vars: { mod: name, want: wrongFab.want, have: wrongFab.have },
+        vars: { mod: name, want: versionText(wrongFab.want), have: versionText(wrongFab.have) },
         mods: [name],
         actions: [...versions(m), ...disable(m)],
       };
@@ -140,7 +152,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
       kind: 'wrongDep',
       title: tr('{mod} necesita otra versión de {dep}').text,
       detail: tr('Pide {want} y tienes {have}.').text,
-      vars: { mod: name, dep: depName, want: wrongFab.want, have: wrongFab.have },
+      vars: { mod: name, dep: depName, want: versionText(wrongFab.want), have: versionText(wrongFab.have) },
       mods: [name, depName],
       actions: [...versions(dep), ...disable(m)],
     };
@@ -176,9 +188,9 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
     const depMod = of(first[1]);
     if (first[1].toLowerCase() === 'minecraft') {
       const m = of(first[2]);
-      return { kind: 'wrongGame', title: tr('{mod} es para otra versión de Minecraft').text, detail: tr('{mod} pide Minecraft {want} y este perfil usa {have}.').text, vars: { mod: needer, want: first[3], have: first[4] }, mods: [needer], actions: [...versions(m), ...disable(m)] };
+      return { kind: 'wrongGame', title: tr('{mod} es para otra versión de Minecraft').text, detail: tr('{mod} pide Minecraft {want} y este perfil usa {have}.').text, vars: { mod: needer, want: versionText(first[3]), have: versionText(first[4]) }, mods: [needer], actions: [...versions(m), ...disable(m)] };
     }
-    return { kind: 'wrongDep', title: tr('{mod} necesita otra versión de {dep}').text, detail: tr('Pide {want} y tienes {have}.').text, vars: { mod: needer, dep: nameOf(first[1]), want: first[3], have: first[4] }, mods: [needer, nameOf(first[1])], actions: [...versions(depMod), ...disable(of(first[2]))] };
+    return { kind: 'wrongDep', title: tr('{mod} necesita otra versión de {dep}').text, detail: tr('Pide {want} y tienes {have}.').text, vars: { mod: needer, dep: nameOf(first[1]), want: versionText(first[3]), have: versionText(first[4]) }, mods: [needer, nameOf(first[1])], actions: [...versions(depMod), ...disable(of(first[2]))] };
   }
 
   // ---- the same mod twice ----

@@ -13,7 +13,7 @@ const forge = require('../prism/forgeinstall');
 const { effectiveJavaPath } = require('../prism/javacheck');
 const { findJavas } = require('../java');
 const state = require('./state');
-const { ownDir, engineDir } = require('./system');
+const { ownDir, engineDir, selfCommand } = require('./system');
 const { gameDirOf } = require('../prism/instances');
 
 // the Windows helper: next to Havi Hub's other resources, or built in the repository
@@ -27,6 +27,10 @@ const settingsNow = () => sandbox.settingsOf(state.config && state.config.get())
 // Whether the sandbox can be made here. Linux: checked once per session (and
 // again when the settings page asks).
 let linuxCheck = null;
+// The AppImage starts without Chromium's own sandbox (the one around the web
+// pages shown inside Havi Hub) where the system doesn't let programs make one
+const pagesOpen = () => app.isPackaged && process.platform === 'linux' && Boolean(process.env.APPIMAGE) && app.commandLine.hasSwitch('no-sandbox');
+
 async function status({ fresh = false } = {}) {
   const platform = process.platform;
   if (!sandbox.supported(platform)) return { supported: false, available: false, platform };
@@ -36,7 +40,7 @@ async function status({ fresh = false } = {}) {
   }
   if (fresh || !linuxCheck) linuxCheck = sandbox.checkLinux();
   const r = await linuxCheck;
-  return { supported: true, available: r.ok, platform, reason: r.ok ? '' : r.reason, detail: r.detail || '', install: r.ok ? '' : sandbox.bwrapInstallCommand() };
+  return { supported: true, available: r.ok, platform, reason: r.ok ? '' : r.reason, detail: r.detail || '', install: r.ok ? '' : sandbox.bwrapInstallCommand(), pages: !pagesOpen() };
 }
 
 // The error shown when a game should start sandboxed and can't be
@@ -59,14 +63,7 @@ async function wrapperFor(exe, { id } = {}) {
   const s = settingsNow();
   if (!s.enabled || !state.ctx || !sandbox.supported()) return '';
   // (a folder that holds Havi Hub's own data is never given, however it got there)
-  s.folders = s.folders.filter((f) => {
-    try {
-      checkFolder(f.path);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  s.folders = givenFolders(s.folders);
   const st = await status();
   if (!st.available) throw unavailableError(st);
   // (the sites allowed for each profile, as they are in the settings now)
@@ -199,7 +196,7 @@ async function checkLinks(root, s) {
   const st = await fsp.lstat(saves).catch(() => null);
   if (!st || !st.isSymbolicLink()) return;
   const real = await fsp.realpath(saves).catch(() => '');
-  const allowed = [game, ...s.folders.filter((f) => f.write).map((f) => f.path)];
+  const allowed = [game, ...givenFolders(s.folders).filter((f) => f.write).map((f) => f.path)];
   for (const d of allowed) {
     const r = await fsp.realpath(d).catch(() => '');
     if (real && r && (real === r || sandbox.isInside(real, r))) return;
@@ -301,8 +298,10 @@ async function javaForForge(root) {
 }
 
 // The folders a person can add: never one that holds Havi Hub's own data
-// (accounts, settings) or the engine.
-function checkFolder(dir) {
+// (accounts, settings) or the engine; nor, to change what is in it (write), one
+// with Havi Hub's own program (the AppImage or the portable .exe in Descargas,
+// say): a mod could put another in its place, and it would run outside.
+function checkFolder(dir, { write = false } = {}) {
   if (!dir || !path.isAbsolute(dir)) throw new UserError('Elige una carpeta.');
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   const own = [app.getPath('userData'), state.ctx && state.ctx.dataDir, engineDir(), ownDir('java'), ownDir('consoles'), ownDir('cache')].filter(Boolean);
@@ -311,7 +310,28 @@ function checkFolder(dir) {
   for (const [o, d] of pairs) {
     if (o === d || sandbox.isInside(o, d)) throw new UserError('Ahí están tus cuentas y ajustes de Havi Hub: el juego no puede verla.');
   }
+  if (write) {
+    const { exe } = selfCommand();
+    const folder = path.dirname(process.execPath); // (its libraries and the rest of it)
+    const inside = (o, d) => o === d || sandbox.isInside(o, d);
+    const mine = [exe, ...(app.isPackaged ? [folder] : [])];
+    const holds = [[(p) => path.resolve(p), path.resolve(dir)], [real, real(dir)]].some(([as, d]) => mine.some((o) => inside(as(o), d)) || (app.isPackaged && inside(d, as(folder))));
+    if (holds) throw new UserError('En esa carpeta está el programa de Havi Hub: un mod podría cambiarlo por otro. Agrégala solo para leer, o guarda Havi Hub en otra carpeta.', {}, { code: 'OWN_PROGRAM' });
+  }
   return path.resolve(dir);
 }
 
-module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, checkStart, forgetProfile, forgeBeforeLaunch, helperExe, unavailableError };
+// The folders the person added, as the games get them: one that can't be
+// changed safely (added by an earlier Havi Hub) is still there to read
+function givenFolders(list) {
+  const may = (f, opts) => {
+    try {
+      return Boolean(checkFolder(f.path, opts));
+    } catch {
+      return false;
+    }
+  };
+  return list.filter((f) => may(f)).map((f) => (f.write && !may(f, { write: true }) ? { ...f, write: false } : f));
+}
+
+module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, givenFolders, checkJavaAgents, checkStart, forgetProfile, forgeBeforeLaunch, helperExe, unavailableError };

@@ -41,6 +41,7 @@ const publish = (v) => {
 };
 publish('11.1.0');
 publish('11.1.1');
+publish('12.0.0'); // the one Havi Hub is tested with (src/main/engine.js TESTED_VERSION)
 
 const userData = path.join(work, 'userdata');
 const engine = path.join(work, 'engine');
@@ -89,13 +90,17 @@ const pick = async (version) => {
 
 try {
   await open();
-  check('on, as it comes: the engine installs itself at start', await until(() => stateOf().version === '11.1.1'));
+  check('on, as it comes: the engine installs itself at start', await until(() => stateOf().version === '12.0.0'));
   check('…and the setting says so', (await toggle().getAttribute('aria-checked')) === 'true');
 
   await toggle().click();
   check('turned off, and saved', await until(() => configOf().engineAutoUpdate === false));
+  // (an older one, for there to be a newer one)
+  await page.getByText('Cambiar versión…').click();
+  await page.locator('.engine-version').waitFor();
+  await pick('11.1.1');
+  await until(() => stateOf().version === '11.1.1');
   await app.close();
-  publish('12.0.0');
   fs.rmSync(log, { force: true });
   await open();
   await page.waitForTimeout(5000); // the check at start would run 2.5 s after it

@@ -75,7 +75,7 @@ La galería junta las capturas de todos tus perfiles, ordenadas por día. Cada p
 
 ### Seguridad y privacidad
 
-El juego se abre aislado: los mods solo ven la carpeta de su perfil y lo que tú permitas, no tus cuentas ni tus navegadores. Antes de jugar se revisa que ningún mod haya sido alterado. Havi Hub no tiene anuncios ni telemetría, y tus datos se quedan en tu computadora. A qué servicios se conecta está en la [política de privacidad](https://havihub.github.io/privacy/).
+El juego se abre aislado: los mods solo ven la carpeta de su perfil y lo que tú permitas, no tus cuentas guardadas ni tus navegadores. Un mod sí puede usar la sesión de Minecraft con la que juegas. Antes de jugar se revisa que ningún mod haya sido alterado. Havi Hub no tiene anuncios ni telemetría, y tus datos se quedan en tu computadora. A qué servicios se conecta está en la [política de privacidad](https://havihub.github.io/privacy/).
 
 ### Temas de temporada
 

@@ -101,9 +101,10 @@ async function copyOver(from, dest, id) {
 
 // dest becomes a hard link to `from` (replaced in one step: a profile never
 // sees half a file). false when this disk or file system has no hard links.
-async function linkOver(from, dest) {
-  if (tooLong(dest)) return false;
-  const key = `${path.parse(from).root}|${path.dirname(dest)}`;
+// as: dest's own path, when it goes through an open folder (gamefs.js hold)
+async function linkOver(from, dest, as = dest) {
+  if (tooLong(as)) return false;
+  const key = `${path.parse(from).root}|${path.dirname(as)}`;
   if (unlinkable.has(key)) return false;
   const tmp = `${dest}.${crypto.randomBytes(6).toString('hex')}.part`;
   try {
@@ -123,8 +124,8 @@ async function linkOver(from, dest) {
 
 // Put a profile's file in the store (or link it to the copy already there).
 // Returns how many bytes this saved (0 when it is the first copy).
-async function adopt(file, sha1) {
-  if (!enabled() || settings.busy(file) || tooLong(file)) return 0;
+async function adopt(file, sha1, as = file) {
+  if (!enabled() || settings.busy(as) || tooLong(as)) return 0;
   const st = await fsp.lstat(file).catch(() => null);
   if (!st || !st.isFile() || !st.size) return 0;
   // the profile's file, as it is now (a SHA-1 given is checked, not taken)
@@ -136,15 +137,15 @@ async function adopt(file, sha1) {
     // the very same file already (linked before)
     if (there.ino === st.ino && there.dev === st.dev && there.ino) return 0;
     // a store copy that isn't what its name says is taken out: this one goes in
-    if (!(await trusted(id))) return (await fsp.lstat(target).catch(() => null)) ? 0 : adopt(file, id);
-    return (await linkOver(target, file)) ? st.size : 0;
+    if (!(await trusted(id))) return (await fsp.lstat(target).catch(() => null)) ? 0 : adopt(file, id, as);
+    return (await linkOver(target, file, as)) ? st.size : 0;
   }
   await fsp.mkdir(path.dirname(target), { recursive: true });
   try {
     await fsp.link(file, target);
   } catch (e) {
-    if (e && e.code === 'EEXIST') return adopt(file, id);
-    if (e && NO_LINK.has(e.code)) unlinkable.add(`${path.parse(target).root}|${path.dirname(file)}`);
+    if (e && e.code === 'EEXIST') return adopt(file, id, as);
+    if (e && NO_LINK.has(e.code)) unlinkable.add(`${path.parse(target).root}|${path.dirname(as)}`);
   }
   return 0;
 }
@@ -154,14 +155,15 @@ async function adopt(file, sha1) {
 async function download(url, dest, opts = {}) {
   const sha1 = opts.sha1 || (opts.hashAlgo === 'sha1' || !opts.hashAlgo ? opts.hash : null);
   const id = sha1 && SHA1.test(String(sha1).toLowerCase()) ? String(sha1).toLowerCase() : null;
-  const busy = settings.busy(dest);
+  const as = opts.as || dest;
+  const busy = settings.busy(as);
   if (enabled() && id) {
     const from = storePath(id);
     const st = await trusted(id);
     if (st) {
       await fsp.mkdir(path.dirname(dest), { recursive: true });
       // (a running game's profile: a copy, see above)
-      if (!busy && (await linkOver(from, dest))) {
+      if (!busy && (await linkOver(from, dest, as))) {
         if (opts.onProgress) opts.onProgress(st.size, st.size);
         return { fromStore: true };
       }
@@ -176,7 +178,7 @@ async function download(url, dest, opts = {}) {
   const r = await http.download(url, dest, rest);
   // its SHA-1 trusted only when the download was checked against it
   const checked = rest.hash && (rest.hashAlgo || 'sha1') === 'sha1' ? id : null;
-  if (enabled() && !busy) await adopt(dest, checked).catch((e) => console.error('store', e.message));
+  if (enabled() && !busy) await adopt(dest, checked, as).catch((e) => console.error('store', e.message));
   return r;
 }
 

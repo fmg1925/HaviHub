@@ -1,31 +1,45 @@
 // Before a game starts: are its mods still what was installed?
-//   - changed: a mod with metadata (installed from Modrinth or CurseForge, or
-//     found there by its hash) whose file no longer has the hash it was
-//     installed with. Something changed it after it was installed: the way
-//     fractureiser spread, writing itself into every jar it found.
+// A mod is known when its own bytes are a file of Modrinth or CurseForge, or
+// one Havi Hub downloaded from them (knownfiles.js). Its metadata (.pw.toml)
+// is in the game folder, where a mod or a pack can write it: it never makes a
+// mod known. Of the ones that aren't:
+//   - changed: this profile's file of that name was known the last time, and
+//     it is another one now. Something changed it after it was installed: the
+//     way fractureiser spread, writing itself into every jar it found.
+//   - mismatch: its metadata says it is from Modrinth or CurseForge, but it is
+//     of another file (its hash isn't this one's).
 //   - changed since the last game: a mod without metadata whose file is not
 //     the one the last game had (the profile's history, history.js), by the
 //     same name. The person may have replaced it; it is asked.
-//   - suspicious: a mod that neither Modrinth nor CurseForge has (by its
-//     hash) whose code has strong signs of malware (jarinfo.js).
+//   - suspicious: its code has strong signs of malware (jarinfo.js).
+//   - session: its code takes the Minecraft session of the game and uses the
+//     network: no sandbox can keep it from a mod, the game needs it. Only when
+//     the platforms could be asked: many well-known mods do it.
 // What the person lets through ("Jugar igual") is not asked again for that
 // very file in that profile.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { hashFile, curseFingerprint } = require('./util/hash');
+const { KnownFiles } = require('./knownfiles');
+const gamefs = require('./util/gamefs');
 
+// what a loader takes for a mod (turned off: .jar.disabled)
+const MOD_FILE = /\.(jar|zip|litemod)$/i;
 const HASHES = new Set(['sha1', 'sha256', 'sha512', 'md5']);
 
 class Security {
   // content: prism/content.js; history: history.js; adopt(id, items) → the
-  // files found on the platforms now (platforms/adopt.js); dir: where what
-  // was let through is kept; cache: a jarinfo.JarInfoCache
-  constructor({ content, history, adopt, dir, cache }) {
+  // files found on the platforms now, with or without metadata: file name →
+  // { sha1 }, with `answered` when they could be asked (platforms/adopt.js);
+  // dir: where what was let through is kept; cache: a jarinfo.JarInfoCache;
+  // known: knownfiles.js
+  constructor({ content, history, adopt, dir, cache, known }) {
     this.content = content;
     this.history = history;
     this.adopt = adopt || (async () => new Map());
     this.dir = dir;
     this.cache = cache;
+    this.known = known || new KnownFiles();
     this.sums = new Map(); // "path|size|mtime" → sha1
   }
 
@@ -70,6 +84,7 @@ class Security {
 
   // (a profile that is deleted)
   async forget(id) {
+    await this.known.forgetProfile(id);
     const d = await this.accepted();
     if (!Object.hasOwn(d, id)) return;
     delete d[id];
@@ -84,42 +99,95 @@ class Security {
     return null;
   }
 
-  // What the profile's mods are now: { changed, since, suspicious, scanned }
-  // (each: { file, name, sha1, signs?, risk? })
+  // Mods the list of the profile doesn't show and some loader still loads:
+  // names starting with a dot, and one folder down (old Forge's mods/1.12.2)
+  async apart(folder) {
+    if (!folder) return [];
+    const root = path.dirname(folder);
+    const out = [];
+    const add = (dir, name) => out.push({ fileName: name, baseName: name, name, path: path.join(dir, path.basename(name)), isDir: false, enabled: true, meta: null, apart: true });
+    for (const e of await gamefs.readdir(root, folder)) {
+      if (!e.isDirectory()) {
+        if (e.name.startsWith('.') && MOD_FILE.test(e.name)) add(folder, e.name);
+      } else if (!e.name.startsWith('.')) {
+        const dir = path.join(folder, e.name);
+        for (const x of await gamefs.readdir(root, dir)) if (!x.isDirectory() && MOD_FILE.test(x.name)) add(dir, `${e.name}/${x.name}`);
+      }
+    }
+    return out;
+  }
+
+  // The profile's mods, each with its sha1 and whether it is known. The ones
+  // that aren't are asked to the platforms, by their hash.
+  async look(id, { lookup = true } = {}) {
+    const { items, folder } = await this.content.list(id, 'mods');
+    const jars = [...items.filter((i) => !i.isDir && MOD_FILE.test(i.baseName)), ...(await this.apart(folder))];
+    const list = [];
+    for (const it of jars) {
+      const sha1 = await this.sha1(it.path);
+      list.push({ it, sha1, known: Boolean(sha1 && (await this.known.get(sha1))) });
+    }
+    list.answered = lookup;
+    // (and the known ones without metadata, to give them theirs)
+    const ask = lookup ? list.filter((x) => !x.known || (!x.it.meta && !x.it.apart)).map((x) => ({ ...x.it, sha1: x.sha1 })) : [];
+    if (ask.length) {
+      const found = await this.adopt(id, ask).catch(() => new Map());
+      list.answered = found.answered === true;
+      for (const x of list) {
+        const f = found.get(x.it.baseName);
+        if (!x.known && x.sha1) x.known = Boolean((f && f.sha1 === x.sha1) || (await this.known.get(x.sha1)));
+      }
+    }
+    return list;
+  }
+
+  // whether its metadata is of this very file (null: it has none to compare)
+  async metaFits(it, sha1) {
+    if (!it.meta || !it.meta.hash) return null;
+    const fmt = String(it.meta.hashFormat || 'sha1').toLowerCase();
+    const now = fmt === 'sha1' ? sha1 : await this.hashIn(it.path, fmt).catch(() => null);
+    return now === null || now === undefined ? null : String(now).toLowerCase() === String(it.meta.hash).toLowerCase();
+  }
+
+  // What the profile's mods are now: { changed, mismatch, since, suspicious,
+  // session, unknown, checked, answered } (each: { file, name, sha1, signs?, risk? };
+  // answered: Modrinth and CurseForge could be asked about the unknown ones)
   async check(id, { lookup = true } = {}) {
-    const { items } = await this.content.list(id, 'mods');
-    const jars = items.filter((i) => !i.isDir && /\.jar$/i.test(i.baseName));
     const ok = new Set((await this.accepted())[id] || []);
     const last = await this.lastPoint(id);
-    // the ones without metadata, looked up on the platforms by their hash
-    // (the ones found get metadata, and count as installed from there)
-    let found = new Map();
-    if (lookup && jars.some((i) => !i.meta)) found = await this.adopt(id, items).catch(() => new Map());
-    const out = { changed: [], since: [], suspicious: [], unknown: 0, checked: 0 };
-    for (const it of jars) {
+    const out = { changed: [], mismatch: [], since: [], suspicious: [], session: [], unknown: 0, checked: 0 };
+    const now = {}; // what this profile's files are, for the next time
+    const list = await this.look(id, { lookup });
+    out.answered = list.answered;
+    for (const { it, sha1, known } of list) {
+      const had = await this.known.had(id, it.baseName);
+      if (known || had) now[it.baseName] = known ? sha1 : had;
       if (!it.enabled) continue;
-      const sha1 = await this.sha1(it.path);
-      if (!sha1) continue;
-      out.checked++;
-      const entry = { file: it.fileName, name: it.name || it.baseName, sha1 };
-      if (it.meta && it.meta.hash) {
-        const fmt = String(it.meta.hashFormat || 'sha1').toLowerCase();
-        const now = fmt === 'sha1' ? sha1 : await this.hashIn(it.path, fmt).catch(() => null);
-        if (now !== null && now !== undefined && String(now).toLowerCase() !== String(it.meta.hash).toLowerCase()) {
-          if (!ok.has(sha1)) out.changed.push({ ...entry, source: it.meta.provider || '' });
-        }
+      if (!sha1) {
+        // (one the game can't load either isn't said here: the list does)
+        if (!it.problem && !it.apart) out.suspicious.push({ file: it.fileName, name: it.name || it.baseName, sha1: '', risk: 'high', signs: ['unreadable'] });
         continue;
       }
-      if (found.has(it.baseName)) continue;
+      out.checked++;
+      if (known || (had && had === sha1)) continue;
       out.unknown++;
-      // the same name as in the last game, another file
-      const before = last && last.files[`mods/${it.fileName}`];
-      if (before && before[0] !== sha1 && !ok.has(sha1)) out.since.push(entry);
+      const entry = { file: it.fileName, name: it.name || it.baseName, sha1 };
+      if (!ok.has(sha1)) {
+        // the same name as in the last game, another file
+        const before = last && last.files[`mods/${it.fileName}`];
+        // (one without metadata: the person replaced it, prism/content.js forgetOther)
+        if (it.meta && had) out.changed.push({ ...entry, source: it.meta.provider || '' });
+        else if ((await this.metaFits(it, sha1)) === false) out.mismatch.push({ ...entry, source: it.meta.provider || '' });
+        else if (had || (before && before[0] !== sha1)) out.since.push(entry);
+      }
       if (this.cache) {
         const info = await this.cache.get(it.path, sha1).catch(() => null);
         if (info && info.risk === 'high' && !ok.has(sha1)) out.suspicious.push({ ...entry, risk: info.risk, signs: info.signs });
+        else if (info && out.answered && (info.signs || []).includes('session') && !ok.has(sha1)) out.session.push(entry);
       }
     }
+    await this.known.setProfile(id, now);
+    await this.known.save();
     return out;
   }
 
@@ -130,21 +198,20 @@ class Security {
   }
 
   // Every mod a profile has that no platform knows, with what its code shows
-  // (the "Seguridad" tab): [{ file, name, sha1, risk, signs }]; one that
-  // couldn't be read has unread: true, it isn't left out as if all were well
+  // (the "Seguridad" tab): [{ file, name, sha1, risk, signs, claims }]; one
+  // that couldn't be read has unread: true, it isn't left out as if all were
+  // well; claims: the platform its metadata says it is from
   async unknownFiles(id) {
-    const { items } = await this.content.list(id, 'mods');
-    const found = await this.adopt(id, items).catch(() => new Map());
     const out = [];
-    for (const it of items) {
-      if (it.isDir || it.meta || found.has(it.baseName) || !/\.jar$/i.test(it.baseName)) continue;
-      const sha1 = await this.sha1(it.path);
+    for (const { it, sha1, known } of await this.look(id)) {
+      if (known) continue;
+      const claims = (it.meta && it.meta.provider) || '';
       if (!sha1) {
-        out.push({ file: it.fileName, name: it.name || it.baseName, sha1: '', enabled: it.enabled, risk: 'none', signs: [], unread: true });
+        out.push({ file: it.fileName, name: it.name || it.baseName, sha1: '', claims, enabled: it.enabled, risk: 'none', signs: [], unread: true });
         continue;
       }
       const info = this.cache ? await this.cache.get(it.path, sha1).catch(() => null) : null;
-      out.push({ file: it.fileName, name: it.name || it.baseName, sha1, enabled: it.enabled, risk: info ? info.risk : 'none', signs: info ? info.signs : [] });
+      out.push({ file: it.fileName, name: it.name || it.baseName, sha1, claims, enabled: it.enabled, risk: info ? info.risk : 'none', signs: info ? info.signs : [] });
     }
     return out;
   }

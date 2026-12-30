@@ -27,8 +27,10 @@ async function putAside(file) {
 
 // clean(value): what to work with, whatever the file said. change(data) gives
 // what editList gives back; false: nothing to write. text(data) null: no file
-function editList(root, file, clean, change, text = (d) => JSON.stringify(d, null, 2)) {
-  return inTurn(`list|${path.resolve(file)}`, async () => {
+async function editList(root, file, clean, change, text = (d) => JSON.stringify(d, null, 2)) {
+  // (where it really is: it can come through an open folder, gamefs.js hold)
+  const dir = await fsp.realpath(path.dirname(file)).catch(() => path.resolve(path.dirname(file)));
+  return inTurn(`list|${path.join(dir, path.basename(file))}`, async () => {
     const r = await readList(root, file);
     const data = clean(r.value);
     const out = change(data);

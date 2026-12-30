@@ -12,12 +12,12 @@ const zip = require('../util/zip');
 const { readRemoteZip } = require('../util/remotezip');
 const { hashFile, hashFileMulti, curseFingerprint } = require('../util/hash');
 const { IniFile } = require('../util/ini');
-const { safeName, makeUniqueDir, exists, writeJson, readJson } = require('../util/fsx');
+const { safeName, makeUniqueDir, exists, writeJson, readJson, isCrashDump } = require('../util/fsx');
 const { gameDirOf, LOADER_UIDS } = require('../prism/instances');
 const { writeMetadata, readMetadata, readModInfo } = require('../prism/content');
 const { adoptUnknown } = require('./adopt');
 const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepath');
-const { riskyLaunchSettings, dropLaunchSettings, settleImported, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
+const { riskyLaunchSettings, dropLaunchSettings, settleImported, personalSettings, dropPersonalSettings, dropOwn } = require('../prism/launchsettings');
 const { hasSandbox, stripSandbox } = require('../sandbox');
 const { UserError, tr } = require('../../shared/usertext');
 const packupdate = require('./packupdate');
@@ -569,7 +569,7 @@ class Modpacks {
   async adoptPackFiles(id, task) {
     if (!this.content) return;
     if (task) task.progress(0.95, tr('Reconociendo los mods del modpack…'));
-    for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) await adoptUnknown({ content: this.content, appConfig: this.appConfig }, id, kind).catch(() => {});
+    for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) await adoptUnknown({ content: this.content, appConfig: this.appConfig }, id, kind, { check: kind === 'mods' }).catch(() => {});
   }
 
   async createShell({ name, mcVersion, loader, loaderVersion, group, iconPng, managed, managedType, worlds }) {
@@ -854,7 +854,8 @@ class Modpacks {
   }
 
   // personalSettings: 'keep' to share this computer's commands, Java and
-  // variables as they are; otherwise the exported instance.cfg goes without them
+  // variables as they are; otherwise the exported instance.cfg goes without them.
+  // The account it is played with and the person's notes never go
   async exportZip(id, dest, { includeWorlds = true, personalSettings: personal = 'drop', choice, name } = {}) {
     const root = await this.instances.locate(id);
     const gameRel = path.relative(root, gameDirOf(root)).split(path.sep).join('/');
@@ -879,7 +880,8 @@ class Modpacks {
         (rel, e) => {
           const own = inGame ? inGame(rel, e) : null;
           if (own !== null) return own;
-          return share.OWN_FOLDERS.test(rel) || skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part');
+          // (instance.cfg.damaged-…: an old copy of the settings, with everything in it)
+          return share.OWN_FOLDERS.test(rel) || rel.startsWith('instance.cfg.') || skip.some((s) => rel === s || rel.startsWith(`${s}/`)) || rel === 'logs.zip' || rel.endsWith('.part') || (!(e && e.isDirectory()) && isCrashDump(rel));
         },
         root,
       );
@@ -887,6 +889,7 @@ class Modpacks {
       if (at >= 0) {
         const cfg = await IniFile.load(items[at].abs);
         let changed = personal !== 'keep' && dropPersonalSettings(cfg) > 0;
+        if (dropOwn(cfg)) changed = true;
         const newName = String(name || '').trim();
         if (newName && newName !== cfg.get('name', '')) {
           cfg.set('name', newName);
@@ -918,28 +921,33 @@ class Modpacks {
     const from = url || f.url || (await alternativeUrl(fv, f));
     if (!from) throw new UserError('No hay de dónde descargar {file}', { file: f.filename });
     const get = store.SHARED_DIRS.includes(folder) ? store.download : http.download;
-    await gamefs.ownDir(game, folder === 'mods' || folder === 'resourcepacks' ? path.join(game, folder, '.index') : path.join(game, folder));
-    const dest = await resolveInside(path.join(game, folder), fileName || f.filename);
-    await get(from, dest, { hash: f.hashes.sha1 || f.hashes.md5, hashAlgo: f.hashes.sha1 ? 'sha1' : 'md5', allowFile: isCaptured(from) });
-    if (folder !== 'saves' && this.appConfig.get().writePrismMetadata) {
-      const indexDir = folder === 'shaderpacks' ? path.join(game, folder) : path.join(game, folder, '.index');
-      await writeMetadata(indexDir, {
-        slug: mod ? mod.slug : f.filename,
-        name: mod ? mod.title : f.filename,
-        filename: f.filename,
-        side: 'both',
-        loaders: fv.loaders,
-        mcVersions: fv.gameVersions,
-        releaseType: fv.type.charAt(0).toUpperCase() + fv.type.slice(1),
-        versionNumber: fv.name,
-        hash: f.hashes.sha1 || (await hashFile(dest, 'sha1').catch(() => '')),
-        hashFormat: 'sha1',
-        provider: 'curseforge',
-        projectId: fv.projectId,
-        fileId: fv.id,
-        dependencies: [],
-      }).catch(() => {});
-    }
+    const withMeta = folder !== 'saves' && this.appConfig.get().writePrismMetadata;
+    // (the folders held open meanwhile: the game may be open, gamefs.js hold)
+    await gamefs.holding(game, path.join(game, folder), { make: true }, async (h) => {
+      const dest = await resolveInside(h.path, fileName || f.filename);
+      const put = async (indexDir) => {
+        await get(from, dest, { as: path.join(game, folder, path.basename(dest)), hash: f.hashes.sha1 || f.hashes.md5, hashAlgo: f.hashes.sha1 ? 'sha1' : 'md5', allowFile: isCaptured(from) });
+        if (!withMeta) return;
+        await writeMetadata(indexDir, {
+          slug: mod ? mod.slug : f.filename,
+          name: mod ? mod.title : f.filename,
+          filename: f.filename,
+          side: 'both',
+          loaders: fv.loaders,
+          mcVersions: fv.gameVersions,
+          releaseType: fv.type.charAt(0).toUpperCase() + fv.type.slice(1),
+          versionNumber: fv.name,
+          hash: f.hashes.sha1 || (await hashFile(dest, 'sha1').catch(() => '')),
+          hashFormat: 'sha1',
+          provider: 'curseforge',
+          projectId: fv.projectId,
+          fileId: fv.id,
+          dependencies: [],
+        }).catch(() => {});
+      };
+      if (!withMeta || folder === 'shaderpacks') return put(h.path);
+      return gamefs.holding(game, path.join(game, folder, '.index'), { make: true }, (i) => put(i.path));
+    });
   }
 
   async exportCurseZip(id, dest, { name, version = '1.0.0', author = '', includeWorlds = false, choice, label = 'CurseForge' } = {}) {

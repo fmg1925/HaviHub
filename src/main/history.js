@@ -32,6 +32,8 @@ const CONTENT = new Set(['mods', 'resourcepacks', 'shaderpacks']);
 // not kept: what tools leave behind, and what is too big to be a setting
 const SKIP_NAME = /(^\.(?!index$)|\.(tmp|part|bak|log|lck)$|^\.?DS_Store$|^Thumbs\.db$)/i;
 const MAX_SETTING_FILE = 32 * 1024 * 1024;
+// (a mod can make a file of any size that takes no room, and reading it would never end)
+const MAX_CONTENT_FILE = 2 * 1024 * 1024 * 1024;
 const MAX_FILES = 20000;
 const KEEP_POINTS = 40;
 const ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
@@ -99,7 +101,7 @@ class History {
         else if (e.isFile()) {
           const st = await gamefs.stat(gameDir, abs);
           if (!st) continue;
-          if (!CONTENT.has(r.split('/')[0]) && st.size > MAX_SETTING_FILE) continue;
+          if (st.size > (CONTENT.has(r.split('/')[0]) ? MAX_CONTENT_FILE : MAX_SETTING_FILE)) continue;
           out.push({ rel: r, abs, st });
           if (out.length >= MAX_FILES) return;
         }

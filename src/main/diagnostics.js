@@ -41,7 +41,8 @@ const DONE = /^["']?\{[A-Z0-9_]+\}["']?$/; // already covered
 const SEP = String.raw`(?:\\\\|\\|\/|%5C|%2F)`;
 const WIN_PATH = new RegExp(String.raw`(${SEP}(?:Users|Usuarios|Documents and Settings)${SEP})(?:(?:[^\\/\r\n"'<>|:*?%(),;\[\]{}]|'(?=\w)){1,64}(?=${SEP}|["'\r\n]|$)|(?:[^\\/\s"'<>|:*?%(),;\[\]{}]|'(?=\w)){1,64})`, 'gi');
 const UNIX_PATH = /(?<![\w.-])((?:\/var|\/run\/host|\/run\/host\/var)?\/home\/|(?:\/run)?\/media\/)(?:[^\\/\s"'<>|:*?(),;[\]{}]|'(?=\w)){1,64}/g;
-const USER_VAR = /(?<![\w.])((?:USERNAME|USER|LOGNAME)=|user\.name["']?\s{0,4}[=:]\s{0,4}["']?)[^\s"';,{}]{1,128}/g;
+const USER_IS = String.raw`(?<![\w.])((?:USERNAME|USER|LOGNAME)=|user\.name["']?\s{0,4}[=:]\s{0,4}["']?)`;
+const USER_VAR = new RegExp(String.raw`${USER_IS}[^\s"';,{}]{1,128}`, 'g');
 
 // --- tokens the game, the engine and the services use
 const TOKENS = [
@@ -61,6 +62,7 @@ const TOKENS = [
   [/\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{20,60}/g, '{TOKEN}'], // CurseForge's keys
   [/(:\/\/)[^\s/@:"'<>]{1,128}:[^\s/@"'<>]{1,256}@/g, '$1{HIDDEN}@'], // https://name:password@host
 ];
+const coverTokens = (text) => TOKENS.reduce((out, [re, rep]) => out.replace(re, rep), String(text));
 
 // --- name = value, name: value, "name": "value", -Dname=value, where the name says it is a secret
 const SECRET_NAME = /(?:password|passwd|passphrase|contrasena|pwd|secret|secretkey|token|apikey|privatekey|accesskey|authkey|credentials?|authorization|cookie)$/;
@@ -123,12 +125,18 @@ function makeRedactor({ secrets = [], home = '', user = '', unreadable = false }
   const parts = String(home).split(/[\\/]+/);
   const last = parts.pop();
   if (last && parts.filter(Boolean).length) literal.push([new RegExp(`(${parts.map(escapeRe).join(SEP)}${SEP})${escapeRe(last)}(?![\\w.-])`, 'gi'), `$1${U}`]);
-  for (const name of new Set([last, user])) if (name && name.length >= 3 && !ORDINARY.has(name.toLowerCase())) literal.push([new RegExp(`(?<=[\\\\/]|%5C|%2F)${escapeRe(name)}(?=[\\\\/\\s"'<>|:,;)\\]]|%5C|%2F|$)`, 'gi'), U]);
+  for (const name of new Set([last, user])) {
+    if (!name) continue;
+    // (whole: a name can have spaces, which are %20 in an address)
+    literal.push([new RegExp(`${USER_IS}${escapeRe(name)}(?![\\p{L}\\p{N}_])`, 'giu'), `$1${U}`]);
+    if (name.length < 3 || ORDINARY.has(name.toLowerCase())) continue;
+    for (const written of new Set([name, name.replace(/ /g, '%20'), encodeURI(name.toWellFormed())])) literal.push([new RegExp(`(?<=[\\\\/]|%5C|%2F)${escapeRe(written)}(?=[\\\\/\\s"'<>|:,;)\\]]|%5C|%2F|$)`, 'gi'), U]);
+  }
   return function redact(text) {
     let out = String(text);
     for (const [re, label] of literal) out = out.replace(re, label);
     out = out.replace(WIN_PATH, `$1${U}`).replace(UNIX_PATH, `$1${U}`).replace(USER_VAR, `$1${U}`);
-    for (const [re, rep] of TOKENS) out = out.replace(re, rep);
+    out = coverTokens(out);
     if (unreadable) for (const [re, rep] of NO_ACCOUNTS) out = out.replace(re, rep);
     return coverIps(coverNamed(out).replace(EMAIL, '{EMAIL}'));
   };
@@ -387,4 +395,4 @@ async function writeDiagnostics(dest, src) {
   return { file: dest, files: items.length, bytes: fs.statSync(dest).size };
 }
 
-module.exports = { writeDiagnostics, launcherLogs, readLauncherLog, makeRedactor, redactorFor, cleanSettings, cleanInstanceCfg, cleanJvmArgs, secretsIn };
+module.exports = { writeDiagnostics, launcherLogs, readLauncherLog, makeRedactor, redactorFor, coverTokens, cleanSettings, cleanInstanceCfg, cleanJvmArgs, secretsIn };

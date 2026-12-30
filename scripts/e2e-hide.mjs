@@ -27,7 +27,7 @@ const data = path.join(work, 'PrismLauncher');
 execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
 // a line much wider than the window, and the engine's log of a start that failed
 const LONG = `[21:52:00] [Render thread/ERROR]: ${'Mixin apply failed for very.long.package.name.Thing; '.repeat(12)}END-OF-LONG-LINE`;
-fs.appendFileSync(path.join(data, 'instances', '26.2 Vanilla', 'minecraft', 'logs', 'latest.log'), `${LONG}\n`);
+fs.appendFileSync(path.join(data, 'instances', '26.2 Vanilla', 'minecraft', 'logs', 'latest.log'), `[21:51:59] [Client thread/INFO]: (Session ID is token:not-a-real-one:069a79f444e94726a5befca90e38aaf5)\n${LONG}\n`);
 fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
 fs.writeFileSync(path.join(data, 'logs', 'PrismLauncher-0.log'), '2026-12-12 10:00:00 W | Launch: Failed to download library from https://libraries.minecraft.net at /home/juan/.local/share\n2026-12-12 10:00:01 C | Launch: Instance failed to start\n');
 fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
@@ -239,6 +239,21 @@ try {
   d = await dims();
   check('with "Ajustar líneas" it does not', d.sw <= d.cw + 1, `${d.sw} / ${d.cw}`);
   await page.locator('.logs-toolbar .icon-btn[title="Ajustar líneas"], .logs-toolbar [data-tip="Ajustar líneas"]').first().click();
+
+  // what is copied goes covered, whole or a part of it
+  const clip = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  const SESSION = '(Session ID is token:{MINECRAFT_ACCESS_TOKEN}:{MINECRAFT_UUID})';
+  await page.locator('.logs-toolbar .icon-btn[title="Copiar todo"], .logs-toolbar [data-tip="Copiar todo"]').first().click();
+  await page.waitForTimeout(500);
+  let taken = await clip();
+  check('"Copiar todo" covers the account\'s token', taken.includes(SESSION) && taken.includes('END-OF-LONG-LINE') && !taken.includes('not-a-real-one'));
+  await app.evaluate(({ clipboard }) => clipboard.writeText(''));
+  await page.locator('.log-line', { hasText: 'Session ID is' }).evaluate((el) => window.getSelection().selectAllChildren(el));
+  await page.keyboard.press('Control+C');
+  await page.waitForTimeout(500);
+  taken = await clip();
+  check('so does copying a line by hand', taken.includes(SESSION) && !taken.includes('not-a-real-one'), taken);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
 
   await page.locator('.recent-logs').click();
   const recentMenu = page.locator('.recent-menu');

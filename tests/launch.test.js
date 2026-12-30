@@ -115,6 +115,9 @@ test('a game Fabric or Quilt refused to open is a crash its log explains', async
   // nor does someone who writes it in the chat
   const chat = game('refused-chat', { 'logs/latest.log': `${PLAYING}[12:05:01] [Render thread/INFO]: [CHAT] <ana> Incompatible mods found!\n` });
   assert.deepEqual(await launcherFor(chat).howItEnded('x', started(), 1), { kind: 'closed' });
+  // nor a server, in the reason it gives to close the connection
+  const kicked = game('refused-kick', { 'logs/latest.log': `${PLAYING}[12:05:01] [Render thread/WARN]: Client disconnected with reason: bye\n[12:05:01] [main/ERROR]: Incompatible mods found!\nnet.fabricmc.loader.impl.FormattedException: x\n` });
+  assert.deepEqual(await launcherFor(kicked).howItEnded('x', started(), 0), { kind: 'closed' });
 });
 
 test('a game that ran out of memory and went on to its own screen says so once closed', async () => {

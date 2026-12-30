@@ -55,6 +55,8 @@ test('share: each path belongs to one part, and logs or backups never go', () =>
   assert.equal(share.partOf('servers.dat'), 'servers');
   assert.equal(share.partOf('config/x.json'), 'other');
   for (const p of ['logs/latest.log', 'crash-reports/c.txt', 'screenshots/a.png', 'backups/w.zip', '.havihub/x', 'mods/a.jar.part']) assert.equal(share.partOf(p), null, p);
+  for (const p of ['core/a.json', 'config/core.json', 'score.txt', 'config/x/core']) assert.equal(share.partOf(p), 'other', p);
+  assert.equal(share.partOf('core', true), 'other', 'a folder with that name');
 });
 
 test('share: the choice leaves out files by name (on or off), parts, and worlds not picked', () => {
@@ -140,8 +142,11 @@ test('share: a Prism zip with a new name, without the mods left out nor their me
   assert.match(fs.readFileSync(path.join(data, 'instances', ID, 'instance.cfg'), 'utf8'), /^name=\[26\.2\] Vanilla$/m);
 });
 
-test('share: the accounts mods keep, what was typed and who was seen go in no format', async () => {
+test('share: the accounts mods keep, what was typed, who was seen and what a crash leaves go in no format', async () => {
   const OWN = ['command_history.txt', 'usercache.json', 'usernamecache.json', 'accounts.json', 'launcher_accounts_microsoft_store.json', 'essential/microsoft_accounts.json', 'config/ias.json', 'config/ias/accounts_v2.dat', 'meteor-client/accounts.nbt', 'wurst/alts.encrypted_json'];
+  // (a memory dump has the session of who was playing)
+  const DUMPS = ['hs_err_pid4242.log', 'hs_err_pid4242.mdmp', 'replay_pid4242.log', 'java_pid4242.hprof', 'config/spark/heap.hprof.gz', 'crash.dmp', 'rec.jfr', 'core', 'core.4242', 'core.java.1000.4242'];
+  OWN.push(...DUMPS);
   const KEPT = ['essential/config.toml', 'config/sodium-extra.json', 'wurst/settings.json'];
   for (const f of OWN) {
     assert.equal(share.partOf(f), null, f);
@@ -151,13 +156,13 @@ test('share: the accounts mods keep, what was typed and who was seen go in no fo
   const root = path.dirname(game);
   const made = [...OWN, ...KEPT.filter((f) => !fs.existsSync(path.join(game, f)))].map((f) => path.join(game, f));
   // (and Havi Hub's own folders beside the game folder)
-  made.push(path.join(root, '.havihub-own-settings', 'options.txt'));
+  made.push(path.join(root, '.havihub-own-settings', 'options.txt'), path.join(root, 'hs_err_pid77.log'));
   for (const f of made) {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, 'secret');
   }
   try {
-    const none = (names) => assert.deepEqual(names.filter((n) => /accounts|\/ias|alts|command_history|usercache|usernamecache|havihub-own/i.test(n)), []);
+    const none = (names) => assert.deepEqual(names.filter((n) => /accounts|\/ias|alts|command_history|usercache|usernamecache|havihub-own|_pid|hprof|dmp|jfr|\/core/i.test(n)), []);
     // as the local network asks for it, as "Exportar" does, and with a choice
     for (const opts of [{ includeWorlds: false, personalSettings: 'drop' }, {}, { choice: { worlds: true } }]) {
       const dest = path.join(tmp, 'own.zip');
@@ -175,6 +180,34 @@ test('share: the accounts mods keep, what was typed and who was seen go in no fo
     }
   } finally {
     for (const f of made) fs.rmSync(f, { force: true });
+  }
+});
+
+test('share: the account a profile is played with and its notes stay on this computer', async () => {
+  const file = path.join(data, 'instances', ID, 'instance.cfg');
+  const before = fs.readFileSync(file, 'utf8');
+  const mine = /InstanceAccountId|UseAccountForInstance|notes|069a79f4|hunter2/i;
+  fs.appendFileSync(file, 'UseAccountForInstance=true\nInstanceAccountId=069a79f444e94726a5befca90e38aaf5\nnotes="clave del server:\nhunter2"\n');
+  fs.writeFileSync(`${file}.damaged-20261201-ab12`, 'notes=hunter2\n');
+  try {
+    // with this computer's settings or without them
+    for (const personalSettings of ['drop', 'keep']) {
+      const dest = path.join(tmp, 'account.zip');
+      await modpacks.exportZip(ID, dest, { personalSettings });
+      const text = (await zip.readEntry(dest, 'instance.cfg')).toString();
+      assert.doesNotMatch(text, mine, personalSettings);
+      assert.match(text, /^name=/m);
+      assert.ok(!(await zip.listEntries(dest)).some((n) => /damaged/.test(n)), 'nor an old copy of the settings');
+    }
+    // a duplicate is of the same person: it has both
+    const id = await modpacks.instances.clone(ID, { name: 'Copia', copyWorlds: false });
+    const copy = await modpacks.instances.get(id);
+    assert.equal(copy.notes, 'clave del server:\nhunter2');
+    assert.match(fs.readFileSync(path.join(copy.root, 'instance.cfg'), 'utf8'), /^InstanceAccountId=069a79f444e94726a5befca90e38aaf5$/m);
+    await modpacks.instances.remove(id);
+  } finally {
+    fs.writeFileSync(file, before);
+    fs.rmSync(`${file}.damaged-20261201-ab12`, { force: true });
   }
 });
 

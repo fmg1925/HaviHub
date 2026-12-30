@@ -45,66 +45,69 @@ async function repairInstance(id) {
     const kinds = ['mods', 'resourcepacks', 'shaderpacks'];
     for (let k = 0; k < kinds.length; k++) {
       const kind = kinds[k];
-      const { folder, indexDir, meta } = await content.metadataFor(id, kind);
+      const { meta } = await content.metadataFor(id, kind);
       if (!meta.size) continue;
-      try {
-        await content.ownFolder(id, kind);
-      } catch (e) {
-        report.problems.push({ file: kind, error: textOf(e) });
-        continue;
-      }
-      const entries = [...meta.values()];
-      for (let i = 0; i < entries.length; i++) {
-        const m = entries[i];
-        task.progress((k + i / Math.max(1, entries.length)) / kinds.length, tr('Revisando {file}', { file: m.filename }));
-        const file = await resolveInside(folder, m.filename).catch(() => null);
-        if (!file) {
-          report.problems.push({ file: m.filename, error: tr('ruta inválida') });
-          continue;
-        }
-        const disabled = `${file}.disabled`;
-        const present = (await exists(file)) ? file : (await exists(disabled)) ? disabled : null;
-        const algo = m.download['hash-format'];
-        const expected = m.download.hash;
-        let bad = !present;
-        const known = expected && HASHES.includes(algo);
-        if (present && known) bad = (await hashFile(present, algo)).toLowerCase() !== String(expected).toLowerCase();
-        if (!bad) {
-          report.ok++;
-          continue;
-        }
-        const problem = (error) => report.problems.push({ file: m.filename, error });
-        let url = allowed(m.download.url) ? m.download.url : '';
-        let [hash, hashAlgo] = known ? [String(expected), algo] : ['', ''];
-        if ((!url || !hash) && m.provider) {
-          try {
-            const f = await fromPlatform(m);
-            if (!hash) hashAlgo = HASHES.find((h) => f.hashes[h]) || '';
-            hash = hash || f.hashes[hashAlgo] || '';
-            if (!url && allowed(f.url)) url = f.url;
-          } catch (e) {
-            if (!present && isGone(m, e)) {
-              await fsp.rm(m.metaFile, { force: true });
-              report.removedMetadata.push(m.filename);
-            } else problem(textOf(e));
+      // (its folders held open meanwhile: the game may be open, gamefs.js hold)
+      const check = async ({ folder, index, real }) => {
+        const entries = [...meta.values()];
+        for (let i = 0; i < entries.length; i++) {
+          const m = entries[i];
+          task.progress((k + i / Math.max(1, entries.length)) / kinds.length, tr('Revisando {file}', { file: m.filename }));
+          const file = await resolveInside(folder, m.filename).catch(() => null);
+          if (!file) {
+            report.problems.push({ file: m.filename, error: tr('ruta inválida') });
             continue;
           }
-        }
-        if (url && hash) {
-          if (!noted) await Promise.resolve(need('history').snapshot(id, { reason: 'manual' })).catch((e) => console.error('history', e.message));
-          noted = true;
-          try {
-            await http.download(url, present || file, { hash, hashAlgo });
-            report.redownloaded.push(m.filename);
-          } catch (e) {
-            problem(textOf(e));
+          const disabled = `${file}.disabled`;
+          const present = (await exists(file)) ? file : (await exists(disabled)) ? disabled : null;
+          const algo = m.download['hash-format'];
+          const expected = m.download.hash;
+          let bad = !present;
+          const known = expected && HASHES.includes(algo);
+          if (present && known) bad = (await hashFile(present, algo)).toLowerCase() !== String(expected).toLowerCase();
+          if (!bad) {
+            report.ok++;
+            continue;
           }
-        } else if (!present && !m.provider && !m.download.url) {
-          await fsp.rm(m.metaFile, { force: true });
-          report.removedMetadata.push(m.filename);
-        } else problem(present ? tr('no coincide con su hash y no se puede volver a descargar') : tr('No hay un archivo para descargar'));
+          const problem = (error) => report.problems.push({ file: m.filename, error });
+          let url = allowed(m.download.url) ? m.download.url : '';
+          let [hash, hashAlgo] = known ? [String(expected), algo] : ['', ''];
+          if ((!url || !hash) && m.provider) {
+            try {
+              const f = await fromPlatform(m);
+              if (!hash) hashAlgo = HASHES.find((h) => f.hashes[h]) || '';
+              hash = hash || f.hashes[hashAlgo] || '';
+              if (!url && allowed(f.url)) url = f.url;
+            } catch (e) {
+              if (!present && isGone(m, e)) {
+                await fsp.rm(path.join(index, path.basename(m.metaFile)), { force: true });
+                report.removedMetadata.push(m.filename);
+              } else problem(textOf(e));
+              continue;
+            }
+          }
+          if (url && hash) {
+            if (!noted) await Promise.resolve(need('history').snapshot(id, { reason: 'manual' })).catch((e) => console.error('history', e.message));
+            noted = true;
+            try {
+              const to = present || file;
+              await http.download(url, to, { hash, hashAlgo, as: real(path.basename(to)) });
+              report.redownloaded.push(m.filename);
+            } catch (e) {
+              problem(textOf(e));
+            }
+          } else if (!present && !m.provider && !m.download.url) {
+            await fsp.rm(path.join(index, path.basename(m.metaFile)), { force: true });
+            report.removedMetadata.push(m.filename);
+          } else problem(present ? tr('no coincide con su hash y no se puede volver a descargar') : tr('No hay un archivo para descargar'));
+        }
+      };
+      try {
+        await content.withFolder(id, kind, {}, check);
+      } catch (e) {
+        if (e && e.code !== 'LINKED_FOLDER') throw e;
+        report.problems.push({ file: kind, error: textOf(e) });
       }
-      void indexDir;
     }
     // natives get re-extracted by Prism on next launch
     const root = await need('instances').locate(id);

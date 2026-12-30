@@ -177,6 +177,13 @@ test('a Java another computer chose by itself is chosen again on this one', () =
   assert.deepEqual(keys(own), ['JavaPath']);
 });
 
+test('an imported profile does not turn off the watching of its mods', () => {
+  const cfg = cfgOf('HaviHubActivity=false', 'OverrideMemory=true');
+  ls.settleImported(cfg);
+  assert.equal(cfg.get('HaviHubActivity'), undefined);
+  assert.equal(cfg.get('OverrideMemory'), 'true');
+});
+
 test("variables that would change the sandbox from outside it; the system's own libraries are fine", () => {
   const with_ = (name, value) => {
     const cfg = cfgOf('OverrideEnv=true');
@@ -201,4 +208,19 @@ test("settings put back over a profile's: as they were, without anything it does
   assert.deepEqual(keys(back), []);
   const java = new IniFile(ls.restoredSettings('[General]\nConfigVersion=1.3\nOverrideJavaLocation=true\nAutomaticJava=true\nJavaPath=x\n', now));
   assert.equal(java.get('JavaPath'), undefined);
+});
+
+test('Windows: variables that say where its programs are are told in an import, and stop a start', () => {
+  const names = ['SystemRoot', 'windir', 'COR_PROFILER_PATH', 'DOTNET_STARTUP_HOOKS', 'ComSpec', 'ProgramFiles(x86)', 'PATHEXT'];
+  const cfg = () => {
+    const c = cfgOf('OverrideEnv=true');
+    c.set('Env', JSON.stringify(Object.fromEntries([...names, 'MY_MOD_HOME'].map((n) => [n, '\\\\x\\s']))));
+    return c;
+  };
+  assert.deepEqual(ls.riskyLaunchSettings(cfg()).map((f) => f.key), names.map((n) => `Env ${n}`));
+  assert.deepEqual(ls.outsideEnv(cfg(), cfgOf(), 'win32').map((f) => f.key), names);
+  assert.deepEqual(ls.outsideEnv(cfg(), cfgOf(), 'linux'), []);
+  const c = cfg();
+  assert.equal(ls.dropLaunchSettings(c), names.length);
+  assert.deepEqual(ls.riskyLaunchSettings(c), []);
 });

@@ -12,7 +12,7 @@ const SOCIALS = [
 ];
 
 // the hosts those embeds live on (a guest page never leaves them)
-const EMBED_HOSTS = ['www.instagram.com', 'syndication.twitter.com', 'platform.twitter.com', 'x.com', 'www.tiktok.com'];
+const EMBED_HOSTS = ['www.instagram.com', 'syndication.twitter.com', 'platform.twitter.com', 'syndication.x.com', 'platform.x.com', 'x.com', 'www.tiktok.com'];
 function isSocialEmbed(url) {
   try {
     const u = new URL(url);

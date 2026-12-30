@@ -103,26 +103,34 @@ async function move(content, id, trashFn) {
   const { files } = await find(root);
   const out = { moved: [], left: [] };
   if (!files.length) return out;
-  const mods = await content.ownFolder(id, 'mods');
-  await fsp.mkdir(mods, { recursive: true });
+  await content.withFolder(id, 'mods', {}, ({ folder: mods }) => moveTo(mods, files, out, trashFn), { make: true });
+  return out;
+}
+
+// (mods: the folder held open, and so is the one each file is in: the game may be open)
+async function moveTo(mods, files, out, trashFn) {
   for (const f of files) {
+    let from = null;
     try {
-      if (!(await gamefs.stat(f.base, f.path))) continue;
+      from = await gamefs.hold(f.base, path.dirname(f.path)).catch((e) => (e.code === 'ENOENT' ? null : Promise.reject(e)));
+      const file = from && path.join(from.path, f.name);
+      if (!file || !(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
       const to = await resolveInside(mods, f.name);
       const there = [];
       for (const n of [to, `${to}.disabled`]) if (await fsp.lstat(n).catch(() => null)) there.push(n);
       if (there.length) {
         // the very same mod is there already: this copy is one too many
-        if (!((await hashFile(there[0])) === (await hashFile(f.path)))) throw new UserError('Ya hay otro archivo con ese nombre: {name}', { name: f.name });
-        await toTrash(f.path, trashFn);
-      } else await moveFile(f.path, to);
+        if (!((await hashFile(there[0])) === (await hashFile(file)))) throw new UserError('Ya hay otro archivo con ese nombre: {name}', { name: f.name });
+        await toTrash(file, trashFn, { real: f.path });
+      } else await moveFile(file, to);
       out.moved.push(f.name);
     } catch (e) {
       const err = fileError(e, f.path);
       out.left.push({ name: f.name, message: err.message, i18n: err.i18n });
+    } finally {
+      if (from) await from.close();
     }
   }
-  return out;
 }
 
 async function moveFile(from, to) {

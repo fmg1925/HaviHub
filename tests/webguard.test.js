@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { mayAsk, allowed, clicks } = require('../src/main/app/web-guard');
+const { mayAsk, allowed, clicks, guardSession } = require('../src/main/app/web-guard');
 
 const OWN = 'havihub://app/index.html';
 const VIDEO = 'https://www.youtube.com/embed/abcdefghijk';
@@ -65,4 +65,20 @@ test('the browser opens only just after a click, a key or a touch, and once for 
     now += 2500;
     assert.equal(clicked(), false, 'too late');
   }
+});
+
+test('a web page offers no file to save; Havi Hub itself does', () => {
+  const make = (opts) => {
+    const ses = Object.assign(new EventEmitter(), { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setDevicePermissionHandler() {} });
+    guardSession(ses, opts);
+    return (url) => {
+      let refused = false;
+      ses.emit('will-download', { preventDefault: () => (refused = true) }, { getURL: () => url });
+      return !refused;
+    };
+  };
+  const saves = make();
+  assert.equal(saves('blob:havihub://app/1b2c'), true);
+  for (const url of ['blob:https://www.youtube.com/1b2c', 'https://evil.example/HaviHub-Setup.exe', 'data:text/plain,x', 'blob:havihub://application/x', '']) assert.equal(saves(url), false, url);
+  assert.equal(make({ ownDownloads: true })('https://mediafilez.forgecdn.net/a.jar'), true, "CurseForge's own window looks at its own");
 });

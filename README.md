@@ -75,7 +75,7 @@ The gallery gathers the screenshots from all your profiles, sorted by day. Each 
 
 ### Security and privacy
 
-The game runs isolated: mods only see their profile's folder and what you allow, not your accounts or your browsers. Before you play, the mods are checked in case any of them was altered. Havi Hub has no ads and no telemetry, and your data stays on your computer. The services it connects to are listed in the [privacy policy](https://havihub.github.io/privacy/).
+The game runs isolated: mods only see their profile's folder and what you allow, not your saved accounts or your browsers. A mod can still use the Minecraft session you are playing with. Before you play, the mods are checked in case any of them was altered. Havi Hub has no ads and no telemetry, and your data stays on your computer. The services it connects to are listed in the [privacy policy](https://havihub.github.io/privacy/).
 
 ### Seasonal themes
 

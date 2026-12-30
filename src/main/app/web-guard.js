@@ -3,7 +3,9 @@
 //   - havihub:// (the page's files and the person's pictures) answers only to
 //     Havi Hub's own page;
 //   - no permission but full screen for a video;
-//   - the browser opens only just after a click or a key.
+//   - the browser opens only just after a click or a key;
+//   - no download: a "Save as" over Havi Hub's window, with the name the page
+//     likes, would look like Havi Hub's own (an update, say).
 const OWN = 'havihub://app/';
 const own = (url) => String(url || '').startsWith(OWN);
 
@@ -36,10 +38,13 @@ function allowed(permission, { requestingUrl, isMainFrame } = {}) {
 }
 
 // every session with web pages in it; before its first page
-function guardSession(ses) {
+// ownDownloads: the session's downloads are looked at elsewhere (curseforge-site.js)
+function guardSession(ses, { ownDownloads = false } = {}) {
   ses.setPermissionRequestHandler((_wc, permission, cb, details) => cb(allowed(permission, details)));
   ses.setPermissionCheckHandler((_wc, permission, _origin, details) => allowed(permission, details));
   ses.setDevicePermissionHandler(() => false);
+  // (what Havi Hub's own page saves: the colors of a theme)
+  if (!ownDownloads) ses.on('will-download', (e, item) => item.getURL().startsWith(`blob:${OWN}`) || e.preventDefault());
 }
 
 // (one listener of each kind per session: this must stay the only onBeforeRequest of the default one)

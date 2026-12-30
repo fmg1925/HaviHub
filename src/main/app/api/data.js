@@ -168,7 +168,7 @@ const handlers = {
   'sandbox.addFolder': async (write) => {
     const r = await dialog.showOpenDialog(state.win, { properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return state.config.snapshot();
-    const dir = sandbox.checkFolder(r.filePaths[0]);
+    const dir = sandbox.checkFolder(r.filePaths[0], { write: write === true });
     const now = (state.config.get().sandbox || {}).folders || [];
     const folders = [...now.filter((f) => f && f.path !== dir), { path: dir, write: write === true }];
     await state.config.update({ sandbox: { folders } });

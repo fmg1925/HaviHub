@@ -59,6 +59,7 @@ function UnknownMods({ instance }) {
                 <b>{m.name}</b>
                 <small className="muted">{m.file}</small>
               </div>
+              {m.claims ? <p className="muted">{t('Según el perfil viene de {source}, pero el archivo no se reconoció.', { source: m.claims === 'curseforge' ? 'CurseForge' : 'Modrinth' })}</p> : null}
               {m.signs && m.signs.length ? (
                 <ul className="modcheck-signs">
                   {m.signs.map((s) => (
@@ -128,7 +129,7 @@ function Activity({ instance }) {
         </h3>
         {enabled !== null ? <Toggle label={t('Vigilar lo que hacen los mods')} checked={enabled} onChange={toggle} /> : null}
       </div>
-      <p className="bench-text">{t('Qué archivos tocan, a qué se conectan y qué programas abren. Solo queda en tu PC.')}</p>
+      <p className="bench-text">{t('Qué archivos tocan, a qué se conectan y qué programas abren. Solo queda en tu PC.')} {t('Un mod malicioso puede esconderse o culpar a otro.')}</p>
       {runs === null ? (
         <Spinner />
       ) : !runs.length ? (
@@ -149,7 +150,7 @@ function Activity({ instance }) {
           </div>
           {!run.recorded ? <p className="bench-note bench-warn">{t('Esa partida no se anotó: usaba una Java anterior a la 14 o se cerró muy pronto.')}</p> : null}
           {run.dropped ? <p className="bench-note">{run.dropped === 1 ? t('Hubo tanto movimiento que 1 cosa quedó fuera.') : t('Hubo tanto movimiento que {n} cosas quedaron fuera.', { n: run.dropped })}</p> : null}
-          {run.recorded && !items.length ? <p className="muted">{t('Nada raro: ningún mod tocó otras carpetas, se conectó ni abrió programas.')}</p> : null}
+          {run.recorded && !items.length ? <p className="muted">{t('No se anotó nada fuera de lo normal.')}</p> : null}
           {items.length ? (
             <table className="bench-table activity-table">
               <thead>

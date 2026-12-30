@@ -3,6 +3,7 @@
 // for Havi Hub's list
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -52,8 +53,9 @@ test('what a recorded game gives each mod', () => {
   const b = Object.fromEntries(found.get('b.jar').map((n) => [n.id, n]));
   assert.equal(b['net:game.example.net:25565'].kind, 'other');
   assert.equal(b['exec:curl'].text.es, 'Inició un programa: /usr/bin/curl');
-  assert.equal(b['read:sensitive'].kind, 'malware');
-  assert.equal(b['read:sensitive'].severity, 'danger');
+  // (a mod can write the record: never "malware" by what it says)
+  assert.equal(b['read:sensitive'].kind, 'other');
+  assert.equal(b['read:sensitive'].severity, 'warn');
   assert.match(b['read:sensitive'].text.es, /~\/\.config\/google-chrome\/Default\/Login Data, ~\/\.ssh\/id_ed25519/);
   assert.match(b['read:outside'].text.es, /\(1\), como ~\/Documentos\/notas\.txt/);
   // the person's name doesn't go in the notes
@@ -91,8 +93,8 @@ test('the game\'s own files and the system\'s lookups are not notes', () => {
     },
     { home },
   );
-  assert.equal(secrets.get('x.jar')[0].kind, 'malware');
-  assert.equal(secrets.get('y.jar')[0].kind, 'malware');
+  assert.equal(secrets.get('x.jar')[0].id, 'read:sensitive');
+  assert.equal(secrets.get('y.jar')[0].id, 'read:sensitive');
   assert.equal(secrets.get('z.jar')[0].id, 'read:outside');
 });
 
@@ -108,15 +110,28 @@ test('the code\'s worst signs only, and paths and hosts as they may be shown', (
   for (const h of ['172.32.0.1', '8.8.8.8', 'example.com']) assert.ok(!isLocal(h), h);
 });
 
+// a file whose text is its name, and what each of them is known to be
+const sha1 = (s) => crypto.createHash('sha1').update(s).digest('hex');
+const jar = (dir, name) => {
+  fs.writeFileSync(path.join(dir, name), name);
+  return path.join(dir, name);
+};
+const projects = (of) => async (h) => {
+  const name = Object.keys(of).find((n) => sha1(n) === h);
+  return name ? { source: 'modrinth', projectId: of[name] } : null;
+};
+const B = `sha1:${sha1('b.jar')}`;
+
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  // a.jar is a file Modrinth has; b.jar, nobody's
   const items = [
-    { baseName: 'a.jar', name: 'Mod A', modId: 'moda', enabled: true, path: '/nope/a.jar', meta: { provider: 'modrinth', projectId: 'AAAA', slug: 'mod-a' } },
-    { baseName: 'b.jar', name: 'Mod B', modId: '', enabled: true, path: '/nope/b.jar', meta: null },
+    { baseName: 'a.jar', name: 'Mod A', modId: 'moda', enabled: true, path: jar(dir, 'a.jar'), meta: { provider: 'modrinth', projectId: 'AAAA', slug: 'mod-a' } },
+    { baseName: 'b.jar', name: 'Mod B', modId: '', enabled: true, path: jar(dir, 'b.jar'), meta: null },
   ];
   const content = { list: async () => ({ items }) };
   let now = 1000;
-  const r = new ModReview({ file: path.join(dir, 'mod-review.json'), content, cache: null, home, now: () => now });
+  const r = new ModReview({ file: path.join(dir, 'mod-review.json'), content, cache: null, home, now: () => now, projectOf: projects({ 'a.jar': 'AAAA' }) });
   return { dir, r, tick: () => (now += 1000) };
 }
 
@@ -132,29 +147,33 @@ test('kept in review across games, dismissed, and the entry for the list', async
   assert.deepEqual(
     list.map((m) => [m.key, m.name, m.notes.length]),
     [
-      ['id:moda', 'Mod A', 1],
-      ['file:b.jar', 'Mod B', 1],
+      ['modrinth:aaaa', 'Mod A', 1],
+      [B, 'Mod B', 1],
     ],
   );
   assert.equal(list[0].notes[0].seen, 2);
-  assert.deepEqual(list[0].match, { modrinth: ['AAAA', 'mod-a'], modId: ['moda'] });
+  assert.deepEqual(list[0].match, { modrinth: ['AAAA'] });
+  // which file it was, and nothing a record says is offered to be proposed
+  assert.equal(list[1].sha1, sha1('b.jar'));
+  assert.deepEqual(list.map((m) => m.canPropose), [false, false]);
+  assert.equal(await r.entry('modrinth:aaaa', { propose: true }), null);
 
   // the entry for Havi Hub's list: valid once its source is added
-  const entry = await r.entry('id:moda');
+  const entry = await r.entry('modrinth:aaaa');
   assert.equal(entry.notes[0].evidence, '');
   assert.equal(cleanNotes({ version: 1, mods: [entry] }).mods.length, 1);
   assert.equal(cleanNotes({ version: 1, mods: [{ ...entry, notes: entry.notes.map((n) => ({ ...n, evidence: 'https://x.org' })) }] }).mods[0].notes[0].evidence, 'https://x.org/');
 
   // dismissed: out of the list, and it stays so when seen again
-  await r.setStatus('file:b.jar', null, 'dismissed');
+  await r.setStatus(B, null, 'dismissed');
   await r.fromActivity('p1', game);
   list = await r.list();
   assert.deepEqual(
     list.map((m) => m.key),
-    ['id:moda'],
+    ['modrinth:aaaa'],
   );
   assert.equal((await r.list({ all: true })).length, 2);
-  assert.equal(await r.setStatus('file:b.jar', null, 'whatever'), false);
+  assert.equal(await r.setStatus(B, null, 'whatever'), false);
 
   // kept on disk: another start finds it
   const again = new ModReview({ file: path.join(dir, 'mod-review.json'), content: { list: async () => ({ items: [] }) }, cache: null, home });
@@ -183,14 +202,14 @@ test('a broken file starts empty, and two games ending together are both kept', 
 test('a server Havi Hub\'s list explains for a mod is not noted again', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const items = [{ baseName: 'OneConfig.jar', name: 'OneConfig', modId: 'oneconfig', enabled: true, path: '/nope', meta: { provider: 'modrinth', projectId: 'AibBIVmj', slug: 'oneconfig' } }];
+  const items = [{ baseName: 'OneConfig.jar', name: 'OneConfig', modId: 'oneconfig', enabled: true, path: jar(dir, 'OneConfig.jar'), meta: { provider: 'modrinth', projectId: 'AibBIVmj', slug: 'oneconfig' } }];
   const known = { version: 3, mods: [{ name: 'OneConfig', match: { modrinth: ['aibbivmj'], modId: ['oneconfig'] }, notes: [{ kind: 'other', severity: 'info', text: { es: 'x' }, hosts: ['polyfrost.org'] }] }] };
   const game = { items: [item({ kind: 'net', target: 'data-v2.polyfrost.org:443', file: 'OneConfig.jar' }), item({ kind: 'net', target: 'other.example.com:443', file: 'OneConfig.jar' })] };
   // found before the list explained it: left out of the list
-  const before = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache: null, home });
+  const before = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache: null, home, projectOf: projects({ 'OneConfig.jar': 'AibBIVmj' }) });
   await before.fromActivity('p', game);
   assert.equal((await before.list())[0].notes.length, 2);
-  const r = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache: null, home, known: async () => known });
+  const r = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async () => ({ items }) }, cache: null, home, projectOf: projects({ 'OneConfig.jar': 'AibBIVmj' }), known: async () => known });
   assert.deepEqual(
     (await r.list())[0].notes.map((n) => n.id),
     ['net:other.example.com'],
@@ -219,17 +238,19 @@ test('a sign its code no longer gives (a better check) leaves the review', async
 test("a profile's Safety tab: only the notes of the mods it has", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const a = { baseName: 'a.jar', name: 'A', modId: 'amod', enabled: true, path: '/nope', meta: null };
-  const b = { baseName: 'b-1.0.jar', name: 'B', modId: null, enabled: true, path: '/nope', meta: { provider: 'modrinth', projectId: 'BBBB', slug: 'bmod' } };
-  const lists = { p1: [a, b], p2: [a], p3: [{ ...b, baseName: 'b-2.0.jar' }] };
+  const a = { baseName: 'a.jar', name: 'A', modId: 'amod', enabled: true, path: jar(dir, 'a.jar'), meta: null };
+  const b = { baseName: 'b-1.0.jar', name: 'B', modId: null, enabled: true, path: jar(dir, 'b-1.0.jar'), meta: { provider: 'modrinth', projectId: 'BBBB', slug: 'bmod' } };
+  const lists = { p1: [a, b], p2: [a], p3: [{ ...b, baseName: 'b-2.0.jar', path: jar(dir, 'b-2.0.jar') }], p4: [{ ...a, path: '/another/a.jar' }] };
   const content = { list: async (id) => ({ items: lists[id] || [] }) };
-  const r = new ModReview({ file: path.join(dir, 'r.json'), content, cache: null, home });
+  const r = new ModReview({ file: path.join(dir, 'r.json'), content, cache: null, home, projectOf: projects({ 'b-1.0.jar': 'BBBB' }) });
   await r.fromActivity('p1', { items: [item({ kind: 'net', target: 'a.example.com:443', file: 'a.jar' }), item({ kind: 'net', target: 'b.example.com:443', file: 'b-1.0.jar' })] });
   assert.deepEqual((await r.list()).map((m) => m.name), ['A', 'B']);
   assert.deepEqual((await r.list({ profileId: 'p1' })).map((m) => m.name), ['A', 'B']);
   assert.deepEqual((await r.list({ profileId: 'p2' })).map((m) => m.name), ['A']);
   // another version of B (another file), known by its Modrinth project
   assert.deepEqual((await r.list({ profileId: 'p3' })).map((m) => m.name), ['B']);
+  // another file with A's name and mod id
+  assert.deepEqual(await r.list({ profileId: 'p4' }), []);
   assert.deepEqual(await r.list({ profileId: 'empty' }), []);
 });
 
@@ -244,7 +265,7 @@ test('a note the person writes: kept with the others, deleted, kept when emptyin
   await r.fromActivity('p1', { items: [item({ kind: 'net', target: 'stats.example.com:443', file: 'a.jar' })] });
   tick();
   const own = await r.add({ name: 'Mod A', source: 'modrinth', id: 'aaaa' }, { kind: 'ads', severity: 'info', text: { es: 'Anuncios.' }, evidence: 'https://x.org/a' });
-  assert.equal(own.key, 'id:moda');
+  assert.equal(own.key, 'modrinth:aaaa');
   // what can't be a note, or about nothing: not kept
   assert.equal(await r.add({ name: 'X', source: 'modrinth', id: 'x' }, { kind: 'nonsense', text: { es: 'a' } }), null);
   assert.equal(await r.add({ name: 'X' }, { kind: 'ads', text: { es: 'a' } }), null);
@@ -253,7 +274,7 @@ test('a note the person writes: kept with the others, deleted, kept when emptyin
   assert.deepEqual(
     list.map((m) => [m.key, m.notes.map((n) => n.own === true)]),
     [
-      ['id:moda', [false, true]],
+      ['modrinth:aaaa', [false, true]],
       ['modrinth:pack1', [true]],
     ],
   );
@@ -262,18 +283,18 @@ test('a note the person writes: kept with the others, deleted, kept when emptyin
   // the entry: the person's note keeps its link, or goes without one; a
   // game's still needs its source
   assert.deepEqual((await r.entry('modrinth:pack1')).notes, [{ kind: 'missingMods', severity: 'warn', text: { es: 'Pide bajar mods aparte.' } }]);
-  const a = await r.entry('id:moda');
+  const a = await r.entry('modrinth:aaaa');
   assert.deepEqual(a.notes.map((n) => n.evidence), ['', 'https://x.org/a']);
 
   // dismissing a whole mod leaves the person's note; emptying too
-  await r.setStatus('id:moda', null, 'dismissed');
-  assert.deepEqual((await r.list()).find((m) => m.key === 'id:moda').notes.map((n) => n.own), [true]);
+  await r.setStatus('modrinth:aaaa', null, 'dismissed');
+  assert.deepEqual((await r.list()).find((m) => m.key === 'modrinth:aaaa').notes.map((n) => n.own), [true]);
   await r.clear();
   list = await r.list({ all: true });
   assert.deepEqual(
     list.map((m) => [m.key, m.notes.length]),
     [
-      ['id:moda', 1],
+      ['modrinth:aaaa', 1],
       ['modrinth:pack1', 1],
     ],
   );
@@ -285,7 +306,7 @@ test('a note the person writes: kept with the others, deleted, kept when emptyin
   assert.equal(read.mods.find((m) => m.name === 'Pack').notes[0].kind, 'missingMods');
 
   // deleted: only the person's own notes, and the mod goes with its last one
-  assert.equal(await r.remove('id:moda', 'net:stats.example.com'), false);
+  assert.equal(await r.remove('modrinth:aaaa', 'net:stats.example.com'), false);
   assert.equal(await r.remove('modrinth:pack1', pack.id), true);
   assert.equal((await r.list({ all: true })).some((m) => m.key === 'modrinth:pack1'), false);
 });
@@ -325,30 +346,39 @@ test("a mod's own site and the services it is made for are not telemetry", () =>
   assert.equal(found.get('cat-1.0.jar')[0].kind, 'telemetry');
 });
 
-test('telemetry notes kept from before are told again with these rules', async (t) => {
+test('a jar that takes another mod\'s id does not get it accused; its own code can be proposed only when its project is known', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const fake = { baseName: 'x.jar', name: 'Sodium', modId: 'sodium', enabled: true, path: jar(dir, 'x.jar'), size: 5, mtime: 1.5, meta: { provider: 'modrinth', projectId: 'AANobbMI', slug: 'sodium' } };
+  const real = { baseName: 'sodium.jar', name: 'Sodium', modId: 'sodium', enabled: true, path: jar(dir, 'sodium.jar'), size: 10, mtime: 2, meta: fake.meta };
+  const other = { baseName: 'known.jar', name: 'Known', modId: 'known', enabled: true, path: jar(dir, 'known.jar'), size: 9, mtime: 3, meta: null };
+  const lists = { A: [fake, other], B: [real] };
+  const cache = { get: async (file) => ({ signs: file.endsWith('sodium.jar') ? [] : ['webhook'] }) };
+  const r = new ModReview({ file: path.join(dir, 'r.json'), content: { list: async (id) => ({ items: lists[id] }) }, cache, home, projectOf: projects({ 'sodium.jar': 'AANobbMI', 'known.jar': 'KKKK' }) });
+  await r.fromActivity('A', { items: [] });
+  await r.fromActivity('B', { items: [] });
+  assert.deepEqual(await r.list({ profileId: 'B' }), []);
+  const list = await r.list({ profileId: 'A' });
+  assert.deepEqual(list.map((m) => [m.name, m.match, m.file, m.sha1, m.canPropose]), [
+    ['Known', { modrinth: ['KKKK'] }, 'known.jar', sha1('known.jar'), true],
+    ['Sodium', {}, 'x.jar', sha1('x.jar'), false],
+  ]);
+  assert.equal((await r.entry('modrinth:kkkk', { propose: true })).notes.length, 1);
+  assert.equal(await r.entry(list[1].key, { propose: true }), null);
+  // on the cards of the interface: on that file, not on the real one
+  const { localIndex, notesOf } = await import('../src/renderer/lib/modnotes.js');
+  const idx = { remote: null, local: localIndex(await r.list()) };
+  assert.deepEqual(notesOf(idx, fake).map((n) => n.kind), ['malware']);
+  assert.deepEqual(notesOf(idx, real), []);
+  assert.deepEqual(notesOf(idx, { ...real, path: fake.path }), []);
+});
+
+test('notes kept by the mod\'s id, from before: only the ones the person wrote stay', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modreview-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'r.json');
-  const old = (host, n, kb) => ({ id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${n} veces, ${kb}). Revisa qué envía.`, en: 'x' }, status: 'pending', seen: 2, first: 1, last: 2 });
-  fs.writeFileSync(
-    file,
-    JSON.stringify({
-      version: 2,
-      mods: {
-        'id:physicsmod': { key: 'id:physicsmod', name: 'Physics Mod', match: { modId: ['physicsmod'] }, file: 'physics-mod-3.0.14-mc-1.20.1-forge.jar', notes: { a: old('minecraftphysicsmod.com', 26, '14 KB'), b: old('stats.example.com', 1, '1 KB') } },
-        'id:chunksfadein': { key: 'id:chunksfadein', name: 'Chunks Fade In', match: { modId: ['chunksfadein'] }, file: 'chunksfadein-1.0.7-1.20.1.jar', notes: { 'net:crowdin.com': { ...old('crowdin.com', 61, '11 KB'), status: 'dismissed' } } },
-      },
-    }),
-  );
+  const note = (id, own) => ({ id, kind: 'other', severity: 'info', text: { es: 'x' }, status: 'pending', ...(own ? { own } : {}) });
+  fs.writeFileSync(file, JSON.stringify({ version: 2, mods: { 'id:a': { key: 'id:a', name: 'A', match: { modId: ['a'] }, notes: { 'net:x': note('net:x'), 'own:1': note('own:1', true) } }, 'id:b': { key: 'id:b', name: 'B', match: { modId: ['b'] }, notes: { 'net:x': note('net:x') } } } }));
   const r = new ModReview({ file, content: { list: async () => ({ items: [] }) }, cache: null, home });
-  const all = Object.fromEntries((await r.list({ all: true })).map((m) => [m.name, Object.fromEntries(m.notes.map((n) => [n.id, n]))]));
-  const p = all['Physics Mod'];
-  assert.equal(p['net:minecraftphysicsmod.com'].kind, 'other');
-  assert.equal(p['net:minecraftphysicsmod.com'].severity, 'info');
-  assert.match(p['net:minecraftphysicsmod.com'].text.es, /su propio sitio \(26 veces, 14 KB\)/);
-  // what was decided about it stays
-  assert.equal(p['net:minecraftphysicsmod.com'].seen, 2);
-  assert.equal(p['net:stats.example.com'].kind, 'telemetry');
-  assert.equal(all['Chunks Fade In']['net:crowdin.com'].kind, 'other');
-  assert.equal(all['Chunks Fade In']['net:crowdin.com'].status, 'dismissed');
+  assert.deepEqual((await r.list({ all: true })).map((m) => [m.name, m.notes.map((n) => n.id)]), [['A', ['own:1']]]);
 });

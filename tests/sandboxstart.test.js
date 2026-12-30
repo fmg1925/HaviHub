@@ -12,8 +12,9 @@ const Module = require('node:module');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-start-'));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const realLoad = Module._load;
+const electron = { nativeTheme: {}, app: { on() {}, getPath: () => tmp, getVersion: () => '0.0.0', getName: () => 'x', getAppPath: () => tmp, isPackaged: false, commandLine: { hasSwitch: () => false } } };
 Module._load = function load(req, parent, ...rest) {
-  if (req === 'electron') return { nativeTheme: {}, app: { on() {}, getPath: () => tmp, getVersion: () => '0.0.0', getName: () => 'x', isPackaged: false } };
+  if (req === 'electron') return electron;
   return realLoad.call(this, req, parent, ...rest);
 };
 const state = require('../src/main/app/state');
@@ -134,4 +135,35 @@ test('a start that the last look refuses opens no engine, says why and leaves th
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual([l.isRunning('x'), l.engineInUse(), idle], [false, false, 1]);
   assert.ok(said.some(([ch, x]) => ch === 'instance:running' && x.running === false && /not in the sandbox/.test(x.error)));
+});
+
+// A mod that may write in the folder where the AppImage or the portable .exe
+// is could put another program in its place, and it would run outside
+test("a folder with Havi Hub's own program is only given to read", () => {
+  const downloads = path.join(tmp, 'Descargas');
+  const other = path.join(tmp, 'Mapas');
+  for (const d of [downloads, other]) fs.mkdirSync(d, { recursive: true });
+  const { app } = electron;
+  const [packaged, exe] = [app.isPackaged, process.env.PORTABLE_EXECUTABLE_FILE];
+  app.isPackaged = true;
+  process.env.PORTABLE_EXECUTABLE_FILE = path.join(downloads, 'HaviHub.exe');
+  fs.writeFileSync(process.env.PORTABLE_EXECUTABLE_FILE, '');
+  try {
+    assert.throws(() => sandbox.checkFolder(downloads, { write: true }), { code: 'OWN_PROGRAM' });
+    assert.equal(sandbox.checkFolder(downloads), downloads);
+    assert.equal(sandbox.checkFolder(other, { write: true }), other);
+    // through a link, and the folder of the program that is running
+    fs.symlinkSync(downloads, path.join(tmp, 'enlace'), 'junction');
+    assert.throws(() => sandbox.checkFolder(path.join(tmp, 'enlace'), { write: true }), { code: 'OWN_PROGRAM' });
+    assert.throws(() => sandbox.checkFolder(path.dirname(process.execPath), { write: true }), { code: 'OWN_PROGRAM' });
+    // one added before this rule: still there, to read
+    assert.deepEqual(sandbox.givenFolders([{ path: downloads, write: true }, { path: other, write: true }, { path: tmp, write: true }]), [
+      { path: downloads, write: false },
+      { path: other, write: true },
+    ]);
+  } finally {
+    app.isPackaged = packaged;
+    if (exe === undefined) delete process.env.PORTABLE_EXECUTABLE_FILE;
+    else process.env.PORTABLE_EXECUTABLE_FILE = exe;
+  }
 });

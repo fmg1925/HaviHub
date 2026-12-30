@@ -381,8 +381,18 @@ static void listParents(const wchar_t *p, PSID sid) {
 
 // Takes back what grant() gave (everything inside loses it too). A folder
 // that is gone has nothing to take back.
+// Whether a folder is no longer there: not when its disk isn't connected now,
+// or it can't be looked at (then it is tried again at the next start)
+static BOOL isGone(const wchar_t *p) {
+  if (GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES) return FALSE;
+  DWORD e = GetLastError();
+  if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) return FALSE;
+  wchar_t root[4] = {p[0], L':', L'\\', 0};
+  return p[0] && p[1] == L':' && GetFileAttributesW(root) != INVALID_FILE_ATTRIBUTES;
+}
+
 static BOOL revoke(const wchar_t *p, PSID sid) {
-  if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) return TRUE;
+  if (isGone(p)) return TRUE;
   PACL dacl = NULL;
   PSECURITY_DESCRIPTOR sd = NULL;
   DWORD r = GetNamedSecurityInfoW(p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd);
@@ -593,7 +603,13 @@ static int readOnlyShared(const wchar_t *p, PSID sid) {
   BOOL reads = FALSE;
   for (DWORD i = 0; dacl && i < dacl->AceCount; i++) {
     ACE_HEADER *ace;
-    if (!GetAce(dacl, i, (LPVOID *)&ace) || ace->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
+    if (!GetAce(dacl, i, (LPVOID *)&ace)) continue;
+    // (with conditions, or for an object: nothing here makes those, and a game
+    // can leave one in its folder that new files would take)
+    if (ace->AceType != ACCESS_ALLOWED_ACE_TYPE) {
+      if (ace->AceType != ACCESS_DENIED_ACE_TYPE) done = FALSE;
+      continue;
+    }
     ACCESS_ALLOWED_ACE *a = (ACCESS_ALLOWED_ACE *)ace;
     PSID who = (PSID)&a->SidStart;
     if (isAppSid(who) && (a->Mask & ANY_WRITE)) done = FALSE;
@@ -608,7 +624,7 @@ static int readOnlyShared(const wchar_t *p, PSID sid) {
   BOOL ok = own && InitializeAcl(own, size, ACL_REVISION);
   for (DWORD i = 0; ok && dacl && i < dacl->AceCount; i++) {
     ACE_HEADER *ace;
-    if (!GetAce(dacl, i, (LPVOID *)&ace)) continue;
+    if (!GetAce(dacl, i, (LPVOID *)&ace) || (ace->AceType != ACCESS_ALLOWED_ACE_TYPE && ace->AceType != ACCESS_DENIED_ACE_TYPE)) continue;
     BYTE *copy = (BYTE *)malloc(ace->AceSize);
     if (!copy) {
       ok = FALSE;
@@ -1358,6 +1374,78 @@ static void openLink(const wchar_t *url) {
   say(L"Havi Hub sandbox: opened a link for the game.");
 }
 
+// The game's variables are the profile's too, and one brought by someone else's
+// can change where Windows finds the program that opens a file (SystemRoot…).
+// Once the game has its own copy, this program goes back to the person's.
+static void ownEnvironment(void) {
+  // (these two first, from Windows itself: the rest is made from them)
+  wchar_t win[MAX_PATH];
+  UINT n = GetSystemWindowsDirectoryW(win, MAX_PATH);
+  if (n > 2 && n < MAX_PATH) {
+    SetEnvironmentVariableW(L"SystemRoot", win);
+    win[2] = 0;
+    SetEnvironmentVariableW(L"SystemDrive", win);
+  }
+  HANDLE token;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &token)) return;
+  LPVOID block = NULL;
+  if (CreateEnvironmentBlock(&block, token, FALSE) && block) {
+    SetEnvironmentStringsW((LPWCH)block);
+    DestroyEnvironmentBlock(block);
+  }
+  CloseHandle(token);
+}
+
+// Windows' file manager looks at some files of a folder just to show it: the
+// folder's own picture (desktop.ini) and shortcuts' icons. One on another
+// computer would be asked for with the person's sign-in. A folder with a
+// file like that, there or in one of its folders, isn't opened for the game.
+static BOOL asksOutside(const wchar_t *file) {
+  HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE) return TRUE;
+  static BYTE b[64 * 1024 + 1];
+  DWORD got = 0;
+  BOOL ok = ReadFile(h, b, sizeof(b), &got, NULL);
+  CloseHandle(h);
+  if (!ok || got == sizeof(b)) return TRUE;
+  // (two slashes together, in a byte or two each letter: \\\\server, https://…)
+  for (DWORD i = 0; i + 1 < got; i++) {
+    if (b[i] != '\\' && b[i] != '/') continue;
+    if (b[i + 1] == '\\' || b[i + 1] == '/') return TRUE;
+    if (i + 2 < got && !b[i + 1] && (b[i + 2] == '\\' || b[i + 2] == '/')) return TRUE;
+  }
+  return FALSE;
+}
+
+static BOOL showsOutside(const wchar_t *dir, int depth) {
+  wchar_t at[MAX_PATH * 4 + 8];
+  if (wcslen(dir) > MAX_PATH * 3) return TRUE;
+  _snwprintf(at, MAX_PATH * 4 + 7, L"%ls\\*", dir);
+  at[MAX_PATH * 4 + 7] = 0;
+  WIN32_FIND_DATAW f;
+  HANDLE h = FindFirstFileW(at, &f);
+  if (h == INVALID_HANDLE_VALUE) return depth == 0;
+  BOOL bad = FALSE;
+  int seen = 0;
+  do {
+    if (!wcscmp(f.cFileName, L".") || !wcscmp(f.cFileName, L"..")) continue;
+    if (++seen > 20000) bad = TRUE;
+    _snwprintf(at, MAX_PATH * 4 + 7, L"%ls\\%ls", dir, f.cFileName);
+    at[MAX_PATH * 4 + 7] = 0;
+    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+      if (depth == 0 && !(f.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) bad = bad || showsOutside(at, 1);
+      continue;
+    }
+    const wchar_t *dot = wcsrchr(f.cFileName, L'.');
+    static const wchar_t *KINDS[] = {L".lnk", L".url", L".scf", L".library-ms", L".search-ms", L".searchconnector-ms", L".theme", L".website"};
+    BOOL look = !_wcsicmp(f.cFileName, L"desktop.ini");
+    for (size_t i = 0; dot && i < sizeof(KINDS) / sizeof(KINDS[0]); i++) look = look || !_wcsicmp(dot, KINDS[i]);
+    if (look) bad = bad || asksOutside(at);
+  } while (!bad && FindNextFileW(h, &f));
+  FindClose(h);
+  return bad;
+}
+
 static void openForGame(const wchar_t *uri) {
   if (!mayOpenNow()) return;
   while (*uri == L' ' || *uri == L'"') uri++;
@@ -1393,6 +1481,10 @@ static void openForGame(const wchar_t *uri) {
     CloseHandle(h);
     if (!mayOpenFolder(full)) return;
     g_openTokens--;
+    if (showsOutside(full, 0)) {
+      say(L"Havi Hub: %ls was not opened for the game: a file in it would make Windows look for a picture on another computer. Open it yourself if you put it there.", full);
+      return;
+    }
     ShellExecuteW(NULL, L"explore", full, NULL, NULL, SW_SHOWNORMAL);
     say(L"Havi Hub sandbox: opened %ls for the game.", full);
     return;
@@ -1418,9 +1510,16 @@ typedef struct {
 } UStr;
 
 // A program the game started: what it asked to open, if it is one of those
+static HANDLE g_job;  // the game's, and its children's
 static void checkChild(DWORD pid) {
   HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SUSPEND_RESUME, FALSE, pid);
   if (!h) return;
+  // (the number can be of another program by now)
+  BOOL ours = FALSE;
+  if (!IsProcessInJob(h, g_job, &ours) || !ours) {
+    CloseHandle(h);
+    return;
+  }
   wchar_t image[MAX_PATH * 2];
   DWORD len = MAX_PATH * 2;
   if (!QueryFullProcessImageNameW(h, 0, image, &len)) {
@@ -1507,12 +1606,22 @@ static BOOL insideGame(const wchar_t *full) {
 // the address in a line of the game's log, or NULL. (Not from the chat, where
 // anyone can write; an address has no spaces.)
 static char *failedToOpen(char *line) {
-  static const char SAID[] = "]: Failed to open uri ";
-  char *at = strstr(line, SAID);
-  if (!at) return NULL;
-  char *chat = strstr(line, "[CHAT]"), *warn = strstr(line, "/WARN]");
-  if ((chat && chat < at) || !warn || warn > at) return NULL;
-  char *uri = at + sizeof(SAID) - 1;
+  // What the game itself says is right after its "[time] [thread/WARN]" (and
+  // the "[logger]" Forge adds). The same words further on are someone else's:
+  // a server's reason to disconnect is in a line like that one too.
+  if (*line != '[') return NULL;
+  char *who = strstr(line, "] [");
+  char *end = who ? strchr(who + 3, ']') : NULL;
+  if (!end || end - who < 9 || strncmp(end - 5, "/WARN", 5)) return NULL;
+  char *said = end + 1;
+  if (said[0] == ' ' && said[1] == '[') {
+    said = strchr(said, ']');
+    if (!said) return NULL;
+    said++;
+  }
+  static const char SAID[] = ": Failed to open uri ";
+  if (strncmp(said, SAID, sizeof(SAID) - 1)) return NULL;
+  char *uri = said + sizeof(SAID) - 1;
   size_t n = strcspn(uri, " \t\r\n");
   if (n && uri[n - 1] == ':') n--;
   if (!n || n > 4000) return NULL;
@@ -1520,12 +1629,31 @@ static char *failedToOpen(char *line) {
   return uri;
 }
 
+// And a text of the server's with line breaks in it could make a whole line of
+// its own: after one is disconnected, nothing is opened for a moment
+#define QUIET_AFTER 3000
+static ULONGLONG g_quietUntil;
+// what the main loop has still to open (a mod can fill the log with them)
+#define MAX_ASKED 16
+static volatile LONG g_asked;
+
 static void askedInLog(char *line) {
+  if (strstr(line, "isconnect")) g_quietUntil = GetTickCount64() + QUIET_AFTER;
   char *uri = failedToOpen(line);
-  if (!uri) return;
+  if (!uri || GetTickCount64() < g_quietUntil) return;
+  if (InterlockedIncrement(&g_asked) > MAX_ASKED) {
+    InterlockedDecrement(&g_asked);
+    return;
+  }
   wchar_t *w = (wchar_t *)calloc(4096, sizeof(wchar_t));
-  if (!w) return;
-  if (!MultiByteToWideChar(CP_UTF8, 0, uri, -1, w, 4095) || !PostQueuedCompletionStatus(g_port, MSG_OPEN, 0, (LPOVERLAPPED)w)) free(w);
+  if (!w) {
+    InterlockedDecrement(&g_asked);
+    return;
+  }
+  if (!MultiByteToWideChar(CP_UTF8, 0, uri, -1, w, 4095) || !PostQueuedCompletionStatus(g_port, MSG_OPEN, 0, (LPOVERLAPPED)w)) {
+    free(w);
+    InterlockedDecrement(&g_asked);
+  }
 }
 
 static DWORD WINAPI watchLog(LPVOID unused) {
@@ -2125,6 +2253,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   // the game ends with this program: the engine stops the game by ending it
   HANDLE job = CreateJobObjectW(NULL, NULL);
   HANDLE port = NULL;
+  g_job = job;
   if (job) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
     ZeroMemory(&lim, sizeof(lim));
@@ -2161,6 +2290,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   wchar_t sys[MAX_PATH];
   UINT sysLen = GetSystemDirectoryW(sys, MAX_PATH);
   if (sysLen && sysLen < MAX_PATH) SetCurrentDirectoryW(sys);
+  if (isolate) ownEnvironment();
   if (job) AssignProcessToJobObject(job, pi.hProcess);
   if (isolate) say(L"Havi Hub: the game runs in a sandbox (AppContainer).");
   if (proxyPort) {
@@ -2195,6 +2325,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
         if (msg == MSG_OPEN) {
           openForGame((const wchar_t *)ov);
           free(ov);
+          InterlockedDecrement(&g_asked);
         } else if (msg == JOB_OBJECT_MSG_NEW_PROCESS && pid != pi.dwProcessId) checkChild(pid);
       }
       if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0) break;

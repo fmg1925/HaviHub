@@ -114,7 +114,8 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
       await fsp.mkdir(path.join(process.env.HAVIHUB_PRISM_DIR, 'instances'), { recursive: true }).catch(() => {});
     }
     if (process.env.HAVIHUB_TEST_CF_KEY) await config.update({ curseforgeApiKey: process.env.HAVIHUB_TEST_CF_KEY });
-    for (const ses of [session.defaultSession, session.fromPartition('persist:social'), session.fromPartition('persist:curseforge-site')]) guardSession(ses);
+    for (const ses of [session.defaultSession, session.fromPartition('persist:social')]) guardSession(ses);
+    guardSession(session.fromPartition('persist:curseforge-site'), { ownDownloads: true });
     guardFiles(session.defaultSession, () => (state.win && !state.win.isDestroyed() ? state.win.webContents.id : undefined));
     registerProtocol();
     await initPrism().catch((e) => console.error('initPrism', e));

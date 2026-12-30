@@ -148,7 +148,7 @@ async function quitAt(gameDir, started) {
     const len = Math.min(size, 64 * 1024);
     const buf = Buffer.alloc(len);
     const { bytesRead } = await o.fh.read(buf, 0, len, size - len);
-    return quitIn(buf.toString('utf8', 0, bytesRead)) ? mtimeMs : null;
+    return quitIn(buf.toString('utf8', 0, bytesRead), mtimeMs) ? mtimeMs : null;
   } catch {
     return null;
   } finally {

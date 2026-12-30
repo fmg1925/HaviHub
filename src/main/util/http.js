@@ -322,11 +322,12 @@ function getLimits() {
 // The part file of each download going on: two downloads of the same file at
 // once never share one. A name an earlier run left is used again (emptied).
 const parts = new Set();
-function takePart(dest) {
+function takePart(dest, as = dest) {
   const base = path.resolve(dest);
+  const known = path.resolve(as);
   for (let n = 1; ; n++) {
     const file = n === 1 ? `${base}.part` : `${base}.${n}.part`;
-    const key = file.toLowerCase();
+    const key = `${known}|${n}`.toLowerCase();
     if (parts.has(key)) continue;
     parts.add(key);
     return { file, key };
@@ -359,12 +360,13 @@ const DISK = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS', 'EIO', 'EM
 // paused: it stops where it is, keeps what it received and asks the server for
 // the rest when the task goes on (from the start if the server can't do that).
 // allowFile: url may be a file: address (only for one Havi Hub itself fetched)
+// as: the file's own path, when dest goes through an open folder (gamefs.js hold)
 async function download(url, dest, opts = {}) {
   if (!/^https:/i.test(url) && !(opts.allowFile && /^file:/i.test(url))) throw new UserError('Dirección de descarga no válida');
   const signal = opts.signal || currentSignal();
   const task = opts.signal ? null : currentTask();
   if (task && task.markPausable) task.markPausable();
-  const part = takePart(dest);
+  const part = takePart(dest, opts.as);
   // what the server said of the file being received, to go on with that one
   const seen = { tag: '', total: 0 };
   let resume = false;

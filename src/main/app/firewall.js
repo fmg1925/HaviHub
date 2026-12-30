@@ -9,7 +9,10 @@
 // What the game asked for is kept too (sandbox.netSeen, the last 30 per
 // profile), so a site refused while nobody was looking can be allowed later.
 // The request comes from the game: everything in it is checked, and asking
-// is limited (the proxy asks about 5 sites at once at most).
+// is limited: the proxy asks about 5 sites at once at most, and after a few
+// the person didn't allow in one game (or many in all) the rest of that game's
+// are blocked without asking: a mod can't go on until the person gives in.
+// They stay in the list, to be allowed later.
 const { app } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -20,6 +23,10 @@ const { headsUp } = require('./headsup');
 
 const REQ = /^[0-9a-f]{16}\.req$/;
 const SEEN = 30;
+const MAX_REFUSED = 3;
+const MAX_ASKED = 15;
+// a game past that limit is answered slowly: it may ask without end
+const QUIET_WAIT = 2000;
 
 const netDir = () => path.join(app.getPath('userData'), 'sandbox', 'net');
 
@@ -84,6 +91,7 @@ async function answer(name, decision) {
   const d = ['once', 'always', 'deny'].includes(decision) ? decision : 'deny';
   const q = pending.get(req);
   pending.delete(req);
+  if (q && d === 'deny') refused(q.profile);
   if (q && d === 'always') await setAllowed(q.profile, q.host, true);
   if (q) await remember(q.profile, { host: q.host, port: q.port, at: q.at, decision: d }).catch(() => {});
   const file = path.join(netDir(), 'ask', `${req}.ans`);
@@ -93,6 +101,29 @@ async function answer(name, decision) {
   await fsp.rename(`${file}.tmp`, file);
   emit('sandbox:netAsk', { req, done: true });
   return true;
+}
+
+// profile → { asked, refused, quiet } in the game it has open
+const games = new Map();
+const gameOf = (id) => {
+  if (!games.has(id)) games.set(id, { asked: 0, refused: 0, quiet: 0 });
+  return games.get(id);
+};
+const isQuiet = (g) => g.refused >= MAX_REFUSED || g.asked >= MAX_ASKED;
+
+// one more site the person didn't allow; at the limit, the questions still
+// open are answered too, and it is said once
+function refused(id) {
+  const g = gameOf(id);
+  g.refused++;
+  if (g.refused !== MAX_REFUSED) return;
+  emit('sandbox:netQuiet', { profile: id });
+  for (const [req, q] of [...pending]) if (q.profile === id) answer(req, 'deny').catch(() => {});
+}
+
+// (events.js: the next game of the profile asks again)
+function onRunning(payload) {
+  if (payload && payload.running === false) games.delete(payload.id);
 }
 
 const pending = new Map(); // req → { profile, host, port, at }
@@ -118,6 +149,13 @@ async function onRequest(name) {
   const req = name.slice(0, 16);
   const inst = state.services && state.services.instances ? await state.services.instances.get(profile).catch(() => null) : null;
   if (!inst) return;
+  const game = gameOf(profile);
+  if (isQuiet(game)) {
+    if (game.quiet++ < SEEN) await remember(profile, { host, port, at: Date.now(), decision: 'deny' }).catch(() => {});
+    setTimeout(() => answer(req, 'deny').catch(() => {}), QUIET_WAIT).unref();
+    return;
+  }
+  if (++game.asked === MAX_ASKED) emit('sandbox:netQuiet', { profile });
   const entry = { profile, host, port, at: Date.now() };
   pending.set(req, entry);
   await remember(profile, { host, port, at: entry.at, decision: 'asked' }).catch(() => {});
@@ -130,6 +168,7 @@ async function onRequest(name) {
   setTimeout(() => {
     if (pending.get(req) === entry) {
       pending.delete(req);
+      refused(profile);
       remember(profile, { host, port, at: entry.at, decision: 'timeout' }).catch(() => {});
       emit('sandbox:netAsk', { req, done: true });
     }
@@ -174,4 +213,4 @@ function report(id) {
   return { allowed: allowOf(id), seen: seenList.slice().reverse(), pending: [...pending.entries()].filter(([, q]) => q.profile === id).map(([req, q]) => ({ req, ...q })) };
 }
 
-module.exports = { start, stop, answer, setAllowed, report, writeAllowFiles, plainHost, _onRequest: onRequest };
+module.exports = { start, stop, answer, onRunning, setAllowed, report, writeAllowFiles, plainHost, _onRequest: onRequest };

@@ -7,6 +7,7 @@ import { Button, Checkbox, Help, Pills, Progress, Spinner } from '../../componen
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
+import { checkMods } from '../../lib/modCheck.js';
 import { t, tm } from '../../lib/i18n.js';
 
 const num = (v, d = 0) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(d));
@@ -51,6 +52,8 @@ export default function LabPanel({ instance, focus }) {
     if (!ok) return;
     setBusy(true);
     try {
+      // (it plays with the profile's mods: looked at first, as when playing)
+      if (!(await checkMods(app, instance))) return;
       setStatus(await call('lab.start', kind, instance.id, opts));
     } catch (e) {
       app.showError(e);

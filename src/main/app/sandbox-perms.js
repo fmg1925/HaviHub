@@ -18,12 +18,16 @@ const dir = () => path.join(app.getPath('userData'), 'sandbox');
 // may not be listed yet); a verified file stays verified
 const RECHECK_NO = 24 * 60 * 60 * 1000;
 
-let cache = null; // { files: { "path|size|mtime": sha1 }, jars: { sha1: { uses, fingerprint, verified, checkedAt } } }
+// (2: a CurseForge file is verified by its SHA-1 too, not by its fingerprint
+// alone: the answers from before are asked again)
+const VERSION = 2;
+let cache = null; // { version, files: { "path|size|mtime|ctime|inode": sha1 }, jars: { sha1: { uses, fingerprint, verified, checkedAt } } }
 let saveTimer = null;
 async function load() {
   if (!cache) {
     const c = await readJson(path.join(dir(), 'mods.json'), {});
-    cache = { files: c && typeof c.files === 'object' && c.files ? c.files : {}, jars: c && typeof c.jars === 'object' && c.jars ? c.jars : {} };
+    if (c && c.version !== VERSION && c.jars && typeof c.jars === 'object') for (const j of Object.values(c.jars)) if (j && typeof j === 'object') delete j.verified;
+    cache = { version: VERSION, files: c && typeof c.files === 'object' && c.files ? c.files : {}, jars: c && typeof c.jars === 'object' && c.jars ? c.jars : {} };
   }
   return cache;
 }
@@ -38,7 +42,10 @@ function save() {
 // A mod (Content.list item): its hashes and what it uses, read once per file
 async function inspect(item) {
   const c = await load();
-  const key = `${item.path}|${item.size}|${Math.round(item.mtime)}`;
+  // (ctime: a mod that changes its file can set its mtime back, not its ctime)
+  const st = await fsp.stat(item.path).catch(() => null);
+  if (!st) return null;
+  const key = `${item.path}|${st.size}|${st.mtimeMs}|${st.ctimeMs}|${st.ino}`;
   const known = c.files[key];
   if (known && c.jars[known]) return { sha1: known, ...c.jars[known] };
   const r = await modperms.inspectJar(item.path, { curseFingerprintBuffer }).catch(() => null);
@@ -51,7 +58,8 @@ async function inspect(item) {
 }
 
 // Which verified mod a file is, asked to Modrinth (by its sha1) and to
-// CurseForge (by its fingerprint, with a key): { name, perms, source,
+// CurseForge (by its fingerprint, with a key; it can be forged, so the SHA-1
+// CurseForge gives for that file has to be this one's too): { name, perms, source,
 // projectId } or null. Network errors: null, and asked again next time.
 async function lookup(sha1, fingerprint) {
   const { modrinth } = require('../platforms/modrinth');
@@ -74,7 +82,8 @@ async function lookup(sha1, fingerprint) {
     try {
       const { curseforge } = require('../platforms/curseforge');
       const m = (await curseforge.fingerprints([fingerprint]))[0];
-      if (m && m.projectId) {
+      const theirs = m && m.file && m.file.files && m.file.files[0] && m.file.files[0].hashes;
+      if (m && m.projectId && theirs && String(theirs.sha1 || '').toLowerCase() === sha1) {
         let hit = modperms.verifiedProject('curseforge', { id: m.projectId });
         if (!hit) {
           const p = await curseforge.project(m.projectId);

@@ -1,5 +1,5 @@
 // API: a profile's logs (read, follow live, zip, upload) and screenshots.
-const { app, shell, screen } = require('electron');
+const { app, shell, screen, clipboard } = require('electron');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -92,12 +92,19 @@ const handlers = {
   'logs.read': async (id, rel) => need('logs').read(id, rel),
   'logs.watch': async (id, rel) => need('logs').watch(id, rel),
   'logs.unwatch': async (id) => need('logs').unwatch(id),
+  // What is taken out of the logs and the console to be shown to others goes
+  // covered, as in the ZIP of diagnostics: copied, zipped or uploaded
+  'logs.copy': async (text) => {
+    const redact = await redactorFor(launcherSources());
+    clipboard.writeText(redact(String(text)));
+    return true;
+  },
   'logs.zip': async (id) => {
-    const dest = await need('logs').createZip(id);
+    const dest = await need('logs').createZip(id, await redactorFor(launcherSources()));
     shell.showItemInFolder(dest);
     return dest;
   },
-  // (anyone with the link reads it: covered as in the ZIP, after the cut, prism/logs.js)
+  // (anyone with the link reads it: covered after the cut, prism/logs.js)
   'logs.upload': async (text) => {
     const redact = await redactorFor(launcherSources());
     return need('logs').upload(redact(String(text).slice(-UPLOAD_MAX)));

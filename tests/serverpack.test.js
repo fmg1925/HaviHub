@@ -58,6 +58,7 @@ test.before(async () => {
   fs.mkdirSync(path.join(game, 'kubejs', 'client_scripts'), { recursive: true });
   fs.writeFileSync(path.join(game, 'kubejs', 'server_scripts', 'recipes.js'), '// server\n');
   fs.writeFileSync(path.join(game, 'kubejs', 'client_scripts', 'tooltips.js'), '// client\n');
+  fs.writeFileSync(path.join(game, 'config', 'heap.hprof'), 'a memory dump');
 });
 
 test.after(async () => {
@@ -123,6 +124,7 @@ test('export: the chosen mods, the server configuration and the instructions', a
   assert.ok(names.includes('config/lithium.properties'));
   assert.ok(names.includes('kubejs/server_scripts/recipes.js'));
   assert.ok(!names.includes('kubejs/client_scripts/tooltips.js'));
+  assert.ok(!names.includes('config/heap.hprof'));
   assert.ok(names.includes('LEEME-SERVIDOR.txt'));
   const readme = (await zip.readEntry(dest, 'LEEME-SERVIDOR.txt')).toString('utf8');
   assert.match(readme, /Minecraft 26\.2 · Fabric 0\.20\.1/);

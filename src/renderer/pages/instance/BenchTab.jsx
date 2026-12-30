@@ -6,6 +6,7 @@ import { Button, Checkbox, Empty, Field, Help, IconButton, Input, Pills, Progres
 import Icon from '../../components/Icon.jsx';
 import { useApp } from '../../lib/store.jsx';
 import { call, on } from '../../lib/api.js';
+import { checkMods } from '../../lib/modCheck.js';
 import { t } from '../../lib/i18n.js';
 import { formatDateTime } from '../../lib/format.js';
 import LabPanel from './LabPanel.jsx';
@@ -129,6 +130,8 @@ export default function BenchTab({ instance, lab }) {
   const start = async () => {
     setStarting(true);
     try {
+      // (its mods, looked at first, as when playing)
+      if (!(await checkMods(app, instance))) return;
       setStatus(await call('bench.start', instance.id, { scenario, mode, warmup, length, label: label.trim(), repeat: scenario === 'standard' && repeat ? 3 : 1 }));
     } catch (e) {
       app.showError(e);

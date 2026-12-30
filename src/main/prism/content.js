@@ -369,6 +369,26 @@ class Content {
     return folder;
   }
 
+  // The same folder and its .index, held open for what fn does in them (gamefs.js
+  // hold): folder and index, the paths to use; real(name), a file's own path.
+  // make: the folder is made if it isn't there; makeIndex: its .index too.
+  async withFolder(id, kind, opts, fn, { make = false, makeIndex = false } = {}) {
+    const folder = await this.folderFor(id, kind, opts);
+    const game = gameDirOf(await this.instances.locate(id));
+    // (the folder for every world's data packs can be the person's own, anywhere)
+    if (!gamefs.inside(path.resolve(folder), path.resolve(game))) return fn({ folder, index: this.indexDirFor(folder, kind), real: (name) => path.join(folder, name) });
+    return gamefs.holding(game, folder, { make }, async (h) => {
+      const real = (name) => path.join(folder, name);
+      if (!KINDS[kind].index) return fn({ folder: h.path, index: h.path, real });
+      const i = await gamefs.hold(game, this.indexDirFor(folder, kind), { make: makeIndex }).catch((e) => (e.code === 'ENOENT' ? null : Promise.reject(e)));
+      try {
+        return await fn({ folder: h.path, index: i ? i.path : this.indexDirFor(h.path, kind), real });
+      } finally {
+        if (i) await i.close();
+      }
+    });
+  }
+
   // The folders where the person puts files by hand, there before the game
   // makes them: opening a new profile's folder shows where they go
   async makeFolders(id) {
@@ -505,36 +525,36 @@ class Content {
   }
 
   async setEnabled(id, kind, fileName, enabled, opts = {}) {
-    const folder = await this.ownFolder(id, kind, opts);
-    const cur = await resolveInside(folder, fileName, { link: true });
     const isDisabled = fileName.toLowerCase().endsWith('.disabled');
     if (Boolean(enabled) !== isDisabled) return;
-    const to = await resolveInside(folder, enabled ? fileName.slice(0, -'.disabled'.length) : `${fileName}.disabled`, { link: true });
-    // one with that name already: a rename would replace it
-    const other = await fsp.lstat(to).catch(() => null);
-    if (other) {
-      const same = other.isFile() && (await hashFile(cur)) === (await hashFile(to));
-      if (!same) throw new UserError('Ya hay otro archivo con ese nombre: {name}', { name: path.basename(to) });
-      return fsp.rm(cur, { force: true }).catch((e) => Promise.reject(fileError(e, cur)));
-    }
-    await gamefs.renameOver(cur, to).catch((e) => Promise.reject(fileError(e, cur)));
+    await this.withFolder(id, kind, opts, async ({ folder }) => {
+      const cur = await resolveInside(folder, fileName, { link: true });
+      const to = await resolveInside(folder, enabled ? fileName.slice(0, -'.disabled'.length) : `${fileName}.disabled`, { link: true });
+      // one with that name already: a rename would replace it
+      const other = await fsp.lstat(to).catch(() => null);
+      if (other) {
+        const same = other.isFile() && (await hashFile(cur)) === (await hashFile(to));
+        if (!same) throw new UserError('Ya hay otro archivo con ese nombre: {name}', { name: path.basename(to) });
+        return fsp.rm(cur, { force: true }).catch((e) => Promise.reject(fileError(e, cur)));
+      }
+      return gamefs.renameOver(cur, to).catch((e) => Promise.reject(fileError(e, cur)));
+    });
   }
 
   // opts.forever: without the trash (util/trash.js)
   async remove(id, kind, fileName, opts = {}, trashFn) {
-    const folder = await this.ownFolder(id, kind, opts);
-    const full = await resolveInside(folder, fileName, { link: true });
-    const baseName = fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName;
-    const meta = await readMetadata(this.indexDirFor(folder, kind));
-    const m = meta.get(baseName.toLowerCase());
-    // (a link goes by itself: the file it leads to is not the profile's)
-    const link = await fsp.lstat(full).then((st) => st.isSymbolicLink(), () => false);
-    await (link ? fsp.unlink(full) : toTrash(full, trashFn, { forever: opts.forever === true })).catch((e) => Promise.reject(fileError(e, full)));
-    // (the same name, turned on or off, may be there too: all this is about both)
-    if (await exists(path.join(folder, baseName === fileName ? `${baseName}.disabled` : baseName))) return;
-    if (m && path.dirname(m.metaFile) === this.indexDirFor(folder, kind)) await fsp.rm(m.metaFile, { force: true });
-    const indexDir = this.indexDirFor(folder, kind);
-    if ((await readLocks(indexDir)).has(baseName.toLowerCase())) await editLocks(indexDir, (pinned) => pinned.delete(baseName.toLowerCase()));
+    await this.withFolder(id, kind, opts, async ({ folder, index, real }) => {
+      const full = await resolveInside(folder, fileName, { link: true });
+      const baseName = fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName;
+      const m = (await readMetadata(index)).get(baseName.toLowerCase());
+      // (a link goes by itself: the file it leads to is not the profile's)
+      const link = await fsp.lstat(full).then((st) => st.isSymbolicLink(), () => false);
+      await (link ? fsp.unlink(full) : toTrash(full, trashFn, { forever: opts.forever === true, real: real(fileName) })).catch((e) => Promise.reject(fileError(e, full)));
+      // (the same name, turned on or off, may be there too: all this is about both)
+      if (await exists(path.join(folder, baseName === fileName ? `${baseName}.disabled` : baseName))) return;
+      if (m && path.dirname(m.metaFile) === index) await fsp.rm(m.metaFile, { force: true });
+      if ((await readLocks(index)).has(baseName.toLowerCase())) await editLocks(index, (pinned) => pinned.delete(baseName.toLowerCase()));
+    });
   }
 
   // What the person chose or dropped on the profile can be anything (a folder,
@@ -599,31 +619,37 @@ class Content {
   }
 
   async putFile(id, kind, file, name, opts, trashFn) {
-    const folder = await this.ownFolder(id, kind, opts);
-    await fsp.mkdir(folder, { recursive: true });
-    const dest = await resolveInside(folder, name, { link: true });
-    // the very file the profile has (dropped from its own folder): it is there
-    // already (unless what is there is only a link to it)
-    const linked = await fsp.lstat(dest).then((st) => st.isSymbolicLink(), () => false);
-    const [from, to] = await Promise.all([fsp.realpath(file), fsp.realpath(dest).catch(() => null)]);
-    if (from === to && !linked) return;
-    // copied whole first: a full disk doesn't cost the one there was
-    const part = path.join(folder, `.${crypto.randomBytes(6).toString('hex')}.part`);
-    try {
-      await fsp.copyFile(file, part, fs.constants.COPYFILE_EXCL);
-      // (a link at that name is replaced, not followed)
-      await putInPlace(part, dest);
-    } catch (e) {
-      await fsp.rm(part, { force: true }).catch(() => {});
-      throw fileError(e, dest);
-    }
-    await this.forgetOther(folder, kind, name).catch((e) => console.error('metadata', e.message));
-    // the same one was there turned off: this one takes its place
-    const off = await resolveInside(folder, `${name}.disabled`).catch(() => null);
-    if (off && (await exists(off))) {
-      const same = (await hashFile(off)) === (await hashFile(dest));
-      await toTrash(off, same ? null : trashFn).catch((e) => console.error('turned off', e.message));
-    }
+    await this.withFolder(
+      id,
+      kind,
+      opts,
+      async ({ folder, index, real }) => {
+        const dest = await resolveInside(folder, name, { link: true });
+        // the very file the profile has (dropped from its own folder): it is there
+        // already (unless what is there is only a link to it)
+        const linked = await fsp.lstat(dest).then((st) => st.isSymbolicLink(), () => false);
+        const [from, to] = await Promise.all([fsp.realpath(file), fsp.realpath(dest).catch(() => null)]);
+        if (from === to && !linked) return;
+        // copied whole first: a full disk doesn't cost the one there was
+        const part = path.join(folder, `.${crypto.randomBytes(6).toString('hex')}.part`);
+        try {
+          await fsp.copyFile(file, part, fs.constants.COPYFILE_EXCL);
+          // (a link at that name is replaced, not followed)
+          await putInPlace(part, dest);
+        } catch (e) {
+          await fsp.rm(part, { force: true }).catch(() => {});
+          throw fileError(e, dest);
+        }
+        await this.forgetOther(folder, index, name).catch((e) => console.error('metadata', e.message));
+        // the same one was there turned off: this one takes its place
+        const off = await resolveInside(folder, `${name}.disabled`).catch(() => null);
+        if (off && (await exists(off))) {
+          const same = (await hashFile(off)) === (await hashFile(dest));
+          await toTrash(off, same ? null : trashFn, { real: real(`${name}.disabled`) }).catch((e) => console.error('turned off', e.message));
+        }
+      },
+      { make: true },
+    );
   }
 
   // A link the game can't follow: the file it leads to, copied in its place.
@@ -654,8 +680,7 @@ class Content {
   // CurseForge: what was written down about that one is not about this one (it
   // would be said to have changed by itself, maybe a virus: security.js). It
   // is recognized again by its hash (platforms/adopt.js); a lock stays.
-  async forgetOther(folder, kind, name) {
-    const indexDir = this.indexDirFor(folder, kind);
+  async forgetOther(folder, indexDir, name) {
     const m = (await readMetadata(indexDir)).get(name.toLowerCase());
     if (!m) return;
     const format = String(m.download['hash-format'] || 'sha1').toLowerCase();
@@ -695,21 +720,27 @@ class Content {
   // With metadata the lock goes in its .pw.toml, as Prism Launcher does (and
   // Prism honors it); without, in .index/havihub-locked.json.
   async setLocked(id, kind, fileName, locked, opts = {}) {
-    const folder = await this.ownFolder(id, kind, opts);
-    await resolveInside(folder, fileName, { link: true }); // a name inside the folder
-    const baseName = (fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName).toLowerCase();
-    const indexDir = this.indexDirFor(folder, kind);
-    const m = (await readMetadata(indexDir)).get(baseName);
-    if (m) {
-      const text = await gamefs.readText(path.dirname(m.metaFile), m.metaFile, { max: 1024 * 1024 });
-      if (text === null) throw new UserError('No se pudo leer la información de este archivo');
-      const line = `x-prismlauncher-lock-update = ${locked ? 'true' : 'false'}`;
-      const next = /^x-prismlauncher-lock-update\s*=.*$/m.test(text) ? text.replace(/^x-prismlauncher-lock-update\s*=.*$/m, line) : text.replace(/^(filename\s*=.*)$/m, `$1\n${line}`);
-      await gamefs.writeFile(path.dirname(m.metaFile), m.metaFile, next);
-    }
-    const want = locked && !m;
-    if ((await readLocks(indexDir)).has(baseName) !== want) await editLocks(indexDir, (pinned) => (want ? pinned.add(baseName) : pinned.delete(baseName)) && undefined);
-    return Boolean(locked);
+    return this.withFolder(
+      id,
+      kind,
+      opts,
+      async ({ folder, index }) => {
+        await resolveInside(folder, fileName, { link: true }); // a name inside the folder
+        const baseName = (fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName).toLowerCase();
+        const m = (await readMetadata(index)).get(baseName);
+        if (m) {
+          const text = await gamefs.readText(index, m.metaFile, { max: 1024 * 1024 });
+          if (text === null) throw new UserError('No se pudo leer la información de este archivo');
+          const line = `x-prismlauncher-lock-update = ${locked ? 'true' : 'false'}`;
+          const next = /^x-prismlauncher-lock-update\s*=.*$/m.test(text) ? text.replace(/^x-prismlauncher-lock-update\s*=.*$/m, line) : text.replace(/^(filename\s*=.*)$/m, `$1\n${line}`);
+          await gamefs.writeFile(index, m.metaFile, next);
+        }
+        const want = locked && !m;
+        if ((await readLocks(index)).has(baseName) !== want) await editLocks(index, (pinned) => (want ? pinned.add(baseName) : pinned.delete(baseName)) && undefined);
+        return Boolean(locked);
+      },
+      { makeIndex: true },
+    );
   }
 
   // before updating everything: an error when what is locked can't be known

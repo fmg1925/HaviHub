@@ -252,6 +252,23 @@ test("this person's folder and user name are covered anywhere in a path, not ins
   assert.strictEqual(makeRedactor({ home: 'D:\\Perfiles\\Ana', user: 'Ana' })('D:\\\\Perfiles\\\\Ana\\\\x D:/Perfiles/Ana'), `D:\\\\Perfiles\\\\${U}\\\\x D:/Perfiles/${U}`);
 });
 
+test('a user name with a space is covered whole', () => {
+  const maria = makeRedactor({ home: 'C:\\Users\\María Pérez', user: 'María Pérez' });
+  for (const [text, want] of [
+    ['USERNAME=María Pérez', `USERNAME=${U}`],
+    ['USERNAME=María Pérez\r\nOS=Windows_NT', `USERNAME=${U}\r\nOS=Windows_NT`],
+    ['user.name=María Pérez, user.dir=C:\\x', `user.name=${U}, user.dir=C:\\x`],
+    ['"user.name": "María Pérez"', `"user.name": "${U}"`],
+    ['file:/C:/Users/María%20Pérez/x.jar', `file:/C:/Users/${U}/x.jar`],
+    ['file:///C:/Users/Mar%C3%ADa%20P%C3%A9rez/x.jar', `file:///C:/Users/${U}/x.jar`],
+    ['jar:file:/D:/Juegos/María%20Pérez/a.jar!/x', `jar:file:/D:/Juegos/${U}/a.jar!/x`],
+    ['USERNAME=María Pérezosa', `USERNAME=${U} Pérezosa`],
+  ]) {
+    assert.strictEqual(maria(text), want);
+    assert.strictEqual(maria(want), want, 'twice');
+  }
+});
+
 test('with accounts that can not be read, what tells the player is covered by its place, and it is said', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-diag-'));
   try {

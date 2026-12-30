@@ -18,7 +18,7 @@ const { modrinth } = require('./modrinth');
 const { curseforge } = require('./curseforge');
 const zip = require('../util/zip');
 const { hashFile, curseFingerprint } = require('../util/hash');
-const { exists, listDir } = require('../util/fsx');
+const { exists, listDir, isCrashDump } = require('../util/fsx');
 const { isPlainFileName } = require('../util/safepath');
 const { gameDirOf } = require('../prism/instances');
 const { readMetadata, readModInfo } = require('../prism/content');
@@ -231,7 +231,7 @@ class ServerPack {
       for (const folder of pv.folders) {
         const skip = (rel) => {
           const full = `${folder}/${rel}`;
-          return CLIENT_PATHS.some((c) => full === c || full.startsWith(`${c}/`)) || rel.endsWith('.part') || rel.split('/').includes('.cache');
+          return CLIENT_PATHS.some((c) => full === c || full.startsWith(`${c}/`)) || rel.endsWith('.part') || rel.split('/').includes('.cache') || isCrashDump(full);
         };
         items.push(...(await zip.collectFiles(path.join(game, folder), `${folder}/`, skip, game)));
       }

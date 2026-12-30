@@ -110,7 +110,7 @@ jobs:
       - name: Build the sandbox helper
         if: runner.os == 'Windows'
         run: |
-          python -m pip install ziglang
+          python -m pip install --require-hashes -r build/helper/requirements.txt
           node scripts/build-helper.mjs --test
       - name: The helper's own checks (Windows)
         if: runner.os == 'Windows'

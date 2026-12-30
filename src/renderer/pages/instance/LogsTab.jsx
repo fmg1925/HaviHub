@@ -196,7 +196,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
         <span className="logs-toolbar-sep" aria-hidden="true" />
         <IconButton icon="lineNumbers" size={24} active={numbers} title={t('Números de línea')} onClick={() => setNumbers((v) => !v)} />
         <IconButton icon="wrap" size={24} active={wrap} title={t('Ajustar líneas')} onClick={() => setWrap((v) => !v)} />
-        <IconButton icon="copy" size={22} title={t('Copiar todo')} onClick={() => call('app.copyText', text || '').then(() => app.toast(t('Log copiado'), { type: 'success' }))} />
+        <IconButton icon="copy" size={22} title={t('Copiar todo')} onClick={() => call('logs.copy', text || '').then(() => app.toast(t('Log copiado'), { type: 'success' }), app.showError)} />
         <IconButton
           icon="upload"
           size={22}
@@ -284,6 +284,12 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
       <div
         ref={areaRef}
         className={`log-area selectable ${wrap ? 'wrap' : ''} ${numbers ? 'numbers' : ''}`}
+        // (a part copied by hand is covered as the whole log is)
+        onCopy={(e) => {
+          e.preventDefault();
+          call('logs.copy', String(window.getSelection())).catch(app.showError);
+        }}
+        onDragStart={(e) => e.preventDefault()}
         onScroll={(e) => {
           const el = e.currentTarget;
           const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;

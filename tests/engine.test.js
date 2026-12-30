@@ -632,8 +632,8 @@ const newEngine = (name, opts = {}) => new EngineManager({ dir: path.join(tmp, n
 test('engine: with automatic updates off nothing is asked on its own, and searching only tells', linuxOnly, async () => {
   let auto = true;
   const first = fakeGitHub(['11.1.0']);
-  const eng = await newEngine('engine-manual', { autoUpdate: () => auto });
-  await eng.ensure();
+  await (await newEngine('engine-manual', { testedVersion: '11.1.0' })).ensure();
+  const eng = await newEngine('engine-manual', { autoUpdate: () => auto, testedVersion: '11.1.1' });
   assert.ok(first.asked.length);
   auto = false;
   const net = fakeGitHub(['11.1.1', '11.1.0']);
@@ -654,7 +654,22 @@ test('engine: with automatic updates off nothing is asked on its own, and search
   // with them on, searching installs, as always
   auto = true;
   fakeGitHub(['12.0.0', '11.1.1']);
-  assert.equal((await eng.search()).version, '12.0.0');
+  assert.equal((await (await newEngine('engine-manual', { autoUpdate: () => auto })).search()).version, '12.0.0');
+});
+
+// The number of a release says nothing of who made it: one that comes out
+// under the tested one (an account of the project's that was taken) is as new
+test('engine: a later release with a lower number is not installed by itself', linuxOnly, async () => {
+  fakeGitHub(['11.0.0']);
+  await (await newEngine('engine-lower', { testedVersion: '11.0.0' })).ensure();
+  const net = fakeGitHub(['11.9.9', '12.0.0', '11.0.0']);
+  const eng = await newEngine('engine-lower');
+  await eng.check({ force: true });
+  assert.equal(eng.status().version, '12.0.0');
+  assert.ok(!net.asked.some((p) => p.includes('/download/11.9.9/')));
+  const fresh = await newEngine('engine-lower-new');
+  await fresh.ensure();
+  assert.equal(fresh.status().version, '12.0.0');
 });
 
 test('engine: an older version can be chosen, and going back to the one before needs no internet', linuxOnly, async () => {

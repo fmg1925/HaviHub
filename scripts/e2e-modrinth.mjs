@@ -30,6 +30,11 @@ fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ cl
 const embedsAsked = [];
 const xLimited = { on: true, asked: 0 };
 const socialSite = http.createServer((req, res) => {
+  // a page that the server sends to another site
+  if (req.url === '/away') {
+    res.writeHead(302, { Location: `http://localhost:${socialSite.address().port}/outside` });
+    return res.end();
+  }
   const u = new URL(req.url, 'http://x').searchParams.get('u') || '';
   embedsAsked.push(u);
   // X turns visitors away like this when it limits them
@@ -362,10 +367,35 @@ try {
     if (guests.length !== 1 || !/instagram\.com%2Fhavikunn%2Fembed/.test(guests[0])) throw new Error('the Instagram page did not load as a guest');
     const width = await app.evaluate(async ({ webContents }) => webContents.getAllWebContents().find((w) => w.getType() === 'webview').executeJavaScript('innerWidth'));
     console.log('guest page width:', width);
-    // a link inside the network's page (a post) opens in the default browser (here: only noted)
-    await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => w.getType() === 'webview').executeJavaScript("document.getElementById('post').click()", true));
+    // a link inside the network's page (a post) opens in the default browser (here:
+    // only noted), but only when the person clicks it; and the page stays where it is
+    const inGuest = (js) => app.evaluate(({ webContents }, code) => webContents.getAllWebContents().find((w) => w.getType() === 'webview').executeJavaScript(code, true), js);
+    await page.waitForTimeout(2200);
+    await app.evaluate(() => void (global.__havihubOpened = []));
+    await inGuest("window.open('https://evil.example/a'); document.getElementById('post').click(); void 0");
+    await inGuest("location.href = 'https://evil.example/b'; void 0");
     await page.waitForTimeout(600);
-    const opened = await app.evaluate(() => global.__havihubOpened || []);
+    const alone = await app.evaluate(() => global.__havihubOpened);
+    if (alone.length) throw new Error(`the network's page opened the browser by itself: ${alone.join(' ')}`);
+    await inGuest("location.href = '/away'; void 0");
+    await page.waitForTimeout(800);
+    const where = await inGuest('location.href');
+    if (/evil|outside|localhost/.test(where) || !where.startsWith(socialOrigin)) throw new Error(`a redirect took the panel to another site: ${where}`);
+    const saved = await app.evaluate(async ({ webContents, session }) => {
+      const w = webContents.getAllWebContents().find((x) => x.getType() === 'webview');
+      const item = new Promise((ok) => {
+        session.fromPartition('persist:social').once('will-download', (e) => ok(e.defaultPrevented ? 'refused' : 'offered'));
+        setTimeout(() => ok('none'), 3000);
+      });
+      await w.executeJavaScript("{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['x'])); a.download = 'HaviHub-Setup.exe'; a.click(); }", true);
+      return item;
+    });
+    if (saved !== 'refused') throw new Error(`the network's page offered a file to save: ${saved}`);
+    const post = JSON.parse(await inGuest("JSON.stringify((({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2, w: innerWidth }))(document.getElementById('post').getBoundingClientRect()))"));
+    const box = await page.locator('.mr-social-embed webview').boundingBox();
+    await page.mouse.click(box.x + (post.x * box.width) / post.w, box.y + (post.y * box.width) / post.w);
+    await page.waitForTimeout(600);
+    const opened = await app.evaluate(() => global.__havihubOpened);
     console.log('opened outside:', opened.join(','));
     if (!opened.includes('https://www.instagram.com/p/abc123/')) throw new Error('a post link inside the page should open in the browser');
     if (width < 300 || width > 400) throw new Error('the guest page should get about 340 px to lay itself out');

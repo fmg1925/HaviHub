@@ -66,3 +66,44 @@ test('a request is checked, answered, and "always" goes to the profile\'s list',
     state.win = null;
   }
 });
+
+test('after a few sites not allowed in one game, the rest are blocked without asking', async () => {
+  let data = { sandbox: {} };
+  state.config = { get: () => data, update: async (p) => (data = deepMerge(data, p)), snapshot: () => data };
+  state.services = { instances: { get: async (id) => ({ id, name: 'Pack' }) } };
+  const heard = [];
+  let said = 0;
+  state.win = { isDestroyed: () => false, isFocused: () => true, webContents: { send: (e, ch, p) => (ch === 'sandbox:netAsk' && !p.done ? heard.push(p.host) : ch === 'sandbox:netQuiet' && said++) } };
+  const ask = path.join(userData, 'sandbox', 'net', 'ask');
+  fs.mkdirSync(ask, { recursive: true });
+  let n = 0;
+  const put = async (host, answer) => {
+    const req = `d${String(++n).padStart(15, '0')}`;
+    fs.writeFileSync(path.join(ask, `${req}.req`), JSON.stringify({ profile: 'p', host, port: 443 }));
+    await fw._onRequest(`${req}.req`);
+    if (answer) await fw.answer(req, answer);
+    return path.join(ask, `${req}.ans`);
+  };
+  try {
+    // (one allowed doesn't count)
+    await put('skins.example', 'once');
+    for (const h of ['a1.example', 'a2.example']) await put(h, 'deny');
+    const open = await put('a3.example');
+    await put('a4.example', 'deny');
+    // the one still open is answered, and the next one isn't asked
+    for (let i = 0; i < 40 && !fs.existsSync(open); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(fs.readFileSync(open, 'utf8'), 'deny');
+    assert.equal(said, 1);
+    const quiet = await put('a5.example');
+    assert.ok(!heard.includes('a5.example'));
+    assert.deepEqual(fw.report('p').seen.find((x) => x.host === 'a5.example').decision, 'deny');
+    for (let i = 0; i < 40 && !fs.existsSync(quiet); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(fs.readFileSync(quiet, 'utf8'), 'deny');
+    // the next game asks again
+    fw.onRunning({ id: 'p', running: false });
+    await put('a6.example');
+    assert.ok(heard.includes('a6.example'));
+  } finally {
+    state.win = null;
+  }
+});

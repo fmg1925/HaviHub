@@ -19,6 +19,8 @@ fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
 fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout: 'curseforge', welcomeDone: true, tourDone: true, privacy: { socialAsked: true, activityAsked: true, sealAccounts: false } }));
 // a description with a big block of its own, a wide table and a video
 const BODY = `<div class="modal-backdrop" id="root" style="position:fixed;inset:0;z-index:2147483647;background:#111">un cuadro grande</div>
+<p style="text-align:center">centrado</p><p style="background:u\\72l(https://author.example/a.png)">a</p><p style="background-image:url(https://author.example/b.png)">b</p>
+<table background="https://author.example/c.png"><tr><td>c</td></tr></table>
 <p><a href="https://ok.example/sitio">Sitio del proyecto</a></p>
 <table><tr>${'<td>una columna ancha</td>'.repeat(30)}</tr></table>
 <iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>`;
@@ -92,8 +94,10 @@ try {
   const over = await page.evaluate(() => {
     const at = (x, y) => Boolean(document.elementFromPoint(x, y)?.closest('.markdown'));
     const md = document.querySelector('.markdown').getBoundingClientRect();
-    return { corner: at(20, 20), top: at(innerWidth / 2, 12), side: at(12, innerHeight / 2), wide: document.querySelector('.markdown table').getBoundingClientRect().right <= md.right + 1, names: document.querySelectorAll('.markdown .modal-backdrop, .markdown #root').length };
+    return { corner: at(20, 20), top: at(innerWidth / 2, 12), side: at(12, innerHeight / 2), wide: [...document.querySelectorAll('.markdown table')].at(-1).getBoundingClientRect().right <= md.right + 1, names: document.querySelectorAll('.markdown .modal-backdrop, .markdown #root').length };
   });
+  const hidden = await page.evaluate(() => ({ asks: document.querySelector('.markdown').innerHTML.includes('author.example'), centered: getComputedStyle([...document.querySelectorAll('.markdown p')].find((p) => p.textContent === 'centrado')).textAlign }));
+  check('it asks no server for what nobody sees, and keeps its look', !hidden.asks && hidden.centered === 'center', JSON.stringify(hidden));
   check('it stays inside its place', !over.corner && !over.top && !over.side && over.wide && over.names === 0, JSON.stringify(over));
   await page.evaluate(() => document.querySelector('.markdown div').remove());
   await opened();
@@ -124,6 +128,28 @@ try {
   await player.evaluate(() => void window.open('https://ok.example/solo'));
   await page.waitForTimeout(400);
   check("it can't open the browser by itself", (await opened()).length === 0);
+  // a file to save, with a name like Havi Hub's own: only Havi Hub's page may
+  const saves = async (where) => {
+    const seen = app.evaluate(({ session }) => new Promise((ok) => {
+      session.defaultSession.once('will-download', (e, item) => {
+        ok(e.defaultPrevented ? 'refused' : `offered ${item.getFilename()}`);
+        e.preventDefault();
+      });
+      setTimeout(() => ok('none'), 4000);
+    }));
+    await page.waitForTimeout(200);
+    await where.evaluate(() => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['x']));
+      a.download = 'havihub-tema.json';
+      a.click();
+    });
+    return seen;
+  };
+  const byPlayer = await saves(player);
+  check('it offers no file to save', byPlayer === 'refused', byPlayer);
+  const byPage = await saves(page);
+  check("Havi Hub's own page does", byPage === 'offered havihub-tema.json', byPage);
   await page.locator('.markdown iframe.video-player').scrollIntoViewIfNeeded();
   await player.evaluate(() => {
     document.body.innerHTML = '<a target="_blank" href="https://ok.example/ver" style="position:fixed;inset:0;background:#fff">Ver en YouTube</a>';

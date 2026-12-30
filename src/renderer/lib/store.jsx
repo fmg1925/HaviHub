@@ -476,27 +476,18 @@ export function AppProvider({ children }) {
       } catch {
         // starts all the same
       }
-      // its mods, still what was installed (src/main/security.js); a check
-      // that takes long doesn't hold the game
-      if (!opts.skipCheck) {
-        try {
-          const found = await Promise.race([call('security.check', id).catch(() => null), new Promise((r) => setTimeout(() => r(null), 10000))]);
-          if (found && (found.changed.length || found.since.length || found.suspicious.length)) {
-            const inst = latest.current.instances.find((i) => i.id === id);
-            const { default: ModCheckDialog } = await import('../dialogs/ModCheckDialog.jsx');
-            const answer = await openDialog(ModCheckDialog, { name: inst ? inst.name : id, found });
-            if (answer === 'history') navigate({ page: 'instance', id, tab: 'history' });
-            if (answer !== 'play') {
-              notStarting();
-              return;
-            }
-            await call('security.accept', id, [...found.changed, ...found.since, ...found.suspicious].map((m) => m.sha1)).catch(() => {});
-          }
-        } catch (e) {
+      // its mods, still what was installed (src/main/security.js)
+      try {
+        const { checkMods } = await import('./modCheck.js');
+        const asked = latest.current.instances.find((i) => i.id === id);
+        if (!(await checkMods({ openDialog, navigate }, { id, name: asked ? asked.name : id }))) {
           notStarting();
-          showError(e);
           return;
         }
+      } catch (e) {
+        notStarting();
+        showError(e);
+        return;
       }
       const inst = latest.current.instances.find((i) => i.id === id);
       const name = inst ? inst.name : id;

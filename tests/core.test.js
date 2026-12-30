@@ -306,7 +306,7 @@ test('logs and screenshots', async () => {
   const r = await logs.read('26.2 Vanilla', gz.rel);
   assert.match(r.text, /Stopping!/);
   await assert.rejects(() => logs.read('26.2 Vanilla', '../../instance.cfg'));
-  const zipPath = await logs.createZip('26.2 Vanilla');
+  const zipPath = await logs.createZip('26.2 Vanilla', (text) => text);
   assert.ok(fs.statSync(zipPath).size > 100);
   const shots = new Screenshots(instances);
   const s = await shots.list('26.2 Vanilla');

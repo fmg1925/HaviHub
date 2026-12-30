@@ -7,6 +7,7 @@ const { isSocialEmbed, SOCIALS } = require('../../shared/socials');
 const state = require('./state');
 const env = require('./env');
 const events = require('./events');
+const { clicks } = require('./web-guard');
 
 // Havikun's channels on the Home page load on their own only once the person
 // said so in Ajustes → Privacidad (a new installation gets "only when opened"
@@ -74,7 +75,8 @@ function openSocialSignIn(id) {
 
 // The only guest pages the app shows are the social networks' own embeddable
 // pages (Instagram, X, TikTok). A guest gets no access to the app, stays on
-// those hosts, and every link in it opens in the person's browser.
+// those hosts, and every link in it opens in the person's browser, when they
+// click it (an ad in the page would open whatever it wants by itself).
 function guardGuestPages() {
   app.on('web-contents-created', (_e, contents) => {
     contents.on('will-attach-webview', (event, webPreferences, params) => {
@@ -88,8 +90,9 @@ function guardGuestPages() {
     });
     if (contents.getType() !== 'webview') return;
     // a link inside a network's page (a post, a profile): in the default browser
+    const clicked = clicks(contents);
     const outside = (url) => {
-      if (!/^https:\/\//i.test(url)) return;
+      if (!/^https:\/\//i.test(url) || !clicked()) return;
       if (process.env.HAVIHUB_MOCK_NET) (global.__havihubOpened = global.__havihubOpened || []).push(url); // tests: only noted
       else shell.openExternal(url);
     };
@@ -101,6 +104,10 @@ function guardGuestPages() {
       if (isSocialEmbed(url)) return;
       e.preventDefault();
       outside(url);
+    });
+    // (a server's redirect is not a navigation for Electron)
+    contents.on('will-redirect', (e) => {
+      if (e.isMainFrame && !isSocialEmbed(e.url)) e.preventDefault();
     });
     // (permissions: web-guard.js, for the whole session)
   });

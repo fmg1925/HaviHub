@@ -49,6 +49,8 @@ const AGAIN = 10 * 60 * 1000;
 
 async function onLines(id, lines) {
   if (asking) return;
+  // (a server's reason to disconnect goes in the log as it comes, line breaks included)
+  if (lines.some((l) => l.includes('isconnect'))) return;
   for (const l of lines) {
     if (!l.includes(' pack')) continue;
     const file = droppedPath(l);

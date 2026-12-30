@@ -73,6 +73,25 @@ test('a start: header, engine errors and the game log as they come, and the end'
   }
 });
 
+test("the account's token in the log of an old version isn't kept", async () => {
+  const { base, game, gc } = await fixture();
+  try {
+    await gc.start('pack', {});
+    const log = path.join(game, 'logs', 'latest.log');
+    const said = (n) => `[10:05:0${n}] [Client thread/INFO]: (Session ID is token:eyJhbGciOiJub25lIn0.aW52ZW50ZWQ.c2ln${n}:069a79f444e94726a5befca90e38aaf5)`;
+    await fsp.rm(log);
+    // (the last line without its end: it goes in when the game closes)
+    await fsp.writeFile(log, `${said(1)}\n${said(2)}`);
+    await wait(1000);
+    await gc.end('pack', { kind: 'closed', code: 0 });
+    const all = fs.readFileSync(await gc.fileFor('pack'), 'utf8');
+    assert.strictEqual(all.split('(Session ID is token:{MINECRAFT_ACCESS_TOKEN}:{MINECRAFT_UUID})').length, 3);
+    assert.doesNotMatch(all, /eyJ|069a79f4/);
+  } finally {
+    await fsp.rm(base, { recursive: true, force: true });
+  }
+});
+
 test('a start that failed says so', async () => {
   const { base, gc } = await fixture();
   try {

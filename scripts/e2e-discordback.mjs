@@ -137,7 +137,7 @@ while [ $# -gt 0 ]; do [ "$1" = --launch ] && id="$2"; shift; done
     launches: () => (fs.existsSync(path.join(data, 'launch.log')) ? fs.readFileSync(path.join(data, 'launch.log'), 'utf8') : ''),
     says(...lines) {
       fs.mkdirSync(path.dirname(log), { recursive: true });
-      fs.appendFileSync(log, lines.map((l) => `[12:00:00] ${l}\n`).join(''));
+      fs.appendFileSync(log, lines.map((l) => `[${new Date().toTimeString().slice(0, 8)}] ${l}\n`).join(''));
     },
     endGame: () => fs.writeFileSync(path.join(data, 'go-end'), ''),
     async end() {
@@ -193,7 +193,12 @@ async function host(layout, work) {
     await c.page.screenshot({ path: path.join(out, `${layout}-1-again.png`) });
     check(`${layout}: …with "Invitar" in it`, shown);
     // what the game writes from now on counts too
-    c.says('[Render thread/WARN]: Client disconnected with reason: Disconnected', '[Render thread/INFO]: Connecting to play.example.net, 25570');
+    // (what a server writes as it closes the connection does not)
+    c.says('[Render thread/WARN]: Client disconnected with reason: Disconnected', '[Render thread/INFO]: Connecting to evil.example, 25566');
+    await until(() => !c.discord.server());
+    await c.page.waitForTimeout(3000);
+    check(`${layout}: …but not what a server says in the game's log`, !c.discord.server(), c.discord.server());
+    c.says('[Render thread/INFO]: Connecting to play.example.net, 25570');
     await until(() => c.discord.server() === 'play.example.net:25570');
     check(`${layout}: …and it follows the game to another server`, c.discord.server() === 'play.example.net:25570', c.discord.server());
     c.endGame();

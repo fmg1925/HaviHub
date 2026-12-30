@@ -9,10 +9,16 @@ const { fileError } = require('./fileerror');
 
 const noTrash = () => new UserError('No se pudo mover a la papelera. No se borró nada.', {}, { code: 'NO_TRASH' });
 
-async function toTrash(file, trashFn, { forever = false } = {}) {
+// real: its own path, when `file` goes through an open folder (gamefs.js hold):
+// the trash keeps it, to put the file back there
+async function toTrash(file, trashFn, { forever = false, real = file } = {}) {
   if (forever || !trashFn) return fsp.rm(file, { recursive: true, force: true });
+  if (real !== file) {
+    const [a, b] = await Promise.all([file, real].map((p) => fsp.lstat(p).catch(() => null)));
+    if (a && !(b && a.ino === b.ino && a.dev === b.dev)) throw noTrash();
+  }
   try {
-    await trashFn(file);
+    await trashFn(real);
   } catch (e) {
     if (await fsp.lstat(file).then(() => false, isMissing)) return; // (it isn't there any more)
     console.error('trash', e && e.message);

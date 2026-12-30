@@ -235,3 +235,40 @@ test("a mod's own description takes no time to read, whatever is in it", async (
   await jar(f, { 'fabric.mod.json': '{\n  // a comment\n  "id": "x",\n}' });
   assert.equal((await inspect(f)).mods[0].id, 'x');
 });
+
+test('what is left out for its size, its depth or an odd name is told', async () => {
+  const bad = classFile('a/B', { strings: ['https://discord.com/api/webhooks/1/x'] });
+  const signs = async (name, entries) => {
+    const f = path.join(tmp, name);
+    await jar(f, entries);
+    return (await inspect(f)).signs;
+  };
+  // Java runs a class of any size
+  assert.deepEqual(await signs('big.jar', { 'a/B.class': Buffer.concat([bad, Buffer.alloc(4 * 1024 * 1024)]) }), ['unreadable']);
+  // a jar in a jar in a jar in a jar
+  let inner = await jarBuffer({ 'a/B.class': bad });
+  for (let i = 0; i < 2; i++) inner = await jarBuffer({ 'in.jar': inner });
+  assert.deepEqual(await signs('deep.jar', { 'in.jar': inner }), ['unreadable']);
+  // a class named as a folder (yazl refuses to make one: its name is put in afterwards)
+  const f = path.join(tmp, 'slash.jar');
+  await jar(f, { 'a/B.classX': bad });
+  fs.writeFileSync(f, Buffer.from(fs.readFileSync(f).toString('latin1').replaceAll('a/B.classX', 'a/B.class/'), 'latin1'));
+  assert.deepEqual((await inspect(f)).signs, ['unreadable']);
+  assert.deepEqual(await signs('good.jar', { 'a/B.class': classFile('a/B') }), []);
+});
+
+test("Linux's browsers and keys, starting with the computer, and miners", async () => {
+  const signs = async (strings) => {
+    const f = path.join(tmp, 'signs.jar');
+    await jar(f, { 'a/B.class': classFile('a/B', { strings }) });
+    return (await inspect(f)).signs;
+  };
+  assert.deepEqual(await signs(['/.mozilla/firefox', 'logins.json']), ['stealer']);
+  assert.deepEqual(await signs(['.ssh/id_ed25519']), ['stealer']);
+  assert.deepEqual(await signs(['.config/google-chrome/Default/Cookies']), ['stealer']);
+  assert.deepEqual(await signs(['.config/autostart/x.desktop']), ['startup']);
+  assert.deepEqual(await signs(['Software\\Microsoft\\Windows\\CurrentVersion\\Run']), ['startup']);
+  assert.deepEqual(await signs(['stratum+tcp://pool.example:3333']), ['miner']);
+  // what ordinary mods have
+  assert.deepEqual(await signs(['.ssh', 'id_rsa', 'Cookies', 'CurrentVersion\\RunTime', 'Startup', 'config/logins.json.bak']), []);
+});

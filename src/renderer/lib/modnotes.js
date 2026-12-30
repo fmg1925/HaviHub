@@ -14,15 +14,26 @@ const tell = () => {
   for (const fn of waiting) fn(indexes);
 };
 
-// the notes in review, in the shape of Havi Hub's list (keys in lower case)
-function localIndex(mods) {
-  return indexNotes({
+// the notes in review, in the shape of Havi Hub's list (keys in lower case);
+// files: the ones of a file no platform knows, by the file itself (its path,
+// size and date: src/main/modreview.js)
+export function localIndex(mods) {
+  const idx = indexNotes({
     mods: (mods || []).map((m) => ({
       name: m.name,
       match: Object.fromEntries(Object.entries(m.match || {}).map(([k, v]) => [k, (v || []).map((x) => String(x).toLowerCase())])),
       notes: (m.notes || []).filter((n) => n.status !== 'dismissed').map((n) => ({ ...n, local: true, key: m.key })),
     })),
   });
+  idx.files = new Map();
+  for (const m of mods || []) for (const at of m.at || []) idx.files.set(at, m.notes.filter((n) => n.status !== 'dismissed').map((n) => ({ ...n, local: true, key: m.key, mod: m.name })));
+  return idx;
+}
+
+function localNotesFor(idx, item) {
+  const notes = notesFor(idx, item);
+  const own = (item.path && idx && idx.files && idx.files.get(`${item.path}|${item.size}|${item.mtime}`)) || [];
+  return [...notes, ...own.filter((n) => !notes.some((x) => x.key === n.key && x.id === n.id))];
 }
 
 async function loadLocal() {
@@ -86,7 +97,7 @@ export function notesOf(idx, item) {
   if (!idx || !item) return [];
   const remote = notesFor(idx.remote, item);
   const kinds = new Set(remote.map((n) => n.kind));
-  return [...remote, ...notesFor(idx.local, item).filter((n) => !kinds.has(n.kind))];
+  return [...remote, ...localNotesFor(idx.local, item).filter((n) => !kinds.has(n.kind))];
 }
 
 export const NOTE_KIND = {

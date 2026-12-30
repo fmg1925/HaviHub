@@ -5,7 +5,7 @@
 // Paths are relative to the game folder ("mods/x.jar", "saves/World/...").
 const path = require('node:path');
 const fsp = require('node:fs/promises');
-const { listDir, exists } = require('../util/fsx');
+const { listDir, exists, isCrashDump } = require('../util/fsx');
 const { readMetadata } = require('../prism/content');
 
 // never shared: what the game writes as it runs, and Havi Hub's own
@@ -33,8 +33,8 @@ function importable(rel) {
 }
 
 // the part a path of the game folder belongs to; null: never shared
-function partOf(rel) {
-  if (PRIVATE.test(rel)) return null;
+function partOf(rel, isDir = false) {
+  if (PRIVATE.test(rel) || (!isDir && isCrashDump(rel))) return null;
   const top = rel.split('/')[0];
   if (NEVER.includes(top) || rel.endsWith('.part') || rel === 'logs.zip') return null;
   if (FILE_KINDS.includes(top)) return top;
@@ -73,7 +73,7 @@ function legacyChoice(includeWorlds) {
 // go in part is kept, so its files are each asked about.
 function excluder(choice) {
   return (rel, isDir = false) => {
-    const part = partOf(rel);
+    const part = partOf(rel, isDir);
     if (!part) return true;
     const parts = rel.split('/');
     if (part === 'worlds') {
@@ -127,7 +127,7 @@ async function contentsOf(game, { worldNames } = {}) {
   out.worlds.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   for (const f of OPTION_FILES) if (await exists(path.join(game, f))) out.options = true;
   out.servers = await exists(path.join(game, 'servers.dat'));
-  for (const e of await listDir(game)) if (partOf(e.name) === 'other' && !e.name.startsWith('.')) out.other++;
+  for (const e of await listDir(game)) if (partOf(e.name, e.isDirectory()) === 'other' && !e.name.startsWith('.')) out.other++;
   return out;
 }
 

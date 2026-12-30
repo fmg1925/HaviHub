@@ -5,6 +5,12 @@
 // revisión", until the person dismisses them or copies one for Havi Hub's
 // list (shared/mod-notes.json): nothing is sent anywhere by itself.
 //
+// A mod can call itself what it wants (its id, its name, its metadata), and
+// the record of a game is written in the game folder, where a mod can write
+// too. So a note is of one file, by its SHA-1, or of its project when that
+// very file is known to be of it (knownfiles.js), and what comes from a
+// record is never "malware" nor offered to be proposed for the list.
+//
 // <userData>/mod-review.json
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -14,10 +20,12 @@ const { cleanText } = require('../shared/limits');
 const { indexNotes, notesFor, cleanNote } = require('../shared/modnotes');
 
 // (2: the rules of version 1 took the game's own files and some of the
-// system's lookups for what a mod did; what they found is dropped)
-const VERSION = 2;
+// system's lookups for what a mod did; 3: they were kept by the mod's id,
+// which any jar can take. What those found is dropped)
+const VERSION = 3;
 const MAX_MODS = 500;
 const MAX_EXAMPLES = 3;
+const MAX_COPIES = 20;
 
 // Minecraft's own (accounts, skins, Realms): what every game reaches
 const GAME_HOSTS = ['mojang.com', 'minecraft.net', 'minecraftservices.com', 'minecraft-services.net', 'microsoft.com', 'live.com', 'xboxlive.com', 'microsoftonline.com', 'msauth.net', 'msftauth.net'];
@@ -70,15 +78,6 @@ function netNote(host, port, n, traffic, who) {
   return { id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${times.es}). Revisa qué envía.`, en: `Connected to ${host} during the game (${times.en}). Check what it sends.` } };
 }
 
-// A telemetry note kept from before these rules, told again with them
-// (its count and traffic come from its text)
-function retold(note, mod) {
-  if (note.own || note.kind !== 'telemetry' || !/^net:[^:]+$/.test(note.id)) return null;
-  const m = /\((\d+) veces(, [\d.]+ [KM]B)?\)/.exec((note.text && note.text.es) || '');
-  if (!m) return null;
-  const again = netNote(note.id.slice(4), 443, Number(m[1]), m[2] || '', { mod: mod.name, file: mod.file, modId: ((mod.match && mod.match.modId) || [])[0] });
-  return again && again.kind !== 'telemetry' ? again : null;
-}
 // files no mod has a reason to read: other programs' passwords, keys and
 // accounts (as jarinfo.js STEAL_STRONG/STEAL_WEAK, plus the person's keys)
 const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.dat|launcher_accounts|launcher_profiles\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient|\.feather[\\/]|microsoft_accounts|[\\/]discord(canary|ptb)?[\\/]|Google[\\/]Chrome|BraveSoftware|Opera Software|[\\/]\.mozilla[\\/]|Mozilla[\\/]Firefox|[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]keyrings[\\/]|[\\/]\.aws[\\/]|(havihub|Havi Hub)[\\/]config\.json$|accounts\.json$/i;
@@ -151,11 +150,11 @@ function notesFromActivity(record, { home = os.homedir() } = {}) {
   for (const [file, o] of outside) {
     const ex = (list) => [...new Set(list)].slice(0, MAX_EXAMPLES).map((p) => tidyPath(p, home)).join(', ');
     const n = (list) => new Set(list).size;
-    if (o.sensitive.length) add(file, { id: 'read:sensitive', kind: 'malware', severity: 'danger', text: { es: `Leyó archivos con contraseñas, cuentas o claves de otros programas (${n(o.sensitive)}): ${ex(o.sensitive)}`, en: `Read files with other programs' passwords, accounts or keys (${n(o.sensitive)}): ${ex(o.sensitive)}` } });
+    if (o.sensitive.length) add(file, { id: 'read:sensitive', kind: 'other', severity: 'warn', text: { es: `Leyó archivos con contraseñas, cuentas o claves de otros programas (${n(o.sensitive)}): ${ex(o.sensitive)}`, en: `Read files with other programs' passwords, accounts or keys (${n(o.sensitive)}): ${ex(o.sensitive)}` } });
     if (o.read.length) add(file, { id: 'read:outside', kind: 'other', severity: 'warn', text: { es: `Leyó archivos fuera de la carpeta del juego (${n(o.read)}), como ${ex(o.read)}`, en: `Read files outside the game folder (${n(o.read)}), such as ${ex(o.read)}` } });
     if (o.write.length) add(file, { id: 'write:outside', kind: 'other', severity: 'warn', text: { es: `Escribió archivos fuera de la carpeta del juego (${n(o.write)}), como ${ex(o.write)}`, en: `Wrote files outside the game folder (${n(o.write)}), such as ${ex(o.write)}` } });
   }
-  return new Map([...byMod].map(([f, m]) => [f, [...m.values()]]));
+  return new Map([...byMod].map(([f, m]) => [f, [...m.values()].map((n) => ({ ...n, from: 'record' }))]));
 }
 
 // A connection note (net:<host> or net:<host>:<port>) to a server, or a
@@ -168,32 +167,23 @@ function explainedNet(id, hosts) {
 
 // The notes the code of one jar gives (jarinfo.js signs)
 function notesFromSigns(signs) {
-  return (signs || []).filter((s) => CODE_SIGNS[s]).map((s) => ({ id: `code:${s}`, kind: 'malware', severity: 'danger', text: CODE_SIGNS[s] }));
+  return (signs || []).filter((s) => CODE_SIGNS[s]).map((s) => ({ id: `code:${s}`, kind: 'malware', severity: 'danger', text: CODE_SIGNS[s], from: 'code' }));
 }
 
-// How Havi Hub's list would find this mod (shared/modnotes.js match)
-function matchOf(item) {
-  const match = {};
-  const push = (k, v) => {
-    const s = v === undefined || v === null ? '' : String(v).trim();
-    if (!s) return;
-    if (!match[k]) match[k] = [];
-    if (!match[k].includes(s)) match[k].push(s);
-  };
-  if (item.meta && (item.meta.provider === 'modrinth' || item.meta.provider === 'curseforge')) {
-    push(item.meta.provider, item.meta.projectId);
-    push(item.meta.provider, item.meta.slug);
-  }
-  push('modId', item.modId);
-  return match;
-}
+// a profile's file as it was looked at: that one and not another by its name
+const placeOf = (it) => `${it.path}|${it.size}|${it.mtime}`;
+// what can be proposed for Havi Hub's list: what the person wrote, and what
+// the code of a file known to be of its project has
+const canPropose = (mod, n) => Boolean(n.own || (n.from === 'code' && (mod.match.modrinth || mod.match.curseforge)));
 
 class ModReview {
   // file: <userData>/mod-review.json; content: prism/content.js; cache: jarinfo cache
   // known(): Havi Hub's list of notes (modnotes.js), whose servers are already explained
-  constructor({ file, content, cache, known = async () => null, home = os.homedir(), now = () => Date.now() }) {
+  // projectOf(sha1): the project that file is of, { source, projectId } or null (knownfiles.js)
+  constructor({ file, content, cache, known = async () => null, projectOf = async () => null, home = os.homedir(), now = () => Date.now() }) {
     this.file = file;
     this.known = known;
+    this.projectOf = projectOf;
     this.content = content;
     this.cache = cache;
     this.home = home;
@@ -206,19 +196,24 @@ class ModReview {
     if (!this.data) {
       try {
         const d = JSON.parse(await fsp.readFile(this.file, 'utf8'));
-        this.data = d && d.version === VERSION && d.mods && typeof d.mods === 'object' ? d : null;
+        if (d && d.mods && typeof d.mods === 'object') {
+          this.data = { version: VERSION, mods: d.mods };
+          if (d.version !== VERSION) this.dropFound(this.data);
+        }
       } catch {
         this.data = null;
       }
       if (!this.data) this.data = { version: VERSION, mods: {} };
-      for (const mod of Object.values(this.data.mods)) {
-        for (const [id, n] of Object.entries(mod.notes || {})) {
-          const again = retold(n, mod);
-          if (again) mod.notes[id] = { ...n, kind: again.kind, severity: again.severity, text: again.text };
-        }
-      }
     }
     return this.data;
+  }
+
+  // leaves only the notes the person wrote
+  dropFound(data) {
+    for (const [key, mod] of Object.entries(data.mods)) {
+      for (const [id, n] of Object.entries((mod && mod.notes) || {})) if (!n.own) delete mod.notes[id];
+      if (!mod || !Object.keys(mod.notes || {}).length) delete data.mods[key];
+    }
   }
 
   async save() {
@@ -246,39 +241,47 @@ class ModReview {
       const explained = await this.explainedHosts();
       // the worst signs in each mod's code, for every mod of the profile
       // (and the ones its code no longer gives, after a better check: gone)
-      const scanned = new Map(); // file → the code notes it gives now
-      if (this.cache) {
-        for (const it of items) {
-          if (it.isDir || !it.enabled || !/\.jar$/i.test(it.baseName)) continue;
-          const sha1 = await hashFile(it.path, 'sha1').catch(() => null);
-          const info = sha1 ? await this.cache.get(it.path, sha1).catch(() => null) : null;
-          const notes = notesFromSigns(info && info.signs);
-          if (info) scanned.set(it.baseName, new Set(notes.map((n) => n.id)));
-          if (notes.length) found.set(it.baseName, [...(found.get(it.baseName) || []), ...notes]);
-        }
+      const who = new Map(); // file → { sha1, project }
+      const scanned = new Map(); // key → the code notes it gives now
+      const keyOf = ({ sha1, project }) => (project ? `${project.source}:${project.projectId.toLowerCase()}` : `sha1:${sha1}`);
+      for (const it of items) {
+        if (it.isDir || !it.enabled || !/\.jar$/i.test(it.baseName)) continue;
+        const sha1 = await hashFile(it.path, 'sha1').catch(() => null);
+        if (!sha1) continue;
+        who.set(it.baseName, { sha1, project: await this.projectOf(sha1) });
+        const info = this.cache ? await this.cache.get(it.path, sha1).catch(() => null) : null;
+        if (!info) continue;
+        const notes = notesFromSigns(info.signs);
+        const key = keyOf(who.get(it.baseName));
+        scanned.set(key, new Set([...(scanned.get(key) || []), ...notes.map((n) => n.id)]));
+        if (notes.length) found.set(it.baseName, [...(found.get(it.baseName) || []), ...notes]);
       }
       let added = 0;
       const at = this.now();
       for (let [file, notes] of found) {
         const item = byFile.get(file);
-        if (!item) continue;
+        const id = who.get(file);
+        if (!item || !id) continue; // (which file it was can't be said)
         // a server Havi Hub's list already explains for this mod
         const hosts = explained(item);
         notes = notes.filter((n) => !explainedNet(n.id, hosts));
         if (!notes.length) continue;
-        const key = item.modId ? `id:${item.modId.toLowerCase()}` : `file:${file.toLowerCase()}`;
+        const key = keyOf(id);
         if (!data.mods[key] && Object.keys(data.mods).length >= MAX_MODS) continue;
         const mod = data.mods[key] || (data.mods[key] = { key, name: cleanText(item.name || file, 64), match: {}, notes: {} });
         mod.name = cleanText(item.name || mod.name, 64);
-        const m = matchOf(item);
-        for (const k of Object.keys(m)) mod.match[k] = [...new Set([...(mod.match[k] || []), ...m[k]])].slice(0, 10);
+        // (never its mod id: the jar says it, and it may be another mod's)
+        mod.match = id.project ? { [id.project.source]: [...new Set([...(mod.match[id.project.source] || []), id.project.projectId])].slice(0, 10) } : {};
         mod.file = file;
+        mod.sha1 = id.sha1;
+        mod.at = [...new Set([...(mod.at || []), placeOf(item)])].slice(-MAX_COPIES);
         for (const n of notes) {
           const cur = mod.notes[n.id];
           if (cur) {
             cur.text = n.text;
             cur.kind = n.kind;
             cur.severity = n.severity;
+            cur.from = n.from;
             cur.seen = (cur.seen || 1) + 1;
             cur.last = at;
           } else {
@@ -288,8 +291,8 @@ class ModReview {
         }
       }
       let dropped = 0;
-      for (const mod of Object.values(data.mods)) {
-        const now = mod.file && scanned.get(mod.file);
+      for (const [key, mod] of Object.entries(data.mods)) {
+        const now = scanned.get(key);
         if (!now) continue;
         for (const [id, n] of Object.entries(mod.notes)) {
           if (id.startsWith('code:') && !now.has(id) && n.status === 'pending') {
@@ -312,7 +315,8 @@ class ModReview {
 
   // the mods with notes (dismissed ones only when asked for, and not the
   // connections Havi Hub's list explains, found before it did); with a
-  // profile, only the mods it has now (by mod id, file or project)
+  // profile, only the mods it has now (that file, or its project; the
+  // person's own notes, by its mod id too)
   async list({ all = false, profileId = null } = {}) {
     const data = await this.load();
     let has = null;
@@ -321,12 +325,11 @@ class ModReview {
       const keys = new Set();
       for (const it of items) {
         if (it.isDir) continue;
-        if (it.modId) keys.add(`id:${it.modId.toLowerCase()}`);
-        keys.add(`file:${it.baseName.toLowerCase()}`);
-        const m = matchOf(it);
-        for (const k of ['modrinth', 'curseforge']) for (const v of m[k] || []) keys.add(`${k}:${String(v).toLowerCase()}`);
+        if (it.modId) keys.add(`modId:${it.modId.toLowerCase()}`);
+        keys.add(`at:${placeOf(it)}`);
+        if (it.meta && it.meta.provider) for (const v of [it.meta.projectId, it.meta.slug]) if (v) keys.add(`${it.meta.provider}:${String(v).toLowerCase()}`);
       }
-      has = (m) => keys.has(m.key) || (m.file && keys.has(`file:${m.file.toLowerCase()}`)) || ['modrinth', 'curseforge'].some((k) => (m.match[k] || []).some((v) => keys.has(`${k}:${String(v).toLowerCase()}`)));
+      has = (m) => (m.at || []).some((p) => keys.has(`at:${p}`)) || ['modrinth', 'curseforge', 'modId'].some((k) => (m.match[k] || []).some((v) => keys.has(`${k}:${String(v).toLowerCase()}`)));
     }
     const explained = await this.explainedHosts();
     const first = (m, k) => (m.match[k] || [])[0];
@@ -335,6 +338,7 @@ class ModReview {
     return Object.values(data.mods)
       .filter((m) => !has || has(m))
       .map((m) => ({ ...m, notes: Object.values(m.notes).filter((n) => (all || n.status !== 'dismissed') && !covered(m, n)) }))
+      .map((m) => ({ ...m, canPropose: m.notes.some((n) => canPropose(m, n)) }))
       .filter((m) => m.notes.length)
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -378,7 +382,11 @@ class ModReview {
         const key = source && keys.length ? `${source}:${lower(keys[0])}` : `id:${lower(modId)}`;
         mod = data.mods[key] = { key, name: cleanText(item.name, 64) || keys[0] || modId, match: {}, notes: {} };
       }
-      for (const k of Object.keys(match)) mod.match[k] = [...new Set([...(mod.match[k] || []), ...match[k]])].slice(0, 10);
+      for (const k of Object.keys(match)) {
+        // (what games found is of a file or its project, never of a mod id)
+        if (k === 'modId' && Object.values(mod.notes).some((n) => !n.own)) continue;
+        mod.match[k] = [...new Set([...(mod.match[k] || []), ...match[k]])].slice(0, 10);
+      }
       if (item.pack) mod.pack = true;
       const at = this.now();
       let id = `own:${at.toString(36)}`;
@@ -407,10 +415,7 @@ class ModReview {
   clear() {
     return this.serial(async () => {
       const data = await this.load();
-      for (const [key, mod] of Object.entries(data.mods)) {
-        for (const [id, n] of Object.entries(mod.notes)) if (!n.own) delete mod.notes[id];
-        if (!Object.keys(mod.notes).length) delete data.mods[key];
-      }
+      this.dropFound(data);
       await this.save();
     });
   }
@@ -430,18 +435,21 @@ class ModReview {
   // a mod's entry for Havi Hub's list (shared/mod-notes.json): the notes
   // found in games still need their source (what is measured here doesn't
   // link anywhere: an empty one); the ones the person wrote keep theirs,
-  // or none (a modpack's may go without)
-  async entry(key, ids) {
+  // or none (a modpack's may go without). propose: only what can be proposed.
+  // What a file of no known project gave says which file, by its SHA-1
+  async entry(key, { propose = false } = {}) {
     const data = await this.load();
     const mod = data.mods[key];
     if (!mod) return null;
-    const notes = Object.values(mod.notes).filter((n) => n.status !== 'dismissed' && (!ids || ids.includes(n.id)));
+    const notes = Object.values(mod.notes).filter((n) => n.status !== 'dismissed' && (!propose || canPropose(mod, n)));
+    if (!notes.length) return null;
     return {
       name: mod.name,
       match: mod.match,
+      ...(mod.sha1 && notes.some((n) => !n.own) ? { file: mod.file, sha1: mod.sha1 } : {}),
       notes: notes.map((n) => ({ kind: n.kind, severity: n.severity, text: n.text, ...(n.with ? { with: n.with } : {}), ...(n.own ? (n.evidence ? { evidence: n.evidence } : {}) : { evidence: '' }) })),
     };
   }
 }
 
-module.exports = { ModReview, notesFromActivity, notesFromSigns, matchOf, tidyPath, isLocal };
+module.exports = { ModReview, notesFromActivity, notesFromSigns, tidyPath, isLocal };

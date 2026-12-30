@@ -16,8 +16,10 @@ const TOML = require('smol-toml');
 
 // (2: Discord's folder only as a path, not "Discord/GitHub" in a text;
 // 3: Chrome's "Login Data" only as a file name, not words in a sentence;
-// 4: a class that can't be read doesn't stop the rest, and a jar that can't is said)
-const VERSION = 4;
+// 4: a class that can't be read doesn't stop the rest, and a jar that can't is said;
+// 5: what is left out for its size, its depth or an odd name is said too;
+// 6: Linux's places, starting with the computer and miners)
+const VERSION = 6;
 // how much of a jar is read: big jars (a whole library) are read in part
 const MAX_CLASS = 4 * 1024 * 1024;
 const MAX_TOTAL = 256 * 1024 * 1024;
@@ -147,6 +149,8 @@ const SIGNS = {
   memload: { level: 'high' }, // runs code hidden inside itself
   webhook: { level: 'high' }, // sends data to a Discord/Telegram webhook
   stealer: { level: 'high' }, // looks for passwords, cookies, wallets, other launchers' accounts
+  startup: { level: 'high' }, // starts with the computer
+  miner: { level: 'high' }, // connects to a cryptocurrency pool
   unreadable: { level: 'high' }, // the jar can't be looked into (Java may still open it)
   session: { level: 'medium' }, // uses the account's session and the network
   exec: { level: 'medium' }, // can start programs
@@ -161,11 +165,13 @@ const NET = /^(java\/net\/(URL|Socket|HttpURLConnection|URLConnection|DatagramSo
 const NET_METHODS = /^java\/net\/(URL\.(openConnection|openStream)|Socket\.(connect|<init>))|^java\/net\/http\/HttpClient\./;
 const CLASSLOAD = /^(java\/net\/URLClassLoader\.(<init>|newInstance)|java\/lang\/ClassLoader\.defineClass|java\/lang\/invoke\/MethodHandles\$Lookup\.defineClass|sun\/misc\/Unsafe\.define|jdk\/internal\/misc\/Unsafe\.define|java\/security\/SecureClassLoader\.defineClass)/;
 const WEBHOOK = /discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|hooks\.slack\.com\/services/i;
-const STEAL_STRONG = /Local Storage[\\/]leveldb|Network[\\/]Cookies|wallet\.dat|launcher_accounts(_microsoft_store)?\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient[\\/]settings[\\/]game[\\/]accounts|\.feather[\\/]accounts|essential[\\/]microsoft_accounts/i;
+const STEAL_STRONG = /Local Storage[\\/]leveldb|Network[\\/]Cookies|wallet\.dat|launcher_accounts(_microsoft_store)?\.json|[\\/]Exodus[\\/]|[\\/]Electrum[\\/]|lunarclient[\\/]settings[\\/]game[\\/]accounts|\.feather[\\/]accounts|essential[\\/]microsoft_accounts|(^|[\\/])(logins\.json|key4\.db)$|[\\/]?\.ssh[\\/]id_|(Default|Profile \d+)[\\/]Cookies$|Telegram Desktop[\\/]tdata/i;
 // (Chrome's password file, by its exact name: not "login data" in a sentence,
 // as ScamScreener's warning to players has)
 const LOGIN_DATA = /(^|[\\/])Login Data( For Account)?$/;
-const STEAL_WEAK = /[\\/.]discord(canary|ptb)?[\\/](?!api\/webhooks)|Google[\\/]Chrome[\\/]User Data|BraveSoftware|Opera Software|Mozilla[\\/]Firefox[\\/]Profiles|launcher_profiles\.json|AppData[\\/]Roaming/i;
+const STEAL_WEAK = /[\\/.]discord(canary|ptb)?[\\/](?!api\/webhooks)|Google[\\/]Chrome[\\/]User Data|BraveSoftware|Opera Software|Mozilla[\\/]Firefox[\\/]Profiles|launcher_profiles\.json|AppData[\\/]Roaming|\.mozilla[\\/]firefox|\.config[\\/](google-chrome|chromium|discord)|(^|[\\/])\.ssh([\\/]|$)|[\\/]\.gnupg|[\\/]keyrings/i;
+const STARTUP = /CurrentVersion[\\/]+Run(Once)?([\\/]|$)|Programs[\\/]+Startup([\\/]|$)|\.config[\\/]autostart|Library[\\/]LaunchAgents/i;
+const MINER = /stratum\+(tcp|ssl|tls):/i;
 const SESSION = /\.(getAccessToken|getSessionId|method_1674|method_1675|func_148254_d|func_111286_b)$/;
 const EXEC = /^(java\/lang\/ProcessBuilder\.(start|<init>)|java\/lang\/Runtime\.exec)/;
 const ATTACH = /^(com\/sun\/tools\/attach\/|java\/lang\/instrument\/)/;
@@ -189,6 +195,8 @@ function classSigns(cp, add) {
     if (WEBHOOK.test(s)) add('webhook');
     if (STEAL_STRONG.test(s) || LOGIN_DATA.test(s)) add('stealer', 2);
     else if (STEAL_WEAK.test(s)) add('stealer', 1);
+    if (STARTUP.test(s)) add('startup');
+    if (MINER.test(s)) add('miner');
     if (s.length >= 4096 && BASE64.test(s)) add('blob');
   }
   if (net && cp.methods.some((m) => SESSION.test(m))) add('session');
@@ -265,7 +273,11 @@ async function inspectSource(src, depth, budget, out) {
   const local = { classes: 0, short: 0 };
   await eachEntry(src, async (entry, read) => {
     const name = entry.fileName;
-    if (name.endsWith('/')) return;
+    if (name.endsWith('/')) {
+      // (a folder's name, that Java runs as a class all the same)
+      if (/\.(class|jar)\/$/i.test(name) && entry.uncompressedSize > 0) out.signs.set('unreadable', 1);
+      return;
+    }
     if (META.has(name) && entry.uncompressedSize < 1024 * 1024) {
       const text = await read();
       let mods = [];
@@ -282,7 +294,11 @@ async function inspectSource(src, depth, budget, out) {
       out.natives.add(path.basename(name));
       return;
     }
-    if (/\.jar$/i.test(name) && depth < MAX_DEPTH && entry.uncompressedSize <= MAX_NESTED && budget.left >= entry.uncompressedSize) {
+    if (/\.jar$/i.test(name)) {
+      if (depth >= MAX_DEPTH || entry.uncompressedSize > MAX_NESTED || budget.left < entry.uncompressedSize) {
+        out.signs.set('unreadable', 1); // (not looked at: said, never as if it were all well)
+        return;
+      }
       budget.left -= entry.uncompressedSize;
       try {
         await inspectSource(await read(), depth + 1, budget, out);
@@ -298,7 +314,10 @@ async function inspectSource(src, depth, budget, out) {
     local.classes++;
     const simple = name.slice(name.lastIndexOf('/') + 1, -'.class'.length).split('$')[0];
     if (simple.length <= 2 || /[^\x20-\x7e]/.test(simple)) local.short++;
-    if (entry.uncompressedSize > MAX_CLASS || budget.left < entry.uncompressedSize) return;
+    if (entry.uncompressedSize > MAX_CLASS || budget.left < entry.uncompressedSize) {
+      out.signs.set('unreadable', 1);
+      return;
+    }
     budget.left -= entry.uncompressedSize;
     // (one class is not the end of it: Java only fails on the ones it loads.
     // One that can't be taken out of the jar is said: Java is less strict)

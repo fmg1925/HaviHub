@@ -7,13 +7,16 @@
 // instead of adding a second copy, and it can be updated.
 const { modrinth } = require('./modrinth');
 const { curseforge } = require('./curseforge');
+const fsp = require('node:fs/promises');
 const { hashFile, curseFingerprint } = require('../util/hash');
 const { writeMetadata } = require('../prism/content');
 const { isPlainFileName } = require('../util/safepath');
 const { installedNameKeys } = require('../../shared/sameProject');
+const { knownFiles } = require('../knownfiles');
 
 // what no platform knows is asked again after a day (a file just published
-// may not be listed yet); key: "path|size|mtime"
+// may not be listed yet); key: "path|size|mtime|ctime|inode" (a program that
+// changes the file can set its mtime back, not its ctime)
 const RECHECK_UNKNOWN = 24 * 60 * 60 * 1000;
 const unknownSince = new Map();
 // what was found, for when the metadata isn't written (Ajustes → no
@@ -21,7 +24,10 @@ const unknownSince = new Map();
 const known = new Map();
 const MAX_CACHE = 20000;
 
-const keyOf = (it) => `${it.path}|${it.size}|${Math.round(it.mtime)}`;
+async function keyOf(it) {
+  const st = await fsp.stat(it.path).catch(() => null);
+  return `${it.path}|${st ? `${st.size}|${st.mtimeMs}|${st.ctimeMs}|${st.ino}` : `${it.size}|${it.mtime}`}`;
+}
 
 function remember(map, key, value) {
   if (map.size >= MAX_CACHE) map.delete(map.keys().next().value);
@@ -36,71 +42,96 @@ const capitalize = (s) => {
 const LOADER_ONLY = ['minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla'];
 
 // items: Content.list items. Returns Map baseName → { source, projectId,
-// versionId, versionNumber } for the files found now or before.
+// versionId, versionNumber, sha1 } for the files found now or before.
+// check: the ones that have metadata are looked up too (it is written in the
+// game folder: it proves nothing), and theirs is left as it is. What is found
+// is kept in knownfiles.js. The Map's `answered`: both platforms told about
+// all of them (an unknown one is on neither, as far as they say).
 // deps: { content, appConfig }; services: { modrinth, curseforge } (tests)
-async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, items, services = {} } = {}) {
+async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, items, services = {}, check = false } = {}) {
   const mr = services.modrinth || modrinth;
   const cf = services.curseforge || curseforge;
   const list = items || (await content.list(instanceId, kind, { world })).items;
   const out = new Map();
+  out.answered = true;
   const todo = [];
+  const keys = new Map(); // item → its key, from before it was read
   for (const it of list) {
-    if (it.isDir || it.meta || !isPlainFileName(it.baseName)) continue;
-    const k = keyOf(it);
+    // (apart: one the list doesn't show, only looked up: security.js)
+    if (it.isDir || (it.meta && !check) || !(it.apart || isPlainFileName(it.baseName))) continue;
+    const k = await keyOf(it);
+    keys.set(it, k);
     if (known.has(k)) {
       out.set(it.baseName, known.get(k));
       continue;
     }
-    if (unknownSince.has(k) && Date.now() - unknownSince.get(k) < RECHECK_UNKNOWN) continue;
+    const no = unknownSince.get(k);
+    if (no && Date.now() - no.at < RECHECK_UNKNOWN) {
+      if (!no.both) out.answered = false;
+      continue;
+    }
     todo.push(it);
   }
   if (!todo.length) return out;
 
   const found = new Map(); // item → { source, version, project }
   // Modrinth, by sha1
-  const bySha1 = new Map();
+  const bySha1 = new Map(); // sha1 → items (the same file twice, under two names)
+  const sums = new Map(); // item → sha1
   for (const it of todo) {
-    const h = await hashFile(it.path, 'sha1').catch(() => null);
-    if (h) bySha1.set(h, it);
+    const h = it.sha1 || (await hashFile(it.path, 'sha1').catch(() => null));
+    if (!h) continue;
+    sums.set(it, h);
+    bySha1.set(h, [...(bySha1.get(h) || []), it]);
   }
   let modrinthAnswered = false;
   try {
     const hashes = [...bySha1.keys()];
     for (let i = 0; i < hashes.length; i += 500) {
       const res = await mr.versionsByHash(hashes.slice(i, i + 500), 'sha1');
-      for (const [h, v] of Object.entries(res || {})) if (bySha1.has(h) && v && v.projectId) found.set(bySha1.get(h), { source: 'modrinth', version: v, hash: h });
+      for (const [h, v] of Object.entries(res || {})) if (bySha1.has(h) && v && v.projectId) for (const it of bySha1.get(h)) found.set(it, { source: 'modrinth', version: v, hash: h });
     }
     modrinthAnswered = true;
   } catch {
     /* offline or Modrinth down: asked again next time */
   }
-  // CurseForge, by fingerprint, for the rest (with a key or through the mirror)
+  // CurseForge, by fingerprint, for the rest (with a key or through the
+  // mirror). Its fingerprint is 32 bits long, and a jar can be given another
+  // file's: it is that file only if its SHA-1 is the one CurseForge gives too
   let curseAnswered = !cf.available();
   const rest = todo.filter((it) => !found.has(it));
+  let both = rest.length === 0;
   if (rest.length && cf.available()) {
     try {
       const byFp = new Map();
       for (const it of rest) {
         const fp = await curseFingerprint(it.path).catch(() => null);
-        if (fp !== null && fp !== undefined) byFp.set(fp, it);
+        if (fp !== null && fp !== undefined) byFp.set(fp, [...(byFp.get(fp) || []), it]);
       }
       const fps = [...byFp.keys()];
       for (let i = 0; i < fps.length; i += 500) {
         for (const m of await cf.fingerprints(fps.slice(i, i + 500))) {
-          const fileFp = m.file && m.file.files && m.file.files[0] ? m.file.files[0].fingerprint : undefined;
-          const it = byFp.get(fileFp);
-          if (it && m.projectId) found.set(it, { source: 'curseforge', version: m.file, hash: [...bySha1.entries()].find(([, x]) => x === it)?.[0] || '' });
+          const f = (m.file && m.file.files && m.file.files[0]) || {};
+          const sha1 = String((f.hashes && f.hashes.sha1) || '').toLowerCase();
+          if (!sha1 || !m.projectId) continue;
+          for (const it of byFp.get(f.fingerprint) || []) if (sums.get(it) === sha1) found.set(it, { source: 'curseforge', version: m.file, hash: sha1 });
         }
       }
       curseAnswered = true;
+      both = modrinthAnswered;
     } catch {
       /* no answer */
     }
   }
 
+  if (!both) out.answered = false;
+  // (first of all: the game waiting to start may not wait for the names)
+  for (const f of found.values()) await knownFiles.add(f.hash, { source: f.source, projectId: f.version.projectId });
+  await knownFiles.save();
+
   // the projects' names and slugs, for the metadata
   const projects = new Map();
-  const ids = (source) => [...new Set([...found.values()].filter((f) => f.source === source).map((f) => String(f.version.projectId)))];
+  const ids = (source) => [...new Set([...found].filter(([it, f]) => !it.meta && f.source === source).map(([, f]) => String(f.version.projectId)))];
   try {
     const mrIds = ids('modrinth');
     for (let i = 0; i < mrIds.length; i += 200) for (const p of await mr.projects(mrIds.slice(i, i + 200))) projects.set(`modrinth:${p.id}`, p);
@@ -116,21 +147,20 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
 
   const write = appConfig && appConfig.get().writePrismMetadata !== false;
   // (nothing is written where the profile's folder leads somewhere else: the files are still known)
-  const own = write && (await content.ownFolder(instanceId, kind, { world }).then(() => true, () => false));
-  const indexDir = own ? (await content.metadataFor(instanceId, kind, { world })).indexDir : null;
+  const note = (m) => content.withFolder(instanceId, kind, { world }, ({ index }) => writeMetadata(index, m), { makeIndex: true });
   for (const it of todo) {
     const f = found.get(it);
     if (!f) {
       // only "not on any platform" when both could answer
-      if (modrinthAnswered && curseAnswered) remember(unknownSince, keyOf(it), Date.now());
+      if (modrinthAnswered && curseAnswered) remember(unknownSince, keys.get(it), { at: Date.now(), both });
       continue;
     }
     const v = f.version;
     const p = projects.get(`${f.source}:${v.projectId}`) || null;
-    const id = { source: f.source, projectId: String(v.projectId), versionId: String(v.id), versionNumber: v.versionNumber || '' };
-    if (own) {
+    const id = { source: f.source, projectId: String(v.projectId), versionId: String(v.id), versionNumber: v.versionNumber || '', sha1: f.hash };
+    if (write && !it.meta && !it.apart) {
       try {
-        await writeMetadata(indexDir, {
+        await note({
           slug: (p && p.slug) || it.baseName.replace(/\.[^.]+$/, ''),
           name: (p && p.title) || it.name || it.baseName,
           filename: it.baseName,
@@ -151,7 +181,7 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
         /* (a file whose metadata can't be written is still known below) */
       }
     }
-    remember(known, keyOf(it), id);
+    remember(known, keys.get(it), id);
     out.set(it.baseName, id);
   }
   return out;

@@ -31,7 +31,7 @@ async function setup() {
   };
   const content = {
     list: async () => ({ items: await items() }),
-    ownFolder: async () => mods,
+    withFolder: async (id, kind, opts, fn) => fn({ folder: mods, index: path.join(mods, '.index') }),
     metadataFor: async () => ({ folder: mods, indexDir: path.join(mods, '.index'), meta: await readMetadata(path.join(mods, '.index')) }),
   };
   return { dir, mods, files, content };
@@ -55,7 +55,7 @@ function fakeServices(files, calls) {
     available: () => true,
     fingerprints: async (fps) => {
       calls.curseforge.push(fps);
-      return [{ projectId: '394468', file: { id: '555', projectId: '394468', versionNumber: 'cf 1.0', type: 'release', gameVersions: ['1.21.1'], loaders: ['fabric'], files: [{ fingerprint: fps[0] }], dependencies: [] } }].filter(() => fps.length);
+      return [{ projectId: '394468', file: { id: '555', projectId: '394468', versionNumber: 'cf 1.0', type: 'release', gameVersions: ['1.21.1'], loaders: ['fabric'], files: [{ fingerprint: fps[0], hashes: { sha1: sha1(files['cf-only.jar']) } }], dependencies: [] } }].filter(() => fps.length);
     },
     mods: async (ids) => ids.map((id) => ({ id, slug: 'cf-mod', title: 'CF Mod', env: 'both' })),
   };

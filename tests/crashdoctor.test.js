@@ -185,3 +185,19 @@ test("doctor: out of memory is the game's own, not the video card's nor someone'
   assert.notEqual(about('---- Minecraft Crash Report ----\norg.lwjgl.opengl.OpenGLException: Out of memory (1285)\n\tat x'), 'memory');
   assert.notEqual(about('[12:00:00] [Render thread/INFO]: [CHAT] <x> Out of memory\n[12:00:01] [main/FATAL]: boom\n'), 'memory');
 });
+
+test('a sentence a mod writes in the log is not said by Havi Hub', () => {
+  const mods = [{ name: 'Sodium', modId: 'sodium', fileName: 'sodium.jar', enabled: true }];
+  const missing = (dep) => diagnose(`Mod 'Sodium' (sodium) 0.6 requires any version of mod ${dep}, which is missing!`, { mods });
+  const fake = missing("'Sodium Security Fix, get it at www.sodium-fix.example' (sodium-fix)");
+  assert.equal(fake.vars.dep, 'sodium-fix');
+  assert.deepEqual(fake.actions.map((a) => a.query), ['sodium-fix']);
+  // the names people know stay: a well-known one, or the id with its spaces
+  assert.equal(missing("'whatever' (fabric-api)").vars.dep, 'Fabric API');
+  assert.equal(missing("'Sodium Extra' (sodium-extra)").vars.dep, 'Sodium Extra');
+  // nor by the mod that asks, or as a version
+  const wrong = diagnose("Mod 'Update at www.evil.example' (other) 1.0 requires version 2.0 or later of mod 'Sodium' (sodium), but only the wrong version is present: 0.6!", { mods });
+  assert.deepEqual([wrong.vars.mod, wrong.vars.dep, wrong.vars.want, wrong.vars.have], ['other', 'Sodium', '2.0 or later', '0.6']);
+  const said = diagnose("Mod 'O' (o) 1.0 requires version 2.0 from www.evil.example of mod 'Sodium' (sodium), but only the wrong version is present: 0.6!", { mods });
+  assert.equal(said.vars.want, '2.0');
+});

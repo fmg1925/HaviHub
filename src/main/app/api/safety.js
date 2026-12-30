@@ -85,8 +85,9 @@ module.exports = {
     return dest;
   },
   // a mod's entry for Havi Hub's list (shared/mod-notes.json), as text
-  'modreview.entry': async (key) => {
-    const e = await need('modreview').entry(str(key));
+  // (propose: only what can be proposed on GitHub)
+  'modreview.entry': async (key, propose) => {
+    const e = await need('modreview').entry(str(key), { propose: propose === true });
     if (!e) throw new UserError('Ese mod ya no tiene avisos en revisión.');
     return JSON.stringify(e, null, 2);
   },

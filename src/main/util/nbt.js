@@ -22,6 +22,9 @@ const T = {
 // one made to hurt must end in an error, not hang Havi Hub or fill the memory
 const MAX_BYTES = 64 * 1024 * 1024; // once decompressed
 const MAX_DEPTH = 512; // the game's own limit
+// things in one file: an empty one takes a byte there and a hundred here, so a
+// small file made for it could fill the memory
+const MAX_THINGS = 1500000;
 
 // Java "modified UTF-8" decode (close enough: handles the 0xC0 0x80 null form)
 function decodeMUtf8(buf) {
@@ -59,6 +62,12 @@ class Reader {
     this.buf = buf;
     this.pos = 0;
     this.depth = 0;
+    this.things = 0;
+  }
+  // n more things read
+  more(n) {
+    this.things += n;
+    if (this.things > MAX_THINGS) throw new Error('NBT: too big');
   }
   // how many things come next, each of at least `size` bytes: a negative
   // number would go back in the file, and read the same forever
@@ -141,6 +150,7 @@ class Reader {
         const et = this.u8();
         const len = this.i32(); // (negative: an empty one, as in the game)
         if (len > this.buf.length - this.pos) throw new Error('NBT: bad length');
+        if (len > 0) this.more(len);
         const items = [];
         this.nested(() => {
           for (let i = 0; i < len; i++) items.push(this.payload(et));
@@ -153,6 +163,7 @@ class Reader {
           for (;;) {
             const t = this.u8();
             if (t === T.End) break;
+            this.more(1);
             const name = this.str();
             const v = { t, v: this.payload(t) };
             if (name === '__proto__') continue; // (would change the object itself)
@@ -169,6 +180,7 @@ class Reader {
       }
       case T.LongArray: {
         const len = this.count(8);
+        this.more(Math.ceil(len / 4));
         const arr = [];
         for (let i = 0; i < len; i++) arr.push(this.i64());
         return arr;
