@@ -146,6 +146,14 @@ async function launch(userData, log) {
     await page.waitForSelector('.mr-social-livedot', { timeout: 15000 }); // Twitch is live in the mock
     check('F: on again, the channels load on their own (the live mark is back)', asked(log).some((l) => l.startsWith('gql.twitch.tv/')) && (await page.locator('.mr-socials .mr-social-hint').count()) === 0);
     await shot('F4-on-again');
+    // what is fetched behind later on: the mark follows it
+    const later = (live) => app.evaluate(({ BrowserWindow }, l) => BrowserWindow.getAllWindows()[0].webContents.send('event', 'social:feed', { id: 'twitch', data: { live: l, videos: [] } }), live);
+    await later(null);
+    await page.waitForTimeout(300);
+    const off = await page.locator('.mr-social-livedot').count();
+    await later({ title: 'x' });
+    await page.waitForTimeout(300);
+    check('F: the live mark follows the stream', off === 0 && (await page.locator('.mr-social-livedot').count()) === 1);
   } catch (e) {
     check(`F: ${e.message.split('\n')[0]}`, false);
     await shot('F-failure').catch(() => {});

@@ -3183,6 +3183,11 @@
   gap: 8px;
   padding: 6px 0;
 }
+/* (an error can have a whole address in it) */
+.result-row .muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .result-row.ok .icon {
   color: var(--success);
 }

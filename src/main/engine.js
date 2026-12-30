@@ -977,7 +977,12 @@ function startLogin({ exe, dataFile, prepare, onDone, onSpawn }) {
     child = spawn(exe, ['--dir', tmp, '--launch', '__havihub_login__', '--profile', '__havihub__'], { cwd: tmp, detached: process.platform !== 'win32', stdio: 'ignore' });
     if (onSpawn) onSpawn(exe);
     child.on('error', (e) => finish({ error: String(e.message || e) }));
-    child.on('exit', () => setTimeout(() => finish({ cancelled: true }), 1200));
+    const opened = Date.now();
+    child.on('exit', (code, signal) => {
+      // (it broke down before anyone could sign in: not the person closing it)
+      const broke = (code !== 0 || signal) && Date.now() - opened < 10000;
+      setTimeout(() => finish(broke ? { error: tr('El motor se cerró antes de iniciar sesión. Prueba de nuevo.') } : { cancelled: true }), 1200);
+    });
     const accountsFile = path.join(tmp, 'accounts.json');
     const logFile = path.join(tmp, 'logs', 'PrismLauncher-0.log');
     let wizardClosedAt = 0;

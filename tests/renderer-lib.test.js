@@ -45,4 +45,6 @@ test('what failed in a modpack is shown even when nothing is blocked', async () 
   assert.equal(packLeftovers({ id: 'x', failed: [{ title: 'a' }] }).blocked.length, 0);
   assert.equal(packLeftovers({ id: 'x', blocked: [], failed: [] }), null);
   assert.equal(packLeftovers(null), null);
+  const again = packLeftovers({ id: 'x', retry: 'v1', failed: [{ title: 'a', again: true }] });
+  assert.deepEqual([again.id, again.retry], ['x', 'v1']);
 });

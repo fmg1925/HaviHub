@@ -74,6 +74,14 @@ export function shownName(account, config) {
   return config && config.privacy && config.privacy.streamerMode ? HIDDEN : account.name;
 }
 
+// A saved skin's name: one put on elsewhere is kept with the account's name,
+// which streamer mode hides
+export function shownSkinName(name, accounts, config) {
+  const lower = String(name || '').toLowerCase();
+  const own = (accounts || []).find((a) => a.name && lower.includes(a.name.toLowerCase()));
+  return own && shownName(own, config) !== own.name ? HIDDEN : name;
+}
+
 // A server's address without what says whose it is: 2*.***.**.151 for an
 // IPv4, only the ending of a name (casa.example.org is ••••••.org), nothing of
 // an IPv6. The port stays.
@@ -91,6 +99,14 @@ export function maskIp(ip) {
   }
   const named = parts.filter(Boolean); // a name may end in a dot of its own
   return HIDDEN + (named.length > 1 ? `.${named[named.length - 1]}` : '') + end;
+}
+
+// A saved server's name, masked like its address when it is the address (one
+// saved with no name) or has it inside.
+export function maskServerName(name, ip) {
+  const address = String(ip || '').trim().toLowerCase();
+  const host = /:.*:/.test(address) && !address.startsWith('[') ? address : address.replace(/:\d+$/, '');
+  return host && String(name || '').toLowerCase().includes(host) ? maskIp(ip) : name;
 }
 
 export function compareVersions(a, b) {

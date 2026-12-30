@@ -7,13 +7,18 @@ const yauzl = require('yauzl');
 const yazl = require('yazl');
 const { Readable } = require('node:stream');
 const gamefs = require('./gamefs');
+const { throwIfCancelled, currentSignal, cancelledError } = require('./cancel');
 const { UserError } = require('../../shared/usertext');
 const { safeRelPath, assertInside, isPlainFileName, tomlFileName } = require('./safepath');
+
+// yauzl's and zlib's errors about what the file holds (they have no code of
+// the system's): cut short, half downloaded, or not a zip at all
+const told = (e) => ((e && e.code && !/^Z_/.test(e.code)) || e instanceof UserError ? e : new UserError('El archivo está dañado o incompleto. Descárgalo de nuevo.', undefined, { code: 'DAMAGED_ZIP' }));
 
 function openZip(file) {
   return new Promise((resolve, reject) => {
     yauzl.open(file, { lazyEntries: true, autoClose: false, strictFileNames: false, decodeStrings: true }, (err, zip) => {
-      if (err) reject(err);
+      if (err) reject(told(err));
       else resolve(zip);
     });
   });
@@ -22,11 +27,11 @@ function openZip(file) {
 function readEntryBuffer(zip, entry) {
   return new Promise((resolve, reject) => {
     zip.openReadStream(entry, (err, stream) => {
-      if (err) return reject(err);
+      if (err) return reject(told(err));
       const chunks = [];
       stream.on('data', (c) => chunks.push(c));
       stream.on('end', () => resolve(Buffer.concat(chunks)));
-      stream.on('error', reject);
+      stream.on('error', (e) => reject(told(e)));
     });
   });
 }
@@ -52,7 +57,7 @@ const streamEntryTo = (zip, entry, target) => placeNew(target, (to) => streamNew
 function streamNew(zip, entry, target) {
   return new Promise((resolve, reject) => {
     zip.openReadStream(entry, (err, stream) => {
-      if (err) return reject(err);
+      if (err) return reject(told(err));
       const ws = fs.createWriteStream(target, { flags: 'wx' });
       let made = false;
       ws.on('open', () => (made = true));
@@ -64,7 +69,7 @@ function streamNew(zip, entry, target) {
         failed = true;
         stream.destroy();
         // (half a file, when it is one made here, doesn't stay)
-        const end = () => (made ? fsp.rm(target, { force: true }).catch(() => {}) : Promise.resolve()).then(() => reject(e));
+        const end = () => (made ? fsp.rm(target, { force: true }).catch(() => {}) : Promise.resolve()).then(() => reject(told(e)));
         ws.removeListener('close', resolve);
         if (ws.closed) end();
         else ws.once('close', end);
@@ -98,7 +103,7 @@ async function walk(file, visitor) {
         }
       });
       zip.on('end', resolve);
-      zip.on('error', reject);
+      zip.on('error', (e) => reject(told(e)));
       zip.readEntry();
     });
   } finally {
@@ -161,19 +166,25 @@ async function needRoom(dest, total, { copying = false } = {}) {
 }
 
 // Extract entries whose name starts with `prefix` into destDir (prefix stripped).
-// accept(rel), if given, decides file by file (it may be async).
-async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
+// accept(rel), if given, decides file by file (it may be async); a text it
+// gives is the path the file goes in with, instead of its own. onSkip(name): a
+// file that stays out for its name (one Windows would refuse, or a trap).
+async function extractPrefix(file, prefix, destDir, { onFile, accept, onSkip } = {}) {
   const root = path.resolve(destDir);
   await checkRoom(file, prefix, root);
   let count = 0;
   await walk(file, async (entry, h) => {
+    throwIfCancelled();
     if (!entry.fileName.startsWith(prefix)) return;
     const raw = entry.fileName.slice(prefix.length);
     if (!raw) return;
     // zip-slip guard: ../, absolute, drive and UNC paths, device names and links
     const rel = safeRelPath(raw);
-    if (!rel) return;
-    const target = path.join(root, ...rel.split('/'));
+    if (!rel) {
+      if (onSkip && !/[/\\]$/.test(raw)) onSkip(raw);
+      return;
+    }
+    let target = path.join(root, ...rel.split('/'));
     try {
       await assertInside(root, target);
     } catch {
@@ -183,7 +194,10 @@ async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
       await fsp.mkdir(target, { recursive: true });
       return;
     }
-    if (accept && !(await accept(rel))) return;
+    const as = accept ? await accept(rel) : true;
+    if (!as) return;
+    // (looked at again below, before anything is written)
+    if (typeof as === 'string') target = path.join(root, ...as.split('/'));
     // metadata (.index/*.pw.toml) must name a file of its own folder
     if (/\.pw\.toml$/i.test(rel)) {
       if (entry.uncompressedSize > 256 * 1024) return;
@@ -211,7 +225,25 @@ async function extractPrefix(file, prefix, destDir, { onFile, accept } = {}) {
 // util/gamefs.js: if it became a link (or anything but a plain file inside
 // the game folder) in the meantime, it goes in empty. With `strict` (copies
 // that must have everything), one that is there and can't be read is an error.
-function writeZip(dest, items) {
+// Written beside its place and put in it once it is whole: what was there (the
+// person's earlier export) stays if this one fails or is cancelled.
+async function writeZip(dest, items) {
+  const part = path.join(path.dirname(dest), `.havihub-${crypto.randomBytes(8).toString('hex')}.part`);
+  try {
+    await writeNewZip(part, items);
+    throwIfCancelled();
+    await gamefs.renameOver(part, dest);
+  } catch (e) {
+    if (e && ['ENOSPC', 'EDQUOT'].includes(e.code)) throw new UserError('No queda espacio en el disco. Libera un poco y vuelve a intentarlo.', undefined, { code: e.code });
+    throw e;
+  } finally {
+    await fsp.rm(part, { force: true }).catch(() => {});
+  }
+}
+
+function writeNewZip(dest, items) {
+  const signal = currentSignal();
+  let stop;
   return new Promise((resolve, reject) => {
     const zip = new yazl.ZipFile();
     // (yazl doesn't listen to a file that fails while it is read)
@@ -233,17 +265,23 @@ function writeZip(dest, items) {
       } else zip.addFile(it.abs, it.name);
     }
     zip.end();
-    // never written through a link left where the zip goes
-    const ws = fs.createWriteStream(dest, { flags: fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW || 0) });
+    const ws = fs.createWriteStream(dest, { flags: 'wx' });
     zip.outputStream.pipe(ws);
-    ws.on('close', resolve);
-    ws.on('error', reject);
-    zip.outputStream.on('error', reject);
-    zip.on('error', (e) => {
-      ws.destroy();
-      reject(e);
-    });
-  });
+    // (told once the file is closed: Windows doesn't delete one that is open)
+    let failed = null;
+    ws.on('close', () => (failed ? reject(failed) : resolve()));
+    const fail = (e) => {
+      failed = failed || e;
+      if (ws.closed) reject(failed);
+      else ws.destroy();
+    };
+    ws.on('error', fail);
+    zip.outputStream.on('error', fail);
+    zip.on('error', fail);
+    stop = () => fail(cancelledError());
+    if (signal && signal.aborted) stop();
+    else if (signal) signal.addEventListener('abort', stop, { once: true });
+  }).finally(() => signal && signal.removeEventListener('abort', stop));
 }
 
 const unreadable = (name) => new UserError('No se pudo leer {name}', { name }, { code: 'UNREADABLE' });

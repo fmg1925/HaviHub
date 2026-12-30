@@ -9,8 +9,12 @@ const fsp = require('node:fs/promises');
 const { PrismContext, dataDirCandidates, isPrismDataDir } = require('./prism/paths');
 const { Instances } = require('./prism/instances');
 const groups = require('./prism/groups');
+const unfinished = require('./prism/unfinished');
+const kept = require('./prism/kept');
 const { IniFile } = require('./util/ini');
-const { exists, listDir, uniqueDirName, makeUniqueDir, isInside, readJson, writeJson, parseLenientJson, safeName } = require('./util/fsx');
+const { exists, listDir, readFolder, isMissing, uniqueDirName, makeUniqueDir, isInside, readJson, writeJson, parseLenientJson, safeName } = require('./util/fsx');
+const { renameOver } = require('./util/gamefs');
+const { needRoom } = require('./util/zip');
 const { mergeAccounts } = require('./engine');
 const cfImport = require('./importers/curseforge');
 const mrImport = require('./importers/modrinth');
@@ -22,6 +26,7 @@ const FOLDER_SOURCES = {
   ftb: { reader: require('./importers/ftb'), label: 'FTB App', none: 'Ahí no hay perfiles. Elige la carpeta ".ftba" de la FTB App.' },
   technic: { reader: require('./importers/technic'), label: 'Technic', none: 'Ahí no hay modpacks. Elige la carpeta ".technic".' },
 };
+const { followProfile } = require('./sync');
 const { writeMetadata } = require('./prism/content');
 const { isPlainFileName } = require('./util/safepath');
 const { hashFile } = require('./util/hash');
@@ -71,17 +76,28 @@ function otherLauncherDirs() {
   return [path.join(process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'PolyMC'), path.join(home, '.local', 'share', 'multimc')];
 }
 
-async function walkFiles(dir) {
+// strict (what is going to be copied): anything that can't be read is an
+// error, never left out
+async function walkFiles(dir, { strict = false } = {}) {
   const files = [];
+  const dirs = [];
   let bytes = 0;
   const stack = [dir];
   while (stack.length) {
     const cur = stack.pop();
-    for (const ent of await listDir(cur)) {
+    for (const ent of await (strict ? readFolder : listDir)(cur)) {
       const full = path.join(cur, ent.name);
-      if (ent.isDirectory()) stack.push(full);
-      else if (ent.isFile()) {
-        const st = await fsp.stat(full).catch(() => null);
+      const unreadable = (code) => new UserError('No se pudo leer {name}', { name: ent.name }, { code });
+      // (Linux: a name whose bytes are not text can't be asked for again)
+      if (strict && ent.name.includes('\uFFFD') && !(await fsp.lstat(full).catch(() => null))) throw unreadable('ENOENT');
+      if (ent.isDirectory()) {
+        stack.push(full);
+        dirs.push(full);
+      } else if (ent.isFile()) {
+        const st = await fsp.stat(full).catch((e) => {
+          if (strict && !isMissing(e)) throw unreadable(e.code);
+          return null;
+        });
         if (st) {
           files.push({ full, size: st.size });
           bytes += st.size;
@@ -89,7 +105,7 @@ async function walkFiles(dir) {
       } else if (ent.isSymbolicLink()) files.push({ full, size: 0, link: true });
     }
   }
-  return { files, bytes };
+  return { files, dirs, bytes };
 }
 
 class Importer {
@@ -215,9 +231,8 @@ class Importer {
       task.progress(0, tr('Calculando tamaño…'));
       for (const id of opts.ids || []) {
         const root = await srcInstances.locate(id);
-        const walk = opts.move ? { files: [], bytes: 0 } : await walkFiles(root);
-        totalBytes += walk.bytes;
-        plan.push({ id, root, walk });
+        if (!opts.move) totalBytes += (await walkFiles(root)).bytes;
+        plan.push({ id, root });
       }
       let doneBytes = 0;
       const imported = [];
@@ -229,33 +244,20 @@ class Importer {
         await new Instances(ctx, this.appConfig).newId(destId);
         const dest = path.join(ownDirs.primaryInstanceDir, destId);
         task.progress(totalBytes ? doneBytes / totalBytes : imported.length / plan.length, item.id);
+        const onBytes = (n) => {
+          doneBytes += n;
+          task.progress(totalBytes ? doneBytes / totalBytes : 0, `${item.id} · ${Math.round(doneBytes / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`);
+        };
         try {
-          let moved = false;
           if (opts.move) {
-            try {
-              await fsp.rename(item.root, dest);
-              moved = true;
-            } catch (e) {
-              if (e.code !== 'EXDEV') throw e;
-              item.walk = await walkFiles(item.root);
-              totalBytes += item.walk.bytes;
-            }
-          }
-          if (!moved) {
-            for (const f of item.walk.files) {
-              if (!opts.move) task.check();
-              const rel = path.relative(item.root, f.full);
-              const target = path.join(dest, rel);
-              await fsp.mkdir(path.dirname(target), { recursive: true });
-              if (f.link) {
-                const link = await fsp.readlink(f.full);
-                await fsp.symlink(link, target).catch(() => {});
-              } else await fsp.copyFile(f.full, target);
-              doneBytes += f.size;
-              task.progress(totalBytes ? doneBytes / totalBytes : 0, `${item.id} · ${Math.round(doneBytes / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`);
-            }
-            for (const ent of await listDir(item.root)) if (ent.isDirectory()) await fsp.mkdir(path.join(dest, ent.name), { recursive: true });
-            if (opts.move) await fsp.rm(item.root, { recursive: true, force: true });
+            await moveTree(item.root, dest, { onBytes, onTotal: (n) => (totalBytes += n) });
+            await followProfile(this.appConfig, item.root, dest, destId);
+            // its restore points and history, from when the profiles were shared
+            const { prismDir } = this.appConfig.get().sharedInstances || {};
+            if (prismDir && path.resolve(prismDir) === src.dataDir) await kept.follow({ dataDir: ctx.dataDir, appConfig: this.appConfig }, 'prism', item.id, destId);
+          } else {
+            await unfinished.begin(dest, { copy: true });
+            await copyTree(item.root, dest, { skip: new Set([unfinished.NOTE]), onBytes });
           }
           await this.fixInstance(dest, src, srcDirs, ownDirs, opts.shared !== false);
           if (srcGroups) {
@@ -263,6 +265,7 @@ class Importer {
             if (g) await groups.setInstanceGroup(ctx, destId, g);
           }
           if (opts.move && srcGroups) await groups.removeInstance(src, item.id).catch(() => {});
+          await unfinished.end(dest);
           imported.push({ from: item.id, id: destId });
         } catch (e) {
           if (!opts.move) await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
@@ -498,6 +501,7 @@ class Importer {
         const dest = path.join(ownDirs.primaryInstanceDir, destId);
         const game = path.join(dest, 'minecraft');
         try {
+          await unfinished.begin(dest, { copy: true });
           await copyTree(p.dir, game, {
             skip: new Set([...skip, '.havihub']),
             onBytes: (n) => {
@@ -514,6 +518,7 @@ class Importer {
           }
           if (opts.source === 'curseforge' && this.appConfig.get().writePrismMetadata !== false) await this.writeCurseMetadata(game, p).catch(() => {});
           if (opts.groups !== false && p.group) await groups.setInstanceGroup(ctx, destId, p.group).catch(() => {});
+          await unfinished.end(dest);
           imported.push({ from: p.id, id: destId });
         } catch (e) {
           await fsp.rm(dest, { recursive: true, force: true }).catch(() => {});
@@ -780,23 +785,72 @@ function ordinary(p) {
   return java && path.isAbsolute(java) && !isInside(java, p.dir) ? ['JavaPath'] : [];
 }
 
-// Copies a folder tree; top-level names in `skip` are left out
-async function copyTree(from, to, { skip = new Set(), onBytes } = {}) {
-  const { files } = await walkFiles(from);
+// Copies a folder tree, all of it or an error (then what is at `to` is not
+// whole: the caller takes it out); top-level names in `skip` are left out
+async function copyTree(from, to, { skip = new Set(), onBytes, onTotal } = {}) {
+  const tree = await walkFiles(from, { strict: true });
+  const goes = (p) => !skip.has(path.relative(from, p).split(path.sep)[0]);
+  const files = tree.files.filter((f) => goes(f.full));
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (onTotal) onTotal(total);
+  await needRoom(to, total, { copying: true });
   for (const f of files) {
     throwIfCancelled();
-    const rel = path.relative(from, f.full);
-    const top = rel.split(path.sep)[0];
-    if (skip.has(top)) continue;
-    const target = path.join(to, rel);
+    const target = path.join(to, path.relative(from, f.full));
     await fsp.mkdir(path.dirname(target), { recursive: true });
-    if (f.link) {
-      const link = await fsp.readlink(f.full).catch(() => null);
-      if (link) await fsp.symlink(link, target).catch(() => {});
-    } else await fsp.copyFile(f.full, target);
+    if (f.link) await copyLink(f.full, target, from, to);
+    else await fsp.copyFile(f.full, target);
     if (onBytes) onBytes(f.size);
   }
-  for (const ent of await listDir(from)) if (ent.isDirectory() && !skip.has(ent.name)) await fsp.mkdir(path.join(to, ent.name), { recursive: true });
+  for (const d of tree.dirs) if (goes(d)) await fsp.mkdir(path.join(to, path.relative(from, d)), { recursive: true });
 }
 
-module.exports = { Importer, walkFiles, copyTree, LOADER_INFO };
+// A link of the tree `from` in its copy at `to`: it leads to the same place
+// (worlds on another disk), or to the copy's own when it was inside the tree
+async function copyLink(link, target, from, to) {
+  const text = await fsp.readlink(link);
+  const at = path.resolve(path.dirname(link), text);
+  const own = isInside(at, from);
+  if (own && !path.isAbsolute(text) && process.platform !== 'win32') return fsp.symlink(text, target);
+  const st = await fsp.stat(link).catch(() => null);
+  // (Windows: a junction needs no permission, a link to a file does)
+  return fsp.symlink(own ? path.join(to, path.relative(from, at)) : at, target, st && st.isFile() ? 'file' : 'junction');
+}
+
+// Everything in `from` is in its copy at `to`, with its size: something else
+// (its game, another launcher) may have changed it while it was copied
+async function sameTree(from, to) {
+  const [a, b] = await Promise.all([walkFiles(from, { strict: true }), walkFiles(to, { strict: true })]);
+  const there = new Map(b.files.map((f) => [path.relative(to, f.full), f]));
+  for (const f of a.files) {
+    const c = there.get(path.relative(from, f.full));
+    if (!c || c.size !== f.size || Boolean(c.link) !== Boolean(f.link)) throw new UserError('Algo cambió en el perfil mientras se movía, así que se quedó donde estaba. Cierra los otros programas que lo usan e inténtalo de nuevo.');
+  }
+}
+
+// A folder moved to a new place. To another disk it is a copy: the original
+// goes only once all of it is there, and a copy that fails leaves nothing.
+async function moveTree(from, to, opts = {}) {
+  try {
+    await fsp.rename(from, to);
+    return;
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+  }
+  const parent = path.dirname(from);
+  const old = path.join(parent, await uniqueDirName(parent, `${path.basename(from)}.havihub-old`));
+  try {
+    await unfinished.begin(to, { copy: true });
+    await copyTree(from, to, opts);
+    await sameTree(from, to);
+    await unfinished.end(to);
+    // (it leaves its place in one step, which Windows refuses while a file in it is open)
+    await renameOver(from, old);
+  } catch (e) {
+    await fsp.rm(to, { recursive: true, force: true }).catch(() => {});
+    throw e;
+  }
+  await fsp.rm(old, { recursive: true, force: true }).catch((e) => console.error('move', e.message));
+}
+
+module.exports = { Importer, walkFiles, copyTree, moveTree, LOADER_INFO };

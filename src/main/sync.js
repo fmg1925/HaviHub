@@ -143,8 +143,24 @@ async function sameFile(a, b) {
   return da.equals(db);
 }
 
-// Windows: is CurseForge / the Modrinth App open?
+// Linux: the same, by the processes' names (the kernel cuts them at 15
+// letters) and their programs'
+async function linuxLaunchers(proc = '/proc') {
+  const found = new Set();
+  for (const pid of await fsp.readdir(proc).catch(() => [])) {
+    if (!/^\d+$/.test(pid)) continue;
+    const read = (f) => fsp.readFile(path.join(proc, pid, f), 'utf8').catch(() => ''); // (it just ended)
+    for (const name of [(await read('comm')).trim(), path.posix.basename((await read('cmdline')).split('\0')[0])]) {
+      if (/^curseforge(?:\.appimage)?$/i.test(name)) found.add('curseforge');
+      if (/^(?:modrinth[ _-]?app|theseus[_-]gui)/i.test(name)) found.add('modrinth');
+    }
+  }
+  return ['curseforge', 'modrinth'].filter((l) => found.has(l));
+}
+
+// Is CurseForge / the Modrinth App open?
 function runningLaunchers() {
+  if (process.platform === 'linux') return linuxLaunchers();
   if (process.platform !== 'win32') return Promise.resolve([]);
   return new Promise((resolve) => {
     execFile(sysExe('tasklist.exe'), ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 8000 }, (err, out) => {
@@ -156,6 +172,30 @@ function runningLaunchers() {
       resolve(found);
     });
   });
+}
+
+const asMember = (p) => ({ launcher: p.launcher, label: p.label, dir: p.dir, name: p.name, instanceId: p.instanceId || null });
+
+// Its folder isn't there: 'deleted' in its launcher, or 'away' (its disk is
+// not connected, or can't be read now); null when it is there
+async function absent({ launcher, dir }) {
+  const look = (p) => fsp.lstat(p).then(() => null, (e) => (e.code === 'ENOENT' ? 'deleted' : 'away'));
+  const st = await look(dir);
+  // (Havi Hub's: the game folder is in the profile's, which goes with it)
+  return st === 'deleted' && (await look(path.dirname(launcher === 'havi' ? path.dirname(dir) : dir))) ? 'away' : st;
+}
+
+// A profile's folder went to another place (shared with Prism Launcher, or
+// brought from it): its groups follow it, or it would count as deleted
+async function followProfile(appConfig, from, to, instanceId) {
+  const sync = appConfig.get().sync || {};
+  const base = norm(from);
+  const inIt = (p) => norm(p) === base || norm(p).startsWith(base + path.sep);
+  const moved = (p) => (p && inIt(p) ? path.join(to, path.relative(from, p)) : p);
+  const member = (m) => (m && inIt(m.dir) ? { ...m, dir: moved(m.dir), instanceId } : m);
+  if (!(sync.groups || []).some((g) => [...g.members, ...(g.merging || []).map((x) => x.member)].some((m) => inIt(m.dir)))) return;
+  const groupsNow = sync.groups.map((g) => ({ ...g, members: g.members.map(member), ...(g.merging ? { merging: g.merging.map((x) => ({ ...x, member: member(x.member), tmp: moved(x.tmp) })) } : {}) }));
+  await appConfig.replaceKey('sync', { ...sync, groups: groupsNow });
 }
 
 // the groups being joined now, by id (the services are made again when the
@@ -312,9 +352,20 @@ class SyncManager {
       }
     }
     for (const p of all) {
+      // out of its group by mistake (its disk was not there one day), and still a
+      // link to the shared folder: back in, or the others' files would be moved
+      const at = !p.group && (await linkTarget(p.dir));
+      const its = at && this.groups().find((g) => samePath(g.store, at));
+      if (its) {
+        await this.changeGroup(its.id, (g) => ({ members: [...g.members, asMember(p)] }));
+        p.group = its.id;
+      }
       if (p.group) throw new UserError('"{name}" ({label}) ya está sincronizado.', { name: p.name, label: p.label });
       if (p.launcher === 'havi' && this.isRunning(p.instanceId)) throw new UserError('"{name}" está abierto en el juego.', { name: p.name });
     }
+    // (two that lead to one folder: joining them would empty it)
+    const real = await Promise.all(all.map((p) => fsp.realpath(p.dir).then(norm, () => null)));
+    if (real.some((r, i) => r && real.indexOf(r) !== i)) throw new UserError('Esos perfiles ya usan la misma carpeta.');
     await this.ensureClosed(launchers);
     return this.tasks.run(tr('Sincronizando {name}', { name: m.name }), { kind: 'sync', cancelable: false }, async (task) => {
       const root = this.storeRoot();
@@ -331,7 +382,7 @@ class SyncManager {
         await move(store, m.dir).catch(() => {});
         throw e;
       }
-      const asMember = (p) => ({ launcher: p.launcher, label: p.label, dir: p.dir, name: p.name, instanceId: p.instanceId || null });
+
       // written down as it goes: if Havi Hub or the computer stops half way,
       // the next start knows where everything is and finishes it (resume)
       const id = `g${Date.now().toString(36)}`;
@@ -533,10 +584,19 @@ class SyncManager {
     return this.tasks.run(tr('Dejando de sincronizar {name}', { name: member.name }), { kind: 'sync', cancelable: false }, async (task) => {
       const rest = g.members.filter((m) => m !== member);
       const alive = [];
-      for (const m of rest) if (samePath(await linkTarget(m.dir), g.store)) alive.push(m);
+      // (its disk is not connected: the shared folder stays for it)
+      const away = [];
+      for (const m of rest) {
+        if (samePath(await linkTarget(m.dir), g.store)) alive.push(m);
+        else if ((await absent(m)) === 'away') away.push(m);
+      }
+      // profiles that use the shared folder and are not on the list
+      for (const p of await this.profiles()) {
+        if (!g.members.some((m) => samePath(m.dir, p.dir)) && samePath(await linkTarget(p.dir), g.store)) alive.push(asMember(p));
+      }
       task.progress(0.1, member.name);
       const linked = samePath(await linkTarget(member.dir), g.store);
-      if (!alive.length) {
+      if (!alive.length && !away.length) {
         // the last one: the shared folder goes back to it
         if (!linked && (await lstat(member.dir))) throw new UserError('"{name}" ya tiene su propia carpeta. La compartida sigue en {dir}.', { name: member.name, dir: g.store });
         await this.giveBack(g.store, member.dir, linked);
@@ -558,12 +618,13 @@ class SyncManager {
             throw e;
           }
         }
-        if (alive.length === 1) {
+        const members = [...alive, ...away];
+        if (alive.length === 1 && !away.length) {
           // (this one is out already, whatever happens with the other)
           await this.saveGroups(this.groups().map((x) => (x.id === g.id ? { ...g, members: alive } : x)));
           await this.giveBack(g.store, alive[0].dir, true);
           await this.saveGroups(this.groups().filter((x) => x.id !== g.id));
-        } else await this.saveGroups(this.groups().map((x) => (x.id === g.id ? { ...g, members: alive } : x)));
+        } else await this.saveGroups(this.groups().map((x) => (x.id === g.id ? { ...g, members } : x)));
       }
       task.progress(1, '');
       this.emit('instances:changed', {});
@@ -588,13 +649,14 @@ class SyncManager {
     await this.dropMembers((m) => m.launcher === 'havi' && (m.instanceId === instanceId || samePath(m.dir, gameDir)), { emptyToo: true });
   }
 
-  // Members whose profile no longer exists (deleted in its launcher) leave the group
+  // Members whose profile no longer exists (deleted in its launcher) leave the
+  // group; not the ones in a disk that isn't connected now
   async check() {
     const gone = [];
     for (const g of this.groups()) {
       for (const m of g.members) {
         // (one whose folder is still waiting to be joined stays, for resume())
-        if (!(await lstat(m.dir)) && !(g.merging || []).some((x) => samePath(x.member.dir, m.dir))) gone.push(m.dir);
+        if ((await absent(m)) === 'deleted' && !(g.merging || []).some((x) => samePath(x.member.dir, m.dir))) gone.push(m.dir);
       }
     }
     await this.dropMembers((m) => gone.some((d) => samePath(d, m.dir)));
@@ -611,4 +673,4 @@ class SyncManager {
   }
 }
 
-module.exports = { SyncManager, mergeHelpers: { META_FILES, PACK, UNION, DROP }, samePath, nameKey, linkTarget, runningLaunchers, LAUNCHERS };
+module.exports = { SyncManager, followProfile, mergeHelpers: { META_FILES, PACK, UNION, DROP }, samePath, nameKey, linkTarget, runningLaunchers, linuxLaunchers, LAUNCHERS };

@@ -11,7 +11,7 @@ import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm, getLanguage } from '../lib/i18n.js';
-import { formatSize } from '../lib/format.js';
+import { formatSize, shownName } from '../lib/format.js';
 import LaunchSettingsDialog from './LaunchSettingsDialog.jsx';
 import BrandLogo, { BRAND_NAMES } from '../components/BrandLogo.jsx';
 
@@ -431,7 +431,7 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
             <span className="import-options-title">{t('Qué más traer')}</span>
             <div className="import-tiles">
               {groupNames.length ? <OptionTile icon="groupGrid" title={t('Grupos')} detail={join(groupNames)} on={opts.groups} onChange={(v) => setOpts((o) => ({ ...o, groups: v }))} /> : null}
-              {prismAccounts.length ? <OptionTile icon="users" title={t('Cuentas')} detail={join(prismAccounts.map((a) => a.name))} on={opts.accounts} onChange={(v) => setOpts((o) => ({ ...o, accounts: v }))} /> : null}
+              {prismAccounts.length ? <OptionTile icon="users" title={t('Cuentas')} detail={join(prismAccounts.map((a) => shownName(a, app.config)))} on={opts.accounts} onChange={(v) => setOpts((o) => ({ ...o, accounts: v }))} /> : null}
               {prismSkins ? <OptionTile icon="shirt" title={t('Skins')} detail={prismSkins === 1 ? t('1 skin') : t('{n} skins', { n: prismSkins })} on={opts.skins} onChange={(v) => setOpts((o) => ({ ...o, skins: v }))} /> : null}
               {prismSettings.length ? <OptionTile icon="sliders" title={t('Ajustes')} detail={capital(join(prismSettings.map((g) => settingNames[g])))} on={opts.globals} onChange={(v) => setOpts((o) => ({ ...o, globals: v }))} /> : null}
               <OptionTile icon="zap" title={t('Archivos del juego')} detail={t('Reusa lo descargado: abre más rápido')} on={opts.shared} onChange={(v) => setOpts((o) => ({ ...o, shared: v }))} />

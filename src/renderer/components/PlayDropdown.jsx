@@ -1,10 +1,32 @@
 // Worlds and servers to start straight into (the arrow next to "Play").
 import Icon from './Icon.jsx';
 import { MenuHeader } from './Menu.jsx';
+import { confirmServer } from './ServerNotes.jsx';
 import { useApp } from '../lib/store.jsx';
 import { t } from '../lib/i18n.js';
-import { formatDate, maskIp } from '../lib/format.js';
+import { formatDate, maskIp, maskServerName } from '../lib/format.js';
+import { useServerNotes } from '../lib/servernotes.js';
 import { MODE_LABEL } from '../pages/instance/WorldsTab.jsx';
+
+// A server marked as a scam asks before entering, like the Servers page
+function ServerItem({ s, mask, instance, onClose }) {
+  const app = useApp();
+  const notes = useServerNotes(s);
+  const name = mask ? maskServerName(s.name, s.ip) : s.name;
+  const enter = async () => {
+    onClose();
+    if (await confirmServer(app, { ...s, name }, notes)) app.launch(instance.id, { server: s.ip });
+  };
+  return (
+    <button className="play-row" onClick={enter}>
+      {s.icon ? <img loading="lazy" decoding="async" src={s.icon} alt="" /> : <span className="play-row-icon"><Icon name="server" size={24} /></span>}
+      <span className="play-row-main">
+        <strong>{name}</strong>
+        <small>{mask ? maskIp(s.ip) : s.ip}</small>
+      </span>
+    </button>
+  );
+}
 
 export default function PlayDropdown({ instance, worlds, servers, onClose }) {
   const app = useApp();
@@ -29,13 +51,7 @@ export default function PlayDropdown({ instance, worlds, servers, onClose }) {
       <MenuHeader>{t('Multijugador')}</MenuHeader>
       {servers && servers.length ? (
         servers.slice(0, 8).map((s) => (
-          <button key={s.index} className="play-row" onClick={() => (onClose(), app.launch(instance.id, { server: s.ip }))}>
-            {s.icon ? <img loading="lazy" decoding="async" src={s.icon} alt="" /> : <span className="play-row-icon"><Icon name="server" size={24} /></span>}
-            <span className="play-row-main">
-              <strong>{s.name}</strong>
-              <small>{mask ? maskIp(s.ip) : s.ip}</small>
-            </span>
-          </button>
+          <ServerItem key={s.index} s={s} mask={mask} instance={instance} onClose={onClose} />
         ))
       ) : (
         <div className="play-empty">{t('Sin servidores guardados')}</div>

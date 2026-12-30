@@ -93,3 +93,29 @@ test('the window to sign in to a network says the site it is on', () => {
   assert.equal(titleFor('X', 'https://х.com/login'), 'Havi Hub · X — xn--u1a.com', 'a look-alike shows');
   assert.equal(titleFor('X', ''), 'Havi Hub · X');
 });
+
+test('a group does not take another’s name, and worlds are not copied while they are played', async () => {
+  const api = require('../src/main/app/api/instances');
+  const root = path.join(userData, 'instances', 'P');
+  fs.mkdirSync(path.join(root, 'minecraft', 'saves'), { recursive: true });
+  const done = [];
+  const other = async (id) => void done.push(id);
+  state.config = { get: () => ({ extraGroups: [] }), replaceKey: async () => {} };
+  state.ctx = { dirs: async () => ({ primaryInstanceDir: path.join(userData, 'instances') }), groupsFile: () => path.join(userData, 'instgroups.json') };
+  state.services = {
+    launcher: { isRunning: () => true },
+    instances: { list: async () => ({ groups: ['One', 'Two'] }), locate: async () => root, get: async () => ({ id: 'P', name: 'P' }), clone: other, renameGroupImage: async (...a) => done.push(a) },
+    modpacks: { exportMrpack: other },
+  };
+  await assert.rejects(api['instances.renameGroup']('One', 'Two'), /Ya existe un grupo/);
+  assert.deepEqual(done, []);
+  await api['instances.renameGroup']('One', 'one');
+  assert.deepEqual(done.splice(0), [['One', 'one']]);
+  // no worlds: it can be copied while it is played
+  await api['instances.clone']('P', { name: 'Q' });
+  fs.mkdirSync(path.join(root, 'minecraft', 'saves', 'W'));
+  await assert.rejects(api['instances.clone']('P', { name: 'Q' }), /Cierra el juego/);
+  await api['instances.clone']('P', { name: 'Q', copyWorlds: false });
+  assert.equal(done.length, 2);
+  for (const opts of [{ launcher: 'modrinth', choice: { worlds: ['W'] } }, { format: 'zip' }, { format: 'curseforge', includeWorlds: true }]) await assert.rejects(api['instances.export']('P', opts), /Cierra el juego/, JSON.stringify(opts));
+});

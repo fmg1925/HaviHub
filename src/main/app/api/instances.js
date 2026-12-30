@@ -26,7 +26,7 @@ const { need } = require('../services');
 const { emit } = require('../events');
 const away = require('../away');
 const { repairInstance } = require('../repair');
-const { pickFiles, saveDialog, toBuffer, trash } = require('../helpers');
+const { pickFiles, saveDialog, toBuffer, trash, refuseOpenWorlds } = require('../helpers');
 const os = require('node:os');
 const crashdoctor = require('../../crashdoctor');
 const { IniFile } = require('../../util/ini');
@@ -195,6 +195,8 @@ const handlers = {
   'instances.renameGroup': async (from, to) => {
     const t = groupName(to);
     if (!t) throw new UserError('El grupo necesita un nombre');
+    // (both would become one, with no way back)
+    if (t !== from && (await need('instances').list()).groups.includes(t)) throw new UserError('Ya existe un grupo con ese nombre');
     await groups.renameGroup(state.ctx, from, t);
     await state.config.replaceKey('extraGroups', (state.config.get().extraGroups || []).map((g) => (g === from ? t : g)));
     await need('instances').renameGroupImage(from, t);
@@ -227,6 +229,7 @@ const handlers = {
   },
   'instances.clone': async (id, opts) => {
     const o = opts || {};
+    if (o.copyWorlds !== false) await refuseOpenWorlds(id);
     const newId = await need('instances').clone(id, { ...o, name: cleanText(o.name, LIMITS.instanceName), group: o.group ? groupName(o.group) : o.group });
     emit('instances:changed', {});
     return newId;
@@ -236,6 +239,11 @@ const handlers = {
   // the person made are kept (prism/worldcopies.js): gives back where, if any
   'instances.remove': async (id) => {
     if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de eliminar el perfil');
+    // still being installed: that stops, and takes its folder with it
+    if (need('modpacks').isMaking(id)) {
+      await need('modpacks').stopMaking(id);
+      if (!(await need('instances').locate(id).catch(() => null))) return { copies: null };
+    }
     // a synced instance only loses its link: the shared folder stays for the others
     const root = await need('instances').locate(id);
     const name = await need('instances').get(id).then((i) => i.name, () => id);
@@ -398,6 +406,8 @@ const handlers = {
     const byFormat = { mrpack: 'modrinth', zip: 'prism', curseforge: 'curseforge' };
     const to = LAUNCHERS[opts.launcher] || LAUNCHERS[byFormat[opts.format]] || LAUNCHERS.prism;
     const choice = opts.choice && typeof opts.choice === 'object' ? opts.choice : undefined;
+    const withWorlds = choice ? choice.worlds === true || (Array.isArray(choice.worlds) && choice.worlds.length > 0) : to.format === 'zip' ? opts.includeWorlds !== false : to.format === 'curseforge' && Boolean(opts.includeWorlds);
+    if (withWorlds) await refuseOpenWorlds(id);
     const name = cleanText(opts.name, LIMITS.instanceName);
     const dest = await saveDialog({
       defaultPath: path.join(app.getPath('downloads'), `${safeName(name || inst.name)}${to.tag ? ` (${to.tag})` : ''}.${to.ext}`),

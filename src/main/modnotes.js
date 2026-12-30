@@ -20,7 +20,9 @@ const MAX_BYTES = 2 * 1024 * 1024;
 class NotesList {
   // cacheDir: where the downloaded copy is kept (as name); fetchRemote: false
   // to use only the app's own; clean: the list's check (null: not a list)
-  constructor({ cacheDir, name, url, own, clean, fetchRemote = true, now = () => Date.now() }) {
+  // onChange: a newer list came, after get() gave the one before
+  constructor({ cacheDir, name, url, own, clean, fetchRemote = true, now = () => Date.now(), onChange = () => {} }) {
+    this.onChange = onChange;
     this.file = cacheDir ? path.join(cacheDir, name) : '';
     this.url = url;
     this.clean = clean;
@@ -65,6 +67,7 @@ class NotesList {
   async refresh(saved) {
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
+      const before = this.list;
       try {
         const headers = saved && saved.etag ? { 'If-None-Match': saved.etag } : {};
         const res = await http.request(this.url, { headers, timeout: 15000, retries: 1 });
@@ -93,6 +96,7 @@ class NotesList {
         this.loaded = Promise.resolve({ at: this.now(), etag, data });
       } finally {
         this.refreshing = null;
+        if (this.list !== before) this.onChange();
       }
     })();
     return this.refreshing;
@@ -100,14 +104,14 @@ class NotesList {
 }
 
 class ModNotes extends NotesList {
-  constructor({ cacheDir, url = REMOTE, fetchRemote, now } = {}) {
-    super({ cacheDir, name: 'mod-notes.json', url, fetchRemote, now, clean: cleanNotes, own: cleanNotes(bundled) || { version: 0, updated: '', mods: [] } });
+  constructor({ cacheDir, url = REMOTE, fetchRemote, now, onChange } = {}) {
+    super({ cacheDir, name: 'mod-notes.json', url, fetchRemote, now, onChange, clean: cleanNotes, own: cleanNotes(bundled) || { version: 0, updated: '', mods: [] } });
   }
 }
 
 class ServerNotes extends NotesList {
-  constructor({ cacheDir, url = SERVERS_REMOTE, fetchRemote, now } = {}) {
-    super({ cacheDir, name: 'server-notes.json', url, fetchRemote, now, clean: cleanServerNotes, own: cleanServerNotes(bundledServers) || { version: 0, updated: '', servers: [] } });
+  constructor({ cacheDir, url = SERVERS_REMOTE, fetchRemote, now, onChange } = {}) {
+    super({ cacheDir, name: 'server-notes.json', url, fetchRemote, now, onChange, clean: cleanServerNotes, own: cleanServerNotes(bundledServers) || { version: 0, updated: '', servers: [] } });
   }
 }
 

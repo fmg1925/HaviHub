@@ -20,6 +20,7 @@ const path = require('node:path');
 const { UserError } = require('../../shared/usertext');
 const state = require('./state');
 const { emit } = require('./events');
+const { refuseOpenWorlds } = require('./helpers');
 const { isPrivate, kindOf } = require('../netkinds');
 
 const GROUP = '239.255.72.86';
@@ -116,7 +117,7 @@ function broadcastTargets() {
       if (a.family !== 'IPv4' || a.internal || !a.netmask) continue;
       // not to an address of the internet: this is for the network at home (or
       // a cable between two computers, 169.254) and the virtual ones
-      if (!isPrivate(a.address) && !/^169\.254\./.test(a.address) && ['', 'lan'].includes(kindOf(name, a.address))) continue;
+      if (!isPrivate(a.address) && !/^169\.254\./.test(a.address) && ['', 'lan', 'vpn'].includes(kindOf(name, a.address))) continue;
       const ip = a.address.split('.').map(Number);
       const mask = a.netmask.split('.').map(Number);
       out.add(ip.map((b, i) => (b | (~mask[i] & 255)) & 255).join('.'));
@@ -126,6 +127,7 @@ function broadcastTargets() {
 }
 
 async function startShare(id, { includeWorlds = false } = {}) {
+  if (includeWorlds === true) await refuseOpenWorlds(id);
   await stopShare();
   const inst = await need('instances').get(id);
   const key = crypto.randomBytes(8).toString('hex');
@@ -194,7 +196,7 @@ function serve(s, req, res) {
   // (ending: the right code doesn't work any more either)
   const from = String(req.socket.remoteAddress || '');
   const tries = s.wrongFrom.get(from) || 0;
-  if (s.wrong >= MAX_WRONG || tries >= MAX_WRONG_EACH) return fail(403);
+  if (s.wrong >= MAX_WRONG || tries >= MAX_WRONG_EACH) return fail(429); // (said apart: no code works from there any more)
   const given = String(req.headers['x-havihub-code'] || '');
   if (!/^\d{6}$/.test(given) || !safeEq(given, s.code)) {
     s.wrong++;
@@ -345,6 +347,10 @@ async function receive(key, code) {
         if (res.statusCode === 403) {
           res.resume();
           return reject(new UserError('El código no es correcto.'));
+        }
+        if (res.statusCode === 429) {
+          res.resume();
+          return reject(new UserError('Demasiados códigos incorrectos desde este PC. Pide que lo compartan de nuevo.'));
         }
         if (res.statusCode === 503) {
           res.resume();

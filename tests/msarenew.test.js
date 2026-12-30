@@ -141,6 +141,28 @@ test('an expired session is renewed before a skin change instead of asking to si
   });
 });
 
+test('with no internet a skin change does not say that the session expired', async () => {
+  http.setFetch(async () => {
+    throw new TypeError('fetch failed');
+  });
+  await withAccounts([account()], async (accounts) => {
+    await assert.rejects(accounts.token('p1'), (e) => e.code === 'NETWORK' && Boolean(e.i18n) && !/expir/.test(e.message));
+    assert.equal((await accounts.list())[0].renewRefused, false);
+    services({ msa: () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }) });
+    await assert.rejects(accounts.token('p1'), (e) => e.code === 'TOKEN_EXPIRED');
+  });
+});
+
+test('several changes in a row: Mojang asking to wait is said so', async () => {
+  let status = 429;
+  http.setFetch(async () => new Response('', { status, headers: { 'retry-after': '0.01' } }));
+  await withAccounts([account({ ygg: { iat: 1, exp: Date.now(), token: 'T' } })], async (accounts) => {
+    await assert.rejects(accounts.setCape('p1', 'c'), (e) => Boolean(e.i18n) && /esperar un momento/.test(e.message));
+    status = 503;
+    await assert.rejects(accounts.setCape('p1', 'c'), (e) => Boolean(e.i18n) && /503/.test(e.message) && !/http/i.test(e.message));
+  });
+});
+
 test('a refused account is shown as such and not tried again until it signs in again', async () => {
   let tries = 0;
   services({

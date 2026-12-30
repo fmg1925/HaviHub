@@ -21,7 +21,7 @@ const store = require('../contentStore');
 const zip = require('../util/zip');
 const http = require('../util/http');
 const { hashFile } = require('../util/hash');
-const { readJson, writeJson, writeFileAtomic } = require('../util/fsx');
+const { readJson, writeJson, writeFileAtomic, stripBom } = require('../util/fsx');
 const { safeRelPath, resolveRelInside, isInside } = require('../util/safepath');
 const { gameDirOf } = require('../prism/instances');
 const { readMetadata, readLocks } = require('../prism/content');
@@ -33,9 +33,12 @@ const { UserError, tr, textOf } = require('../../shared/usertext');
 const RECORD = '.havihub-pack.json'; // what the installed version of the pack placed
 const EXCLUDED = '.havihub-pack-excluded.json'; // what the person left out when installing it
 const BACKUP = '.havihub-pack-backup';
+const FINISHED = '.havihub-done.json'; // inside a backup: its update ended well
 const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' };
 const TYPE_FOLDER = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' };
 const INDEXED = { mods: '.index', resourcepacks: '.index', datapacks: '.index', shaderpacks: '' };
+// mods, resource packs and shaders a pack carries in its own folders (overrides)
+const OWN_CONTENT = /^(mods|resourcepacks|shaderpacks)\/[^/]+\.(jar|zip)$/i;
 // the person's own, even if the pack brings them
 const KEEP_IF_THERE = /^(options\.txt|optionsof\.txt|optionsshaders\.txt|servers\.dat|servers\.dat_old)$/i;
 const sourceOf = (managed) => (managed.type === 'flame' ? 'curseforge' : managed.type === 'packwiz' ? 'packwiz' : 'modrinth');
@@ -43,16 +46,37 @@ const low = (s) => String(s).toLowerCase();
 const fileKey = (rel) => (process.platform === 'win32' ? low(rel) : rel);
 
 // ---------- what a pack file holds ----------
+// The list of what a pack brings (modrinth.index.json, or CurseForge's
+// manifest.json), whatever wrote it: an error the person understands when it
+// isn't one, and what is read of it later always there, of its kind.
+function indexOf(format, buf) {
+  const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const objects = (l) => (Array.isArray(l) ? l : []).filter(isObject);
+  let index = null;
+  try {
+    index = JSON.parse(stripBom(buf.toString('utf8')));
+  } catch {
+    /* none, or not a list */
+  }
+  const fine = isObject(index) && (index.files === undefined || index.files === null || Array.isArray(index.files));
+  if (format === 'modrinth') {
+    if (!fine) throw new UserError('El archivo no es un modpack de Modrinth válido');
+    return { ...index, files: objects(index.files), dependencies: isObject(index.dependencies) ? index.dependencies : {} };
+  }
+  if (!fine) throw new UserError('El archivo no es un modpack de CurseForge válido');
+  const mc = isObject(index.minecraft) ? index.minecraft : {};
+  // overrides: the folder of its own files, with its "/"
+  return { ...index, files: objects(index.files), minecraft: { ...mc, modLoaders: objects(mc.modLoaders) }, overrides: String(index.overrides || 'overrides').replace(/\/?$/, '/') };
+}
+
 // { format, mcVersion, loader, loaderVersion, files: [{ rel, key, projectId,
 // sha1, folder, place(dest), blocked }], overrides: [rel], prefixes, missing }
 // missing: the files it lists that CurseForge no longer gives (missingOf)
 async function planOf(pack, { resolve = true } = {}) {
   const names = await zip.listEntries(pack.file);
   if (pack.format === 'modrinth') {
-    const buf = await zip.readEntry(pack.file, 'modrinth.index.json');
-    if (!buf) throw new UserError('El archivo no es un modpack de Modrinth válido');
-    const index = JSON.parse(buf.toString('utf8'));
-    const deps = index.dependencies || {};
+    const index = indexOf('modrinth', await zip.readEntry(pack.file, 'modrinth.index.json'));
+    const deps = index.dependencies;
     let loader = null;
     let loaderVersion = null;
     for (const [k, l] of Object.entries(MR_DEP_TO_LOADER)) {
@@ -63,7 +87,7 @@ async function planOf(pack, { resolve = true } = {}) {
       }
     }
     const files = [];
-    for (const f of index.files || []) {
+    for (const f of index.files) {
       if (f.env && f.env.client === 'unsupported') continue;
       const rel = safeRelPath(f.path);
       if (!rel) continue;
@@ -73,13 +97,11 @@ async function planOf(pack, { resolve = true } = {}) {
     const prefixes = ['overrides/', 'client-overrides/'];
     return { format: 'modrinth', mcVersion: deps.minecraft, loader, loaderVersion, files, overrides: overridesOf(names, prefixes), prefixes };
   }
-  const buf = await zip.readEntry(pack.file, 'manifest.json');
-  if (!buf) throw new UserError('El archivo no es un modpack de CurseForge válido');
-  const manifest = JSON.parse(buf.toString('utf8'));
-  const mc = manifest.minecraft || {};
+  const manifest = indexOf('curseforge', await zip.readEntry(pack.file, 'manifest.json'));
+  const mc = manifest.minecraft;
   let loader = null;
   let loaderVersion = null;
-  const primary = (mc.modLoaders || []).find((l) => l.primary) || (mc.modLoaders || [])[0];
+  const primary = mc.modLoaders.find((l) => l.primary) || mc.modLoaders[0];
   if (primary) {
     const m = /^(neoforge|forge|fabric|quilt)-(.+)$/.exec(primary.id);
     if (m) {
@@ -88,7 +110,7 @@ async function planOf(pack, { resolve = true } = {}) {
       if (/forge$/.test(loader) && loaderVersion.startsWith(`${mc.version}-`)) loaderVersion = loaderVersion.slice(mc.version.length + 1);
     }
   }
-  const wanted = (manifest.files || []).filter((f) => f && f.required !== false && f.fileID);
+  const wanted = manifest.files.filter((f) => f.required !== false && f.fileID);
   const files = [];
   let missing = [];
   if (wanted.length && resolve) {
@@ -110,7 +132,7 @@ async function planOf(pack, { resolve = true } = {}) {
       files.push({ rel, key: String(fv.id), sha1: f.hashes && f.hashes.sha1 ? low(f.hashes.sha1) : '', folder, projectId: String(fv.projectId), version: fv, mod });
     }
   }
-  const prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
+  const prefixes = [manifest.overrides];
   return { format: 'curseforge', mcVersion: mc.version, loader, loaderVersion, files, overrides: overridesOf(names, prefixes), prefixes, manifestFiles: wanted, missing };
 }
 
@@ -290,10 +312,13 @@ async function update(mp, id, versionId, task) {
   await recover(root);
 
   // the new version, then what the installed one placed
-  const pack = await mp.fetchPack({ source, projectId: managed.id, versionId }, task);
+  const pack = await mp.fetchPack({ source, projectId: managed.id, versionId }, task, { own: true });
   const cleanup = [pack];
   const work = path.join(root, WORK);
   try {
+    // packwiz: files whose description didn't download would look like files it no longer has
+    const skipped = (pack.skipped || []).filter((s) => s.reason !== 'server');
+    refuseFailed(skipped.filter((s) => s.passing).map((s) => ({ title: s.path.split('/').pop().replace(/\.pw\.toml$/, '') })));
     const next = await planOf(pack);
     if (task) task.progress(0.2, tr('Comparando con la versión instalada…'));
     let before = await readJson(path.join(root, RECORD), null);
@@ -301,7 +326,7 @@ async function update(mp, id, versionId, task) {
       if (!managed.versionId) throw new UserError('No se sabe qué versión del modpack tienes: actualizar no sería seguro');
       let old;
       try {
-        old = await mp.fetchPack({ source, projectId: managed.id, versionId: managed.versionId });
+        old = await mp.fetchPack({ source, projectId: managed.id, versionId: managed.versionId }, null, { own: true });
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
         throw new UserError('No se pudo leer la versión instalada del modpack: actualizar no sería seguro');
@@ -315,7 +340,9 @@ async function update(mp, id, versionId, task) {
 
     // what the person left out when installing (by project when it can be told)
     const excludedKeys = new Set(((await readJson(path.join(root, EXCLUDED), [])) || []).filter((x) => typeof x === 'string'));
-    const folders = [...new Set([...oldFiles, ...next.files].map((f) => f.rel.split('/')[0]))].filter((f) => f in INDEXED);
+    const oldJars = oldOverrides.filter((rel) => OWN_CONTENT.test(rel));
+    const nextJars = next.overrides.filter((rel) => OWN_CONTENT.test(rel));
+    const folders = [...new Set([...oldFiles.map((f) => f.rel), ...next.files.map((f) => f.rel), ...oldJars, ...nextJars].map((rel) => rel.split('/')[0]))].filter((f) => f in INDEXED);
     const info = new Map();
     for (const folder of folders) info.set(folder, await folderInfo(game, folder));
     const pinnedRel = (rel) => {
@@ -334,7 +361,27 @@ async function update(mp, id, versionId, task) {
     const isOffNow = async (rel) => !(await lstatOf(path.join(game, ...rel.split('/')))) && Boolean(await lstatOf(path.join(game, ...`${rel}.disabled`.split('/'))));
     const off = new Set();
     for (const f of oldFiles) if (await isOffNow(f.rel)) off.add(f.rel);
-    const needProjects = excludedKeys.size || off.size || oldFiles.some((f) => pinnedRel(f.rel) || pinnedRel(`${f.rel}.disabled`));
+    // the same for the ones it carried in its own folders, known only by their
+    // names: every one of that name was turned off (left out, pinned)
+    const oldNamed = (rel, is) => {
+      const those = oldJars.filter((o) => stemKey(o) === stemKey(rel));
+      return those.length > 0 && those.every(is);
+    };
+    const offJars = new Set();
+    for (const rel of [...oldJars, ...nextJars]) if (await isOffNow(rel)) offJars.add(rel);
+    const outJar = (rel) => excludedKeys.has(`o:${rel}`) || (!oldJars.includes(rel) && oldNamed(rel, (o) => excludedKeys.has(`o:${o}`)));
+    // installed by the person from the platforms, a newer version of one of the pack's too
+    const packRels = new Set([...oldFiles.map((f) => f.rel), ...oldOverrides].map(fileKey));
+    const own = [];
+    for (const [folder, fi] of info) {
+      for (const m of fi.meta.values()) {
+        const rel = safeRelPath(`${folder}/${m.filename}`);
+        if (!rel || packRels.has(fileKey(rel))) continue;
+        const on = await lstatOf(path.join(game, ...rel.split('/')));
+        if (on || (await isOffNow(rel))) own.push({ rel, on: Boolean(on), meta: m, projectId: m.provider === next.format && m.projectId ? String(m.projectId) : '' });
+      }
+    }
+    const needProjects = excludedKeys.size || off.size || own.some((o) => o.projectId) || oldFiles.some((f) => pinnedRel(f.rel) || pinnedRel(`${f.rel}.disabled`));
     if (needProjects && next.format === 'modrinth') await fillProjects([...oldFiles, ...next.files]);
     const excludedProjects = new Set(oldFiles.filter((f) => excludedKeys.has(f.key) || excludedKeys.has(f.rel)).map((f) => f.projectId).filter(Boolean));
 
@@ -345,8 +392,15 @@ async function update(mp, id, versionId, task) {
     const keptRels = new Set();
     const keptOld = []; // those files, for the next update to know them as the pack's
     const gone = new Set((next.missing || []).map((m) => m.projectId));
+    // (packwiz: the ones it lists that can't be downloaded from here, by their names)
+    const goneStems = new Set(skipped.flatMap((s) => [s.path.replace(/\.pw\.toml$/, ''), ...(s.name ? [`${s.path.split('/')[0]}/${s.name}`] : [])]).map(stemKey));
+    const keptStems = new Set(oldJars.filter((rel) => pinnedRel(rel) || pinnedRel(`${rel}.disabled`)).map(stemKey)); // (pinned, of the pack's own folders)
     const wasDisabled = new Set(); // projects (or paths) the person had turned off
     const toBackup = []; // paths in the game folder
+    // the metadata of a file goes with it
+    const metaToBackup = (m) => {
+      if (m && m.metaFile && isInside(m.metaFile, game)) toBackup.push(path.relative(game, m.metaFile).split(path.sep).join('/'));
+    };
     for (const f of oldFiles) {
       const abs = path.join(game, ...f.rel.split('/'));
       const isOn = await lstatOf(abs);
@@ -366,7 +420,7 @@ async function update(mp, id, versionId, task) {
         continue;
       }
       // the new version lists it and CurseForge no longer gives it: the one it has stays
-      if (f.projectId && gone.has(f.projectId)) {
+      if ((f.projectId && gone.has(f.projectId)) || goneStems.has(stemKey(f.rel))) {
         kept.push(f.rel.split('/').pop());
         keptRels.add(fileKey(f.rel));
         keptOld.push(f);
@@ -379,37 +433,55 @@ async function update(mp, id, versionId, task) {
       }
       if (isOn) toBackup.push(f.rel);
       if (isOff) toBackup.push(`${f.rel}.disabled`);
-      // its metadata goes with it
       const [folder, name] = f.rel.split('/');
       const fi = info.get(folder);
-      const m = fi && name ? fi.meta.get(low(name)) : null;
-      if (m && m.metaFile && isInside(m.metaFile, game)) toBackup.push(path.relative(game, m.metaFile).split(path.sep).join('/'));
+      metaToBackup(fi && name ? fi.meta.get(low(name)) : null);
+    }
+    const isLeftOut = (f) => Boolean(f.projectId && excludedProjects.has(f.projectId)) || excludedKeys.has(f.key) || excludedKeys.has(f.rel) || oldNamed(f.rel, (o) => excludedKeys.has(`o:${o}`));
+    // two versions of a mod stop the game: the pack's goes in, and the one the
+    // person had put in its place goes to the backup, unless it is pinned
+    for (const o of own) {
+      const listed = o.projectId && next.files.find((f) => f.projectId === o.projectId && !isLeftOut(f));
+      // (a mod of the pack's own folders: by its name, when the pack's is not there any more)
+      const carried = !listed && o.rel.startsWith('mods/') && oldNamed(o.rel, () => true) && nextJars.some((rel) => stemKey(rel) === stemKey(o.rel) && !outJar(rel));
+      if (carried && (await Promise.all(oldJars.filter((r) => stemKey(r) === stemKey(o.rel)).map(async (r) => (await isOffNow(r)) || (await lstatOf(path.join(game, ...r.split('/'))))))).some(Boolean)) continue;
+      if (!listed && !carried) continue;
+      if (pinnedRel(o.rel) || pinnedRel(`${o.rel}.disabled`)) {
+        kept.push(o.rel.split('/').pop());
+        if (listed) keptProjects.add(o.projectId);
+        else keptStems.add(stemKey(o.rel));
+        continue;
+      }
+      if (!o.on) wasDisabled.add(listed ? o.projectId : stemKey(o.rel));
+      toBackup.push(o.on ? o.rel : `${o.rel}.disabled`);
+      metaToBackup(o.meta);
     }
     // mods, resource packs and shaders the old version carried in its own folders and the new one no longer does
     const nextOverrides = new Set(next.overrides.map(fileKey));
     for (const rel of oldOverrides) {
       if (nextOverrides.has(fileKey(rel))) continue;
-      if (!/^(mods|resourcepacks|shaderpacks)\/[^/]+\.(jar|zip)$/i.test(rel)) continue;
+      if (!OWN_CONTENT.test(rel)) continue;
       if (pinnedRel(rel)) continue;
       toBackup.push(rel, `${rel}.disabled`);
     }
     const todo = next.files.filter((f) => {
       if (keptRels.has(fileKey(f.rel))) return false;
-      if (f.projectId && (keptProjects.has(f.projectId) || excludedProjects.has(f.projectId))) return false;
-      if (excludedKeys.has(f.key) || excludedKeys.has(f.rel)) return false;
-      return true;
+      if (f.projectId && keptProjects.has(f.projectId)) return false;
+      return !isLeftOut(f);
     });
+    const isOffJar = (rel) => offJars.has(rel) || (!oldJars.includes(rel) && oldNamed(rel, (o) => offJars.has(o)));
 
     // 1. everything new, downloaded aside: the profile is not touched yet
     await fsp.rm(work, { recursive: true, force: true });
     const staging = path.join(work, 'new');
     await fsp.mkdir(staging, { recursive: true });
     const failed = [];
+    const still = [];
     const blocked = [];
     let done = 0;
     await http.pool(todo, 'downloads', async (f) => {
       try {
-        const wasOff = wasDisabled.has(fileKey(f.rel)) || (f.projectId ? wasDisabled.has(f.projectId) : false) || (!f.projectId && wasDisabled.has(stemKey(f.rel)));
+        const wasOff = wasDisabled.has(fileKey(f.rel)) || (f.projectId ? wasDisabled.has(f.projectId) : false) || (!f.projectId && wasDisabled.has(stemKey(f.rel))) || isOffJar(f.rel);
         const rel = wasOff ? `${f.rel}.disabled` : f.rel;
         if (next.format === 'modrinth') {
           await mp.downloadPackFile(f.source, await resolveRelInside(staging, rel), store.SHARED_DIRS.includes(f.folder));
@@ -424,15 +496,15 @@ async function update(mp, id, versionId, task) {
         }
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
-        failed.push({ title: f.rel.split('/').pop(), reason: textOf(e) });
+        const failure = failureOf(f.rel.split('/').pop(), e);
+        // the same version again, for what was missing: what does come is put in
+        const lacked = String(pack.managed.versionId) === String(managed.versionId) && !(await lstatOf(path.join(game, ...f.rel.split('/')))) && !(await isOffNow(f.rel));
+        (lacked ? still : failed).push(failure);
       }
       done++;
       if (task) task.progress(0.25 + 0.6 * (done / Math.max(1, todo.length)), tr('Descargando archivos ({done}/{total})', { done, total: todo.length }));
     });
-    if (failed.length) {
-      const list = failed.slice(0, 5).map((f) => f.title).join(', ') + (failed.length > 5 ? '…' : '');
-      throw new UserError('No se pudieron descargar {n} archivos ({list}). El perfil quedó como estaba: prueba más tarde', { n: failed.length, list });
-    }
+    refuseFailed(failed.length ? [...failed, ...still] : still.length === todo.length ? still : []);
 
     // 2. the profile changes, every step written down so it can be undone
     if (task) task.progress(0.88, tr('Aplicando la actualización…'));
@@ -460,13 +532,18 @@ async function update(mp, id, versionId, task) {
       if (KEEP_IF_THERE.test(rel) && (await lstatOf(path.join(game, ...rel.split('/'))))) return false;
       const [first, world] = rel.split('/');
       if (low(first) === 'saves' && rel.split('/').length > 2 && (await lstatOf(path.join(game, 'saves', world)))) return false;
-      return !pinnedRel(rel);
+      if (!OWN_CONTENT.test(rel)) return true;
+      // (nor what the person left out, or a version next to one they pinned)
+      return !pinnedRel(rel) && !outJar(rel) && !keptStems.has(stemKey(rel));
     };
-    const own = new Set();
-    for (const rel of next.overrides) if (await wanted(rel)) own.add(rel);
+    // each one and the name it goes in with: a mod that was off stays off
+    const placing = new Map();
+    for (const rel of next.overrides) {
+      if (await wanted(rel)) placing.set(rel, OWN_CONTENT.test(rel) && !(await there(rel)) && (isOffJar(rel) || wasDisabled.has(stemKey(rel))) ? `${rel}.disabled` : rel);
+    }
     journal.moved = [];
-    for (const rel of new Set([...toBackup, ...staged, ...own])) if (await there(rel)) journal.moved.push(rel);
-    journal.added = [...new Set([...staged, ...own])];
+    for (const rel of new Set([...toBackup, ...staged, ...placing.values()])) if (await there(rel)) journal.moved.push(rel);
+    journal.added = [...new Set([...staged, ...placing.values()])];
     await save();
     const planned = new Set(journal.moved.map(fileKey));
     const moved = new Set();
@@ -496,12 +573,19 @@ async function update(mp, id, versionId, task) {
         placed.add(fileKey(rel));
       }
       const accept = async (rel) => {
-        if (!own.has(rel)) return false;
-        await toBackupNow(rel);
-        placed.add(fileKey(rel));
-        return true;
+        const as = placing.get(rel);
+        if (!as) return false;
+        await toBackupNow(as);
+        placed.add(fileKey(as));
+        return as;
       };
       for (const prefix of next.prefixes) await zip.extractPrefix(pack.file, prefix, game, { accept });
+
+      // the last moment to cancel: from here on it is done
+      if (task) {
+        task.check();
+        task.set({ cancelable: false });
+      }
 
       // Minecraft and its loader, as the new version asks
       const loaderNow = inst.loader ? inst.loader.id : null;
@@ -521,23 +605,40 @@ async function update(mp, id, versionId, task) {
     if (excludedKeys.size) {
       const keys = next.files.filter((f) => (f.projectId && excludedProjects.has(f.projectId)) || excludedKeys.has(f.key)).map((f) => f.key);
       for (const k of excludedKeys) if (String(k).startsWith('o:')) keys.push(k);
+      for (const rel of nextJars) if (outJar(rel)) keys.push(`o:${rel}`);
       await writeJson(path.join(root, EXCLUDED), [...new Set(keys)]).catch(() => {});
     }
-    // an empty backup is taken out
+    // an empty backup is taken out; the rest is marked: nothing in it is missing from the profile
     const left = await fsp.readdir(backup).catch(() => []);
-    if (!left.length) await fsp.rm(backup, { recursive: true, force: true }).catch(() => {});
+    if (left.length) await writeJson(path.join(backup, FINISHED), {}).catch(() => {});
+    else await fsp.rm(backup, { recursive: true, force: true }).catch(() => {});
     // the new version's files, recognized on the platforms (adopt.js)
     if (mp.adoptPackFiles) await mp.adoptPackFiles(id, task).catch(() => {});
     mp.emit('instances:changed', {});
-    return { id, from: managed.versionName || '', to: pack.managed.versionName || '', added: todo.length, removed, kept, failed: missingFailed(next.missing || []), blocked, backup: left.length ? BACKUP : null };
+    return withRetry({ id, from: managed.versionName || '', to: pack.managed.versionName || '', added: todo.length - still.length, removed, kept, failed: [...missingFailed(next.missing || []), ...skipped.map((s) => ({ title: s.path, reason: s.reason })), ...still], blocked, backup: left.length ? BACKUP : null }, pack.managed);
   } finally {
     // the downloads that were not used (a failed or cancelled update)
     if (!(await lstatOf(path.join(work, 'journal.json')))) await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
-    for (const p of cleanup) {
-      mp.fetched.forEach((v, k) => v === p && mp.fetched.delete(k));
-      await fsp.rm(path.dirname(p.file), { recursive: true, force: true }).catch(() => {});
-    }
+    for (const p of cleanup) await mp.dropPack(p);
   }
+}
+
+// A file of a pack that didn't download, for the list the person gets:
+// again: it may come if it is asked for again (the connection, a busy server).
+// A full disk stops it all: nothing else would fit either.
+function failureOf(title, e) {
+  if (e && e.code === 'ENOSPC') throw new UserError('No hay espacio suficiente en el disco para instalar el modpack.');
+  const lasting = (e instanceof UserError && !e.code) || [403, 404, 410].includes(e && e.status);
+  return { title, reason: textOf(e), ...(lasting ? {} : { again: true }) };
+}
+// what an install or an update gives back, with the version to ask for again
+const withRetry = (r, managed) => (managed && managed.id && managed.versionId && r.failed.some((f) => f.again) ? { ...r, retry: String(managed.versionId) } : r);
+
+// something didn't download: nothing of the profile has changed yet, nor will it
+function refuseFailed(failed) {
+  if (!failed.length) return;
+  const list = failed.slice(0, 5).map((f) => f.title).join(', ') + (failed.length > 5 ? '…' : '');
+  throw new UserError('No se pudieron descargar {n} archivos ({list}). El perfil quedó como estaba: prueba más tarde', { n: failed.length, list });
 }
 
 // every file (or link) under a folder, as "a/b/c" paths
@@ -612,7 +713,9 @@ async function recover(root) {
 // The files an update moved aside that have no file in their place now: an
 // update from an earlier Havi Hub that stopped in the middle left them there.
 // A mod is not brought back when the profile already has that mod (another
-// version of it, by its mod id): that is a mod the update replaced.
+// version of it, by its mod id): that is a mod the update replaced. The backup
+// of an update that ended well has nothing to bring back: what is in it was
+// replaced or taken out by the pack.
 async function backupLeftovers(root, readModId) {
   const game = gameDirOf(root);
   const out = [];
@@ -631,6 +734,7 @@ async function backupLeftovers(root, readModId) {
   };
   for (const dir of [BACKUP, `${BACKUP}.old`]) {
     const base = path.join(root, dir);
+    if (await lstatOf(path.join(base, FINISHED))) continue;
     for (const rel of await filesUnder(base)) {
       if (!safeRelPath(rel)) continue;
       const on = rel.replace(/\.disabled$/i, '');
@@ -677,4 +781,4 @@ async function writeRecord(root, versionId, plan, kept = []) {
   }).catch(() => {});
 }
 
-module.exports = { stemOf, sourceOf, planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, missingOf, missingFailed, RECORD, BACKUP, WORK };
+module.exports = { indexOf, stemOf, sourceOf, planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, missingOf, missingFailed, failureOf, withRetry, RECORD, BACKUP, WORK };

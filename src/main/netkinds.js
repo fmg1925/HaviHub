@@ -33,32 +33,41 @@ function isPrivate(ip) {
 // adapters of this computer's own virtual machines and containers: no friend is there
 const MACHINES = /^(docker|veth|br-|virbr|vboxnet|vmnet|lxc|lxd|cni|flannel|podman)|virtualbox|vmware|hyper-v|\(wsl|default switch/i;
 
-// which kind an adapter is: radmin, hamachi, zerotier, tailscale, lan, or '' (not one to play on)
-function kindOf(name, address) {
+// A VPN to go out to the internet (NordVPN, Proton, WARP…) or of one's own
+// (WireGuard, OpenVPN): seldom has a friend on it, so it isn't called the
+// home network and goes last. By its adapter's name, or a private address
+// with nobody else on its network (/32).
+const VPN = { id: 'vpn', label: 'VPN', name: /^(tun|tap|wg)[-_\d]|vpn|proton|nordlynx|mullvad|warp|wireguard|surfshark|windscribe/i };
+
+// which kind an adapter is: radmin, hamachi, zerotier, tailscale, lan, vpn, or '' (not one to play on)
+function kindOf(name, address, netmask = '') {
   for (const k of KINDS) if (k.name.test(String(name || ''))) return k.id;
   // Tailscale and Hamachi name their adapters in ways that change; their addresses don't
   for (const k of KINDS) if (k.net.some((n) => inNet(address, n))) return k.id;
   if (MACHINES.test(String(name || ''))) return '';
+  if (VPN.name.test(String(name || '')) || (netmask === '255.255.255.255' && isPrivate(address))) return VPN.id;
   // any other: the network this computer is on (a home one, or an address of its own)
   return /^\d+\.\d+\.\d+\.\d+$/.test(String(address)) && !/^(127|169\.254|0)\./.test(String(address)) ? 'lan' : '';
 }
 
-const labelOf = (kind) => (KINDS.find((k) => k.id === kind) || {}).label || '';
+const labelOf = (kind) => ([...KINDS, VPN].find((k) => k.id === kind) || {}).label || '';
+// one of those people use to play together
+const isShared = (kind) => KINDS.some((k) => k.id === kind);
 
 // [{ kind, label, name, address, netmask }]: the IPv4 address of each network to play
-// on, the virtual ones first (that's where friends far away are)
+// on, the virtual ones first (that's where friends far away are), the other VPNs last
 function networks(ifaces = os.networkInterfaces()) {
   const out = [];
   for (const [name, list] of Object.entries(ifaces || {})) {
     for (const a of list || []) {
       const v4 = a && (a.family === 'IPv4' || a.family === 4);
       if (!v4 || a.internal || /^169\.254\./.test(a.address)) continue;
-      const kind = kindOf(name, a.address);
+      const kind = kindOf(name, a.address, a.netmask);
       if (!kind) continue;
       out.push({ kind, label: labelOf(kind), name, address: a.address, netmask: a.netmask || '' });
     }
   }
-  const order = (n) => (n.kind === 'lan' ? 1 : 0);
+  const order = (n) => (isShared(n.kind) ? 0 : n.kind === 'lan' ? 1 : 2);
   return out.sort((x, y) => order(x) - order(y));
 }
 
@@ -86,7 +95,7 @@ function networkFor(address, nets = networks()) {
 // of the internet)
 function networkOfFriend(host, nets = networks()) {
   const n = /^\d+(\.\d+){3}$/.test(String(host)) ? networkFor(host, nets) : null;
-  return n && (isPrivate(host) || (n.kind !== 'lan' && n.address)) ? { kind: n.kind, label: n.label } : null;
+  return n && (isPrivate(host) || (isShared(n.kind) && n.address)) ? { kind: n.kind, label: n.label } : null;
 }
 
-module.exports = { networks, networkFor, networkOfFriend, kindOf, labelOf, inNet, isPrivate, KINDS };
+module.exports = { networks, networkFor, networkOfFriend, kindOf, labelOf, isShared, inNet, isPrivate, KINDS };

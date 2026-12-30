@@ -40,7 +40,7 @@ class Accounts {
     this.renewing = new Map(); // profile id -> the renewal under way
     // changes made while an engine is open, done again when it closes (settle)
     this.engineOpen = opts.engineOpen || (() => false);
-    this.meanwhile = { removed: new Set(), added: new Map() };
+    this.meanwhile = { removed: new Set(), added: new Map(), active: '' };
     this.offlineSkins = new Map(); // offline accounts whose skin was asked for since the app opened: profile id -> whether there is one
   }
 
@@ -101,11 +101,12 @@ class Accounts {
   }
 
   // An open engine has the accounts in memory and writes them all again when it
-  // renews a session: what was signed out of comes back, what was added goes.
+  // renews a session: what was signed out of comes back, what was added goes,
+  // the account chosen is again the one from before.
   // Once it closed (before they are encrypted), those changes are made again.
   async settle() {
-    const { removed, added } = this.meanwhile;
-    if (!removed.size && !added.size) return false;
+    const { removed, added, active } = this.meanwhile;
+    if (!removed.size && !added.size && !active) return false;
     const changed = await this.edit((data) => {
       const before = data.accounts.length;
       data.accounts = data.accounts.filter((a) => !(a.profile && removed.has(a.profile.id)));
@@ -117,6 +118,11 @@ class Accounts {
         data.accounts.push(copy);
         n++;
       }
+      const chosen = active && data.accounts.find((a) => a.profile && a.profile.id === active);
+      if (chosen && !chosen.active) {
+        onlyActive(data, active);
+        n++;
+      }
       if (!n) return false;
       keepOneActive(data);
       return true;
@@ -125,6 +131,7 @@ class Accounts {
     if (!this.engineOpen()) {
       removed.clear();
       added.clear();
+      this.meanwhile.active = '';
     }
     return changed;
   }
@@ -146,12 +153,10 @@ class Accounts {
   async setActive(profileId) {
     await this.edit((data) => {
       if (!data.accounts.some((a) => a.profile && a.profile.id === profileId)) return false;
-      for (const a of data.accounts) {
-        if (a.profile && a.profile.id === profileId) a.active = true;
-        else delete a.active;
-      }
+      onlyActive(data, profileId);
       return true;
     });
+    if (this.engineOpen()) this.meanwhile.active = profileId;
   }
 
   // An offline account, like Prism's "Add offline account": only once a
@@ -323,7 +328,10 @@ class Accounts {
     if (!t || (acc.ygg.exp && acc.ygg.exp < Date.now() / 1000 + 30)) {
       // an expired session is renewed first; only if Microsoft refuses it
       // does the person have to sign in again
-      const renewed = await this.renew(profileId).catch(() => null);
+      const renewed = await this.renew(profileId).catch((e) => {
+        if (e.kind === 'network') throw Object.assign(new UserError('Microsoft no responde. Revisa tu internet y prueba de nuevo.'), { code: 'NETWORK' });
+        return null;
+      });
       t = renewed && renewed.ygg && renewed.ygg.token;
       if (!t) throw tokenError();
     }
@@ -332,7 +340,12 @@ class Accounts {
 
   async authed(profileId, url, opts = {}) {
     const token = await this.token(profileId);
-    const res = await http.request(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` }, retries: 0 });
+    const res = await http.request(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` }, retries: 0 }).catch((e) => {
+      // (these two don't come back as an answer)
+      if (e.status === 429) throw new UserError('Mojang pide esperar un momento. Prueba de nuevo en un minuto.', undefined, { status: e.status });
+      if (e.status >= 500) throw new UserError('Error {status} del servidor de Minecraft', { status: e.status }, { status: e.status });
+      throw e;
+    });
     if (res.status === 401) throw tokenError();
     if (!res.ok) {
       const body = await res.text().catch(() => '');
@@ -428,6 +441,13 @@ function profileFor(accounts, { profile, ownAccount = false, ownId = '' } = {}) 
 
 const MAX_SKIN = 1024 * 1024;
 
+function onlyActive(data, profileId) {
+  for (const a of data.accounts) {
+    if (a.profile && a.profile.id === profileId) a.active = true;
+    else delete a.active;
+  }
+}
+
 // One account is the active one: a Microsoft account before an offline one
 function keepOneActive(data) {
   if (!data.accounts.length || data.accounts.some((a) => a.active)) return;
@@ -436,7 +456,11 @@ function keepOneActive(data) {
 
 // Fetch any player's current skin (public Mojang API)
 async function fetchPlayerSkin(username) {
-  const prof = await http.getJson(`https://api.mojang.com/users/profiles/minecraft/${encodeURIComponent(username)}`);
+  const prof = await http.getJson(`https://api.mojang.com/users/profiles/minecraft/${encodeURIComponent(username)}`).catch((e) => {
+    // (status: what loadOfflineSkin looks at, not to ask again)
+    if (e.status === 404) throw new UserError('Jugador no encontrado', undefined, { status: 404 });
+    throw e;
+  });
   if (!prof || !prof.id) throw new UserError('Jugador no encontrado');
   const sess = await http.getJson(`https://sessionserver.mojang.com/session/minecraft/profile/${prof.id}`);
   const prop = (sess.properties || []).find((p) => p.name === 'textures');

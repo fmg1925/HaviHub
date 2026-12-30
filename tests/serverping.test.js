@@ -93,6 +93,13 @@ test('a server that never stops sending is cut off', async () => {
   assert.ok(sent < 32 * 1024 * 1024, `${sent} bytes`);
 });
 
+test('what goes wrong is said in words, not with the system’s error', async () => {
+  const says = async (address, text) => assert.rejects(ping(address), (e) => (assert.ok(e.i18n, e.message), assert.match(e.message, text), true));
+  await says('127.0.0.1:1', /El servidor no responde/);
+  await says('127.0.0.1:99999', /Dirección no válida/);
+  await says('no-such-host.invalid:25565', /No se encontró esa dirección/);
+});
+
 test('its text: every shape the game uses, cut to a sane length', () => {
   assert.equal(chatText('§lhola'), 'hola');
   assert.equal(chatText(['a', { text: 'b', extra: ['c', 1] }]), 'abc1');

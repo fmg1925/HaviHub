@@ -373,7 +373,7 @@ test('ico wraps png', () => {
   assert.equal(ico.readUInt32LE(14), png.length);
 });
 
-test('groups: unreadable file is never overwritten; old location is migrated', async () => {
+test('groups: a damaged file is waited for, then kept aside; old location is migrated', async () => {
   const file = await groups.groupsFile(ctx);
   assert.equal(file, path.join((await ctx.dirs()).primaryInstanceDir, 'instgroups.json'));
   const original = await fsp.readFile(file, 'utf8');
@@ -382,10 +382,31 @@ test('groups: unreadable file is never overwritten; old location is migrated', a
     // read-only listing still works (just without groups)
     const listed = await instances.list();
     assert.ok(listed.instances.length > 0);
-    // writes refuse instead of replacing the file with partial data
+    // Prism Launcher was writing it: a change waits for the whole file
+    const change = groups.setInstanceGroup(ctx, 'x', 'y');
+    setTimeout(() => fs.writeFileSync(file, original), 100);
+    await change;
+    const whole = await groups.loadGroups(ctx);
+    assert.deepEqual([whole.map.get('x'), whole.map.get('26.2 Vanilla')], ['y', 'Vanilla']);
+    // damaged for good (the computer went off): a copy stays, and groups work again
+    for (const bad of ['{"formatVersion": "1", "groups": {"Vani', '\0'.repeat(120)]) {
+      await fsp.writeFile(file, bad);
+      await groups.setInstanceGroup(ctx, 'x', 'z');
+      assert.equal((await groups.loadGroups(ctx)).map.get('x'), 'z');
+      const aside = (await fsp.readdir(path.dirname(file))).filter((n) => n.startsWith('instgroups.json.damaged-'));
+      assert.ok(aside.some((n) => fs.readFileSync(path.join(path.dirname(file), n), 'utf8') === bad));
+      for (const n of aside) await fsp.rm(path.join(path.dirname(file), n));
+    }
+    // one that can't be read is never written over, and a profile is deleted all the same
+    await fsp.writeFile(file, original);
+    const id = await instances.create({ name: 'Goes', mcVersion: '1.21.1' });
+    await fsp.rm(file);
+    await fsp.mkdir(file);
     await assert.rejects(groups.setInstanceGroup(ctx, 'x', 'y'), (e) => e.code === 'GROUPS_UNREADABLE');
-    assert.equal(await fsp.readFile(file, 'utf8'), '{"formatVersion": "1", "groups": {"Vani');
+    await instances.remove(id);
+    await assert.rejects(instances.locate(id));
   } finally {
+    await fsp.rm(file, { recursive: true, force: true });
     await fsp.writeFile(file, original);
   }
   // a copy left next to prismlauncher.cfg: read once, then moved

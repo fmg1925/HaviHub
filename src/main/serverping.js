@@ -44,7 +44,7 @@ const str = (s) => {
 function parseAddress(address) {
   const a = String(address || '').trim();
   const m = /^\[([^\]]+)\](?::(\d+))?$/.exec(a) || /^([^:]+)(?::(\d+))?$/.exec(a);
-  if (!m) return null;
+  if (!m || Number(m[2]) > 65535) return null;
   return { host: m[1], port: m[2] ? Number(m[2]) : null };
 }
 
@@ -195,6 +195,9 @@ const MAX_PACKET = 2 * 1024 * 1024;
 const MAX_ICON = 128 * 1024;
 const bad = () => new UserError('Respuesta no válida');
 
+// (no such name, or nobody to ask: with no internet it is one or the other)
+const NO_NAME = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_NONAME', 'EAI_FAIL']);
+
 async function ping(address, { timeout = 3500 } = {}) {
   const { host, port } = await resolve(address);
   return new Promise((resolveP, reject) => {
@@ -242,7 +245,8 @@ async function ping(address, { timeout = 3500 } = {}) {
     };
     // some servers answer the status but never the ping: their status time counts
     const timer = setTimeout(() => (status ? answer(statusRtt) : done(new UserError('Sin respuesta'))), timeout);
-    sock.on('error', (e) => (status ? answer(statusRtt) : done(e)));
+    const failed = (e) => (NO_NAME.has(e.code) ? new UserError('No se encontró esa dirección. Revisa que esté bien escrita y tu internet.', undefined, { code: e.code }) : new UserError('El servidor no responde.', undefined, { code: e.code }));
+    sock.on('error', (e) => (status ? answer(statusRtt) : done(failed(e))));
     sock.on('close', () => (status ? answer(statusRtt) : done(new UserError('Conexión cerrada'))));
     sock.on('connect', () => {
       const portBuf = Buffer.alloc(2);

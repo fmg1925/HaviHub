@@ -10,7 +10,7 @@ import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu, useContextMenu }
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
-import { shownName } from '../lib/format.js';
+import { shownName, shownSkinName } from '../lib/format.js';
 import { defaultSkinUrl, defaultCapeUrl, detectSlim, readPicture, dataUrlToBytes } from '../lib/skin.js';
 import { SkyScene, FESTIVE_SCENES } from '../lib/skyscene.js';
 import { SkySound } from '../lib/skysound.js';
@@ -24,9 +24,11 @@ const frontCache = new Map();
 // "Renovar sesión": a new session without signing in (the account's own
 // refresh token); only if Microsoft refuses it, the sign-in window
 async function renewSession(app, account) {
-  const ok = account ? await call('accounts.renew', account.id).catch(() => false) : false;
+  const r = (account && (await call('accounts.renew', account.id).catch(() => null))) || { ok: false };
   await app.refreshAccounts();
-  if (ok) app.toast(t('Sesión renovada: {name}', { name: shownName(account, app.config) }), { type: 'success' });
+  // (with no internet nothing expired: signing in again would not load either)
+  if (r.kind === 'network') app.toast(t('Microsoft no responde. Revisa tu internet y prueba de nuevo.'), { type: 'warning' });
+  else if (r.ok) app.toast(t('Sesión renovada: {name}', { name: shownName(account, app.config) }), { type: 'success' });
   else app.openDialog(AddAccountDialog, account ? { relogin: account.name, expired: !account.needsLogin } : {});
 }
 
@@ -92,7 +94,7 @@ function SkinCard({ skin, selected, inUse, onSelect, onContext, label }) {
     };
   }, [skin.url, skin.model]);
   return (
-    <button className={`skin-card ${selected ? 'selected' : ''} ${inUse ? 'in-use' : ''}`} onClick={onSelect} onContextMenu={onContext} title={skin.name}>
+    <button className={`skin-card ${selected ? 'selected' : ''} ${inUse ? 'in-use' : ''}`} onClick={onSelect} onContextMenu={onContext} title={label || skin.name}>
       <div className="skin-card-img">
         {front ? <img src={front} alt="" /> : <Spinner size={18} />}
         {inUse ? <span className="skin-in-use">{t('En uso')}</span> : null}
@@ -441,12 +443,12 @@ export default function Skins() {
       if (d) return { name: d.name, url: (model === 'SLIM' ? d.slim : d.wide) || d.url, model, isDefault: true };
     }
     const own = shownKey && (skins || []).find((x) => x.name === shownKey);
-    if (own) return own;
+    if (own) return { ...own, shown: shownSkinName(own.name, app.accounts, app.config) };
     if (activeAccount && activeAccount.skin.data) return { name: shownName(activeAccount, app.config), url: activeAccount.skin.data, model: activeAccount.skin.variant, isAccount: true };
     const steve = (defaults || [])[0];
     if (steve) return { name: steve.name, url: steve.url, model: steve.model, isDefault: true };
     return { name: t('Skin por defecto'), url: defaultSkinUrl(), model: 'CLASSIC' };
-  }, [shownKey, skins, defaults, model, activeAccount, app.config]);
+  }, [shownKey, skins, defaults, model, activeAccount, app.accounts, app.config]);
 
   // A new 3D view waits for the list and its pictures (or a few seconds): the
   // graphics card prepares it with the page held, and the first time that can
@@ -778,8 +780,8 @@ export default function Skins() {
           </div>
         </div>
         <div className="skin-bottom">
-          <span className="skin-current-name" title={currentSkin ? currentSkin.name : ''}>
-            {currentSkin ? currentSkin.name : ''}
+          <span className="skin-current-name" title={currentSkin ? currentSkin.shown || currentSkin.name : ''}>
+            {currentSkin ? currentSkin.shown || currentSkin.name : ''}
           </span>
           <IconButton icon="refresh" title={t('Restablecer')} onClick={reset} />
           <Button variant="primary" disabled={!dirty || !activeAccount} loading={applying} onClick={apply}>
@@ -849,7 +851,7 @@ export default function Skins() {
           </button>
           {skins === null ? <Spinner /> : null}
           {visibleSkins.map((s) => (
-            <SkinCard key={s.name} skin={s} selected={shownKey === s.name} inUse={inUse === s.name} onSelect={() => choose(s.name)} onContext={(e) => cardMenu.show(e, s)} />
+            <SkinCard key={s.name} skin={s} label={shownSkinName(s.name, app.accounts, app.config)} selected={shownKey === s.name} inUse={inUse === s.name} onSelect={() => choose(s.name)} onContext={(e) => cardMenu.show(e, s)} />
           ))}
           {visibleDefaults.length || defaults === null || noDefaults ? <h3 className="skin-grid-head">{t('Skins por defecto')}</h3> : null}
           {defaults === null ? (
@@ -907,7 +909,7 @@ export default function Skins() {
             onClick={async () => {
               const s = cardMenu.data;
               cardMenu.close();
-              const ok = await app.confirm({ title: t('Eliminar skin'), message: s.name, confirmLabel: t('Eliminar'), danger: true });
+              const ok = await app.confirm({ title: t('Eliminar skin'), message: shownSkinName(s.name, app.accounts, app.config), confirmLabel: t('Eliminar'), danger: true });
               if (ok) {
                 await call('skins.remove', s.name).catch(app.showError);
                 if (selected === s.name) setSelected(null);

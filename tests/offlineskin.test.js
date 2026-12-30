@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('../src/main/util/http');
 const { encodePng } = require('../scripts/png.cjs');
-const { Accounts } = require('../src/main/prism/accounts');
+const { Accounts, fetchPlayerSkin } = require('../src/main/prism/accounts');
 
 const skinPng = (shade) => encodePng(64, 64, Buffer.alloc(64 * 64 * 4, shade));
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status });
@@ -83,6 +83,11 @@ test('a name no player has, or one with the default skin, stays as it was and is
   const asked = world.asked.length;
   await accounts.loadOfflineSkins();
   assert.equal(world.asked.length, asked);
+});
+
+test('copying the skin of a player that does not exist says so', async (t) => {
+  setup(t, {});
+  await assert.rejects(fetchPlayerSkin('nadie_existe'), (e) => Boolean(e.i18n) && e.message === 'Jugador no encontrado' && e.status === 404);
 });
 
 test('with no internet the account keeps the skin it had, and it is tried again', async (t) => {

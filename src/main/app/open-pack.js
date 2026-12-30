@@ -10,11 +10,13 @@ const { fileURLToPath } = require('node:url');
 const events = require('./events');
 const tray = require('./tray');
 
-let pendingPack = null;
+// the packs waiting for the page's question, in the order they were opened
+let pending = [];
 
-// the .mrpack among a command line's arguments (a path, or a file:// address
-// from a Linux file manager)
-function packArg(argv) {
+// the .mrpack files among a command line's arguments (a path, or a file://
+// address from a Linux file manager)
+function packArgs(argv) {
+  const out = [];
   for (const raw of (argv || []).slice(1)) {
     let a = String(raw || '');
     if (!/\.mrpack$/i.test(a)) continue;
@@ -27,31 +29,32 @@ function packArg(argv) {
     }
     if (!path.isAbsolute(a)) continue;
     try {
-      if (fs.statSync(a).isFile()) return a;
+      if (fs.statSync(a).isFile()) out.push(a);
     } catch {
       /* not there */
     }
   }
-  return null;
+  return out;
 }
 
 function openPack(file) {
   if (!file) return false;
-  pendingPack = { path: file, at: Date.now() };
+  // (an impatient double click opens the same one twice)
+  pending = [...pending.filter((p) => p.path !== file), { path: file, at: Date.now() }];
   tray.showWindow();
   events.emit('app:open-pack', { path: file });
   return true;
 }
 
 function openPackFromArgs(argv) {
-  return openPack(packArg(argv));
+  return packArgs(argv).map(openPack).length > 0;
 }
 
-// the pack waiting for the page's question (taken once)
+// the next pack waiting for the page's question (each is taken once)
 function takePendingPack() {
-  const p = pendingPack;
-  pendingPack = null;
-  return p && Date.now() - p.at < 10 * 60 * 1000 ? p.path : null;
+  pending = pending.filter((p) => Date.now() - p.at < 10 * 60 * 1000);
+  const p = pending.shift();
+  return p ? p.path : null;
 }
 
-module.exports = { openPack, openPackFromArgs, takePendingPack, packArgForTests: packArg };
+module.exports = { openPack, openPackFromArgs, takePendingPack, packArgsForTests: packArgs };

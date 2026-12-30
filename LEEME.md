@@ -384,7 +384,7 @@ Los modpacks instalados desde CurseForge o Modrinth se pueden pasar a otra versi
 Al actualizar:
 
 - Se cambian los mods, paquetes de recursos y configuraciones que trae el modpack, y la versión de Minecraft y del cargador si la nueva lo pide.
-- **Se mantiene** lo que agregaste tú, los mods que fijaste, los que desactivaste (siguen desactivados en su versión nueva), lo que dejaste fuera al instalarlo, tus mundos, tu `options.txt` y tu lista de servidores.
+- **Se mantiene** lo que agregaste tú (si es otra versión de un mod que el modpack trae, entra la del modpack y la tuya queda en la copia, salvo que la hayas fijado), los mods que fijaste, los que desactivaste (siguen desactivados en su versión nueva), lo que dejaste fuera al instalarlo, tus mundos, tu `options.txt` y tu lista de servidores.
 - Lo que se reemplaza o se quita no se pierde: queda en la carpeta `.havihub-pack-backup` dentro del perfil (**⋮ → Abrir carpeta**). La copia de la actualización anterior también se guarda, en `.havihub-pack-backup.old`.
 - Primero se descarga todo lo nuevo aparte; el perfil solo cambia si todas las descargas salieron bien. Si algo falla, o cierras Havi Hub a mitad de camino, el perfil vuelve a quedar como estaba.
 - Si una actualización de una versión anterior de Havi Hub no terminó y dejó archivos solo en la copia, al abrir el perfil aparece **Faltan archivos de este perfil** con el botón **Recuperar archivos**, que los devuelve a su lugar.

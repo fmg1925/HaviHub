@@ -13,7 +13,7 @@ const TOML = require('smol-toml');
 const http = require('../util/http');
 const zip = require('../util/zip');
 const { safeRelPath, resolveRelInside } = require('../util/safepath');
-const { UserError, tr } = require('../../shared/usertext');
+const { UserError, tr, textOf } = require('../../shared/usertext');
 
 const MAX_TOML = 2 * 1024 * 1024;
 const LOADERS = [
@@ -45,6 +45,7 @@ async function fetchToml(url, what) {
   try {
     buf = await http.getBuffer(url, { max: MAX_TOML });
   } catch (e) {
+    if (e.code === 'CANCELLED') throw e;
     throw new UserError('No se pudo descargar {what} del modpack ({why})', { what, why: e.status ? `HTTP ${e.status}` : e.message });
   }
   try {
@@ -77,7 +78,9 @@ async function readHead(url) {
   };
 }
 
-// Everything the pack lists: { head, mods: [mrpack file entry], files: [{ path, url, algo, hash }], skipped: [] }
+// Everything the pack lists: { head, mods: [mrpack file entry], files: [{ path, url, algo, hash }], skipped }
+// skipped: [{ path, reason }], with `passing` when it may come if it is asked
+// for again (the web didn't answer), else the `name` of its file if it says one
 async function readPack(input, { curseforge, onProgress } = {}) {
   const head = await readHead(packUrl(input));
   if (!head.mcVersion) throw new UserError('El pack.toml no dice para qué versión de Minecraft es');
@@ -97,8 +100,12 @@ async function readPack(input, { curseforge, onProgress } = {}) {
       const algo = String(f['hash-format'] || defAlgo).toLowerCase();
       files.push({ path: rel, url, algo: HASHES.has(algo) ? algo : '', hash: String(f.hash || '').toLowerCase() });
     } else {
-      const entry = await metaEntry(rel, url, { curseforge }).catch((e) => ({ failed: e.message }));
-      if (entry.failed || entry.server) skipped.push({ path: rel, reason: entry.failed || 'server' });
+      const entry = await metaEntry(rel, url, { curseforge }).catch((e) => {
+        if (e.code === 'CANCELLED') throw e;
+        return { failed: textOf(e), passing: !e.lasting, name: e.file };
+      });
+      if (entry.server) skipped.push({ path: rel, reason: 'server' });
+      else if (entry.failed) skipped.push({ path: rel, reason: entry.failed, passing: entry.passing, name: entry.name });
       else mods.push(entry);
     }
     done++;
@@ -114,7 +121,9 @@ async function metaEntry(rel, url, { curseforge }) {
   const { data } = await fetchToml(url, rel);
   if (data.side === 'server') return { server: true };
   const name = safeRelPath(String(data.filename || ''));
-  if (!name || name.includes('/')) throw new UserError('Archivo sin nombre válido');
+  if (!name || name.includes('/')) throw new UserError('Archivo sin nombre válido', undefined, { lasting: true });
+  // (it will be the same the next time)
+  const never = (e) => Object.assign(e, { lasting: true, file: name });
   const where = path.posix.join(path.posix.dirname(rel), name);
   const dl = data.download || {};
   const algo = String(dl['hash-format'] || '').toLowerCase();
@@ -123,15 +132,17 @@ async function metaEntry(rel, url, { curseforge }) {
   let downloads = dl.url ? [String(dl.url)] : [];
   const upd = data.update || {};
   if (!downloads.length && String(dl.mode || '') === 'metadata:curseforge' && upd.curseforge) {
-    if (!curseforge || !curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge');
-    const file = await curseforge.file(String(upd.curseforge['project-id']), String(upd.curseforge['file-id']));
+    if (!curseforge || !curseforge.hasKey()) throw never(new UserError('Falta la API key de CurseForge'));
+    const file = await curseforge.file(String(upd.curseforge['project-id']), String(upd.curseforge['file-id'])).catch((e) => {
+      throw e.status === 404 ? never(new UserError('CurseForge ya no tiene este archivo')) : e;
+    });
     const f = file && file.files && file.files[0];
-    if (!f || !f.url) throw new UserError('Su autor no permite descargarlo desde otras apps');
+    if (!f || !f.url) throw never(new UserError('Su autor no permite descargarlo desde otras apps'));
     downloads = [f.url];
     if (!hashes.sha1 && f.hashes && f.hashes.sha1) hashes.sha1 = f.hashes.sha1;
   }
   downloads = downloads.filter((u) => /^https:\/\//i.test(u));
-  if (!downloads.length) throw new UserError('No dice de dónde descargarlo');
+  if (!downloads.length) throw never(new UserError('No dice de dónde descargarlo'));
   return {
     path: where,
     downloads,

@@ -8,6 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('../src/main/util/http');
 const zip = require('../src/main/util/zip');
+const { UserError } = require('../src/shared/usertext');
 const { Modpacks } = require('../src/main/platforms/modpacks');
 const packupdate = require('../src/main/platforms/packupdate');
 const { curseforge, setKeyProvider } = require('../src/main/platforms/curseforge');
@@ -30,7 +31,7 @@ async function setup() {
   const instances = new Instances(ctx, cfg);
   const mp = new Modpacks({ ctxProvider: () => ctx, instances, tasks: new TaskManager(() => {}), appConfig: cfg, emit() {} });
   const folders = () => fs.readdirSync(path.join(data, 'instances')).filter((n) => n !== 'instgroups.json');
-  return { tmp, data, instances, mp, folders };
+  return { tmp, data, ctx, instances, mp, folders };
 }
 const json = (name, v) => ({ name, buffer: Buffer.from(JSON.stringify(v)) });
 const curse = (over = {}) => ({ minecraft: { version: '1.21.1', modLoaders: [{ id: 'fabric-0.16.0', primary: true }] }, name: 'Pack', files: [], ...over });
@@ -75,6 +76,106 @@ test('a pack that can not be put in whole leaves no profile behind, nor its plac
   }
   for (const file of files) await s.mp.importArchive(file, {});
   assert.equal(s.folders().length, 3);
+});
+
+test('Cancel while a big pack is unpacked stops it, and nothing of it stays', async () => {
+  const s = await setup();
+  // (a first file that takes longer than Cancel waits; many more after it)
+  const items = Array.from({ length: 30 }, (_, i) => ({ name: `config/${i}.toml`, buffer: Buffer.from('x') }));
+  const mr = path.join(s.tmp, 'big.mrpack');
+  await zip.writeZip(mr, [json('modrinth.index.json', { name: 'Pack', dependencies: { minecraft: '1.21.1' }, files: [] }), ...items.map((i) => ({ ...i, name: `overrides/${i.name}` }))]);
+  const prism = path.join(s.tmp, 'big.zip');
+  await zip.writeZip(prism, [{ name: 'Mio/instance.cfg', buffer: Buffer.from('[General]\nname=Mio\n') }, ...items.map((i) => ({ ...i, name: `Mio/minecraft/${i.name}` }))]);
+  const extract = zip.extractPrefix;
+  let taken = 0;
+  zip.extractPrefix = (f, prefix, dest, o = {}) =>
+    extract(f, prefix, dest, {
+      ...o,
+      accept: async (rel) => {
+        if (o.accept && !(await o.accept(rel))) return false;
+        if (rel.includes('config/') && ++taken === 1) {
+          s.mp.tasks.cancel(s.mp.tasks.running()[0].id);
+          await new Promise((r) => setTimeout(r, 3300));
+        }
+        return true;
+      },
+    });
+  try {
+    for (const file of [mr, prism]) {
+      taken = 0;
+      await assert.rejects(s.mp.importArchive(file, {}), (e) => e.code === 'CANCELLED');
+      assert.equal(taken, 1, 'it stops at the next file');
+      assert.deepEqual(s.folders(), []);
+    }
+  } finally {
+    zip.extractPrefix = extract;
+  }
+});
+
+test('a profile half made when Havi Hub closed goes at the next start; one that was played stays', async () => {
+  const s = await setup();
+  const unfinished = require('../src/main/prism/unfinished');
+  const extract = zip.extractPrefix;
+  const files = await packs(s.tmp);
+  const half = path.join(s.data, 'instances', 'Pack');
+  try {
+    for (const file of files) {
+      // closed while it unpacks: from here on that Havi Hub does nothing more
+      const unpacking = new Promise((began) => (zip.extractPrefix = () => new Promise(() => began())));
+      s.mp.importArchive(file, { group: 'G' });
+      await unpacking;
+      assert.equal(s.folders().length, 1);
+      assert.equal(await unfinished.clean(s.ctx), 1);
+      assert.deepEqual(s.folders(), []);
+    }
+  } finally {
+    zip.extractPrefix = extract;
+  }
+  // played meanwhile in Prism Launcher: it has a world of its own
+  fs.mkdirSync(path.join(half, 'minecraft', 'saves', 'Mine'), { recursive: true });
+  fs.mkdirSync(path.join(half, 'minecraft', 'saves', 'Theirs'), { recursive: true });
+  await unfinished.begin(half, { worlds: ['Theirs'] });
+  assert.equal(await unfinished.clean(s.ctx), 0);
+  assert.equal(await unfinished.isUnfinished(half), false);
+  // the same with only the world the pack brings
+  fs.rmSync(path.join(half, 'minecraft', 'saves', 'Mine'), { recursive: true });
+  await unfinished.begin(half, { worlds: ['Theirs'] });
+  assert.equal(await unfinished.clean(s.ctx), 1);
+  // and a whole one has no note
+  const { id } = await s.mp.importArchive(files[0], {});
+  assert.equal(await unfinished.clean(s.ctx), 0);
+  assert.deepEqual(s.folders(), [id]);
+});
+
+test('a pack being installed can not be played yet, and deleting it stops the install', async () => {
+  const s = await setup();
+  const [file] = await packs(s.tmp);
+  const extract = zip.extractPrefix;
+  let go;
+  let began;
+  const at = new Promise((r) => (began = r));
+  zip.extractPrefix = async (...a) => {
+    began();
+    await new Promise((r) => (go = r));
+    return extract(...a);
+  };
+  try {
+    const installing = s.mp.importArchive(file, {});
+    installing.catch(() => {});
+    await at;
+    const [id] = s.folders();
+    await assert.rejects(s.mp.beforeStart(id), /todavía se está instalando/);
+    const stopped = s.mp.stopMaking(id);
+    go();
+    await stopped;
+    await assert.rejects(installing, (e) => e.code === 'CANCELLED');
+    assert.deepEqual(s.folders(), []);
+    zip.extractPrefix = extract;
+    const done = await s.mp.importArchive(file, {});
+    await s.mp.beforeStart(done.id);
+  } finally {
+    zip.extractPrefix = extract;
+  }
 });
 
 test('a loader with no version is refused before anything is made', async () => {
@@ -220,4 +321,75 @@ test('a CurseForge pack that arrives changed is not installed', async () => {
   } finally {
     curseforge.file = file;
   }
+});
+
+test('a damaged file, or one that is no modpack, is said in plain words and leaves nothing', async () => {
+  const s = await setup();
+  const [mr] = await packs(s.tmp);
+  const at = (n, data) => (fs.writeFileSync(path.join(s.tmp, n), data), path.join(s.tmp, n));
+  const whole = fs.readFileSync(mr);
+  const bad = [at('half.mrpack', whole.subarray(0, whole.length / 2)), at('empty.zip', ''), at('page.zip', '<html>not found</html>')];
+  const pack = async (n, name, text) => {
+    const file = path.join(s.tmp, n);
+    await zip.writeZip(file, [{ name, buffer: Buffer.from(text) }]);
+    bad.push(file);
+  };
+  await pack('1.mrpack', 'modrinth.index.json', '{oops');
+  await pack('2.mrpack', 'modrinth.index.json', 'null');
+  await pack('3.mrpack', 'modrinth.index.json', '{"files":{"a":1}}');
+  await pack('4.zip', 'manifest.json', '[]');
+  await pack('5.zip', 'manifest.json', '{"files":"x"}');
+  for (const file of bad) {
+    await assert.rejects(
+      s.mp.archiveLaunchSettings(file).then(() => s.mp.importArchive(file, {})),
+      (e) => e instanceof UserError && /dañado|válido/.test(e.message),
+      path.basename(file),
+    );
+  }
+  assert.deepEqual(s.folders(), []);
+  // odd, and still a pack
+  const odd = path.join(s.tmp, 'odd.mrpack');
+  await zip.writeZip(odd, [{ name: 'modrinth.index.json', buffer: Buffer.from('\ufeff{"dependencies":{"minecraft":"1.21.1"},"files":[null,3]}') }]);
+  assert.ok((await s.mp.importArchive(odd, {})).id);
+});
+
+test('files left out of an import for their name are said', async () => {
+  const s = await setup();
+  const odd = ['config/srv:25565.json', 'config/aux.toml'].map((n) => ({ name: n, buffer: Buffer.from('x') }));
+  const under = (prefix) => [...odd, { name: 'config/fine.toml', buffer: Buffer.from('x') }].map((i) => ({ ...i, name: prefix + i.name }));
+  const at = (n) => path.join(s.tmp, n);
+  await zip.writeZip(at('a.mrpack'), [json('modrinth.index.json', { name: 'A', dependencies: { minecraft: '1.21.1' }, files: [] }), ...under('overrides/')]);
+  await zip.writeZip(at('b.zip'), [json('manifest.json', curse()), ...under('overrides/')]);
+  await zip.writeZip(at('c.zip'), [{ name: 'Mio/instance.cfg', buffer: Buffer.from('[General]\nname=Mio\n') }, ...under('Mio/minecraft/')]);
+  for (const n of ['a.mrpack', 'b.zip', 'c.zip']) {
+    const r = await s.mp.importArchive(at(n), {});
+    assert.deepEqual(r.failed.map((f) => path.posix.basename(f.title)).sort(), ['aux.toml', 'srv:25565.json'], n);
+    assert.deepEqual(fs.readdirSync(path.join(s.data, 'instances', r.id, 'minecraft', 'config')), ['fine.toml']);
+  }
+});
+
+test('a loader the format can not carry is said, on the way out and on the way in; what is off goes too', async () => {
+  const s = await setup();
+  const at = (n) => path.join(s.tmp, n);
+  const old = await s.instances.create({ name: 'Old', mcVersion: '1.8.9' });
+  const file = path.join(s.data, 'instances', old, 'mmc-pack.json');
+  const pack = JSON.parse(fs.readFileSync(file, 'utf8'));
+  pack.components.push({ uid: 'net.legacyfabric.fabric-loader', version: '0.16.0' });
+  fs.writeFileSync(file, JSON.stringify(pack));
+  await assert.rejects(s.mp.exportMrpack(old, at('a.mrpack')), /no puede llevar Legacy Fabric/);
+  await assert.rejects(s.mp.exportCurseZip(old, at('a.zip')), /no puede llevar Legacy Fabric/);
+  await zip.writeZip(at('b.zip'), [json('manifest.json', curse({ minecraft: { version: '1.7.10', modLoaders: [{ id: 'rift-1.0', primary: true }] } }))]);
+  await zip.writeZip(at('b.mrpack'), [json('modrinth.index.json', { name: 'B', dependencies: { minecraft: '1.7.10', rift: '1.0' }, files: [] })]);
+  assert.deepEqual((await s.mp.importArchive(at('b.zip'), {})).failed.map((f) => f.title), ['rift-1.0']);
+  assert.deepEqual((await s.mp.importArchive(at('b.mrpack'), {})).failed.map((f) => f.title), ['rift']);
+  // a CurseForge mod turned off
+  const id = await s.instances.create({ name: 'C', mcVersion: '1.21.1' });
+  const mods = path.join(s.data, 'instances', id, 'minecraft', 'mods');
+  fs.mkdirSync(path.join(mods, '.index'), { recursive: true });
+  fs.writeFileSync(path.join(mods, 'off.jar.disabled'), 'off');
+  fs.writeFileSync(path.join(mods, '.index', 'off.pw.toml'), "filename = 'off.jar'\nname = 'Off'\n[download]\nhash = 'x'\nhash-format = 'sha1'\nmode = 'metadata:curseforge'\n[update.curseforge]\nfile-id = 5\nproject-id = 6\n");
+  await s.mp.exportCurseZip(id, at('c.zip'));
+  assert.deepEqual(JSON.parse(await zip.readEntry(at('c.zip'), 'manifest.json')).files, []);
+  const back = await s.mp.importArchive(at('c.zip'), {});
+  assert.deepEqual(fs.readdirSync(path.join(s.data, 'instances', back.id, 'minecraft', 'mods')), ['off.jar.disabled']);
 });

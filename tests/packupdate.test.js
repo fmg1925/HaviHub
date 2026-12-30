@@ -77,7 +77,7 @@ async function setup() {
   const file = await mrpack(work, V2, { 'config/a.toml': 'new config', 'options.txt': 'pack options', 'saves/World/level.dat': 'pack world', 'config/new.toml': 'n' });
   const calls = { version: null, settings: null, downloaded: [] };
   const mp = {
-    fetched: new Map(),
+    dropPack: (p) => fsp.rm(path.dirname(p.file), { recursive: true, force: true }).catch(() => {}),
     emit() {},
     instances: {
       get: async () => ({ id: 'p', name: 'Pack', root, mcVersion: '1.21', loader: { id: 'fabric', version: '0.15.0' }, managed: { type: 'modrinth', id: 'proj', versionId: 'v1', versionName: '1.0', name: 'Pack' } }),
@@ -135,6 +135,8 @@ test('a modpack update replaces what the pack placed and keeps what the person d
     assert.equal(rec.versionId, 'v2');
     assert.ok(rec.files.some((f) => f.rel === 'mods/d-1.jar'));
     assert.equal(r.to, '2.0');
+    // it ended well: what it took out is not "missing"
+    assert.deepEqual(await packupdate.backupLeftovers(root, async () => ''), []);
   } finally {
     modrinth.versionsByHash = before;
     await fsp.rm(work, { recursive: true, force: true });

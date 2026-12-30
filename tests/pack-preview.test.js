@@ -51,3 +51,14 @@ test('pack preview: an unknown installed version only lists what comes', () => {
   assert.equal(r.added.length, 1);
   assert.equal(r.yours, 0);
 });
+
+test('pack preview: a mod of the pack the person updated gives way to the pack’s, unless pinned', () => {
+  const before = [mr('A', 'Sodium', 'sodium-0.5.0.jar')];
+  const after = [mr('A', 'Sodium', 'sodium-0.5.8.jar')];
+  const mine = (locked) => [{ folder: 'mods', file: 'sodium-0.6.0.jar', name: 'Sodium', source: 'modrinth', id: 'A', locked }];
+  const r = comparePacks(before, after, mine(false));
+  assert.deepEqual(r.updated.map((e) => [e.from, e.file]), [['sodium-0.6.0.jar', 'sodium-0.5.8.jar']]);
+  assert.equal(r.yours, 0);
+  const pinned = comparePacks(before, after, mine(true));
+  assert.deepEqual([pinned.updated.length, pinned.kept.map((e) => e.from)], [0, ['sodium-0.6.0.jar']]);
+});

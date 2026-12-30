@@ -75,3 +75,26 @@ test('strict: what is there and cannot be read stops the copy; what is gone does
   fs.rmSync(path.join(w, 'region', 'r.mca'));
   await zip.writeZip(path.join(d, 'b.zip'), items);
 });
+
+test('a zip that fails or is cancelled leaves the file that was there, and nothing half written', async (t) => {
+  const { runInTask } = require('../src/main/util/cancel');
+  const { Readable } = require('node:stream');
+  const d = tmpDir(t);
+  const dest = path.join(d, 'export.zip');
+  await zip.writeZip(dest, [{ name: 'a', buffer: Buffer.from('good') }]);
+  const good = async () => {
+    assert.deepEqual(fs.readdirSync(d), ['export.zip']);
+    assert.equal((await zip.readEntry(dest, 'a')).toString(), 'good');
+  };
+  const breaking = () => new Readable({ read() { this.destroy(Object.assign(new Error('full'), { code: 'ENOSPC' })); } });
+  await assert.rejects(zip.writeZip(dest, [{ name: 'a', buffer: Buffer.from('new') }, { name: 'b', stream: breaking }]), { code: 'ENOSPC' });
+  await good();
+  // cancelled in the middle of a file that would never end
+  const controller = new AbortController();
+  let pieces = 0;
+  const endless = () => new Readable({ read() { setImmediate(() => { if (++pieces === 5) controller.abort(); this.push(Buffer.alloc(1000, pieces)); }); } });
+  await assert.rejects(runInTask({ signal: controller.signal }, () => zip.writeZip(dest, [{ name: 'a', stream: endless }])), { code: 'CANCELLED' });
+  await good();
+  await zip.writeZip(dest, [{ name: 'a', buffer: Buffer.from('new') }]);
+  assert.equal((await zip.readEntry(dest, 'a')).toString(), 'new');
+});

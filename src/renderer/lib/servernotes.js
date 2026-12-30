@@ -20,8 +20,22 @@ async function loadLocal() {
   return indexServerNotes({ servers: (servers || []).map((s) => ({ ...s, notes: (s.notes || []).map((n) => ({ ...n, local: true, mine: true, key: s.key })) })) });
 }
 
+// a newer list came from GitHub, or it has been a day (main/modnotes.js looks
+// for one when it is asked, once a day at most)
+const DAY = 24 * 3600 * 1000;
+let askedAt = 0;
+async function loadRemote() {
+  askedAt = Date.now();
+  const list = await call('servernotes.list').catch(() => null);
+  await loading; // (it may come before the first one is in place)
+  if (!list || !index) return;
+  index = { ...index, remote: indexServerNotes(list) };
+  tell();
+}
+
 function load() {
   if (!loading) {
+    askedAt = Date.now();
     loading = Promise.all([call('servernotes.list').catch(() => null), loadLocal()]).then(([list, local]) => {
       index = { remote: indexServerNotes(list), local };
       tell();
@@ -31,6 +45,7 @@ function load() {
       index = { ...(index || { remote: indexServerNotes(null) }), local };
       tell();
     });
+    on('servernotes:changed', loadRemote);
   }
   return loading;
 }
@@ -49,8 +64,10 @@ export function useServerNotes(server) {
   const [idx, setIdx] = useState(index);
   useEffect(() => {
     waiting.add(setIdx);
-    if (index) setIdx(index);
-    else load();
+    if (index) {
+      setIdx(index);
+      if (Date.now() - askedAt > DAY) loadRemote();
+    } else load();
     return () => waiting.delete(setIdx);
   }, []);
   return serverNotesOf(idx, server);

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { forgeMods, decodeOptimized } = require('../src/main/serverping');
-const { plan, mcVersionOf, closest, sameMod } = require('../src/main/serverprofile');
+const { plan, profileName, mcVersionOf, closest, sameMod } = require('../src/main/serverprofile');
 
 // Forge's ServerStatusPing encoding: 15 bits per UTF-16 char, the size first
 function encode(buf) {
@@ -168,6 +168,15 @@ test('the version nearest the server: whole, not a part of another one', () => {
   assert.equal(pick(['a (1'], '(1').exact, true); // (and no text of the server's breaks the search)
 });
 
+test('the name proposed for the profile never has the address', () => {
+  assert.equal(profileName('  Casa   de Ana \nbienvenidos', '181.43.12.200:25570'), 'Casa de Ana');
+  assert.equal(profileName('----\nCasa de Ana', 'x.example.net'), 'Casa de Ana');
+  assert.equal(profileName('', '181.43.12.200:25570'), '');
+  assert.equal(profileName('Entra a 181.43.12.200', 'casa.example.net'), '');
+  assert.equal(profileName('Play.Example.NET', 'mc.example.net:25570'), '');
+  assert.equal(profileName('a'.repeat(100), 'x.example.net').length, 64);
+});
+
 test('a site that could not be asked is not "not found"', async () => {
   const down = { search: async () => Promise.reject(new Error('timeout')) };
   const noKey = { search: async () => Promise.reject(Object.assign(new Error('key'), { code: 'CF_NO_KEY' })) };
@@ -205,7 +214,7 @@ test('the calls the page makes: the mods are looked up, and what was not install
       platforms: { install: async (o) => (o.projectId === '1' ? { installed: [], skipped: [], failed: [{ title: 'A', reason: 'no' }], blocked: [] } : { installed: [], skipped: [], failed: [], blocked: [{ title: 'B', key: 'k' }] }) },
     };
     const net = require('node:net');
-    const text = Buffer.from(JSON.stringify({ version: { name: '1.20.1' }, forgeData: { mods: [{ modId: 'forge', modmarker: 'ANY' }, { modId: 'create', modmarker: '1' }] } }));
+    const text = Buffer.from(JSON.stringify({ version: { name: '1.20.1' }, description: { text: '§6Casa de Ana\n1.20.1' }, forgeData: { mods: [{ modId: 'forge', modmarker: 'ANY' }, { modId: 'create', modmarker: '1' }] } }));
     const body = Buffer.concat([varint(0), varint(text.length), text]);
     const server = net.createServer((c) => {
       c.on('error', () => {});
@@ -214,6 +223,7 @@ test('the calls the page makes: the mods are looked up, and what was not install
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const p = await api['servers.planProfile'](`127.0.0.1:${server.address().port}`).finally(() => server.close());
     assert.equal(p.loaderVersion, '47.3.0');
+    assert.equal(p.name, 'Casa de Ana');
     assert.equal(p.mods[0].found.title, 'Create');
     const mods = ['1', '2'].map((projectId) => ({ source: 'modrinth', projectId, versionId: 'v', title: projectId }));
     const r = await api['servers.makeProfile']({ ...p, name: 'n', address: 'a', mods });
@@ -221,6 +231,9 @@ test('the calls the page makes: the mods are looked up, and what was not install
     assert.deepEqual(r.blocked.map((b) => b.title), ['B']);
     await assert.rejects(api['servers.makeProfile']({ ...p, name: 'n', address: 'a', mods, loaderVersion: '../x' }));
     assert.equal(made.length, 1);
+    // with no name written: never the address (Discord shows the profile's name)
+    await api['servers.makeProfile']({ ...p, name: ' ', address: '127.0.0.1:43833', mods: [] });
+    assert.ok(made[1].name && !made[1].name.includes('127.0.0.1'), made[1].name);
   } finally {
     Module._load = load;
     http.setFetch(null);

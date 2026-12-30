@@ -10,6 +10,7 @@ const { readJson, readJsonState, setAside, writeJson, writeFileAtomic, exists, l
 const { cleanText } = require('../../shared/limits.js');
 const { fileUrl } = require('../urls');
 const groups = require('./groups');
+const unfinished = require('./unfinished');
 const { keyForOptions, keyFromOptions, usesLegacyKeys } = require('../../shared/mckeys-legacy');
 const { UserError } = require('../../shared/usertext');
 const gamefs = require('../util/gamefs');
@@ -450,7 +451,8 @@ class Instances {
   }
 
   // ---- creation ----
-  async create({ name, group, mcVersion, loader, loaderVersion, imagePng, iconRecipe, iconKey, extraSettings } = {}) {
+  // making: its files are still to come (unfinished.js); whoever asks for it ends it
+  async create({ name, group, mcVersion, loader, loaderVersion, imagePng, iconRecipe, iconKey, extraSettings, making } = {}) {
     if (!mcVersion) throw new UserError('Falta la versión de Minecraft');
     checkLoader(loader, loaderVersion);
     const { primaryInstanceDir } = await this.ctx.dirs();
@@ -460,6 +462,7 @@ class Instances {
     await this.newId(id);
     const root = path.join(primaryInstanceDir, id);
     try {
+      if (making) await unfinished.begin(root, making);
       await this.fillNew(root, displayName, { mcVersion, loader, loaderVersion, iconKey, extraSettings });
     } catch (e) {
       // half a profile doesn't stay in the list
@@ -469,7 +472,8 @@ class Instances {
 
     // (a picture that can't be read, from the web or a pack, doesn't stop the profile)
     if (imagePng) await this.setImage(id, imagePng, { recipe: iconRecipe }).catch((e) => console.warn('profile picture:', e.message));
-    if (group) await this.setGroup(id, group);
+    // (nor a groups file that can't be read)
+    if (group) await this.setGroup(id, group).catch((e) => console.warn('group:', e.message));
     return id;
   }
 
@@ -748,6 +752,7 @@ class Instances {
       path.join(src, gameRel, 'logs'),
       path.join(src, gameRel, 'crash-reports'),
       path.join(src, 'natives'),
+      path.join(src, unfinished.NOTE),
       ...(copyWorlds ? [] : [path.join(src, gameRel, 'saves')]),
       ...(copyScreenshots ? [] : [path.join(src, gameRel, 'screenshots')]),
     ]);
@@ -795,7 +800,8 @@ class Instances {
     } else {
       await removeTree(root);
     }
-    await groups.removeInstance(this.ctx, id);
+    // (the profile is gone already: its place in a group doesn't undo that)
+    await groups.removeInstance(this.ctx, id).catch((e) => console.error('groups', e.message));
   }
 
   async ensureUuid(id) {

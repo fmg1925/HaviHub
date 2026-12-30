@@ -47,6 +47,16 @@ test('netkinds: each network by its name or its addresses, the virtual ones firs
   assert.equal(netkinds.networkFor('192.168.1.77', nets).kind, 'lan');
   assert.equal(netkinds.networkFor('100.80.1.2', nets).label, 'Tailscale');
   // as wide as the network's own mask says
+  // a VPN to go out to the internet isn't the home network, and goes after it
+  const v4 = (address, netmask) => [{ address, netmask, family: 'IPv4', internal: false }];
+  const vpns = netkinds.networks({ tun0: v4('10.8.0.2', '255.255.255.0'), proton0: v4('10.2.0.2', '255.255.255.255'), wg0: v4('10.66.1.2', '255.255.255.255'), 'Conexión 3': v4('172.16.0.2', '255.255.255.255'), eth0: v4('192.168.1.5', '255.255.255.0'), 'Radmin VPN': v4('26.1.2.3', '255.0.0.0') });
+  assert.deepEqual(
+    vpns.map((n) => n.kind),
+    ['radmin', 'lan', 'vpn', 'vpn', 'vpn', 'vpn'],
+  );
+  assert.equal(vpns[1].address, '192.168.1.5');
+  assert.equal(vpns[2].label, 'VPN');
+  assert.equal(netkinds.networkOfFriend('203.0.113.9', netkinds.networks({ tun0: v4('203.0.113.2', '255.255.255.0') })), null);
   const wide = netkinds.networks({ ztabcdef12: [{ address: '172.27.0.5', netmask: '255.255.0.0', family: 'IPv4', internal: false }], eth0: [{ address: '192.168.4.20', netmask: '255.255.252.0', family: 'IPv4', internal: false }] });
   assert.equal(netkinds.networkFor('172.27.9.9', wide).label, 'ZeroTier');
   assert.equal(netkinds.networkFor('192.168.7.9', wide).address, '192.168.4.20');

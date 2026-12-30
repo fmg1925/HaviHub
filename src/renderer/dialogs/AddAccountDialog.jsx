@@ -4,7 +4,7 @@
 // relogin: the name of an account that has to sign in again (it was signed in
 // with another Microsoft app, or expired: Microsoft no longer renews its
 // session); signing in replaces it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Progress, Spinner, Input } from '../components/ui.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -147,16 +147,19 @@ export function OfflineAccountDialog({ onResolve }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const valid = /^[A-Za-z0-9_]{3,16}$/.test(name);
+  const saving = useRef(false); // (a second Enter comes before `busy` is drawn)
   const save = async () => {
-    if (!valid) return;
+    if (!valid || saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       await call('accounts.addOffline', name);
       await app.refreshAccounts();
-      app.toast(t('Cuenta offline agregada: {name}', { name }), { type: 'success' });
+      app.toast(t('Cuenta offline agregada: {name}', { name: shownName({ name }, app.config) }), { type: 'success' });
       onResolve(true);
     } catch (e) {
       app.showError(e);
+      saving.current = false;
       setBusy(false);
     }
   };

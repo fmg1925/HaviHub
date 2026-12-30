@@ -19,10 +19,11 @@ const { adoptUnknown } = require('./adopt');
 const { safeRelPath, resolveInside, resolveRelInside } = require('../util/safepath');
 const { riskyLaunchSettings, dropLaunchSettings, settleImported, personalSettings, dropPersonalSettings } = require('../prism/launchsettings');
 const { hasSandbox, stripSandbox } = require('../sandbox');
-const { UserError, tr, textOf } = require('../../shared/usertext');
+const { UserError, tr } = require('../../shared/usertext');
 const packupdate = require('./packupdate');
 const gamefs = require('../util/gamefs');
 const packwiz = require('./packwiz');
+const unfinished = require('../prism/unfinished');
 const share = require('./sharepack');
 const { forgeSetupOf } = require('../prism/forgeinstall');
 const plainpack = require('./plainpack');
@@ -58,18 +59,39 @@ async function modIdOf(file) {
   return (info && info.modId) || '';
 }
 
+// a packwiz pack with files whose description didn't download this time
+const isPartial = (pack) => (pack.skipped || []).some((s) => s.passing);
+
+// The formats of Modrinth and CurseForge know four loaders: with another one
+// the profile would come out with no loader, and mods that never load
+function refuseLoader(loader) {
+  if (loader && !Object.values(MR_DEP_TO_LOADER).includes(loader.id)) throw new UserError('Ese formato no puede llevar {loader}. Comparte el perfil para Prism Launcher.', { loader: loader.name || loader.id });
+}
+// and a pack that asks for another one comes in without it
+const noLoader = (name) => ({ title: String(name).slice(0, 100), reason: tr('Este cargador de mods no se reconoce: el perfil quedó sin él') });
+
+// a file of the archive that stays out (util/zip.js onSkip)
+const badName = (name) => ({ title: String(name).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200), reason: tr('Su nombre no se puede usar en todos los sistemas') });
+
+// nothing at all came (no internet): that is not an installed modpack
+function refuseNone(files, failed) {
+  if (files.length && failed.length === files.length) throw new UserError('No se pudo descargar ningún archivo del modpack. Revisa tu internet e inténtalo de nuevo.');
+}
+
+// the worlds a pack brings in its own folders
+const worldsIn = async (file) => [...new Set((await zip.listEntries(file)).map((n) => (/(?:^|[\\/])saves[\\/]([^\\/]+)[\\/]/.exec(n) || [])[1]).filter(Boolean))];
 
 // ---------- what an update of a pack changes (previewUpdate) ----------
 const { stemOf } = packupdate;
 const identityOf = (e) => (e.id ? `${e.source || ''}:${e.id}` : `${e.folder}|${stemOf(e.file || e.name)}`);
 const SHOWN = new Set(['mods', 'resourcepacks', 'shaderpacks', 'datapacks']);
 
-// what a profile has: [{ folder, file (without .disabled), locked }]
+// what a profile has: [{ folder, file (without .disabled), name, locked, source, id }]
 async function profileFiles(content, id) {
   const out = [];
   for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) {
     const r = await content.list(id, kind).catch(() => ({ items: [] }));
-    for (const i of r.items || []) out.push({ folder: kind, file: i.baseName || i.fileName, name: i.name, locked: Boolean(i.locked) });
+    for (const i of r.items || []) out.push({ folder: kind, file: i.baseName || i.fileName, name: i.name, locked: Boolean(i.locked), source: (i.meta && i.meta.provider) || '', id: (i.meta && i.meta.projectId) || '' });
   }
   return out;
 }
@@ -88,10 +110,23 @@ function comparePacks(before, after, have) {
   const removed = [];
   const kept = [];
   let same = 0;
+  // the person's own: what the profile has that the installed version did not
+  // bring. One of them can be a mod the pack brings now, another version of it:
+  // the pack's takes its place, unless it is pinned
+  const packFiles = new Set(shown(before).map((e) => `${e.folder}|${String(e.file || '').toLowerCase()}`));
+  const yours = before ? have.filter((h) => !packFiles.has(`${h.folder}|${h.file.toLowerCase()}`)) : [];
+  const instead = new Map(yours.filter((h) => h.id && next.has(identityOf(h))).map((h) => [identityOf(h), h]));
   // one side may know a file's project and the other not (packwiz's installed
   // version is read from its record): then the same file, without its version
   const byStem = new Map([...old].map(([k, e]) => [`${e.folder}|${stemOf(e.file || e.name)}`, k]));
   for (const [k, e] of next) {
+    const mine = instead.get(k);
+    if (mine) {
+      if (mine.locked) kept.push({ ...pick(e), from: mine.file });
+      else if (mine.file.toLowerCase() === String(e.file).toLowerCase()) same++;
+      else updated.push({ ...pick(e), from: mine.file });
+      continue;
+    }
     let was = old.get(k);
     if (!was) {
       const other = byStem.get(`${e.folder}|${stemOf(e.file || e.name)}`);
@@ -109,11 +144,9 @@ function comparePacks(before, after, have) {
   const shownName = new Map(have.map((h) => [`${h.folder}|${String(h.file || '').toLowerCase()}`, h.name]));
   const named = (e) => (e.id ? pick(e) : { ...pick(e), name: shownName.get(`${e.folder}|${String(e.file || '').toLowerCase()}`) || e.name });
   for (const [k, e] of old) if (!next.has(k)) (isLocked(e) ? kept : removed).push(named(e));
-  // the person's own: what the profile has that the installed version did not bring
-  const packFiles = new Set(shown(before).map((e) => `${e.folder}|${String(e.file || '').toLowerCase()}`));
-  const yours = before ? have.filter((h) => !packFiles.has(`${h.folder}|${h.file.toLowerCase()}`)).map((h) => h.name) : [];
+  const stay = yours.filter((h) => instead.get(identityOf(h)) !== h).map((h) => h.name);
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  return { known: Boolean(before), added: added.sort(byName), updated: updated.sort(byName), removed: removed.sort(byName), kept: kept.sort(byName), same, yours: yours.length, yoursNames: yours.slice(0, 8) };
+  return { known: Boolean(before), added: added.sort(byName), updated: updated.sort(byName), removed: removed.sort(byName), kept: kept.sort(byName), same, yours: stay.length, yoursNames: stay.slice(0, 8) };
 }
 
 class Modpacks {
@@ -129,11 +162,19 @@ class Modpacks {
     this.looked = new Map(); // contents read, by pack and version (contents)
     this.updating = new Set(); // profiles whose pack is being updated now
     this.readying = new Map(); // profiles about to start → beforeStart's promise
+    this.makers = new Map(); // profiles made here → { task, over, ended } (making)
   }
 
-  async tempFile(name) {
+  // A folder of its own for one downloaded file: { dir, file }. The name the
+  // platform gives it is only a name, never a path.
+  async tempFile(name, ext) {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'havihub-'));
-    return path.join(dir, name);
+    return { dir, file: path.join(dir, `${safeName(path.parse(String(name || '')).name, 'pack')}${ext}`) };
+  }
+
+  // a downloaded pack that is not needed any more
+  async dropPack(pack) {
+    if (pack.dir) await fsp.rm(pack.dir, { recursive: true, force: true }).catch(() => {});
   }
 
   async iconPng(url) {
@@ -171,53 +212,105 @@ class Modpacks {
     if (task) task.progress(0, tr('Leyendo el modpack…'));
     const pack = await packwiz.readPack(url, { curseforge, onProgress: (p) => task && task.progress(p * 0.1, tr('Leyendo el modpack…')) });
     if (versionId && String(versionId) !== pack.head.indexHash) throw new UserError('Esa versión del modpack ya no está publicada');
-    const tmp = await this.tempFile(`${safeName(pack.head.name) || 'packwiz'}.mrpack`);
-    await packwiz.buildMrpack(pack, tmp, { onProgress: (p) => task && task.progress(0.1 + p * 0.1, tr('Descargando modpack…')) });
-    return { file: tmp, format: 'modrinth', managedType: 'packwiz', managed: { id: pack.head.url, versionId: pack.head.indexHash, versionName: pack.head.version || pack.head.indexHash.slice(0, 8) }, skipped: pack.skipped };
+    const tmp = await this.tempFile(pack.head.name, '.mrpack');
+    try {
+      await packwiz.buildMrpack(pack, tmp.file, { onProgress: (p) => task && task.progress(0.1 + p * 0.1, tr('Descargando modpack…')) });
+    } catch (e) {
+      await this.dropPack(tmp);
+      throw e;
+    }
+    return { ...tmp, format: 'modrinth', managedType: 'packwiz', managed: { id: pack.head.url, versionId: pack.head.indexHash, versionName: pack.head.version || pack.head.indexHash.slice(0, 8) }, skipped: pack.skipped };
   }
 
-  async fetchPack({ source, projectId, versionId }, task) {
+  // own: for an install or an update, which uses it to the end and deletes it
+  // (dropPack): it is nobody else's. Otherwise it is only looked at, and kept
+  // for whoever asks next.
+  async fetchPack({ source, projectId, versionId }, task, { own = false } = {}) {
     const key = `${source}:${projectId}:${versionId || ''}`;
     const kept = this.fetched.get(key);
-    if (kept && (await exists(kept.file))) return kept;
-    if (source === 'packwiz') {
-      const out = await this.fetchPackwiz(projectId, versionId, task);
-      this.fetched.set(key, out);
-      return out;
-    }
-    const pick = await this.pickPack({ source, projectId, versionId });
-    const tmp = await this.tempFile(pick.filename);
-    if (task) task.progress(0, tr('Descargando modpack…'));
-    await http.download(pick.url, tmp, { ...(pick.sha1 ? { hash: pick.sha1, hashAlgo: 'sha1' } : {}), onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
-    const out = { file: tmp, format: pick.format, managed: pick.managed };
+    // (something of it didn't download: asked for again, all of it may come)
+    const again = Boolean(kept) && isPartial(kept);
+    if (kept && (own || again)) this.fetched.delete(key);
+    if (kept && !again && (await exists(kept.file))) return kept;
+    if (kept) await this.dropPack(kept);
+    const out = source === 'packwiz' ? await this.fetchPackwiz(projectId, versionId, task) : await this.downloadPack({ source, projectId, versionId }, task);
+    if (own) return out;
+    const other = this.fetched.get(key); // (asked for twice at once)
     this.fetched.set(key, out);
+    if (other) await this.dropPack(other);
     // packs looked at and not installed (the dialog was cancelled): only the last few are kept
     while (this.fetched.size > 3) {
       const [oldKey, old] = this.fetched.entries().next().value;
       this.fetched.delete(oldKey);
-      await fsp.rm(path.dirname(old.file), { recursive: true, force: true }).catch(() => {});
+      await this.dropPack(old);
     }
     return out;
+  }
+
+  async downloadPack(what, task) {
+    const pick = await this.pickPack(what);
+    const tmp = await this.tempFile(pick.filename, pick.format === 'modrinth' ? '.mrpack' : '.zip');
+    if (task) task.progress(0, tr('Descargando modpack…'));
+    try {
+      await http.download(pick.url, tmp.file, { ...(pick.sha1 ? { hash: pick.sha1, hashAlgo: 'sha1' } : {}), onProgress: (r, t) => task && task.progress(t ? (r / t) * 0.2 : 0, tr('Descargando modpack…')) });
+    } catch (e) {
+      await this.dropPack(tmp);
+      throw e;
+    }
+    return { ...tmp, format: pick.format, managed: pick.managed };
   }
 
   downloadPackFile(f, dest, shared) {
     return downloadPackFile(f, dest, shared);
   }
 
-  // A profile being made (its folder is root) is all there or not at all:
-  // Cancel takes it out of the disk and of its group, and so does what this
-  // returns, for a .catch
-  unfinished(id, root, { task, group }) {
+  // A profile being made (its folder is root, with prism/unfinished.js's note
+  // in it) is all there or not at all: when work() fails, or with Cancel, it
+  // goes from the disk and from its group
+  async making(id, root, { task, group }, work) {
+    const me = { task, over: false };
+    this.makers.set(id, me);
     const drop = async () => {
-      await fsp.rm(root, { recursive: true, force: true });
+      // (cancelled and still stopping, with another one of that name begun meanwhile)
+      if (this.makers.get(id) !== me) return;
+      await unfinished.remove(root);
       if (group) await this.instances.setGroup(id, '').catch(() => {});
       this.emit('instances:changed', {});
     };
     if (task && task.onCancel) task.onCancel(drop);
-    return async (e) => {
-      await drop().catch((err) => console.error('unfinished profile', err.message));
-      throw e;
+    const run = async () => {
+      try {
+        const r = await work();
+        // (cancelled at the last moment: Cancel didn't wait for it for ever, but this is the end of it)
+        if (task) task.check();
+        await unfinished.end(root);
+        return r;
+      } catch (e) {
+        await drop().catch((err) => console.error('unfinished profile', err.message));
+        throw e;
+      } finally {
+        me.over = true;
+      }
     };
+    me.ended = run();
+    return me.ended;
+  }
+
+  isMaking(id) {
+    const m = this.makers.get(id);
+    return Boolean(m) && !m.over;
+  }
+
+  // Its install stopped, before the profile is deleted
+  async stopMaking(id) {
+    if (!this.isMaking(id)) return;
+    const { task, ended } = this.makers.get(id);
+    if (task) await this.tasks.cancel(task.id);
+    await ended.catch(() => {});
+  }
+
+  refuseMaking(id) {
+    if (this.isMaking(id)) throw new UserError('Este perfil todavía se está instalando. Espera a que termine.');
   }
 
   // ---------- update an installed modpack (packupdate.js) ----------
@@ -246,7 +339,9 @@ class Modpacks {
 
   async undoUnfinished(id) {
     if (this.updating.has(id)) throw new UserError('Este modpack se está actualizando: espera a que termine para jugar.');
+    this.refuseMaking(id);
     const root = await this.instances.locate(id);
+    if (await unfinished.isUnfinished(root)) throw new UserError('A este perfil todavía le faltan archivos: espera a que termine de instalarse. Si la instalación se cortó, elimínalo e instálalo de nuevo.');
     let undone;
     try {
       undone = await packupdate.recover(root);
@@ -300,6 +395,7 @@ class Modpacks {
 
   async update(id, versionId) {
     if (this.updating.has(id)) throw new UserError('Este modpack ya se está actualizando');
+    this.refuseMaking(id);
     this.updating.add(id);
     try {
       const inst = await this.instances.get(id);
@@ -324,17 +420,15 @@ class Modpacks {
   // exclude: keys from contents() the person unchecked
   async install({ source, projectId, versionId, name, group, icon, exclude }) {
     return this.tasks.run(name ? tr('Instalando modpack {name}', { name }) : tr('Instalando modpack'), { kind: 'modpack' }, async (task) => {
-      const key = `${source}:${projectId}:${versionId || ''}`;
-      const pack = await this.fetchPack({ source, projectId, versionId }, task);
+      const pack = await this.fetchPack({ source, projectId, versionId }, task, { own: true });
       const opts = { task, name, group, icon, managed: pack.managed, managedType: pack.managedType, exclude };
       try {
         const r = pack.format === 'curseforge' ? await this.installCurseZip(pack.file, opts) : await this.installMrpack(pack.file, opts);
         // packwiz: what could not be read or downloaded from it
-        for (const s of pack.skipped || []) if (s.reason !== 'server') r.failed.push({ title: s.path, reason: s.reason });
-        return r;
+        for (const s of pack.skipped || []) if (s.reason !== 'server') r.failed.push({ title: s.path, reason: s.reason, ...(s.passing ? { again: true } : {}) });
+        return packupdate.withRetry(r, pack.managed);
       } finally {
-        this.fetched.delete(key);
-        await fsp.rm(path.dirname(pack.file), { recursive: true, force: true }).catch(() => {});
+        await this.dropPack(pack);
       }
     });
   }
@@ -355,7 +449,7 @@ class Modpacks {
     if (source === 'packwiz') {
       if (light) throw Object.assign(new UserError('Para ver su contenido hay que descargar el modpack.'), { code: 'NEEDS_DOWNLOAD' });
       const pack = await this.fetchPack({ source, projectId, versionId }, task);
-      return { format: pack.format, read: (n) => zip.readEntry(pack.file, n), names: () => zip.listEntries(pack.file) };
+      return { format: pack.format, read: (n) => zip.readEntry(pack.file, n), names: () => zip.listEntries(pack.file), partial: isPartial(pack) };
     }
     const pick = await this.pickPack({ source, projectId, versionId });
     const want = pick.format === 'modrinth' ? 'modrinth.index.json' : 'manifest.json';
@@ -378,8 +472,8 @@ class Modpacks {
       const entries = [];
       let prefixes;
       if (pack.format === 'modrinth') {
-        const index = JSON.parse((await pack.read('modrinth.index.json')).toString('utf8'));
-        for (const f of index.files || []) {
+        const index = packupdate.indexOf('modrinth', await pack.read('modrinth.index.json'));
+        for (const f of index.files) {
           const rel = safeRelPath(f.path);
           if (!rel || (f.env && f.env.client === 'unsupported')) continue;
           const parts = rel.split('/');
@@ -413,8 +507,8 @@ class Modpacks {
         for (const e of entries) delete e.sha1;
         prefixes = ['overrides/', 'client-overrides/'];
       } else {
-        const manifest = JSON.parse((await pack.read('manifest.json')).toString('utf8'));
-        const wanted = (manifest.files || []).filter((f) => f.required !== false);
+        const manifest = packupdate.indexOf('curseforge', await pack.read('manifest.json'));
+        const wanted = manifest.files.filter((f) => f.required !== false);
         if (wanted.length && curseforge.available()) {
           const files = [];
           for (let i = 0; i < wanted.length; i += 500) files.push(...(await curseforge.filesByIds(wanted.slice(i, i + 500).map((e) => e.fileID))));
@@ -429,7 +523,7 @@ class Modpacks {
             entries.push({ key: String(fv.id), name: mod ? mod.title : f.filename, file: f.filename || '', folder: { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'saves' }[type] || 'mods', size: Number(f.size) || 0, icon: mod && mod.icon && /^https:/.test(mod.icon) ? mod.icon : null, optional: false, source: 'curseforge', id: String(fv.projectId), slug: (mod && mod.slug) || '' });
           }
         }
-        prefixes = [(manifest.overrides || 'overrides').replace(/\/?$/, '/')];
+        prefixes = [manifest.overrides];
       }
       // mods, resource packs and shaders the pack carries in its own folders
       for (const n of await pack.names()) {
@@ -443,7 +537,7 @@ class Modpacks {
       }
       entries.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
       const out = { format: pack.format, entries };
-      if (key) {
+      if (key && !pack.partial) {
         this.looked.set(key, out);
         while (this.looked.size > 20) this.looked.delete(this.looked.keys().next().value);
       }
@@ -478,7 +572,7 @@ class Modpacks {
     for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) await adoptUnknown({ content: this.content, appConfig: this.appConfig }, id, kind).catch(() => {});
   }
 
-  async createShell({ name, mcVersion, loader, loaderVersion, group, iconPng, managed, managedType }) {
+  async createShell({ name, mcVersion, loader, loaderVersion, group, iconPng, managed, managedType, worlds }) {
     const extra = {};
     if (managed) {
       extra.ManagedPack = true;
@@ -488,7 +582,7 @@ class Modpacks {
       extra.ManagedPackVersionID = managed.versionId || '';
       extra.ManagedPackVersionName = managed.versionName || '';
     }
-    const id = await this.instances.create({ name, group, mcVersion, loader, loaderVersion, imagePng: iconPng, extraSettings: extra });
+    const id = await this.instances.create({ name, group, mcVersion, loader, loaderVersion, imagePng: iconPng, extraSettings: extra, making: { worlds } });
     return id;
   }
 
@@ -524,10 +618,8 @@ class Modpacks {
 
   async installMrpack(file, { task, name, group, icon, managed, managedType = 'modrinth', exclude } = {}) {
     const skip = new Set(exclude || []);
-    const idxBuf = await zip.readEntry(file, 'modrinth.index.json');
-    if (!idxBuf) throw new UserError('El archivo no es un modpack de Modrinth válido');
-    const index = JSON.parse(idxBuf.toString('utf8'));
-    const deps = index.dependencies || {};
+    const index = packupdate.indexOf('modrinth', await zip.readEntry(file, 'modrinth.index.json'));
+    const deps = index.dependencies;
     let loader = null;
     let loaderVersion = null;
     for (const [k, l] of Object.entries(MR_DEP_TO_LOADER)) {
@@ -547,32 +639,38 @@ class Modpacks {
       iconPng: await this.iconPng(icon),
       managed: managed || { id: '', versionId: '', versionName: index.versionId || '' },
       managedType,
+      worlds: await worldsIn(file),
     });
     const root = await this.instances.locate(id);
-    return this.fillMrpack(file, { id, root, task, managed, index, skip, packName }).catch(this.unfinished(id, root, { task, group }));
+    return this.making(id, root, { task, group }, () => this.fillMrpack(file, { id, root, task, managed, index, skip, packName }));
   }
 
   // what a .mrpack brings, into its new profile
   async fillMrpack(file, { id, root, task, managed, index, skip, packName }) {
     const game = gameDirOf(root);
-    const files = (index.files || []).filter((f) => !(f.env && f.env.client === 'unsupported') && !skip.has(f.path));
+    const files = index.files.filter((f) => !(f.env && f.env.client === 'unsupported') && !skip.has(f.path));
     let done = 0;
     const failed = [];
+    const deps = Object.keys(index.dependencies);
+    const other = deps.find((k) => k !== 'minecraft');
+    if (other && !deps.some((k) => MR_DEP_TO_LOADER[k])) failed.push(noLoader(other));
     await http.pool(files, 'downloads', async (f) => {
       const rel = safeRelPath(f.path);
-      if (!rel) return;
+      if (!rel) return void failed.push(badName(f.path));
       try {
         const dest = await resolveRelInside(game, rel);
         await downloadPackFile(f, dest, store.SHARED_DIRS.includes(rel.split(/[\\/]/)[0]));
       } catch (e) {
-        failed.push({ title: rel, reason: textOf(e) });
+        failed.push(packupdate.failureOf(rel, e));
       }
       done++;
       if (task) task.progress(0.2 + 0.7 * (done / files.length), tr('Descargando archivos ({done}/{total})', { done, total: files.length }));
     });
+    refuseNone(files, failed.filter((f) => f.again));
     if (task) task.progress(0.92, tr('Copiando configuración…'));
-    await zip.extractPrefix(file, 'overrides/', game);
-    await zip.extractPrefix(file, 'client-overrides/', game);
+    const onSkip = (name) => failed.push(badName(name));
+    await zip.extractPrefix(file, 'overrides/', game, { onSkip });
+    await zip.extractPrefix(file, 'client-overrides/', game, { onSkip });
     await this.dropExcluded(game, skip, root);
     await this.instances.writeDefaultOptions(game).catch((e) => console.error('default options', e.message));
     await this.recordPack(root, file, managed);
@@ -584,13 +682,11 @@ class Modpacks {
 
   async installCurseZip(file, { task, name, group, icon, managed, exclude } = {}) {
     const skip = new Set(exclude || []);
-    const mBuf = await zip.readEntry(file, 'manifest.json');
-    if (!mBuf) throw new UserError('El archivo no es un modpack de CurseForge válido');
-    const manifest = JSON.parse(mBuf.toString('utf8'));
-    const mc = manifest.minecraft || {};
+    const manifest = packupdate.indexOf('curseforge', await zip.readEntry(file, 'manifest.json'));
+    const mc = manifest.minecraft;
     let loader = null;
     let loaderVersion = null;
-    const primary = (mc.modLoaders || []).find((l) => l.primary) || (mc.modLoaders || [])[0];
+    const primary = mc.modLoaders.find((l) => l.primary) || mc.modLoaders[0];
     if (primary) {
       const m = /^(neoforge|forge|fabric|quilt)-(.+)$/.exec(primary.id);
       if (m) {
@@ -610,9 +706,10 @@ class Modpacks {
       iconPng: await this.iconPng(icon),
       managed: managed || { id: '', versionId: '', versionName: manifest.version || '' },
       managedType: 'flame',
+      worlds: await worldsIn(file),
     });
     const root = await this.instances.locate(id);
-    return this.fillCurse(file, { id, root, task, managed, manifest, skip, packName }).catch(this.unfinished(id, root, { task, group }));
+    return this.making(id, root, { task, group }, () => this.fillCurse(file, { id, root, task, managed, manifest, skip, packName }));
   }
 
   // what a CurseForge pack brings, into its new profile
@@ -620,7 +717,9 @@ class Modpacks {
     const game = gameDirOf(root);
     const blocked = [];
     const failed = [];
-    const entries = (manifest.files || []).filter((f) => f.required !== false && !skip.has(String(f.fileID)));
+    const asked = manifest.minecraft.modLoaders.find((l) => l.primary) || manifest.minecraft.modLoaders[0];
+    if (asked && asked.id && !(await this.instances.get(id)).loader) failed.push(noLoader(asked.id));
+    const entries = manifest.files.filter((f) => f.required !== false && !skip.has(String(f.fileID)));
     if (entries.length) {
       if (!curseforge.hasKey()) {
         failed.push({ title: tr('{n} archivos', { n: entries.length }), reason: tr('Falta la API key de CurseForge para descargar los mods del modpack') });
@@ -645,16 +744,17 @@ class Modpacks {
             if (url) await this.placeFile({ game, folder, version: fv, mod, url });
             else blocked.push(blockedEntry({ version: fv, file: f, mod, folder: path.join(game, folder), title: mod ? mod.title : f.filename, resume: { kind: 'pack', game, folder, version: fv, mod: mod ? { slug: mod.slug, title: mod.title } : null } }));
           } catch (e) {
-            failed.push({ title: (f && f.filename) || fv.name, reason: textOf(e) });
+            failed.push(packupdate.failureOf((f && f.filename) || fv.name, e));
           }
           done++;
           if (task) task.progress(0.25 + 0.65 * (done / files.length), tr('Descargando mods ({done}/{total})', { done, total: files.length }));
         });
+        refuseNone(files, failed.filter((f) => f.again));
       }
     }
     if (task) task.progress(0.92, tr('Copiando configuración…'));
-    const overrides = (manifest.overrides || 'overrides').replace(/\/?$/, '/');
-    await zip.extractPrefix(file, overrides, game);
+    const { overrides } = manifest;
+    await zip.extractPrefix(file, overrides, game, { onSkip: (name) => failed.push(badName(name)) });
     await this.dropExcluded(game, skip, root);
     await this.instances.writeDefaultOptions(game).catch((e) => console.error('default options', e.message));
     await this.recordPack(root, file, managed);
@@ -724,23 +824,22 @@ class Modpacks {
         const id = await makeUniqueDir(primaryInstanceDir, safeName(base));
         await this.instances.newId(id);
         const root = path.join(primaryInstanceDir, id);
-        const failed = this.unfinished(id, root, { task, group });
-        task.progress(0.1, tr('Extrayendo…'));
-        try {
+        return this.making(id, root, { task, group }, async () => {
+          await unfinished.begin(root, { copy: true });
+          task.progress(0.1, tr('Extrayendo…'));
           const cfg = await this.archiveCfg(file, cfgEntry);
           // (Havi Hub's own notes about a half done update, its copies… are of
           // the computer they were made on)
-          await zip.extractPrefix(file, prefix, root, { accept: (rel) => share.importable(rel) });
+          const failed = [];
+          await zip.extractPrefix(file, prefix, root, { accept: (rel) => share.importable(rel), onSkip: (name) => failed.push(badName(name)) });
           cfg.remove('uuid');
           // what would run something on this computer stays only if the person said so
           if (launchSettings !== 'keep') dropLaunchSettings(cfg);
           await cfg.save(path.join(root, 'instance.cfg'));
-        } catch (e) {
-          await failed(e);
-        }
-        if (group) await this.instances.setGroup(id, group);
-        this.emit('instances:changed', {});
-        return { id, blocked: [], failed: [] };
+          if (group) await this.instances.setGroup(id, group);
+          this.emit('instances:changed', {});
+          return { id, blocked: [], failed };
+        });
       });
     }
     throw new UserError('No reconozco este archivo. Usa un .mrpack, o un .zip de CurseForge o de Prism.');
@@ -845,6 +944,7 @@ class Modpacks {
 
   async exportCurseZip(id, dest, { name, version = '1.0.0', author = '', includeWorlds = false, choice, label = 'CurseForge' } = {}) {
     const inst = await this.instances.get(id);
+    refuseLoader(inst.loader);
     const game = gameDirOf(inst.root);
     const picked = share.normalizeChoice(choice) || share.legacyChoice(includeWorlds);
     const out = share.excluder(picked);
@@ -869,11 +969,14 @@ class Modpacks {
           const base = disabled ? e.name.slice(0, -9) : e.name;
           const abs = path.join(dir, e.name);
           const m = byName.get(base.toLowerCase());
+          // (one turned off goes as a file, turned off: on the list it would be
+          // an optional one, which the launchers don't put in)
+          if (disabled) continue;
           if (m && m.provider === 'curseforge' && m.projectId && m.fileId) {
-            files.push({ projectID: Number(m.projectId), fileID: Number(m.fileId), required: !disabled });
+            files.push({ projectID: Number(m.projectId), fileID: Number(m.fileId), required: true });
             listed.push({ name: m.name || base, projectId: m.projectId });
             handled.add(path.resolve(abs));
-          } else if (!m || m.provider !== 'curseforge') unknown.push({ abs, base, disabled });
+          } else if (!m || m.provider !== 'curseforge') unknown.push({ abs, base });
         }
       }
       // files added by hand or from Modrinth: the same file on CurseForge? (fingerprint)
@@ -885,7 +988,7 @@ class Modpacks {
           for (const m of await curseforge.fingerprints([...fps.keys()])) {
             const u = fps.get(m.file.files[0].fingerprint);
             if (!u) continue;
-            files.push({ projectID: Number(m.projectId), fileID: Number(m.file.id), required: !u.disabled });
+            files.push({ projectID: Number(m.projectId), fileID: Number(m.file.id), required: true });
             listed.push({ name: m.file.name || u.base, projectId: m.projectId });
             handled.add(path.resolve(u.abs));
           }
@@ -921,6 +1024,7 @@ class Modpacks {
 
   async exportMrpack(id, dest, { name, version = '1.0.0', summary = '', choice } = {}) {
     const inst = await this.instances.get(id);
+    refuseLoader(inst.loader);
     const root = inst.root;
     const game = gameDirOf(root);
     const out = share.excluder(share.normalizeChoice(choice) || share.legacyChoice(false));

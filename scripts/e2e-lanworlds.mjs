@@ -87,6 +87,16 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     await dlg.waitFor();
     check(`${layout}: "Unirse" asks for the profile`, (await dlg.locator('.sid-row').count()) >= 2);
     await page.screenshot({ path: path.join(out, `${layout}-3-join.png`) });
+    // (nothing listens there: that is said before starting the game)
+    await dlg.locator('.sid-row').first().click();
+    await dlg.locator('.btn', { hasText: 'Jugar' }).click();
+    const silent = page.locator('.modal', { hasText: 'Ese mundo no responde' });
+    await silent.waitFor({ timeout: 8000 });
+    await page.screenshot({ path: path.join(out, `${layout}-3-silent.png`) });
+    await silent.locator('.btn', { hasText: 'Cancelar' }).click();
+    await page.waitForTimeout(500);
+    const log = path.join(data, 'launch.log');
+    check(`${layout}: a world that can't be reached is said, and nothing starts`, (await dlg.count()) === 1 && !(fs.existsSync(log) && /--server/.test(fs.readFileSync(log, 'utf8'))));
     await dlg.locator('.btn', { hasText: 'Cancelar' }).click();
     // the friend closes their world: it leaves the list
     stopFriend();

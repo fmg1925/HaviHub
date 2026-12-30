@@ -185,7 +185,7 @@ module.exports = {
     // (both come from the server's own answer)
     const plain = (v) => /^[0-9A-Za-z.+_-]{1,64}$/.test(v) && !v.includes('..');
     if (!loader || !plain(mc) || (loaderVersion && !plain(loaderVersion))) throw new UserError('No se sabe qué versión usa este servidor.');
-    const name = str(p.name, 64).trim() || str(p.address, 64);
+    const name = str(p.name, 64).trim() || 'Servidor con mods'; // (never its address: see profileName)
     const id = await need('instances').create({ name, mcVersion: mc, loader, loaderVersion });
     // the server in the profile's list (servers.dat), to join it from the game
     if (p.address) {

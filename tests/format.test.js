@@ -38,6 +38,26 @@ test('a hidden address says neither the name nor the network it is in', () => {
   assert.equal(maskIp(''), '');
 });
 
+test('streamer mode hides the account also in the name of the skin kept with it', () => {
+  const { shownSkinName } = format;
+  const accounts = [{ name: 'Lucho_99' }];
+  const on = { privacy: { streamerMode: true } };
+  assert.equal(shownSkinName('Lucho_99', accounts, on), '••••••');
+  assert.equal(shownSkinName('lucho_99 (2)', accounts, on), '••••••');
+  assert.equal(shownSkinName('Astronauta', accounts, on), 'Astronauta');
+  assert.equal(shownSkinName('Lucho_99', accounts, { privacy: {} }), 'Lucho_99');
+});
+
+test('a server saved with no name does not show its address as its name', () => {
+  const { maskServerName } = format;
+  assert.equal(maskServerName('203.0.113.151:25570', '203.0.113.151:25570'), '2**.*.***.151:25570');
+  assert.equal(maskServerName('Ana 203.0.113.151', '203.0.113.151:25570'), '2**.*.***.151:25570');
+  assert.equal(maskServerName('Casa.Example.org', 'casa.example.org'), '••••••.org');
+  assert.equal(maskServerName('2001:db8::1', '2001:db8::1'), '••••••');
+  assert.equal(maskServerName('Casa de Ana', '203.0.113.151'), 'Casa de Ana');
+  assert.equal(maskServerName('Minecraft Server', ''), 'Minecraft Server');
+});
+
 test('in streamer mode the account has no name', () => {
   const { shownName } = format;
   assert.equal(shownName({ name: 'Steve' }, { privacy: { streamerMode: true } }), '••••••');

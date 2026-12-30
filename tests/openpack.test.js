@@ -17,7 +17,8 @@ Module._load = function load(req, parent, ...rest) {
   }
   return realLoad.call(this, req, parent, ...rest);
 };
-const { openPackFromArgs, takePendingPack, packArgForTests: packArg } = require('../src/main/app/open-pack');
+const { openPackFromArgs, takePendingPack, packArgsForTests } = require('../src/main/app/open-pack');
+const packArg = (argv) => packArgsForTests(argv)[0] || null;
 Module._load = realLoad;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-openpack-'));
@@ -40,4 +41,13 @@ test('opening one shows the window, tells the page, and is taken once', () => {
   assert.deepStrictEqual(emitted, [['app:open-pack', { path: pack }]]);
   assert.strictEqual(takePendingPack(), pack);
   assert.strictEqual(takePendingPack(), null);
+});
+
+test('several opened, also while one is asked about, each wait for their question', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((n) => path.join(dir, `${n}.mrpack`));
+  for (const f of [a, b, c]) fs.writeFileSync(f, 'PK');
+  assert.strictEqual(openPackFromArgs(['havihub', a, pathToFileURL(b).href]), true);
+  openPackFromArgs(['havihub', c]);
+  openPackFromArgs(['havihub', c]); // an impatient double click
+  assert.deepStrictEqual([1, 2, 3, 4].map(takePendingPack), [a, b, c, null]);
 });

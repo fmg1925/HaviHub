@@ -343,6 +343,184 @@ test('sharing with Prism Launcher: profiles move over and both use one folder', 
   assert.equal(missing.active, false);
 });
 
+// a Prism Launcher with one profile, on "another disk" (renames between folders fail)
+async function prismWithBig(name) {
+  const prism = path.join(tmp, name);
+  const big = path.join(prism, 'instances', 'Big');
+  await fsp.mkdir(path.join(big, 'minecraft', 'saves', 'Ok'), { recursive: true });
+  await fsp.mkdir(path.join(big, 'minecraft', 'saves', 'Other'), { recursive: true });
+  await fsp.writeFile(path.join(prism, 'prismlauncher.cfg'), '');
+  await fsp.writeFile(path.join(big, 'instance.cfg'), '[General]\nInstanceType=OneSix\nname=Big\n');
+  await fsp.writeFile(path.join(big, 'mmc-pack.json'), JSON.stringify({ components: [{ uid: 'net.minecraft', version: '1.21.1' }] }));
+  await fsp.writeFile(path.join(big, 'minecraft', 'saves', 'Ok', 'level.dat'), 'ok');
+  await fsp.writeFile(path.join(big, 'minecraft', 'saves', 'Other', 'level.dat'), 'other');
+  return { prism, big };
+}
+// (names as bytes: one of them is not text)
+const files = (dir) => fs.readdirSync(dir, { withFileTypes: true, encoding: 'buffer' }).reduce((n, e) => n + (e.isDirectory() ? files(Buffer.concat([Buffer.from(dir), Buffer.from(path.sep), e.name])) : 1), 0);
+
+test('a profile moved to a disk that fills up stays whole where it was, with no half copy', async () => {
+  const { rename, copyFile } = fsp;
+  const { prism, big } = await prismWithBig('FullPrism');
+  const t = await freshTarget('full-disk');
+  const was = files(big);
+  let copies = 0;
+  fsp.rename = async (a, b) => {
+    if (path.dirname(String(a)) !== path.dirname(String(b))) throw Object.assign(new Error('other disk'), { code: 'EXDEV' });
+    return rename(a, b);
+  };
+  fsp.copyFile = async (...a) => {
+    if (++copies === 3) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    return copyFile(...a);
+  };
+  const run = () => t.imp.run({ srcDir: prism, ids: ['Big'], move: true, shared: false, globals: false });
+  try {
+    const r = await run();
+    assert.equal(r.failed.length, 1);
+    assert.equal(files(big), was);
+    assert.equal(fs.existsSync(path.join(t.own, 'instances', 'Big')), false);
+    // with room, it all goes
+    copies = 10;
+    assert.deepEqual((await run()).failed, []);
+    assert.equal(files(path.join(t.own, 'instances', 'Big')), was);
+    assert.deepEqual(fs.readdirSync(path.join(prism, 'instances')), []);
+    // and shared with Prism Launcher, the same
+    const sharing = new Sharing({ dataDir: () => t.own, appConfig: t.cfg, tasks: new TaskManager(() => {}) });
+    copies = 0;
+    const shared = await sharing.enable({ prismDir: prism, move: ['Big'] });
+    assert.equal(shared.failed.length, 1);
+    assert.equal(shared.enabled, false, 'its only profile stayed: still Havi Hub’s own folder');
+    assert.equal((await sharing.status()).enabled, false);
+    assert.deepEqual(fs.readdirSync(path.join(prism, 'instances')), []);
+    assert.equal(files(path.join(t.own, 'instances', 'Big')), was);
+  } finally {
+    Object.assign(fsp, { rename, copyFile });
+  }
+});
+
+test('a move between disks never deletes what it could not copy, nor what changed meanwhile', async () => {
+  const { rename, copyFile, readdir } = fsp;
+  const { prism, big } = await prismWithBig('OddPrism');
+  const t = await freshTarget('odd-names');
+  await fsp.mkdir(path.join(big, 'minecraft', 'saves', 'Ok', 'empty', 'inside'), { recursive: true });
+  fsp.rename = async (a, b) => {
+    if (path.dirname(String(a)) !== path.dirname(String(b))) throw Object.assign(new Error('other disk'), { code: 'EXDEV' });
+    return rename(a, b);
+  };
+  const run = () => t.imp.run({ srcDir: prism, ids: ['Big'], move: true, shared: false, globals: false });
+  const refused = async (why) => {
+    const was = files(big);
+    const r = await run();
+    assert.deepEqual([r.imported.length, r.failed.length], [0, 1], why);
+    assert.equal(files(big), was, why);
+    assert.equal(fs.existsSync(path.join(t.own, 'instances', 'Big')), false, why);
+  };
+  try {
+    // a folder that can't be listed for a moment
+    fsp.readdir = async (p, ...a) => {
+      if (String(p).endsWith(path.join('saves', 'Ok'))) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return readdir(p, ...a);
+    };
+    await refused('EBUSY');
+    fsp.readdir = readdir;
+    // the game open in the other launcher writes while it is copied
+    let once = false;
+    fsp.copyFile = async (a, b, ...m) => {
+      await copyFile(a, b, ...m);
+      if (!once && String(a).endsWith('level.dat')) {
+        once = true;
+        fs.appendFileSync(a, ' and more');
+      }
+    };
+    await refused('changed');
+    fsp.copyFile = copyFile;
+    // a world from an old .zip, whose name is not valid text
+    if (process.platform === 'linux') {
+      const odd = Buffer.concat([Buffer.from(path.join(big, 'minecraft', 'saves') + path.sep), Buffer.from([0x4d, 0xf1, 0x61])]);
+      fs.mkdirSync(odd);
+      fs.writeFileSync(Buffer.concat([odd, Buffer.from('/level.dat')]), 'x');
+      await refused('name');
+      fs.rmSync(odd, { recursive: true });
+    }
+    assert.deepEqual((await run()).failed, []);
+    assert.ok(fs.existsSync(path.join(t.own, 'instances', 'Big', 'minecraft', 'saves', 'Ok', 'empty', 'inside')));
+  } finally {
+    Object.assign(fsp, { rename, copyFile, readdir });
+  }
+});
+
+test('restore points, history and sandbox go with their profile, not with its name, when profiles are shared', async () => {
+  const t = await freshTarget('names');
+  const { prism } = await prismWithBig('NamesPrism');
+  for (const id of ['Big', 'Moved', 'Stays']) {
+    fs.mkdirSync(path.join(t.own, 'instances', id, 'minecraft'), { recursive: true });
+    fs.writeFileSync(path.join(t.own, 'instances', id, 'instance.cfg'), `[General]\nname=${id}\n`);
+  }
+  fs.cpSync(path.join(prism, 'instances', 'Big'), path.join(prism, 'instances', 'Stays'), { recursive: true });
+  const at = [(id) => path.join(t.own, 'havihub-worlds', id, 'w.json'), (id) => path.join(t.own, 'havihub-history', 'profiles', id, 'h.json')];
+  const mark = (id, who) => at.forEach((f) => (fs.mkdirSync(path.dirname(f(id)), { recursive: true }), fs.writeFileSync(f(id), who)));
+  const whose = (id) => at.map((f) => (fs.existsSync(f(id)) ? fs.readFileSync(f(id), 'utf8') : null));
+  const key = encodeURIComponent('Big (Havi Hub)');
+  for (const id of ['Big', 'Moved', 'Stays']) mark(id, `own ${id}`);
+  await t.cfg.replaceKey('sandbox', { ...t.cfg.get().sandbox, off: ['Big', 'Stays'], allow: { Moved: { mic: true } } });
+  const sharing = new Sharing({ dataDir: () => t.own, appConfig: t.cfg, tasks: new TaskManager(() => {}) });
+  const r = await sharing.enable({ prismDir: prism, move: ['Big', 'Moved'] });
+  assert.deepEqual(r.failed, []);
+  // (the points' folder has the name as an address; the history's as it is)
+  assert.equal(fs.readFileSync(path.join(t.own, 'havihub-worlds', key, 'w.json'), 'utf8'), 'own Big');
+  assert.equal(whose('Big (Havi Hub)')[1], 'own Big');
+  assert.deepEqual(whose('Moved'), ['own Moved', 'own Moved']);
+  assert.deepEqual([whose('Big'), whose('Stays')], [[null, null], [null, null]], 'Prism’s own have none');
+  assert.deepEqual(t.cfg.get().sandbox.off, ['Big (Havi Hub)']);
+  assert.deepEqual(t.cfg.get().sandbox.allow, { Moved: { mic: true } });
+  mark('Stays', 'prism Stays');
+  // shared again (one more profile): nothing changes hands
+  await sharing.enable({ prismDir: prism, move: [] });
+  assert.deepEqual(whose('Stays'), ['prism Stays', 'prism Stays']);
+  await sharing.disable();
+  assert.deepEqual(whose('Stays'), ['own Stays', 'own Stays']);
+  assert.ok(t.cfg.get().sandbox.off.includes('Stays'));
+  // one brought from it by moving takes its own along
+  const got = await t.imp.run({ srcDir: prism, ids: ['Stays'], move: true, shared: false, globals: false });
+  assert.deepEqual(got.imported, [{ from: 'Stays', id: 'Stays (2)' }]);
+  assert.equal(whose('Stays (2)')[1], 'prism Stays');
+  assert.deepEqual(whose('Stays'), ['own Stays', 'own Stays']);
+});
+
+test('a profile with a folder that can not be read is not imported as if it were whole', async () => {
+  const { readdir } = fsp;
+  const { prism } = await prismWithBig('LockedPrism');
+  const t = await freshTarget('locked');
+  fsp.readdir = async (p, ...a) => {
+    if (String(p).endsWith(path.join('saves', 'Other'))) throw Object.assign(new Error('locked'), { code: 'EACCES' });
+    return readdir(p, ...a);
+  };
+  try {
+    const r = await t.imp.run({ srcDir: prism, ids: ['Big'], shared: false, globals: false });
+    assert.deepEqual(r.imported, []);
+    assert.deepEqual(r.failed, [{ id: 'Big', error: { text: 'No se pudo leer {name}', vars: { name: 'Other' } } }]);
+    assert.equal(fs.existsSync(path.join(t.own, 'instances', 'Big')), false);
+  } finally {
+    fsp.readdir = readdir;
+  }
+});
+
+test('a link in an imported profile leads to the same place', async () => {
+  const { prism, big } = await prismWithBig('LinkPrism');
+  const t = await freshTarget('links/deep');
+  const saves = path.join(big, 'minecraft', 'saves');
+  const disk = path.join(tmp, 'big-disk', 'saves');
+  await fsp.mkdir(path.dirname(disk), { recursive: true });
+  await fsp.rename(saves, disk);
+  await fsp.symlink(process.platform === 'win32' ? disk : path.relative(path.dirname(saves), disk), saves, 'junction');
+  await fsp.symlink(process.platform === 'win32' ? big : '..', path.join(big, 'minecraft', 'up'), 'junction');
+  const r = await t.imp.run({ srcDir: prism, ids: ['Big'], shared: false, globals: false });
+  assert.deepEqual(r.failed, []);
+  const got = path.join(t.own, 'instances', 'Big');
+  assert.equal(fs.readFileSync(path.join(got, 'minecraft', 'saves', 'Ok', 'level.dat'), 'utf8'), 'ok');
+  assert.equal(fs.realpathSync(path.join(got, 'minecraft', 'up')), fs.realpathSync(got));
+});
+
 test('key bindings: modern names, LWJGL 2 codes for 1.12 and older', async () => {
   assert.equal(usesLegacyKeys('1.12.2'), true);
   assert.equal(usesLegacyKeys('b1.7.3'), true);

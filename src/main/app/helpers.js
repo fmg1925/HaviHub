@@ -4,6 +4,9 @@ const path = require('node:path');
 const { dialog, shell, nativeImage } = require('electron');
 const state = require('./state');
 const { headerSize, safeToDecode } = require('../util/image');
+const { listDir } = require('../util/fsx');
+const { gameDirOf } = require('../prism/instances');
+const { UserError } = require('../../shared/usertext');
 
 const trash = (p) => shell.trashItem(p);
 
@@ -58,4 +61,13 @@ function toBuffer(bytes) {
   return Buffer.from(bytes);
 }
 
-module.exports = { trash, pickFiles, pickFolder, wasPicked, saveDialog, decodePng, toBuffer };
+// Copying the worlds of a profile that is being played would leave parts of
+// each from different moments. Everything else can be copied meanwhile.
+async function refuseOpenWorlds(id) {
+  const { launcher, instances } = state.services || {};
+  if (!launcher || !launcher.isRunning(id)) return;
+  const saves = await listDir(path.join(gameDirOf(await instances.locate(id)), 'saves'));
+  if (saves.some((e) => !e.isFile())) throw new UserError('Cierra el juego antes de copiar sus mundos, o hazlo sin ellos.');
+}
+
+module.exports = { trash, pickFiles, pickFolder, wasPicked, saveDialog, decodePng, toBuffer, refuseOpenWorlds };

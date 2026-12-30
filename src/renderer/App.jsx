@@ -203,22 +203,17 @@ function PackRequests() {
   ref.current = app;
   const asking = useRef(false);
   const ready = Boolean(app.appState && app.instancesLoaded);
+  // one question at a time; the imports go on by themselves meanwhile
   const take = async () => {
     if (asking.current) return;
     asking.current = true;
     try {
-      const a = ref.current;
-      const info = await call('app.takePendingPack').catch(() => null);
-      if (!info) return;
-      if (!info.valid) {
-        a.toast(t('{file} no es un modpack de Modrinth válido.', { file: info.file }), { type: 'error', duration: 9000 });
-        return;
-      }
-      if (!(await a.openDialog(OpenPackDialog, { info }))) return;
-      const r = await importArchive(a, { path: info.path });
-      if (r && r.id) {
-        await showPackResult(a, r, t('Importación'));
-        a.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
+      for (;;) {
+        const a = ref.current;
+        const info = await call('app.takePendingPack').catch(() => null);
+        if (!info) return;
+        if (!info.valid) a.toast(t('{file} no es un modpack de Modrinth válido.', { file: info.file }), { type: 'error', duration: 9000 });
+        else if (await a.openDialog(OpenPackDialog, { info })) bring(a, info.path);
       }
     } catch (e) {
       ref.current.showError(e);
@@ -226,16 +221,27 @@ function PackRequests() {
       asking.current = false;
     }
   };
+  const bring = async (a, path) => {
+    try {
+      const r = await importArchive(a, { path });
+      if (r && r.id) {
+        await showPackResult(a, r, t('Importación'));
+        a.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
+      }
+    } catch (e) {
+      ref.current.showError(e);
+    }
+  };
   useEffect(() => {
     if (ready) take();
-  }, [ready]);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- once the profiles are there; take reads what is current
   useEffect(
     () =>
       on('app:open-pack', () => {
         const a = ref.current;
         if (a.appState && a.instancesLoaded) take();
       }),
-    [],
+    [], // eslint-disable-line react-hooks/exhaustive-deps -- the same: heard for as long as the window lives
   );
   return null;
 }

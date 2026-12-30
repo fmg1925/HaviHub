@@ -12,10 +12,11 @@ import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
 import { enterWith, showPackResult } from '../lib/actions.js';
 import { t } from '../lib/i18n.js';
-import { maskIp, formatCount } from '../lib/format.js';
+import { maskIp, maskServerName, formatCount } from '../lib/format.js';
 import { CATEGORY_GROUPS, categoriesOf, categoryLabel, REGION_IDS, regionLabel, LANGUAGES } from '../lib/server-tags.js';
 import { getLanguage } from '../lib/i18n.js';
 import { LIMITS } from '../../shared/limits.js';
+import { cleanServerAddress, isServerAddress } from '../../shared/serverAddress.js';
 import RefreshButton from '../components/RefreshButton.jsx';
 import ServerNotes, { ProposeServerNoteDialog, confirmServer } from '../components/ServerNotes.jsx';
 import { useServerNotes } from '../lib/servernotes.js';
@@ -24,6 +25,9 @@ function ServerDialog({ server, instances, onResolve }) {
   const [name, setName] = useState(server ? server.name : '');
   const [ip, setIp] = useState(server ? server.ip : '');
   const [inst, setInst] = useState(server ? server.instanceId : instances[0] ? instances[0].id : '');
+  // (one already saved stays as it is unless it is changed)
+  const address = server && ip === server.ip ? ip : cleanServerAddress(ip);
+  const valid = Boolean(server && ip === server.ip) || isServerAddress(address);
   return (
     <Modal
       title={server ? t('Editar servidor') : t('Agregar servidor')}
@@ -36,7 +40,7 @@ function ServerDialog({ server, instances, onResolve }) {
           <Button variant="ghost" onClick={() => onResolve(null)}>
             {t('Cancelar')}
           </Button>
-          <Button variant="primary" disabled={!ip.trim() || !inst} onClick={() => onResolve({ name: name.trim() || ip.trim(), ip: ip.trim(), instanceId: inst })}>
+          <Button variant="primary" disabled={!valid || !inst} onClick={() => onResolve({ name: name.trim() || address, ip: address, instanceId: inst })}>
             {t('Guardar')}
           </Button>
         </>
@@ -47,6 +51,11 @@ function ServerDialog({ server, instances, onResolve }) {
         <Input value={name} autoFocus maxLength={LIMITS.serverName} counter placeholder="Minecraft Server" onChange={(e) => setName(e.target.value)} />
         <label className="label">{t('Dirección')}</label>
         <Input value={ip} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" onChange={(e) => setIp(e.target.value)} />
+        {ip.trim() && !valid ? (
+          <div className="form-error" role="alert">
+            {t('Dirección no válida')}
+          </div>
+        ) : null}
         {!server ? (
           <>
             <label className="label">{t('Perfil')}</label>
@@ -303,20 +312,38 @@ function DiscoverServers() {
   const [fetched, setFetched] = useState(0); // directory hits received, repeats included
   const req = useRef(0);
   const asked = useRef(new Set());
+  const lost = useRef(new Set()); // the ones that didn't answer
+  const round = useRef(0);
+  const failed = useRef(false); // the last time the list was asked for
+  const haveVersions = useRef(false);
 
-  useEffect(() => {
-    call('platforms.gameVersions')
-      .then((v) => {
-        const releases = v.filter((x) => x.type === 'release');
-        setGameVersions(releases.map((x) => x.version));
-        // the well-known servers say nothing about their version; the big networks
-        // take a few weeks to accept a new one, so a new profile gets the newest
-        // release that is at least a month old
-        const settled = releases.find((x) => !x.date || Date.now() - Date.parse(x.date) > 30 * 86400000);
-        setKnownVersion((settled || releases[0] || {}).version || null);
-      })
-      .catch(() => setGameVersions([]));
+  const loadVersions = useCallback(async () => {
+    const releases = (await call('platforms.gameVersions')).filter((x) => x.type === 'release');
+    haveVersions.current = releases.length > 0;
+    setGameVersions(releases.map((x) => x.version));
+    // the well-known servers say nothing about their version; the big networks
+    // take a few weeks to accept a new one, so a new profile gets the newest
+    // release that is at least a month old
+    const settled = releases.find((x) => !x.date || Date.now() - Date.parse(x.date) > 30 * 86400000);
+    const version = (settled || releases[0] || {}).version || null;
+    setKnownVersion(version);
+    return version;
   }, []);
+  useEffect(() => {
+    loadVersions().catch(() => {});
+  }, [loadVersions]);
+
+  // The list came after failing (there was no internet): what was asked
+  // meanwhile and got no answer is asked again. The effect below does it, for
+  // the rows shown.
+  const askAgain = useCallback(() => {
+    round.current++;
+    const again = [...lost.current];
+    lost.current.clear();
+    for (const a of again) asked.current.delete(a);
+    setPings((p) => Object.fromEntries(Object.entries(p).filter(([a]) => !again.includes(a))));
+    if (!haveVersions.current) loadVersions().catch(() => {});
+  }, [loadVersions]);
 
   const filters = useMemo(() => ({ query: dq, sort, online, kinds: kind ? [kind] : [], version, region, language, categories: cats }), [dq, sort, online, kind, version, region, language, cats]);
 
@@ -329,18 +356,21 @@ function DiscoverServers() {
       try {
         const r = await call('servers.discover', { ...filters, offset, limit: PAGE });
         if (id !== req.current) return;
+        if (failed.current) askAgain();
+        failed.current = false;
         setTotal(r.total);
         setFetched(offset + r.hits.length);
         setList((l) => withoutRepeats(offset && l ? [...l, ...r.hits] : r.hits));
       } catch (e) {
         if (id !== req.current) return;
+        failed.current = true;
         setError(e);
         if (!offset) setList([]); // a later page that didn't come leaves the ones already shown
       } finally {
         if (id === req.current) setLoading(false);
       }
     },
-    [filters],
+    [filters, askAgain],
   );
   useEffect(() => {
     load(0);
@@ -391,7 +421,13 @@ function DiscoverServers() {
       }
       if (!target) {
         const fits = compatibleWith(s, app.instances);
-        const version = s.recommended || (s.known ? knownVersion : null);
+        // (the versions that didn't come before are asked for now)
+        const newest = () =>
+          loadVersions().catch((e) => {
+            if (!fits.length) throw e;
+            return null;
+          });
+        const version = s.recommended || (s.known ? knownVersion || (await newest()) : null);
         const choice = fits.length ? await app.openDialog(ServerInstanceDialog, { server: s, mode: 'play', newVersion: version, current: last }) : '__new';
         if (!choice) return;
         target = choice;
@@ -437,9 +473,17 @@ function DiscoverServers() {
       const a = s.address;
       if (!a || asked.current.has(a)) continue;
       asked.current.add(a);
-      call('servers.ping', a)
-        .then((r) => setPings((p) => ({ ...p, [a]: r })))
-        .catch(() => setPings((p) => ({ ...p, [a]: { error: true } })));
+      const ask = () => {
+        const n = round.current;
+        call('servers.ping', a)
+          .then((r) => setPings((p) => ({ ...p, [a]: r })))
+          .catch(() => {
+            if (n !== round.current) return ask(); // (asked before the internet was back)
+            lost.current.add(a);
+            setPings((p) => ({ ...p, [a]: { error: true } }));
+          });
+      };
+      ask();
     }
   }, [rows]);
   const copy = (s) => call('app.copyText', s.address).then(() => app.toast(t('IP copiada: {ip}', { ip: s.address }), { type: 'success' }));
@@ -604,16 +648,18 @@ function SavedServers() {
 function SavedServerRow({ s, mask, reveal, setReveal, load }) {
   const app = useApp();
   const notes = useServerNotes(s);
+  const hidden = mask && !reveal.has(`${s.instanceId}:${s.index}`);
+  const name = hidden ? maskServerName(s.name, s.ip) : s.name;
   return (
     <div className="server-row">
       {s.icon ? <img loading="lazy" decoding="async" src={s.icon} alt="" className="server-icon" /> : <span className="server-icon placeholder"><Icon name="server" size={28} /></span>}
       <div className="server-main">
         <div className="server-name-row">
-          <strong>{s.name}</strong>
-          <ServerNotes server={s} />
+          <strong>{name}</strong>
+          <ServerNotes server={{ ...s, name }} />
         </div>
         <button className="server-ip" onClick={() => setReveal((r) => new Set(r).add(`${s.instanceId}:${s.index}`))} title={mask ? t('Clic para mostrar') : ''}>
-          {mask && !reveal.has(`${s.instanceId}:${s.index}`) ? maskIp(s.ip) : s.ip}
+          {hidden ? maskIp(s.ip) : s.ip}
         </button>
       </div>
       <div className="server-inst" title={s.instance.name}>
@@ -626,10 +672,10 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
         onClick={async () => {
           // a serious note (a scam) asks with what it says; otherwise, the usual question
           if (notes.some((n) => n.severity === 'danger')) {
-            if (await confirmServer(app, s, notes)) app.launch(s.instanceId, { server: s.ip });
+            if (await confirmServer(app, { ...s, name }, notes)) app.launch(s.instanceId, { server: s.ip });
             return;
           }
-          const ok = await app.confirm({ title: t('Entrar a {name}', { name: s.name }), message: t('Abre {inst} y entra directo a {name}.', { inst: s.instance.name, name: s.name }), confirmLabel: t('Jugar'), icon: 'play' });
+          const ok = await app.confirm({ title: t('Entrar a {name}', { name }), message: t('Abre {inst} y entra directo a {name}.', { inst: s.instance.name, name }), confirmLabel: t('Jugar'), icon: 'play' });
           if (ok) app.launch(s.instanceId, { server: s.ip });
         }}
       >
@@ -651,7 +697,7 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
         icon="trash"
         title={t('Quitar')}
         onClick={async () => {
-          const ok = await app.confirm({ title: t('Quitar servidor'), message: t('¿Quitar "{name}" de la lista de {inst}?', { name: s.name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
+          const ok = await app.confirm({ title: t('Quitar servidor'), message: t('¿Quitar "{name}" de la lista de {inst}?', { name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
           if (ok) {
             await call('servers.remove', s.instanceId, s.index, { name: s.name, ip: s.ip }).catch(app.showError);
             load();
@@ -690,7 +736,7 @@ function LanWorlds() {
     const r = await app.openDialog(JoinGameDialog, { to: { title: t('Unirse a {name}', { name: w.motd || w.address }), port: w.port, addresses: [w.address] } });
     if (r) enterWith(app, r);
   };
-  const virtual = nets.filter((n) => n.kind !== 'lan');
+  const virtual = nets.filter((n) => n.kind !== 'lan' && n.kind !== 'vpn');
   return (
     <div className="lan-worlds">
       <div className="lan-nets">

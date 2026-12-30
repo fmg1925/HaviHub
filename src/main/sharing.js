@@ -10,8 +10,10 @@ const { Instances } = require('./prism/instances');
 const groups = require('./prism/groups');
 const { IniFile } = require('./util/ini');
 const { exists, listDir, uniqueDirName } = require('./util/fsx');
-const { walkFiles } = require('./importer');
-const { UserError, tr } = require('../shared/usertext');
+const { moveTree } = require('./importer');
+const { followProfile } = require('./sync');
+const kept = require('./prism/kept');
+const { UserError, tr, textOf } = require('../shared/usertext');
 
 const ICON_EXTS = ['png', 'svg', 'jpg', 'jpeg', 'webp', 'gif', 'ico'];
 const same = (a, b) => Boolean(a && b) && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
@@ -109,7 +111,7 @@ class Sharing {
         task.progress(move.length ? i / move.length : 1, id);
         i++;
         if (this.isRunning(id)) {
-          failed.push({ id, error: 'Está abierto en el juego' });
+          failed.push({ id, error: tr('Está abierto en el juego') });
           continue;
         }
         try {
@@ -122,18 +124,8 @@ class Sharing {
           }
           const dest = path.join(f.instancesDir, destId);
           await fsp.mkdir(f.instancesDir, { recursive: true });
-          try {
-            await fsp.rename(from, dest);
-          } catch (e) {
-            if (e.code !== 'EXDEV') throw e;
-            const { files } = await walkFiles(from);
-            for (const file of files) {
-              const target = path.join(dest, path.relative(from, file.full));
-              await fsp.mkdir(path.dirname(target), { recursive: true });
-              if (!file.link) await fsp.copyFile(file.full, target);
-            }
-            await fsp.rm(from, { recursive: true, force: true });
-          }
+          await moveTree(from, dest);
+          await followProfile(this.appConfig, from, dest, destId);
           const cfgPath = path.join(dest, 'instance.cfg');
           const cfg = await IniFile.load(cfgPath);
           if (renamed) {
@@ -159,18 +151,38 @@ class Sharing {
           await groups.removeInstance(ownCtx, id).catch(() => {});
           moved.push({ from: id, id: destId, renamed });
         } catch (e) {
-          failed.push({ id, error: String(e.message || e) });
+          failed.push({ id, error: textOf(e) });
         }
       }
-      await this.appConfig.update({ sharedInstances: { enabled: true, prismDir: path.resolve(prismDir) } });
+      // (nothing could be moved: Havi Hub's own profiles stay in sight)
+      const enabled = moved.length > 0 || !failed.length || this.sharing().enabled === true;
+      if (enabled) {
+        // (shared since before the names were told apart: they stay as they are)
+        const together = this.sharing().enabled && this.sharing().names !== 'prism';
+        if (!together) {
+          if (this.sharing().names !== 'prism') await kept.change(this.keptOf(), 'havi');
+          for (const m of moved) await kept.follow(this.keptOf(), 'havi', m.from, m.id);
+        }
+        await this.appConfig.update({ sharedInstances: { enabled: true, prismDir: path.resolve(prismDir) } });
+      }
       task.progress(1, '');
-      return { moved, failed, instancesDir: f.instancesDir };
+      return { moved, failed, enabled, instancesDir: f.instancesDir };
     });
   }
 
   async disable() {
+    if (this.sharing().names === 'prism') await kept.change(this.keptOf(), 'prism');
     await this.appConfig.update({ sharedInstances: { enabled: false } });
     return this.status();
+  }
+
+  sharing() {
+    return this.appConfig.get().sharedInstances || {};
+  }
+
+  // what Havi Hub keeps by the profiles' names (prism/kept.js)
+  keptOf() {
+    return { dataDir: this.dataDir(), appConfig: this.appConfig };
   }
 }
 

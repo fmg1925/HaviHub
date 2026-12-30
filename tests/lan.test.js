@@ -71,6 +71,9 @@ test('a shared profile is found by another Havi Hub, refuses a wrong code, arriv
     fs.writeFileSync(other, 'x');
     await receiver.discard(other);
     assert.ok(fs.existsSync(other));
+    // the fifth wrong code: the right one isn't called wrong from then on
+    for (let i = 0; i < 4; i++) await assert.rejects(receiver.receive(found.key, wrong), /código no es correcto/);
+    await assert.rejects(receiver.receive(found.key, share.code), /Demasiados códigos incorrectos/);
   } finally {
     await sender.stopShare();
     sender.stopListening();
@@ -113,8 +116,9 @@ test('wrong codes: five close one computer out, thirty end the share', { timeout
   for (const key of ['', port.key.replace(/^./, (c) => (c === '0' ? '1' : '0'))]) assert.equal(await ask(s.code, '127.0.0.1', key), 404);
   const wrong = s.code === '000000' ? '111111' : '000000';
   for (let i = 0; i < 5; i++) assert.equal(await ask(wrong), 403);
-  // that computer isn't heard any more, not even with the right code; another one is
-  assert.equal(await ask(s.code), 403);
+  // that computer isn't heard any more, not even with the right code (and is
+  // told so, not that the code is wrong); another one is
+  assert.equal(await ask(s.code), 429);
   // (from here on, other computers: other addresses of this one, as below)
   if (process.platform === 'win32') return sender.stopShare();
   assert.equal(await ask(s.code, '127.0.0.2'), 200);

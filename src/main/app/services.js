@@ -314,9 +314,9 @@ async function initPrism() {
   const isRunning = (id) => Boolean(services.launcher && (services.launcher.isRunning(id) || services.launcher.starting.has(id)));
   services.jarinfo = jars;
   // Havi Hub's notes about mods (modnotes.js)
-  services.modnotes = new (require('../modnotes').ModNotes)({ cacheDir: ownDir('cache') });
+  services.modnotes = new (require('../modnotes').ModNotes)({ cacheDir: ownDir('cache'), onChange: () => events.emit('modnotes:changed', {}) });
   // and about servers (pay to win, scams…)
-  services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: ownDir('cache') });
+  services.servernotes = new (require('../modnotes').ServerNotes)({ cacheDir: ownDir('cache'), onChange: () => events.emit('servernotes:changed', {}) });
   // and the ones found here, from what the games did, waiting to be reviewed (modreview.js)
   services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get() });
   // the notes about servers the person wrote (serverreview.js)

@@ -64,7 +64,12 @@ export default function SharePrismDialog({ onResolve }) {
     try {
       const r = await call('share.enable', { prismDir: dir, move: [...move] });
       await Promise.all([app.refreshState(), app.refreshInstances()]);
-      if (r.failed && r.failed.length) app.toast(t('{n} perfiles no se pudieron mover: {list}', { n: r.failed.length, list: r.failed.map((f) => f.id).join(', ') }), { type: 'error', duration: 12000 });
+      if (r.failed && r.failed.length) {
+        const list = r.failed.map((f) => (f.error ? `${f.id}: ${tm(f.error)}` : f.id)).join(', ');
+        app.toast(r.failed.length === 1 ? t('1 perfil no se pudo mover y sigue en la carpeta de Havi Hub: {list}', { list }) : t('{n} perfiles no se pudieron mover y siguen en la carpeta de Havi Hub: {list}', { n: r.failed.length, list }), { type: 'error', duration: 12000 });
+      }
+      // (none could: nothing is shared)
+      if (r.enabled === false) return setRunning(false);
       app.toast(t('Havi Hub y Prism Launcher ya comparten los perfiles'), { type: 'success' });
       onResolve(r);
     } catch (e) {

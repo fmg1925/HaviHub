@@ -276,3 +276,92 @@ test('Havi Hub closed while profiles were being joined: the next start finishes 
   await next.resume();
   assert.deepEqual(worlds(g.store), all);
 });
+
+test('a synced profile shared with Prism Launcher keeps its folder and its place in the sync', async () => {
+  const { Sharing } = require('../src/main/sharing');
+  for (const otherDisk of [false, true]) {
+    const name = otherDisk ? 'Otro disco' : 'Mismo disco';
+    const theirs = another(name);
+    const id = await new Instances(ctx, cfg).create({ name, mcVersion: '1.21.1', loader: 'fabric', loaderVersion: '0.16.5' });
+    const mine = path.join(ctx.dataDir, 'instances', id, 'minecraft');
+    write(path.join(mine, 'saves', 'Mine', 'level.dat'), 'mine');
+    const { group } = await sync.link({ main: { dir: mine }, others: [{ dir: theirs }] });
+    const prism = path.join(tmp, `Prism ${name}`);
+    write(path.join(prism, 'prismlauncher.cfg'), '');
+    await fsp.mkdir(path.join(prism, 'instances'));
+    const sharing = new Sharing({ dataDir: () => ctx.dataDir, appConfig: cfg, tasks: new TaskManager(() => {}) });
+    const disks = (real) => async (a, b) => {
+      if (otherDisk && String(a).startsWith(prism) !== String(b).startsWith(prism)) throw fail('EXDEV');
+      return real(a, b);
+    };
+    const r = await withFs('rename', disks, () => sharing.enable({ prismDir: prism, move: [id] }));
+    assert.deepEqual(r.failed, []);
+    await cfg.update({ sharedInstances: { enabled: false } });
+    await sync.check();
+    const now = path.join(prism, 'instances', id, 'minecraft');
+    assert.ok(samePath(await linkTarget(now), group.store), name);
+    const g = sync.groups().find((x) => x.id === group.id);
+    assert.deepEqual(g.members.map((m) => m.dir), [now, theirs]);
+    // CurseForge leaves the sync: each one has all the worlds
+    await sync.detach(group.id, theirs);
+    assert.deepEqual(worlds(now), ['A', 'B', 'C', 'Mine']);
+    assert.deepEqual(worlds(theirs), ['A', 'B', 'C', 'Mine']);
+  }
+});
+
+test('a disk that is not connected one day takes nobody out of the sync, nor empties anyone', async () => {
+  const folder = path.dirname(cfDir);
+  const away = `${folder}.away`;
+  const theirs = another('Externo');
+  const make = async (name) => {
+    const id = await new Instances(ctx, cfg).create({ name, mcVersion: '1.21.1', loader: 'fabric', loaderVersion: '0.16.5' });
+    return path.join(ctx.dataDir, 'instances', id, 'minecraft');
+  };
+  const mine = await make('Externo');
+  write(path.join(mine, 'saves', 'Mine', 'level.dat'), 'mine');
+  const { group } = await sync.link({ main: { dir: mine }, others: [{ dir: theirs }] });
+  const all = ['A', 'B', 'C', 'Mine'];
+  const members = () => (sync.groups().find((g) => g.id === group.id) || { members: [] }).members.map((m) => m.dir);
+  const both = members();
+  await fsp.rename(folder, away);
+  await sync.check();
+  assert.deepEqual(members(), both);
+  // leaving meanwhile: the shared folder stays for the one that isn't there
+  await sync.detach(group.id, mine);
+  assert.deepEqual(worlds(mine), all);
+  assert.deepEqual(members(), [theirs]);
+  await fsp.rename(away, folder);
+  assert.deepEqual(worlds(theirs), all);
+  // one that an earlier Havi Hub took out of the list, and still leads there
+  const other = await make('Otro más');
+  await sync.changeGroup(group.id, (g) => ({ members: [{ ...g.members[0], dir: mine, launcher: 'havi' }] }));
+  await fsp.rm(mine, { recursive: true });
+  await fsp.symlink(group.store, mine, 'junction');
+  await assert.rejects(sync.link({ main: { dir: other }, others: [{ dir: theirs }] }), /ya está sincronizado/);
+  assert.deepEqual(worlds(mine), all);
+  assert.deepEqual(members(), [mine, theirs]);
+  await sync.changeGroup(group.id, (g) => ({ members: g.members.filter((m) => m.dir === mine) }));
+  await sync.detach(group.id, mine);
+  assert.deepEqual([worlds(mine), worlds(theirs)], [all, all]);
+  // and one that was deleted does leave
+  const again = await sync.link({ main: { dir: mine }, others: [{ dir: theirs }] });
+  await fsp.unlink(theirs).catch(() => fsp.rmdir(theirs));
+  await sync.check();
+  assert.deepEqual(sync.groups().find((g) => g.id === again.group.id).members.map((m) => m.dir), [mine]);
+});
+
+test('Linux: CurseForge and the Modrinth App are seen when they are open', async () => {
+  const { linuxLaunchers } = require('../src/main/sync');
+  const proc = path.join(tmp, 'proc');
+  const run = (pid, comm, exe) => (write(path.join(proc, pid, 'comm'), `${comm}\n`), write(path.join(proc, pid, 'cmdline'), `${exe}\0--type=x\0`));
+  run('10', 'bash', '/usr/bin/bash');
+  run('11', 'java', '/opt/curseforge/runtime/java');
+  write(path.join(proc, 'self', 'comm'), 'curseforge\n');
+  assert.deepEqual(await linuxLaunchers(proc), []);
+  run('12', 'curseforge', '/tmp/.mount_x/curseforge');
+  assert.deepEqual(await linuxLaunchers(proc), ['curseforge']);
+  run('13', 'WebKitWebProces', '/usr/lib/webkit');
+  run('14', 'ModrinthApp', '/usr/bin/ModrinthApp');
+  assert.deepEqual(await linuxLaunchers(proc), ['curseforge', 'modrinth']);
+  assert.deepEqual(await linuxLaunchers(path.join(tmp, 'none')), []);
+});

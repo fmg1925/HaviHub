@@ -70,6 +70,43 @@ const sh = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 // one line of text: no line breaks or control characters in a message
 const line = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
 
+// The game folder put in its place. Run again (or a newer .zip's), the worlds,
+// settings and servers that are there are what the person has played since:
+// they stay, and only the ones that are not there come in.
+const PERSONAL = ['options.txt', 'optionsof.txt', 'optionsshaders.txt', 'servers.dat'];
+const psGame = [
+  "if (Test-Path (Join-Path $here 'game')) {",
+  "  $saves = Join-Path $game 'saves'",
+  "  foreach ($f in Get-ChildItem -Force -LiteralPath (Join-Path $here 'game')) {",
+  "    if ($f.Name -eq 'saves') {",
+  '      New-Item -ItemType Directory -Force -Path $saves | Out-Null',
+  '      foreach ($w in Get-ChildItem -Force -LiteralPath $f.FullName) {',
+  '        if (-not (Test-Path -LiteralPath (Join-Path $saves $w.Name))) { Copy-Item -LiteralPath $w.FullName -Destination $saves -Recurse -Force }',
+  '      }',
+  `    } elseif (@(${PERSONAL.map(ps).join(', ')}) -notcontains $f.Name -or -not (Test-Path -LiteralPath (Join-Path $game $f.Name))) {`,
+  '      Copy-Item -LiteralPath $f.FullName -Destination $game -Recurse -Force',
+  '    }',
+  '  }',
+  '}',
+];
+const shGame = [
+  'if [ -d "$here/game" ]; then',
+  '  for f in "$here/game/"* "$here/game/".[!.]*; do',
+  '    [ -e "$f" ] || continue',
+  '    n="${f##*/}"',
+  '    case "$n" in',
+  '      saves)',
+  '        mkdir -p "$game/saves"',
+  '        for w in "$f/"*; do',
+  '          if [ -e "$w" ] && [ ! -e "$game/saves/${w##*/}" ]; then cp -R "$w" "$game/saves/"; fi',
+  '        done ;;',
+  `      ${PERSONAL.join('|')}) [ -e "$game/$n" ] || cp "$f" "$game/" ;;`,
+  '      *) cp -R "$f" "$game/" ;;',
+  '    esac',
+  '  done',
+  'fi',
+];
+
 // texts: { needLauncher, needInstaller, notFound, done, already }
 function windowsScripts({ slug, name, versionId, loaderVersion, installer, javaArgs, texts }) {
   const T = (k) => ps(line(texts[k]));
@@ -97,7 +134,7 @@ function windowsScripts({ slug, name, versionId, loaderVersion, installer, javaA
     'New-Item -ItemType Directory -Force -Path $game | Out-Null',
     "$mods = Join-Path $game 'mods'",
     "if (Test-Path $mods) { $old = Join-Path $game 'mods-anterior'; if (Test-Path $old) { Remove-Item -Recurse -Force $old }; Move-Item $mods $old }",
-    "if (Test-Path (Join-Path $here 'game')) { Copy-Item -Path (Join-Path $here 'game\\*') -Destination $game -Recurse -Force }",
+    ...psGame,
     "$now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')",
     '$utf8 = New-Object System.Text.UTF8Encoding $false',
     'foreach ($p in $files) {',
@@ -145,7 +182,7 @@ function unixScript({ slug, name, versionId, loaderVersion, installer, javaArgs,
       'game="$mc/modpacks/$slug"',
       'mkdir -p "$game"',
       'if [ -d "$game/mods" ]; then rm -rf "$game/mods-anterior"; mv "$game/mods" "$game/mods-anterior"; fi',
-      'if [ -d "$here/game" ]; then cp -R "$here/game/." "$game/"; fi',
+      ...shGame,
       'esc() { printf \'%s\' "$1" | sed \'s/\\\\/\\\\\\\\/g; s/"/\\\\"/g\'; }',
       'now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)',
       'for p in "$mc/launcher_profiles.json" "$mc/launcher_profiles_microsoft_store.json"; do',

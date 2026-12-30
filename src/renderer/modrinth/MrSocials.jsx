@@ -521,10 +521,23 @@ export default function Socials({ variant = "modrinth" }) {
       return undefined;
     }
     let alive = true;
+    let doubt = null;
+    // not live, or what was kept is old and the fresh answer is on its way
+    // (social:feed): the mark waits a little for it instead of going off and on
     const check = () =>
       call("social.feed", "twitch", { auto: true })
-        .then((d) => alive && setLive(Boolean(d && d.live)))
+        .then((d) => {
+          if (!alive) return;
+          clearTimeout(doubt);
+          if (d && d.live) setLive(true);
+          else doubt = setTimeout(() => setLive(false), 30000);
+        })
         .catch(() => {});
+    const off = on("social:feed", (m) => {
+      if (!m || m.id !== "twitch" || !m.data) return;
+      clearTimeout(doubt);
+      setLive(Boolean(m.data.live));
+    });
     const first = setTimeout(check, 4000);
     const timer = setInterval(
       () => document.visibilityState === "visible" && check(),
@@ -532,6 +545,8 @@ export default function Socials({ variant = "modrinth" }) {
     );
     return () => {
       alive = false;
+      off();
+      clearTimeout(doubt);
       clearTimeout(first);
       clearInterval(timer);
     };

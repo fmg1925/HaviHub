@@ -8,7 +8,8 @@
 // NeoForge from 20.4 and Fabric servers don't, and then there is nothing to
 // build from (a server on Modrinth's list with its modpack installs that
 // modpack instead: the Servers page).
-const { ping } = require('./serverping');
+const { ping, parseAddress } = require('./serverping');
+const { LIMITS, cleanText } = require('../shared/limits');
 
 // ids that are the game or the loader, never something to install
 const SKIP = new Set(['minecraft', 'forge', 'neoforge', 'fml', 'mcp', 'fabricloader', 'java']);
@@ -19,6 +20,20 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function mcVersionOf(name) {
   const m = /\b(1\.\d{1,2}(?:\.\d{1,2})?|[2-9]\d\.\d{1,2}(?:\.\d{1,2})?)\b/.exec(String(name || ''));
   return m ? m[1] : '';
+}
+
+// The name proposed for the profile: the first line of what the server says
+// of itself. Never its address: the profile's name shows everywhere, and on
+// the person's Discord ("Jugando …"). '' when that line has it too.
+function profileName(motd, address) {
+  const line = String(motd || '')
+    .split('\n')
+    .map((l) => cleanText(l, LIMITS.serverName))
+    .find((l) => /[\p{L}\p{N}]/u.test(l));
+  if (!line || /\d{1,3}(\.\d{1,3}){3}/.test(line)) return '';
+  const host = ((parseAddress(address) || {}).host || String(address || '')).toLowerCase().replace(/\.$/, '');
+  const domain = host.split('.').slice(-2).join('.');
+  return domain && line.toLowerCase().includes(domain) ? '' : line;
 }
 
 // a project whose slug or title is the mod's id (ignoring case, spaces, dashes)
@@ -106,13 +121,13 @@ async function pool(items, n, fn) {
   return out;
 }
 
-// What a profile for this server would be: { address, name, mcVersion,
+// What a profile for this server would be: { address, name, motd, mcVersion,
 // loader, loaderVersion, truncated, mods: [{ id, version, found, unreachable }], why }
 async function plan(address, { modrinth, curseforge, meta, pingFn = ping }) {
   const st = await pingFn(address, { timeout: 6000 });
   const m = st.modded || { mods: [], loader: null };
   const mcVersion = mcVersionOf(st.version);
-  const base = { address, motd: st.motd || '', favicon: st.favicon || null, mcVersion, loader: m.loader, loaderVersion: m.loaderVersion || '', truncated: Boolean(m.truncated), mods: [] };
+  const base = { address, name: profileName(st.motd, address), motd: st.motd || '', favicon: st.favicon || null, mcVersion, loader: m.loader, loaderVersion: m.loaderVersion || '', truncated: Boolean(m.truncated), mods: [] };
   if (!m.loader) return { ...base, why: 'vanilla' };
   if (!m.mods.length) return { ...base, why: 'no-list' };
   if (!mcVersion) return { ...base, why: 'no-version' };
@@ -137,4 +152,4 @@ async function plan(address, { modrinth, curseforge, meta, pingFn = ping }) {
   return base;
 }
 
-module.exports = { plan, findMod, pickHit, mcVersionOf, sameMod, closest, SKIP, MAX_MODS };
+module.exports = { plan, profileName, findMod, pickHit, mcVersionOf, sameMod, closest, SKIP, MAX_MODS };

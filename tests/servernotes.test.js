@@ -91,16 +91,19 @@ test('a newer list of servers from GitHub replaces the one inside the app', asyn
     calls.push(url);
     return new Response(JSON.stringify(newer), { status: 200 });
   });
-  const a = new ServerNotes({ cacheDir: dir, url: 'https://example.invalid/servers.json' });
+  let told = 0;
+  const a = new ServerNotes({ cacheDir: dir, url: 'https://example.invalid/servers.json', onChange: () => told++ });
   assert.equal((await a.get()).version, bundled.version);
   await a.refreshing;
+  assert.equal(told, 1, 'the page asks again: it had the one before');
   assert.equal((await a.get()).servers[0].name, 'Nuevo');
   assert.ok(fs.existsSync(path.join(dir, 'server-notes.json')));
   assert.deepEqual(calls, ['https://example.invalid/servers.json']);
   // a list of mods is not a list of servers
   http.setFetch(async () => new Response(JSON.stringify({ version: 99, mods: [] }), { status: 200 }));
-  const b = new ServerNotes({ cacheDir: fs.mkdtempSync(path.join(dir, 'b-')), url: 'https://example.invalid/servers.json' });
+  const b = new ServerNotes({ cacheDir: fs.mkdtempSync(path.join(dir, 'b-')), url: 'https://example.invalid/servers.json', onChange: () => told++ });
   await b.get();
   await b.refreshing.catch(() => {});
   assert.equal((await b.get()).version, bundled.version);
+  assert.equal(told, 1);
 });

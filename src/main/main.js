@@ -119,6 +119,8 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     // and what an earlier run left of a profile passed over the network
     if (process.platform === 'linux' || process.platform === 'win32') require('./app/firewall').start().catch((e) => console.error('firewall', e.message));
     require('./app/lan').cleanup().catch(() => {});
+    // and the profiles that were half made when Havi Hub closed (prism/unfinished.js)
+    if (state.ctx) require('./prism/unfinished').clean(state.ctx).then((n) => n && events.emit('instances:changed', {})).catch((e) => console.error('unfinished profiles', e.message));
     cleanOldLogins({ dataDir: state.ctx ? state.ctx.dataDir : '' }).catch(() => {});
     // YouTube's player refuses to play ("error 153") when the page that embeds
     // it does not say who it is, and a page of an app has no address to give.

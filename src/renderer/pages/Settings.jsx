@@ -1862,7 +1862,7 @@ function AdvancedSection({ app, pget, pbool, pset }) {
           </Field>
         ))}
       </Section>
-      <Section title={t('Proxy')}>
+      <Section title={t('Proxy')} desc={t('Solo para el motor, al preparar el juego. Las búsquedas y descargas van por el proxy del sistema.')}>
         <Field label={t('Tipo')}>
           <Select
             value={pget('ProxyType', 'None')}

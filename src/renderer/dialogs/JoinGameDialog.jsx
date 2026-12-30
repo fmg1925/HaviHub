@@ -35,8 +35,20 @@ export default function JoinGameDialog({ to, onResolve }) {
       if (to.server) address = `${to.server.host}:${to.server.port}`;
       else {
         // the friend's world: on whichever of their networks answers from here
-        const host = (await call('game.reachable', to.addresses, to.port).catch(() => '')) || to.addresses[0];
-        address = `${host}:${to.port}`;
+        const host = await call('game.reachable', to.addresses, to.port).catch(() => '');
+        // (said now, not after downloading a Minecraft and starting it)
+        const go =
+          host ||
+          (await app.confirm({
+            title: t('Ese mundo no responde'),
+            message: t('Tienen que estar en la misma red o en la misma VPN (Radmin VPN, Hamachi, ZeroTier o Tailscale), y el firewall de tu amigo tiene que dejar pasar a Minecraft.'),
+            confirmLabel: t('Probar igual'),
+          }));
+        if (!go) {
+          setBusy(false);
+          return;
+        }
+        address = `${host || to.addresses[0]}:${to.port}`;
       }
       const id = pick === '__new' ? await profileLike(app, to) : pick;
       onResolve({ id, server: address, open: app.running.has(id) });

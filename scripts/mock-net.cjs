@@ -736,6 +736,10 @@ async function mockFetch(input, init = {}) {
     const filename = decodeURIComponent(u.pathname.split('/').pop());
     // HAVIHUB_MOCK_SLOW_FILES=ms: the files inside modpacks take that long (the
     // .mrpack itself doesn't), so a test can close the app half way
+    // HAVIHUB_MOCK_FILES_DOWN=file: while it exists, the address whose name
+    // has the text in it doesn't answer (the connection dropped)
+    const down = process.env.HAVIHUB_MOCK_FILES_DOWN;
+    if (down && fs.existsSync(down) && u.pathname.includes(fs.readFileSync(down, 'utf8'))) throw new Error('the connection dropped');
     const slow = Number(process.env.HAVIHUB_MOCK_SLOW_FILES || 0);
     if (slow && !filename.endsWith('.mrpack') && !u.pathname.startsWith('/news/')) {
       await new Promise((resolve, reject) => {

@@ -379,7 +379,7 @@ export function MoveGroupDialog({ instance, instances, onResolve }) {
 // Summary after installing content/modpacks, including CurseForge files whose
 // authors don't allow third-party downloads.
 export function InstallResultDialog({ result, title, updated = false, onResolve }) {
-  const { installed = [], skipped = [], blocked = [], failed = [] } = result || {};
+  const { installed = [], skipped = [], blocked = [], failed = [], retry } = result || {};
   return (
     <Modal
       title={title || t('Resultado de la instalación')}
@@ -387,9 +387,16 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
       onClose={() => onResolve(true)}
       width={620}
       footer={
-        <Button variant="primary" onClick={() => onResolve(true)}>
-          {t('Listo')}
-        </Button>
+        <>
+          {retry && failed.length ? (
+            <Button variant="secondary" icon="refresh" onClick={() => onResolve('retry')}>
+              {t('Reintentar')}
+            </Button>
+          ) : null}
+          <Button variant="primary" onClick={() => onResolve(true)}>
+            {t('Listo')}
+          </Button>
+        </>
       }
     >
       <div className="stack result-list">

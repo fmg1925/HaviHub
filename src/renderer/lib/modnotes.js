@@ -30,8 +30,22 @@ async function loadLocal() {
   return localIndex(mods);
 }
 
+// a newer list came from GitHub, or it has been a day (main/modnotes.js looks
+// for one when it is asked, once a day at most)
+const DAY = 24 * 3600 * 1000;
+let askedAt = 0;
+async function loadRemote() {
+  askedAt = Date.now();
+  const list = await call('modnotes.list').catch(() => null);
+  await loading; // (it may come before the first one is in place)
+  if (!list || !indexes) return;
+  indexes = { ...indexes, remote: indexNotes(list) };
+  tell();
+}
+
 function load() {
   if (!loading) {
+    askedAt = Date.now();
     loading = Promise.all([call('modnotes.list').catch(() => null), loadLocal()]).then(([list, local]) => {
       indexes = { remote: indexNotes(list), local };
       tell();
@@ -42,6 +56,7 @@ function load() {
       indexes = { ...(indexes || { remote: indexNotes(null) }), local };
       tell();
     });
+    on('modnotes:changed', loadRemote);
   }
   return loading;
 }
@@ -51,8 +66,10 @@ export function useModNotes() {
   const [idx, setIdx] = useState(indexes);
   useEffect(() => {
     waiting.add(setIdx);
-    if (indexes) setIdx(indexes);
-    else load();
+    if (indexes) {
+      setIdx(indexes);
+      if (Date.now() - askedAt > DAY) loadRemote();
+    } else load();
     return () => waiting.delete(setIdx);
   }, []);
   return idx;

@@ -222,3 +222,45 @@ test('share: without the loader online, Technic says so plainly', async () => {
     http.getBuffer = orig;
   }
 });
+
+test('share: the Minecraft .zip’s installer run again keeps what was played since', async () => {
+  const { launcherFiles } = require('../src/main/platforms/plainpack');
+  const dir = path.join(tmp, "it's here");
+  const files = {
+    'game/saves/Shared World/level.dat': 'day 1',
+    'game/options.txt': 'fov:0',
+    'game/config/a.json': 'pack',
+    'game/mods/a.jar': 'a',
+  };
+  const put = (n, data) => {
+    fs.mkdirSync(path.dirname(path.join(dir, n)), { recursive: true });
+    fs.writeFileSync(path.join(dir, n), data);
+  };
+  for (const [n, s] of Object.entries(files)) put(n, s);
+  for (const f of launcherFiles({ name: 'Amigos', mcVersion: '1.21.1', loader: { id: 'vanilla' }, texts: { done: 'listo', already: 'ya' } }).files) put(f.name, f.buffer);
+  // the launcher's folder: %APPDATA%\.minecraft, or ~/.minecraft (macOS keeps it in Library)
+  const home = path.join(tmp, 'friend');
+  const mc = process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'minecraft') : path.join(home, '.minecraft');
+  fs.mkdirSync(mc, { recursive: true });
+  fs.writeFileSync(path.join(mc, 'launcher_profiles.json'), '{\n "profiles": {\n }\n}');
+  const install = () =>
+    process.platform === 'win32'
+      ? execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'instalar.ps1')], { env: { ...process.env, APPDATA: home } })
+      : execFileSync('sh', [path.join(dir, 'instalar.sh')], { env: { ...process.env, HOME: home } });
+  const at = (n) => path.join(mc, 'modpacks', 'amigos', n);
+  const got = (n) => fs.readFileSync(at(n), 'utf8');
+  install();
+  for (const [n, s] of Object.entries(files)) assert.equal(got(n.slice(5)), s, n);
+  fs.writeFileSync(at('saves/Shared World/level.dat'), 'day 50');
+  fs.writeFileSync(at('options.txt'), 'mine');
+  fs.writeFileSync(at('config/a.json'), 'changed');
+  // a newer .zip, with one more world
+  put('game/saves/Second/level.dat', 'new');
+  put('game/config/b.json', 'b');
+  install();
+  assert.equal(got('saves/Shared World/level.dat'), 'day 50');
+  assert.equal(got('options.txt'), 'mine');
+  assert.equal(got('saves/Second/level.dat'), 'new');
+  assert.deepEqual([got('config/a.json'), got('config/b.json')], ['pack', 'b']);
+  assert.ok(Object.keys(JSON.parse(fs.readFileSync(path.join(mc, 'launcher_profiles.json'), 'utf8')).profiles).some((k) => /amigos/.test(k)));
+});

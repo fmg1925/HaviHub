@@ -246,6 +246,32 @@ test('with a game open: what was signed out of does not come back, what was adde
   await acc.settle();
   assert.ok((await ids(file)).includes('b'));
 });
+test('the account chosen while an engine is open is still the chosen one when it closes', async (t) => {
+  const { file } = folder(t);
+  on();
+  let open = true;
+  const acc = new Accounts({ accountsFile: () => file }, { engineOpen: () => open });
+  const active = async () => (await acc.list()).filter((a) => a.active).map((a) => a.id);
+  await vault.writeJson(file, list(msa('a', { active: true }), msa('b')));
+  await vault.unseal(file);
+  const memory = fs.readFileSync(file, 'utf8');
+  await acc.setActive('b');
+  fs.writeFileSync(file, memory); // the engine renewed a session
+  open = false;
+  await acc.settle();
+  assert.deepEqual(await active(), ['b']);
+  // once: a later choice isn't undone
+  await acc.setActive('a');
+  assert.equal(await acc.settle(), false);
+  assert.deepEqual(await active(), ['a']);
+  // and one signed out of meanwhile is not chosen
+  open = true;
+  await acc.setActive('b');
+  await acc.remove('b');
+  open = false;
+  await acc.settle();
+  assert.deepEqual(await active(), ['a']);
+});
 test('a sign-in cancelled while it is prepared opens nothing and leaves nothing; one that can not be kept says so', { skip: process.platform === 'win32' }, async (t) => {
   const { dir, file } = folder(t);
   on();
@@ -275,6 +301,17 @@ test('a sign-in cancelled while it is prepared opens nothing and leaves nothing;
   fs.rmSync(file);
   assert.deepEqual((await run(async () => {})).added, ['Nn']);
   assert.deepEqual(await ids(file), ['n']);
+});
+test('a sign-in whose engine breaks down says so; one that ends by itself was closed by the person', { skip: process.platform === 'win32' }, async (t) => {
+  const { dir, file } = folder(t);
+  const exe = path.join(dir, 'engine.sh');
+  const run = (script) => {
+    fs.writeFileSync(exe, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return new Promise((resolve) => startLogin({ exe, dataFile: file, prepare: async () => {}, onDone: resolve }));
+  };
+  assert.match((await run('exit 127')).error.text, /El motor se cerró/);
+  assert.match((await run('kill -9 $$')).error.text, /El motor se cerró/);
+  assert.deepEqual(await run('exit 0'), { cancelled: true });
 });
 test('a game does not start without its accounts when they are encrypted and can not be opened', async (t) => {
   const { dir, file } = folder(t);

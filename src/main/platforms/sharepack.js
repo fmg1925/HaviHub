@@ -17,7 +17,7 @@ const FILE_KINDS = ['mods', 'resourcepacks', 'shaderpacks'];
 // (/login and a password), the players seen, and the accounts some mods keep
 const PRIVATE = /^(?:command_history\.txt|usercache\.json|usernamecache\.json|(?:launcher_)?accounts[^/]*\.json|essential\/[^/]*accounts[^/]*|config\/ias[^/]*|meteor-client\/accounts[^/]*|wurst\/alts[^/]*)(?:\/|$)/i;
 // Havi Hub's own folders beside the game folder
-const OWN_FOLDERS = /^\.havihub-(?:own-settings|pack-backup|pack-update)(?:\/|$)/i;
+const OWN_FOLDERS = /^\.havihub-(?:own-settings|pack-backup|pack-update|installing)(?:\/|$)/i;
 // What an imported profile may bring next to its game folder: anything but
 // Havi Hub's own folders (".havihub-…"), which are of the computer they were
 // made on; its notes about the pack and the versions of its mods do come. The

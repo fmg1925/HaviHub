@@ -263,14 +263,26 @@ export async function showInstallResult(app, result, title, { updated = false } 
     else app.toast(deps ? t('Instalado {name} (+{n} dependencias)', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
     return;
   }
-  await app.openDialog(InstallResultDialog, { result, title, updated });
+  return app.openDialog(InstallResultDialog, { result, title, updated });
 }
 
 // After a modpack is in: what failed or is still to be fetched, if anything.
 // Before going to the profile or starting its game
 export async function showPackResult(app, r, title) {
-  const left = packLeftovers(r);
-  if (left) await showInstallResult(app, left, title);
+  for (let left = packLeftovers(r); left; ) {
+    if ((await showInstallResult(app, left, title)) !== 'retry') return;
+    // the same version again: only what is missing is downloaded
+    app.toast(t('Descargando lo que falta… puedes seguir usando la app.'));
+    try {
+      const again = await call('modpacks.update', left.id, left.retry);
+      app.bumpContent();
+      left = packLeftovers(again);
+      if (!left) app.toast(t('Ya no falta ningún archivo.'), { type: 'success' });
+    } catch (e) {
+      app.showError(e); // (and the list again: nothing else says what is missing)
+      left = { ...left, blocked: [] };
+    }
+  }
 }
 
 // "Exportar diagnóstico": a ZIP with Havi Hub's logs, the engine's and the

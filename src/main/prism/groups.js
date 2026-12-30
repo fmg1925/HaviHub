@@ -19,14 +19,16 @@ function oldGroupsFile(ctx) {
 // Reads the groups file. A file that exists but can't be parsed (for example
 // while Prism is writing it) throws instead of being treated as empty, so we
 // never overwrite the user's groups with partial data.
-async function loadGroups(ctx) {
+// startOver: one that is damaged for good has no groups; saveGroups keeps a
+// copy of it first. One that can't be read is an error always.
+async function loadGroups(ctx, { startOver = false } = {}) {
   let file = await groupsFile(ctx);
   if (!(await exists(file)) && (await exists(oldGroupsFile(ctx)))) file = oldGroupsFile(ctx);
   const r = await readJsonState(file, (t) => (t.trim() ? parseLenientJson(t) : null)).catch((e) => {
     console.error('groups', e.message);
-    return { state: 'damaged' };
+    return { state: 'unreadable' };
   });
-  if (r.state === 'damaged' && !r.value) {
+  if (r.state === 'unreadable' || (r.state === 'damaged' && !r.value && !startOver)) {
     const e = new UserError('No se pudieron leer los grupos (instgroups.json). Prueba en unos segundos.');
     e.code = 'GROUPS_UNREADABLE';
     throw e;
@@ -48,14 +50,15 @@ async function loadGroups(ctx) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Retries once (Prism may be mid-write); used before any change.
+// Retries once (Prism may be mid-write); used before any change. Still damaged
+// then, it will not get better by itself: nothing else writes it again.
 async function loadGroupsForWrite(ctx) {
   try {
     return await loadGroups(ctx);
   } catch (e) {
     if (e.code !== 'GROUPS_UNREADABLE') throw e;
     await sleep(400);
-    return loadGroups(ctx);
+    return loadGroups(ctx, { startOver: true });
   }
 }
 

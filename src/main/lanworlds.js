@@ -125,7 +125,7 @@ class LanWorlds {
   say(motd, port, heardOn = '') {
     if (!this.repeat()) return;
     for (const n of this.nets) {
-      if (n.kind === 'lan' || n.kind === 'tailscale' || n.address === heardOn) continue;
+      if (!netkinds.isShared(n.kind) || n.kind === 'tailscale' || n.address === heardOn) continue;
       let s = this.senders.get(n.address);
       if (!s) {
         s = this.dgram.createSocket({ type: 'udp4', reuseAddr: true });
@@ -175,7 +175,7 @@ class LanWorlds {
 
   // where friends reach a world of this computer, network by network
   reachAt(port) {
-    return this.networks().map((n) => ({ kind: n.kind, label: n.label, address: `${n.address}:${port}`, repeated: n.kind !== 'lan' && n.kind !== 'tailscale' && this.repeat() }));
+    return this.networks().map((n) => ({ kind: n.kind, label: n.label, address: `${n.address}:${port}`, repeated: netkinds.isShared(n.kind) && n.kind !== 'tailscale' && this.repeat() }));
   }
 }
 

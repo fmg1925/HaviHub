@@ -4,5 +4,7 @@
 export function packLeftovers(r) {
   const blocked = (r && r.blocked) || [];
   const failed = (r && r.failed) || [];
-  return blocked.length || failed.length ? { installed: [], skipped: [], blocked, failed } : null;
+  if (!blocked.length && !failed.length) return null;
+  // retry: the version to ask for again, when some of it may come (packupdate.js)
+  return { installed: [], skipped: [], blocked, failed, ...(r.retry && r.id ? { retry: r.retry, id: r.id } : {}) };
 }

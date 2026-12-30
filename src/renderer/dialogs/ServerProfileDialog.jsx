@@ -9,6 +9,7 @@ import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import { formatCount } from '../lib/format.js';
 import { showPackResult } from '../lib/actions.js';
+import { cleanServerAddress } from '../../shared/serverAddress.js';
 
 const WHY = {
   vanilla: () => t('Este servidor no usa mods: entra con un perfil normal de su versión.'),
@@ -28,9 +29,9 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
     setBusy(true);
     setPlan(null);
     try {
-      const p = await call('servers.planProfile', address.trim());
+      const p = await call('servers.planProfile', cleanServerAddress(address));
       setPlan(p);
-      setName(address.trim());
+      setName(p.name || t('Servidor con mods'));
       // (found by a title only: anyone can name a project so; left out
       // unless the person chooses it)
       setOff(new Set((p.mods || []).filter((m) => m.found && m.found.byTitle).map((m) => m.id)));
@@ -46,7 +47,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
     try {
       const mods = plan.mods.filter((m) => m.found && !off.has(m.id)).map((m) => m.found);
       app.toast(t('Creando el perfil e instalando {n} mods…', { n: mods.length }));
-      const r = await call('servers.makeProfile', { ...plan, name, address: address.trim(), mods });
+      const r = await call('servers.makeProfile', { ...plan, name, mods });
       await app.refreshInstances();
       onResolve(r);
       await showPackResult(app, r, t('Perfil creado: {name}', { name }));
@@ -85,7 +86,17 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
       <div className="stack">
         <p className="muted">{t('Arma un perfil con la versión y los mods del servidor. Solo con servidores Forge hasta la 1.20 que muestran su lista.')}</p>
         <div className="row">
-          <Input value={address} placeholder="play.example.net" autoFocus onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && address.trim() && !busy && look()} />
+          <Input
+            value={address}
+            placeholder="play.example.net"
+            autoFocus
+            readOnly={busy}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              setPlan(null); // (it is of the address asked, not of another one)
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && address.trim() && !busy && look()}
+          />
           <Button loading={busy && !plan} disabled={!address.trim() || busy} onClick={look}>
             {t('Consultar')}
           </Button>
