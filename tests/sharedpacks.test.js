@@ -88,3 +88,15 @@ test('shared: a broken registry reads as empty', async () => {
   await fsp.writeFile(path.join(root, 'havihub-shared', 'shared.json'), JSON.stringify({ packs: [{ id: 'x', kind: 'resourcepacks', fileName: '../../evil' }] }));
   assert.deepEqual(await shared.read(root), { packs: [] });
 });
+
+test('shared: a profile whose game is open gets a copy, never a file it could change for all', async () => {
+  const store = require('../src/main/contentStore');
+  store.configure({ busy: (f) => f.startsWith(b) });
+  try {
+    await shared.share(root, { kind: 'resourcepacks', from: 'A', gameDir: a, fileName: 'Faithful.zip', name: 'Faithful' }, insts);
+  } finally {
+    store.configure({ busy: () => false });
+  }
+  assert.equal(fs.readFileSync(pack(b, 'Faithful.zip'), 'utf8'), 'faithful-bytes');
+  assert.equal(fs.statSync(pack(b, 'Faithful.zip')).nlink, 1);
+});

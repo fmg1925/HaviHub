@@ -10,12 +10,13 @@
 // profile), so a site refused while nobody was looking can be allowed later.
 // The request comes from the game: everything in it is checked, and asking
 // is limited (the proxy asks about 5 sites at once at most).
-const { app, Notification } = require('electron');
+const { app } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const state = require('./state');
 const { emit } = require('./events');
+const { headsUp } = require('./headsup');
 
 const REQ = /^[0-9a-f]{16}\.req$/;
 const SEEN = 30;
@@ -121,25 +122,10 @@ async function onRequest(name) {
   pending.set(req, entry);
   await remember(profile, { host, port, at: entry.at, decision: 'asked' }).catch(() => {});
   emit('sandbox:netAsk', { req, profile, name: inst.name, host, port, at: entry.at });
-  // a game in full screen doesn't show Havi Hub: the desktop says it too
-  try {
-    if (Notification.isSupported() && !(state.win && !state.win.isDestroyed() && state.win.isFocused())) {
-      const es = require('./tray').uiSpanish();
-      const n = new Notification({
-        title: es ? `${inst.name} quiere conectarse a ${host}` : `${inst.name} wants to connect to ${host}`,
-        body: es ? 'Abre Havi Hub para permitirlo o bloquearlo. Si no respondes en un minuto, se bloquea.' : "Open Havi Hub to allow or block it. If you don't answer within a minute, it's blocked.",
-      });
-      n.on('click', () => {
-        if (state.win && !state.win.isDestroyed()) {
-          state.win.show();
-          state.win.focus();
-        }
-      });
-      n.show();
-    }
-  } catch {
-    /* only a heads-up */
-  }
+  headsUp((es) => ({
+    title: es ? `${inst.name} quiere conectarse a ${host}` : `${inst.name} wants to connect to ${host}`,
+    body: es ? 'Abre Havi Hub para permitirlo o bloquearlo. Si no respondes en un minuto, se bloquea.' : "Open Havi Hub to allow or block it. If you don't answer within a minute, it's blocked.",
+  }));
   // the proxy waits a minute: then the question is gone
   setTimeout(() => {
     if (pending.get(req) === entry) {

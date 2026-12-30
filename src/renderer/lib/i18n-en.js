@@ -3186,5 +3186,13 @@ export default {
  "{name} sincronizado": "{name} synced",
  "{name} ya no se sincroniza": "{name} no longer synced",
  "Datos para las listas de avisos exportados": "Data for the note lists exported",
- "Cargando las skins de Minecraft…": "Loading Minecraft's skins…"
+ "Cargando las skins de Minecraft…": "Loading Minecraft's skins…",
+ "El juego no puede leer ese archivo": "The game can't read that file",
+ "Lo soltaste en la ventana de {name}, pero el juego aislado solo ve su propia carpeta. ¿Lo copio a sus paquetes de recursos?": "You dropped it on {name}'s window, but the isolated game only sees its own folder. Copy it to its resource packs?",
+ "Es un paquete de datos, que va dentro de un mundo. Agrégalo desde Havi Hub: en {name}, abre Data packs y elige el mundo.": "It's a data pack, which goes inside a world. Add it from Havi Hub: in {name}, open Data packs and choose the world.",
+ "Es una carpeta, y el juego aislado solo ve la suya. Cópiala a la carpeta resourcepacks de {name} (en el juego, el botón Abrir carpeta de paquetes la abre).": "It's a folder, and the isolated game only sees its own. Copy it to {name}'s resourcepacks folder (in the game, the Open Pack Folder button opens it).",
+ "Agregar a este perfil": "Add to this profile",
+ "Paquete agregado: elígelo en el juego, en Opciones → Paquetes de recursos.": "Pack added: choose it in the game, in Options → Resource Packs.",
+ "La carpeta de mundos de este perfil es un enlace a otro lugar ({to}), y el juego aislado no lo ve. Agrégalo en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.": "This profile's worlds folder is a link to somewhere else ({to}), and the isolated game doesn't see it. Add it in Settings → Privacy → Other allowed folders, with read and write access.",
+ "Ahora no": "Not now"
 };

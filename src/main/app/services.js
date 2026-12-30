@@ -243,6 +243,7 @@ async function initPrism() {
               if (!state.services) return;
               if (state.services.launcher) state.services.launcher.heard(id);
               if (state.services.gamestate) state.services.gamestate.lines(id, lines);
+              if (lastWrapper) require('./gamedrops').onLines(id, lines).catch((e) => console.error('dropped on the game', e.message));
             },
             where: { get: (id) => state.services.gamestate.get(id), set: (id, w) => state.services.gamestate.set(id, w) },
           }),

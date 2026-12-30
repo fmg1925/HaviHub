@@ -243,6 +243,7 @@ const handlers = {
     // what it was given in the sandbox, and the changed files let through in it
     await state.config.forgetProfile(String(id)).catch((e) => console.error('settings', e.message));
     if (state.services.security) state.services.security.forget(String(id)).catch(() => {});
+    require('../sandbox').forgetProfile(id).catch((e) => console.error('sandbox', e.message));
     // its history, the record of its games and its worlds' restore points go with it
     for (const s of ['history', 'activity', 'worldpoints']) if (state.services[s]) state.services[s].clear(String(id)).catch(() => {});
     if (state.services.sharedsettings) state.services.sharedsettings.forget(String(id)).catch(() => {});

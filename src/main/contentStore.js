@@ -41,6 +41,9 @@ function configure(s) {
   settings = { ...settings, ...s };
 }
 
+// a file in the game folder of a game running now: a copy goes there, never a link
+const inUse = (file) => settings.busy(file);
+
 function root() {
   const r = settings.root();
   return r ? path.join(r, 'havihub-store') : null;
@@ -286,4 +289,4 @@ async function verifiedCopy(sha1) {
   return (await trusted(id)) ? storePath(id) : null;
 }
 
-module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, verifiedCopy, tooLong, SHARED_DIRS, _unlinkable: unlinkable };
+module.exports = { configure, enabled, adopt, download, stats, prune, dedupe, hashFile, verifiedCopy, tooLong, inUse, SHARED_DIRS, _unlinkable: unlinkable };

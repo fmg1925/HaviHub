@@ -205,14 +205,16 @@ jobs:
       - name: Checksums
         working-directory: files
         run: sha256sum HaviHub-* > SHA256SUMS.txt && cat SHA256SUMS.txt
-      # the notes written for this version (docs/releases/<version>.md), if
-      # there are any, then the checksums and the policy links, which SignPath
-      # asks for on every download page; GitHub appends the merged changes
+      # the notes written for this version (docs/releases/<version>.md: 1.7.0
+      # is 1.7.md), if there are any, then the checksums and the policy links,
+      # which SignPath asks for on every download page; GitHub appends the
+      # merged changes
       - name: Release notes
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           written="docs/releases/$VERSION.md"
+          [ -f "$written" ] || written="docs/releases/${VERSION%.0}.md"
           {
             if [ -f "$written" ]; then
               cat "$written"

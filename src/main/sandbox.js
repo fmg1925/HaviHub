@@ -186,7 +186,8 @@ function linuxArgs({ ro, rw, network, assetsDir, env = process.env, home = os.ho
   };
   const SYSTEM = ['/usr', '/etc', '/opt', '/nix', '/gnu', '/run/current-system', '/run/opengl-driver', '/run/opengl-driver-32'];
   const inSystem = (p) => SYSTEM.some((d) => p === d || p.startsWith(`${d}/`));
-  add('--die-with-parent', '--new-session', '--unshare-pid', '--unshare-uts', '--unshare-cgroup-try');
+  // (no capabilities, also for who runs Havi Hub as root: bubblewrap leaves root's)
+  add('--die-with-parent', '--new-session', '--unshare-pid', '--unshare-uts', '--unshare-cgroup-try', '--cap-drop', 'ALL');
   if (!network) add('--unshare-net');
   // the system, read-only
   add('--ro-bind', '/usr', '/usr');
@@ -565,9 +566,13 @@ const GAMES_SH = (guard, proxy, netDir) => `# No web pages for this game (Ajuste
 # the game inside it
 prpid=""
 pdir=""
-py=$(command -v python3 2>/dev/null) || py=""
+# (the system's, and not one of the person's own that comes first: pyenv, conda…)
+py=""
+for p in /usr/bin/python3 /bin/python3 /run/current-system/sw/bin/python3 "$(command -v python3 2>/dev/null)"; do
+  case "$p" in /usr/*|/bin/*|/run/current-system/*) [ -x "$p" ] && py=$p && break ;; esac
+done
 case "$py" in
-  /usr/*|/bin/*) ;;
+  ?*) ;;
   *) echo "Havi Hub: keeping the game off web pages needs Python 3 (python3) installed in the system; the game was not started. Install it, or choose another network option in Ajustes > Privacidad." >&2; exit 1 ;;
 esac
 if [ ! -f ${shq(guard)} ] || [ ! -f ${shq(proxy)} ]; then
@@ -685,12 +690,24 @@ if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet 
   fi
   if [ "$cpus" -ge 3 ]; then
     scope="$scope -p CPUQuota=$(((cpus - 1) * 100))%"
+    # (counted every 10 ms, not every 100: a game that uses it all waits less
+    # each time, and doesn't stutter; systemd before 242 doesn't know it)
+    systemd-run --user --scope --quiet --collect -p CPUQuotaPeriodSec=10ms -- true >/dev/null 2>&1 && scope="$scope -p CPUQuotaPeriodSec=10ms"
     said="$said and $(((cpus - 1) * 100))% of the processor"
   fi
   scope="$scope --"
   echo "Havi Hub: the game may use up to $said." >&2
 else
   echo "Havi Hub: without systemd's user session, the game's memory, processes and processor are not limited." >&2
+fi
+`;
+
+// ~/.cache of its own for each profile, kept between starts (the rest of the
+// game's home folder is new every time): the graphics drivers keep there the
+// shaders they compile, which takes long and makes the game stutter. Nothing
+// of the person's is in it, and no other profile sees it.
+const CACHE_SH = (dir, home) => `if mkdir -p -m 700 -- ${shq(dir)}"/$INST_ID" 2>/dev/null; then
+  set -- --bind ${shq(dir)}"/$INST_ID" ${shq(px.join(home, '.cache'))} "$@"
 fi
 `;
 
@@ -709,8 +726,9 @@ fi
 // netMode: 'all', 'games' (no web pages: guard and proxy, GUARD_PY and
 // PROXY_PY) or 'none'; limits: the game's memory, tasks and processor
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
-// performance meter, the only Java agent allowed.
-function linuxScript({ bwrap = 'bwrap', args, off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
+// performance meter, the only Java agent allowed; cacheDir: where each
+// profile's ~/.cache is kept (home: the person's home folder).
+function linuxScript({ bwrap = 'bwrap', args, cacheDir = '', home = '', off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -914,7 +932,11 @@ case "$pulse" in
 esac
 sound=""
 spid=""
-if [ -n "$run" ] && command -v pipewire >/dev/null 2>&1; then
+# (PipeWire is also there where PulseAudio is still the sound server, for
+# sharing the screen: a server of the game's own would have no way out there)
+own=$(cat -- "$run/pulse/pid" 2>/dev/null)
+case "$own" in ''|*[!0-9]*) own="" ;; *) own=$(cat -- "/proc/$own/comm" 2>/dev/null) ;; esac
+if [ -n "$run" ] && [ "$own" != pulseaudio ] && [ -S "$run/pipewire-0" ] && command -v pipewire >/dev/null 2>&1; then
   sound=$(mktemp -d "$run/havihub-sound.XXXXXX" 2>/dev/null) || sound=""
 fi
 if [ -n "$sound" ]; then
@@ -956,7 +978,7 @@ EOF
   fi
 fi
 if [ -z "$sound" ] && [ -S "$psock" ]; then
-  [ -n "$mic" ] || echo "Havi Hub: PipeWire is not running; the game gets this computer's sound server as it is, microphone included." >&2
+  [ -n "$mic" ] || echo "Havi Hub: PipeWire is not this desktop's sound server; the game gets this computer's sound server as it is, microphone included." >&2
   set -- --ro-bind "$psock" "$psock" --setenv PULSE_SERVER "unix:$psock" "$@"
 fi
 # the microphones' own devices too, for the voice chat mod
@@ -1012,7 +1034,7 @@ fi
 # what a game that was stopped all at once left, after a day
 [ -n "$run" ] && find "$run" -maxdepth 1 \\( -name 'havihub-sound.*' -o -name 'havihub-wayland.*' -o -name 'havihub-proxy.*' \\) -mmin +1440 -exec rm -rf -- {} + 2>/dev/null
 
-ipc=""
+${cacheDir && home ? CACHE_SH(cacheDir, home) : ''}ipc=""
 shims=${shq(shims)}
 if [ -n "$shims" ] && [ -d "$shims" ] && command -v xdg-open >/dev/null 2>&1; then
   ipc=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-open.XXXXXX" 2>/dev/null) && mkfifo -m 600 "$ipc/open" 2>/dev/null || ipc=""
@@ -1705,7 +1727,8 @@ function bwrapInstallCommand(osRelease = () => fs.readFileSync('/etc/os-release'
 function checkLinux({ bwrap = findBwrap() } = {}) {
   return new Promise((resolve) => {
     if (!bwrap) return resolve({ ok: false, reason: 'missing' });
-    execFile(bwrap, ['--unshare-pid', '--die-with-parent', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', 'true'], { timeout: 10000 }, (err, _out, stderr) => {
+    // (--perms: a bubblewrap older than 0.5 doesn't know it, and the game would only close)
+    execFile(bwrap, ['--unshare-pid', '--die-with-parent', '--cap-drop', 'ALL', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--perms', '0700', '--dir', '/tmp/havihub', 'true'], { timeout: 10000 }, (err, _out, stderr) => {
       if (err) resolve({ ok: false, reason: 'blocked', bwrap, detail: String(stderr || err.message).trim().slice(0, 300) });
       else resolve({ ok: true, bwrap });
     });
@@ -1726,6 +1749,8 @@ function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = []
   for (const id of netGames) lines.push(`netgames\t${id}`);
   for (const id of netOff) lines.push(`netoff\t${id}`);
   for (const [id, port] of Object.entries(proxies)) if (Number.isInteger(port) && port > 0 && port < 65536 && !/[\t\r\n]/.test(id)) lines.push(`proxy\t${port}\t${id}`);
+  // (the pages a game without web pages may still open in the browser: openLink)
+  if (mode === 'games' || netGames.length) for (const d of MOJANG_DOMAINS) lines.push(`link\t${d}`);
   if (limits) lines.push('limits\t1');
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
@@ -1740,7 +1765,7 @@ function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = []
 // Writes the launcher (Linux script) or the policy (Windows) into
 // <dir> and returns the wrapper command prefix for the engine.
 // opts: { dir, platform, helperExe (Windows), bwrap (Linux), settings, paths: { ro, rw }, assetsDir, protect (Linux: folders never given), mic (the profiles that get the microphone) }
-async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '', proxies = {}, profiles = [] }) {
+async function writeSandbox({ dir, cacheDir = '', platform = process.platform, helperExe, bwrap, settings, paths, assetsDir, env, home, protect = [], mic = [], grants = {}, benchDir = '', proxies = {}, profiles = [] }) {
   // grants: profile id → the permissions its game gets (app/sandbox-perms.js)
   const given = (perm) => [...new Set([...(perm === 'mic' ? mic : []), ...Object.keys(grants).filter((id) => (grants[id] || []).includes(perm))])].sort();
   await fsp.mkdir(dir, { recursive: true });
@@ -1793,6 +1818,8 @@ async function writeSandbox({ dir, platform = process.platform, helperExe, bwrap
         netDir,
         forgeDir,
         profiles,
+        cacheDir,
+        home: home || os.homedir(),
         path: (env || process.env).PATH || '',
         pulse: (env || process.env).PULSE_SERVER || '',
         session: env || process.env,

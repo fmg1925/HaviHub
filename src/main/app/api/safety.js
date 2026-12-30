@@ -7,6 +7,7 @@ const { need } = require('../services');
 const { emit } = require('../events');
 const { UserError, tr, textOf } = require('../../../shared/usertext');
 const firewall = require('../firewall');
+const gamedrops = require('../gamedrops');
 const lan = require('../lan');
 const path = require('node:path');
 const { app, shell } = require('electron');
@@ -142,6 +143,9 @@ module.exports = {
     await need('activity').clear(str(id));
     return true;
   },
+
+  // ---- a pack dropped on the game's window (../gamedrops.js)
+  'gamedrops.answer': async (req, yes) => gamedrops.answer(str(req, 32), yes === true),
 
   // ---- the firewall (Linux, network "Solo servidores y LAN")
   'firewall.answer': async (req, decision) => firewall.answer(str(req, 32), str(decision, 8)),

@@ -737,3 +737,24 @@ test('a Downloads folder that is the home itself (or holds it) is not given to t
   }
   assert.deepEqual(given(path.join(home, 'Descargas')), [path.join(home, 'Descargas')]);
 });
+
+test('the sound, the graphics cache and the capabilities of a sandboxed game on Linux', () => {
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], cacheDir: '/d/cache/games', home: "/home/o'neil", netMode: 'games', guard: '/g', proxy: '/p' });
+  // PulseAudio still in charge of the sound: its server, and not one of PipeWire's with no way out
+  assert.match(script, /pulse\/pid/);
+  assert.match(script, /"\$own" != pulseaudio \] && \[ -S "\$run\/pipewire-0" \]/);
+  // a cache for each profile, and nothing else of the home folder
+  assert.ok(script.includes(`--bind '/d/cache/games'"/$INST_ID" '/home/o'\\''neil/.cache'`));
+  assert.doesNotMatch(sb.linuxScript({ bwrap: 'bwrap', args: [] }), /\.cache/);
+  // the system's Python, though one of the person's own comes first in PATH
+  assert.match(script, /for p in \/usr\/bin\/python3 \/bin\/python3/);
+  const args = sb.linuxArgs({ ro: [], rw: [], network: true, env: {}, home: '/h', lstat: () => null, readdir: () => [], realpath: () => '' });
+  assert.equal(args[args.indexOf('--cap-drop') + 1], 'ALL');
+});
+
+test('the Windows policy says which pages a game without web pages may open', () => {
+  const policy = (o) => sb.windowsPolicy({ ro: [], rw: [], ...o }).split('\r\n').filter((l) => l.startsWith('link\t'));
+  assert.deepEqual(policy({ netMode: 'games' }), sb.MOJANG_DOMAINS.map((d) => `link\t${d}`));
+  assert.deepEqual(policy({ netGames: ['a'] }), sb.MOJANG_DOMAINS.map((d) => `link\t${d}`));
+  assert.deepEqual(policy({}), []);
+});

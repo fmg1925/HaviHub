@@ -14,6 +14,7 @@ const { effectiveJavaPath } = require('../prism/javacheck');
 const { findJavas } = require('../java');
 const state = require('./state');
 const { ownDir, engineDir } = require('./system');
+const { gameDirOf } = require('../prism/instances');
 
 // the Windows helper: next to Havi Hub's other resources, or built in the repository
 function helperExe() {
@@ -97,6 +98,8 @@ async function wrapperFor(exe, { id } = {}) {
     protect: [app.getPath('userData'), dataDir, engineDir(), ownDir('java'), ownDir('consoles'), ownDir('cache')].filter(Boolean),
     // (Havi Hub's performance meter: the only Java agent a sandboxed game may have, app/bench.js)
     benchDir: path.join(dataDir, 'libraries', 'havihub'),
+    // each profile's ~/.cache (Linux), out of the settings' folder
+    cacheDir: gameCacheDir(),
     // (where the profiles are: the sandbox starts no other folder as one)
     profiles: dirs.instanceDirs || [],
     proxies,
@@ -180,6 +183,30 @@ async function applyToInstance(root, prefix) {
   });
 }
 
+// What each sandboxed game keeps in its ~/.cache (Linux: ../sandbox.js CACHE_SH)
+const gameCacheDir = () => path.join(ownDir('cache'), 'games');
+// a profile that is deleted takes it along
+async function forgetProfile(id) {
+  const dir = path.join(gameCacheDir(), String(id || ''));
+  if (process.platform === 'linux' && path.dirname(dir) === gameCacheDir()) await fsp.rm(dir, { recursive: true, force: true });
+}
+
+// A world folder that is a link to a place the game can't reach: Minecraft
+// doesn't start with it, and says only "file already exists"
+async function checkLinks(root, s) {
+  const game = gameDirOf(root);
+  const saves = path.join(game, 'saves');
+  const st = await fsp.lstat(saves).catch(() => null);
+  if (!st || !st.isSymbolicLink()) return;
+  const real = await fsp.realpath(saves).catch(() => '');
+  const allowed = [game, ...s.folders.filter((f) => f.write).map((f) => f.path)];
+  for (const d of allowed) {
+    const r = await fsp.realpath(d).catch(() => '');
+    if (real && r && (real === r || sandbox.isInside(real, r))) return;
+  }
+  throw new UserError('La carpeta de mundos de este perfil es un enlace a otro lugar ({to}), y el juego aislado no lo ve. Agrégalo en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.', { to: real || (await fsp.readlink(saves).catch(() => '')) }, { code: 'LINKED_FOLDER' });
+}
+
 // The last look before the engine starts a profile that must be in the
 // sandbox: the wrapper command it is going to use has it, whatever was
 // written in its settings meanwhile (its Java, the person's own changes…),
@@ -195,6 +222,7 @@ async function checkStart(id, root) {
     throw e;
   }
   await checkJavaAgents(id, root);
+  await checkLinks(root, s);
 }
 
 // A sandboxed game doesn't start with a Java agent (-javaagent, -agentpath,
@@ -286,4 +314,4 @@ function checkFolder(dir) {
   return path.resolve(dir);
 }
 
-module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, checkStart, forgeBeforeLaunch, helperExe, unavailableError };
+module.exports = { setupFirewall, status, wrapperFor, applyToInstance, checkFolder, checkJavaAgents, checkStart, forgetProfile, forgeBeforeLaunch, helperExe, unavailableError };

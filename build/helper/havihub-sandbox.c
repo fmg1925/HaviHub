@@ -14,6 +14,7 @@
 //   net 2 (servers and LAN, no web pages), netgames <profile id> (a profile
 //   with that network of its own), proxy <port> <profile id> (Havi Hub's
 //   proxy to Mojang and Microsoft for that profile, src/main/gamesproxy.js):
+//   link <domain> (a web page such a game may open in the browser unasked, openLink)
 //   such a game gets the network, Windows' firewall keeps it off the web's
 //   ports (rules Havi Hub made for its AppContainer, app/winfirewall.js), and
 //   Minecraft is told to use the proxy (relayStdin)
@@ -105,6 +106,8 @@ static int g_proxyPort[MAX_OFF];
 static wchar_t *g_proxyId[MAX_OFF];
 static int g_proxyCount;
 // limits for the game's memory, processes and processor (policy "limits\t1")
+static wchar_t *g_links[MAX_PATHS];
+static int g_linkCount;
 static BOOL g_limits = FALSE;
 
 // Messages go to the engine's log (our standard error)
@@ -232,6 +235,7 @@ static BOOL readPolicy(const wchar_t *file) {
           g_proxyId[g_proxyCount++] = dupw(end + 1, wcslen(end + 1));
         }
       }
+      else if (!wcscmp(line, L"link") && g_linkCount < MAX_PATHS) g_links[g_linkCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"limits")) g_limits = (*v == L'1');
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
@@ -924,6 +928,39 @@ static wchar_t *envCopy(const wchar_t *name) {
 static DWORD g_gamePid;
 static volatile LONG g_gameDone;
 
+// The game hides the pointer when it takes the mouse to play. Since 26.4 it
+// also hides it in a menu used with the keyboard, until the mouse moves a
+// little: put back in the middle every time, it would never get to. (Those
+// games draw through SDL, and have windows of its own.) So there the pointer is
+// first only kept in the window; one that went far and is still hidden is
+// that of a game being played.
+#define FAR_AWAY 64     // pixels: more than the game waits for in its menus
+#define STILL_HIDDEN 150 // ms, after that
+enum { POINTER_FREE, POINTER_INSIDE, POINTER_MIDDLE };
+typedef struct {
+  BOOL hidden, playing;
+  POINT from;
+  ULONGLONG since;
+} Pointer;
+
+static int pointerNow(Pointer *p, BOOL sdl, BOOL hidden, POINT at, ULONGLONG now) {
+  if (!hidden) {
+    ZeroMemory(p, sizeof(*p));
+    return POINTER_FREE;
+  }
+  if (!sdl) return POINTER_MIDDLE;
+  if (!p->hidden) {
+    ZeroMemory(p, sizeof(*p));
+    p->hidden = TRUE;
+    p->from = at;
+  }
+  if (!p->playing) {
+    if (!p->since && (labs(at.x - p->from.x) > FAR_AWAY || labs(at.y - p->from.y) > FAR_AWAY)) p->since = now;
+    if (p->since && now - p->since >= STILL_HIDDEN) p->playing = TRUE;
+  }
+  return p->playing ? POINTER_MIDDLE : POINTER_INSIDE;
+}
+
 static BOOL gameWindowInFront(HWND *out) {
   HWND fg = GetForegroundWindow();
   DWORD pid = 0;
@@ -941,9 +978,12 @@ static DWORD WINAPI keepPointer(LPVOID unused) {
   if (setDpi) setDpi((void *)(INT_PTR)-4);  // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
   HANDLE timer = CreateWaitableTimerExW(NULL, NULL, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
   BOOL clipped = FALSE;
+  Pointer pointer;
+  ZeroMemory(&pointer, sizeof(pointer));
   while (!g_gameDone) {
     HWND w;
     BOOL hold = FALSE;
+    int how = POINTER_FREE;
     RECT r;
     if (gameWindowInFront(&w)) {
       CURSORINFO ci;
@@ -953,14 +993,18 @@ static DWORD WINAPI keepPointer(LPVOID unused) {
       if (GetCursorInfo(&ci) && (!(ci.flags & CURSOR_SHOWING) || !ci.hCursor) && GetClientRect(w, &r) && r.right > r.left && r.bottom > r.top && ClientToScreen(w, &tl)) {
         OffsetRect(&r, tl.x, tl.y);
         hold = PtInRect(&r, ci.ptScreenPos) || clipped;
+        wchar_t cls[8] = L"";
+        GetClassNameW(w, cls, 8);
+        if (hold) how = pointerNow(&pointer, !wcsncmp(cls, L"SDL", 3), TRUE, ci.ptScreenPos, GetTickCount64());
       }
     }
+    if (!hold) pointerNow(&pointer, FALSE, FALSE, (POINT){0, 0}, 0);
     if (hold) {
       ClipCursor(&r);
       clipped = TRUE;
       POINT mid = {r.left + (r.right - r.left) / 2, r.top + (r.bottom - r.top) / 2};
       POINT now;
-      if (GetCursorPos(&now) && (now.x != mid.x || now.y != mid.y)) SetCursorPos(mid.x, mid.y);
+      if (how == POINTER_MIDDLE && GetCursorPos(&now) && (now.x != mid.x || now.y != mid.y)) SetCursorPos(mid.x, mid.y);
     } else if (clipped) {
       ClipCursor(NULL);
       clipped = FALSE;
@@ -1180,6 +1224,140 @@ static BOOL mayOpenNow(void) {
   return g_openTokens > 0;
 }
 
+// A web page opens in the person's browser, which is out of the sandbox: with
+// no network, none; without web pages, only the sites the game itself may
+// reach (Mojang's, Microsoft's and those the person allowed for this profile).
+// Any other is asked through Havi Hub, as the game's own connections are
+// (src/main/app/firewall.js). The same as on Linux (src/main/sandbox.js openSh).
+static wchar_t g_netDir[MAX_PATH * 4];  // the policy's folder: net
+static const wchar_t *g_instId;
+
+// the site and the port of an address: a plain name with a dot, or nothing
+static BOOL siteOf(const wchar_t *url, char *host, size_t cap, int *port) {
+  *port = startsWithI(url, L"http://") ? 80 : 443;
+  const wchar_t *p = wcsstr(url, L"://");
+  if (!p) return FALSE;
+  p += 3;
+  size_t n = wcscspn(p, L"/?#\\");
+  const wchar_t *colon = wmemchr(p, L':', n);
+  if (colon) {
+    if (n - (size_t)(colon - p) == 3 && !wcsncmp(colon, L":80", 3)) *port = 80;
+    else if (n - (size_t)(colon - p) == 4 && !wcsncmp(colon, L":443", 4)) *port = 443;
+    else return FALSE;
+    n = (size_t)(colon - p);
+  }
+  if (n && p[n - 1] == L'.') n--;
+  if (!n || n >= cap) return FALSE;
+  BOOL dot = FALSE;
+  for (size_t i = 0; i < n; i++) {
+    wchar_t c = p[i];
+    if (c >= L'A' && c <= L'Z') c += 32;
+    if (c == L'.') {
+      if (!i || p[i - 1] == L'.') return FALSE;
+      dot = TRUE;
+    } else if (!((c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'-')) return FALSE;
+    host[i] = (char)c;
+  }
+  host[n] = 0;
+  return dot;
+}
+
+static BOOL siteKnown(const char *host) {
+  wchar_t h[256];
+  if (!MultiByteToWideChar(CP_UTF8, 0, host, -1, h, 256)) return FALSE;
+  size_t n = wcslen(h);
+  for (int i = 0; i < g_linkCount; i++) {
+    size_t d = wcslen(g_links[i]);
+    if (n >= d && !wcscmp(h + n - d, g_links[i]) && (n == d || h[n - d - 1] == L'.')) return TRUE;
+  }
+  wchar_t file[MAX_PATH * 5];
+  _snwprintf(file, MAX_PATH * 5 - 1, L"%ls\\allow\\%ls.txt", g_netDir, g_instId ? g_instId : L"");
+  file[MAX_PATH * 5 - 1] = 0;
+  static wchar_t *lines[MAX_LINES];
+  int count = readLines(file, lines, MAX_LINES);
+  return listHas(lines, count, h);
+}
+
+static DWORD WINAPI askAndOpen(LPVOID arg) {
+  wchar_t *url = (wchar_t *)arg;
+  char host[256];
+  int port;
+  static volatile LONG asking;
+  // (one question at a time; the person has a minute)
+  if (siteOf(url, host, 256, &port) && InterlockedExchange(&asking, 1) == 0) {
+    GUID g;
+    BOOL yes = FALSE;
+    char id[1024], body[2048];
+    size_t n = 0;
+    char raw[512] = "";
+    if (g_instId) WideCharToMultiByte(CP_UTF8, 0, g_instId, -1, raw, 512, NULL, NULL);
+    raw[511] = 0;
+    for (char *c = raw; *c && n + 2 < sizeof(id); c++) {
+      if (*c == '"' || *c == '\\') id[n++] = '\\';
+      id[n++] = *c;
+    }
+    id[n] = 0;
+    if (SUCCEEDED(CoCreateGuid(&g))) {
+      wchar_t base[MAX_PATH * 5], tmp[MAX_PATH * 5], req[MAX_PATH * 5], ans[MAX_PATH * 5];
+      _snwprintf(base, MAX_PATH * 5 - 1, L"%ls\\ask\\%08lx%04x%04x", g_netDir, g.Data1, g.Data2, g.Data3);
+      base[MAX_PATH * 5 - 1] = 0;
+      _snwprintf(tmp, MAX_PATH * 5 - 1, L"%ls.req.tmp", base);
+      _snwprintf(req, MAX_PATH * 5 - 1, L"%ls.req", base);
+      _snwprintf(ans, MAX_PATH * 5 - 1, L"%ls.ans", base);
+      tmp[MAX_PATH * 5 - 1] = req[MAX_PATH * 5 - 1] = ans[MAX_PATH * 5 - 1] = 0;
+      _snprintf(body, sizeof(body) - 1, "{\"profile\":\"%s\",\"host\":\"%s\",\"port\":%d}", id, host, port);
+      body[sizeof(body) - 1] = 0;
+      HANDLE f = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+      DWORD put = 0;
+      BOOL ok = f != INVALID_HANDLE_VALUE && WriteFile(f, body, (DWORD)strlen(body), &put, NULL);
+      if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+      if (ok && MoveFileExW(tmp, req, MOVEFILE_REPLACE_EXISTING)) {
+        for (int i = 0; i < 240 && !g_gameDone && !yes; i++) {
+          Sleep(250);
+          HANDLE a = CreateFileW(ans, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+          if (a == INVALID_HANDLE_VALUE) continue;
+          char said[17] = "";
+          DWORD got = 0;
+          if (ReadFile(a, said, 16, &got, NULL)) said[got] = 0;
+          CloseHandle(a);
+          yes = !strncmp(said, "once", 4) || !strncmp(said, "always", 6);
+          break;
+        }
+      }
+      DeleteFileW(tmp);
+      DeleteFileW(req);
+      DeleteFileW(ans);
+    }
+    InterlockedExchange(&asking, 0);
+    if (yes) {
+      CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+      ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+      say(L"Havi Hub sandbox: opened a link for the game.");
+      CoUninitialize();
+    }
+  }
+  free(url);
+  return 0;
+}
+
+static void openLink(const wchar_t *url) {
+  char host[256];
+  int port;
+  if (!g_net) {
+    say(L"Havi Hub: this game has no network; a link it asked for was not opened.");
+    return;
+  }
+  if (g_netGames && !(siteOf(url, host, 256, &port) && siteKnown(host))) {
+    wchar_t *copy = _wcsdup(url);
+    HANDLE t = copy ? CreateThread(NULL, 0, askAndOpen, copy, 0, NULL) : NULL;
+    if (t) CloseHandle(t);
+    else free(copy);
+    return;
+  }
+  ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+  say(L"Havi Hub sandbox: opened a link for the game.");
+}
+
 static void openForGame(const wchar_t *uri) {
   if (!mayOpenNow()) return;
   while (*uri == L' ' || *uri == L'"') uri++;
@@ -1192,8 +1370,7 @@ static void openForGame(const wchar_t *uri) {
     for (wchar_t *c = v; *c; c++)
       if (*c <= 32 || *c == L'"' || *c == 127) return;
     g_openTokens--;
-    ShellExecuteW(NULL, L"open", v, NULL, NULL, SW_SHOWNORMAL);
-    say(L"Havi Hub sandbox: opened a link for the game.");
+    openLink(v);
     return;
   }
   wchar_t asked[MAX_PATH * 4], full[MAX_PATH * 4];
@@ -1234,6 +1411,7 @@ static void openForGame(const wchar_t *uri) {
 }
 
 typedef LONG(NTAPI *QueryProcFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+typedef LONG(NTAPI *SuspendFn)(HANDLE);
 typedef struct {
   USHORT Length, MaximumLength;
   PWSTR Buffer;
@@ -1241,7 +1419,7 @@ typedef struct {
 
 // A program the game started: what it asked to open, if it is one of those
 static void checkChild(DWORD pid) {
-  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid);
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SUSPEND_RESUME, FALSE, pid);
   if (!h) return;
   wchar_t image[MAX_PATH * 2];
   DWORD len = MAX_PATH * 2;
@@ -1278,9 +1456,27 @@ static void checkChild(DWORD pid) {
   } else if (cmd && explorer) {
     int argc = 0;
     argv = CommandLineToArgvW(cmd, &argc);
-    if (argv && argc == 2) what = argv[1];
+    // "/select,<file>" (some mods' "show in folder"), in one piece or in two:
+    // the folder it is in
+    wchar_t *sel = argv && argc > 1 && startsWithI(argv[1], L"/select,") ? argv[1] + 8 : NULL;
+    if (sel && !*sel && argc == 3) sel = argv[2];
+    else if (argc != 2) sel = NULL;
+    if (sel) {
+      wchar_t *end = wcsrchr(sel, L'\\');
+      if (end) {
+        end[end - sel == 2 ? 1 : 0] = 0;
+        what = sel;
+      }
+    } else if (argv && argc == 2) what = argv[1];
   }
   if (what) {
+    // (this can be told of the program while whoever starts it is still at it:
+    // ended right now, the start itself would fail, and the mod would show an
+    // error. It is held first, and does nothing meanwhile)
+    static SuspendFn suspend;
+    if (!suspend) suspend = (SuspendFn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSuspendProcess");
+    if (suspend) suspend(h);
+    Sleep(50);
     TerminateProcess(h, 0);
     openForGame(what);
   }
@@ -1726,6 +1922,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     }
     g_instDir = instDir;
     g_mcDir = mcDir;
+    g_instId = instId;
+    besidePolicy(policy, L"net", g_netDir, MAX_PATH * 4);
     wchar_t name[64];
     containerName(instDir, g_netGames, name, 64);
     wchar_t sharedName[64];

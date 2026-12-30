@@ -19,7 +19,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const gamefs = require('../util/gamefs');
-const { tooLong } = require('../contentStore');
+const { tooLong, inUse } = require('../contentStore');
 const { readJsonState, writeJson, setAside, withFile } = require('../util/fsx');
 const { toTrash } = require('../util/trash');
 const { UserError } = require('../../shared/usertext');
@@ -72,7 +72,8 @@ async function place(from, dest) {
     return 'copy';
   }
   try {
-    if (tooLong(dest)) throw new Error('a copy');
+    // (a game that is open could write in a link, and change it for every profile)
+    if (tooLong(dest) || inUse(dest)) throw new Error('a copy');
     await fsp.link(from, dest);
     return 'link';
   } catch (e) {

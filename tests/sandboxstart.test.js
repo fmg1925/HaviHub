@@ -98,6 +98,28 @@ test("variables that tell the sandbox another profile, or change its programs: t
   await sandbox.checkStart('env', withEnv({ MANGOHUD: '1', LD_PRELOAD: 'libgamemodeauto.so.0' }));
 });
 
+test('a worlds folder that leads where the isolated game can’t go: told before the start', { skip: !supported() }, async (t) => {
+  const root = profile('links');
+  const outside = path.join(tmp, 'mundos');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.mkdirSync(path.join(root, 'minecraft', 'other'), { recursive: true });
+  const saves = path.join(root, 'minecraft', 'saves');
+  const link = (to) => {
+    fs.rmSync(saves, { recursive: true, force: true });
+    fs.symlinkSync(to, saves, 'junction');
+  };
+  link(outside);
+  await assert.rejects(sandbox.checkStart('links', root), (e) => e.code === 'LINKED_FOLDER' && e.message.includes('mundos'));
+  settings.sandbox.folders = [{ path: outside, write: false }];
+  t.after(() => delete settings.sandbox.folders);
+  await assert.rejects(sandbox.checkStart('links', root), (e) => e.code === 'LINKED_FOLDER');
+  settings.sandbox.folders = [{ path: outside, write: true }];
+  await sandbox.checkStart('links', root);
+  delete settings.sandbox.folders;
+  link(path.join(root, 'minecraft', 'other'));
+  await sandbox.checkStart('links', root);
+});
+
 test('a start that the last look refuses opens no engine, says why and leaves the accounts as they were', async () => {
   const said = [];
   let idle = 0;

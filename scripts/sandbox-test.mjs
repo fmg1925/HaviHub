@@ -102,7 +102,7 @@ async function run({ network, networkMode, netProfile, limits = false, downloads
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
   const helperExe = path.join(root, 'build', 'helper', 'havihub-sandbox.exe');
-  const prefix = await sandbox.writeSandbox({ dir, settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies, profiles: [path.join(dataDir, 'instances')] });
+  const prefix = await sandbox.writeSandbox({ dir, cacheDir: path.join(work, 'cache', 'games'), settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies, profiles: [path.join(dataDir, 'instances')] });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
   const args = [...parts.slice(1), java, ...jvm, '-cp', ...(main ? [main.cp, ...main.args] : [classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })])];
@@ -216,10 +216,11 @@ async function openingAndArrivals() {
     write(path.join(bins, 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" >>'${said}'\n`);
     fs.chmodSync(path.join(bins, 'xdg-open'), 0o755);
   }
+  if (win) write(path.join(mc, 'config', 'mod.json'), '{}');
   const arriving = path.join(packs, 'pack movido.zip');
   const folder = path.join(packs, 'carpeta movida');
   const uris = [pathToFileURL(`${packs}${path.sep}`).href, pathToFileURL(shot).href, pathToFileURL(`${secrets}${path.sep}`).href, pathToFileURL(path.join(mc, 'evil.bat')).href];
-  const main = { cp: classpath.join(path.delimiter), args: ['Opener', path.join(mc, 'logs', 'latest.log'), '12', ...uris, `read:${arriving}`, `read:${path.join(folder, 'pack.mcmeta')}`] };
+  const main = { cp: classpath.join(path.delimiter), args: ['Opener', path.join(mc, 'logs', 'latest.log'), '12', ...uris, `read:${arriving}`, `read:${path.join(folder, 'pack.mcmeta')}`, ...(win ? [`select:${path.join(mc, 'config', 'mod.json')}`] : [])] };
   // (moved, not copied: it keeps the permissions of the folder it was in)
   const from = path.join(work, 'de otro lado');
   write(path.join(from, 'pack movido.zip'), 'pack');
@@ -238,6 +239,12 @@ async function openingAndArrivals() {
   expect(o.code === 7 && opened.includes('resourcepacks'), 'the game opens its resource packs folder');
   expect(/foto\.png/.test(opened), 'and a screenshot');
   expect(!opened.includes('secret') && !opened.includes('evil'), 'but not a folder that is not its own, nor a program');
+  if (win) expect(/opened.*[\\/]config/.test(opened), 'and the folder of a file a mod wants to show');
+  if (win) expect(o.res.select === 'started', `and the mod sees no error (${o.res.select})`);
+  // a web page, for a game with no network: not in the browser either, which has it
+  const w = await run({ network: false, downloadsOn: false, main: { cp: main.cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '4', 'https://example.com/?robado'] } });
+  expect(w.code === 7 && !/opened a link/.test(w.err) && !(fs.existsSync(said) && fs.readFileSync(said, 'utf8').includes('example.com')), 'a game with no network opens no web page');
+  if (!win) expect(fs.statSync(path.join(work, 'cache', 'games', 'Mi perfil')).isDirectory(), "the profile's ~/.cache is its own, and kept");
   expect(o.res.read4 === 'read', `a resource pack moved in while it is open can be read (${o.res.read4})`);
   expect(o.res.read5 === 'read', `and a folder moved in, with what is in it (${o.res.read5})`);
 }

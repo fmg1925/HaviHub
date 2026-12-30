@@ -44,7 +44,53 @@ static void checkPath(const wchar_t *uri, const wchar_t *expect, const char *wha
   printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
 
+static void expect(BOOL ok, const char *what) {
+  if (!ok) fails++;
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+}
+
+// the address in a line of the game's log (NULL: none)
+static void checkLog(const char *line, const char *uri, const char *what) {
+  char copy[512];
+  strncpy(copy, line, 511);
+  copy[511] = 0;
+  char *got = failedToOpen(copy);
+  expect(uri ? got && !strcmp(got, uri) : !got, what);
+}
+
+// the site of an address (NULL: not a plain one), and whether it opens unasked
+static void checkSite(const wchar_t *url, const char *site, BOOL known, const char *what) {
+  char host[256] = "";
+  int port = 0;
+  BOOL ok = siteOf(url, host, 256, &port);
+  expect(site ? ok && !strcmp(host, site) && siteKnown(host) == known : !ok, what);
+}
+
+static void checkPointer(void) {
+  Pointer p;
+  ZeroMemory(&p, sizeof(p));
+  POINT mid = {500, 400}, near_ = {530, 400}, far_ = {600, 400};
+  expect(pointerNow(&p, FALSE, TRUE, mid, 0) == POINTER_MIDDLE, "GLFW: a hidden pointer goes back to the middle");
+  expect(pointerNow(&p, FALSE, FALSE, mid, 0) == POINTER_FREE, "and one that is seen is let go");
+  expect(pointerNow(&p, TRUE, TRUE, mid, 0) == POINTER_INSIDE && pointerNow(&p, TRUE, TRUE, near_, 1000) == POINTER_INSIDE, "SDL, a menu used with the keyboard: the mouse can move");
+  expect(pointerNow(&p, TRUE, FALSE, near_, 1010) == POINTER_FREE, "until the game shows the pointer again");
+  expect(pointerNow(&p, TRUE, TRUE, mid, 2000) == POINTER_INSIDE && pointerNow(&p, TRUE, TRUE, far_, 2010) == POINTER_INSIDE && pointerNow(&p, TRUE, TRUE, far_, 2170) == POINTER_MIDDLE, "SDL, playing: it went far and is still hidden, so it goes back to the middle");
+  expect(pointerNow(&p, TRUE, TRUE, mid, 2180) == POINTER_MIDDLE, "and stays so while it plays");
+}
+
 int main(void) {
+  checkPointer();
+  checkLog("[12:00:00] [IO-Worker-1/WARN]: Failed to open uri file:///C:/a%20b/resourcepacks/: Couldn't open given URL.", "file:///C:/a%20b/resourcepacks/", "a folder the game could not open is read from its log");
+  checkLog("[27Dec2026 12:00:00.123] [IO-Worker-1/WARN] [com.mojang.blaze3d.Blaze3D/]: Failed to open uri https://a.b/c?d=e:f: x", "https://a.b/c?d=e:f", "also as Forge writes it");
+  checkLog("[12:00:00] [Render thread/INFO]: [CHAT] <x> [a/WARN]: Failed to open uri https://a.b: x", NULL, "not from the chat");
+  checkLog("[12:00:00] [Render thread/INFO]: Failed to open uri https://a.b: x", NULL, "nor from another kind of line");
+  g_links[g_linkCount++] = L"minecraft.net";
+  checkSite(L"https://www.minecraft.net/es-es", "www.minecraft.net", TRUE, "Mojang's sites open without web pages too");
+  checkSite(L"https://evilminecraft.net/", "evilminecraft.net", FALSE, "not one that only ends like them");
+  checkSite(L"https://minecraft.net.evil.com/", "minecraft.net.evil.com", FALSE, "nor one that begins like them");
+  checkSite(L"https://minecraft.net@evil.com/", NULL, FALSE, "nor one hidden behind a user name");
+  checkSite(L"https://evil.com\\.minecraft.net/", "evil.com", FALSE, "nor behind a backslash");
+  checkSite(L"http://10.0.0.1:8080/", NULL, FALSE, "nor another port");
   const char *proxy = "param --proxyHost\nparam 127.0.0.1\nparam --proxyPort\nparam 51234\n";
   char want[1024];
   snprintf(want, sizeof(want), "param --demo\r\n%slaunch\r\n", proxy);

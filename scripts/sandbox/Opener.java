@@ -3,6 +3,7 @@
 // warning in the game's log. For scripts/sandbox-test.mjs. The arguments: the
 // game's log, how long to stay open (seconds), then each address. "read:<file>":
 // not to be opened but read, again and again until it can be, or it ends.
+// "select:<file>": shown in its folder, with Windows' explorer.
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import org.lwjgl.sdl.SDLError;
@@ -14,6 +15,16 @@ public class Opener {
     try (Writer log = new OutputStreamWriter(new FileOutputStream(args[0], true), StandardCharsets.UTF_8)) {
       for (int i = 2; i < args.length; i++) {
         if (args[i].startsWith("read:")) continue;
+        if (args[i].startsWith("select:")) {
+          // as a mod's "show in folder" does on Windows
+          try {
+            new ProcessBuilder("explorer.exe", "/select,", args[i].substring(7)).start();
+            System.out.println("select=started");
+          } catch (IOException e) {
+            System.out.println("select=" + e.getMessage());
+          }
+          continue;
+        }
         boolean ok = SDLMisc.SDL_OpenURL(args[i]);
         System.out.println("open" + (i - 2) + "=" + ok);
         if (!ok) log.write("[12:00:00] [IO-Worker-1/WARN]: Failed to open uri " + args[i] + ": " + SDLError.SDL_GetError() + System.lineSeparator());
