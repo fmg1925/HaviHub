@@ -12,6 +12,165 @@
 !endif
 !define APP_FILENAME "havihub"
 
+; What the program puts in its folder. Removing it, in an update or an
+; uninstall, takes away these by their names; a folder with anything else in it
+; (the profiles, when the data folder is the same one) is never deleted whole.
+; dxil.dll, libEGL.dll and libGLESv2.dll come with other versions of Electron.
+!macro havihubProgramFiles DO
+  !insertmacro ${DO} "${APP_EXECUTABLE_FILENAME}"
+  !insertmacro ${DO} "${UNINSTALL_FILENAME}"
+  !insertmacro ${DO} "uninstallerIcon.ico"
+  !insertmacro ${DO} "Havi Hub_wer.dll"
+  !insertmacro ${DO} "LICENSE.electron.txt"
+  !insertmacro ${DO} "LICENSES.chromium.html"
+  !insertmacro ${DO} "chrome_100_percent.pak"
+  !insertmacro ${DO} "chrome_200_percent.pak"
+  !insertmacro ${DO} "d3dcompiler_47.dll"
+  !insertmacro ${DO} "dxcompiler.dll"
+  !insertmacro ${DO} "dxil.dll"
+  !insertmacro ${DO} "ffmpeg.dll"
+  !insertmacro ${DO} "icudtl.dat"
+  !insertmacro ${DO} "libEGL.dll"
+  !insertmacro ${DO} "libGLESv2.dll"
+  !insertmacro ${DO} "resources.pak"
+  !insertmacro ${DO} "snapshot_blob.bin"
+  !insertmacro ${DO} "v8_context_snapshot.bin"
+  !insertmacro ${DO} "vk_swiftshader.dll"
+  !insertmacro ${DO} "vk_swiftshader_icd.json"
+  !insertmacro ${DO} "vulkan-1.dll"
+!macroend
+!macro havihubProgramFolders DO
+  !insertmacro ${DO} "locales"
+  !insertmacro ${DO} "resources"
+!macroend
+
+!macro havihubIsThis NAME
+  ${if} $R2 == "${NAME}"
+    StrCpy $R4 "1"
+  ${endIf}
+!macroend
+!macro havihubDeleteFile NAME
+  Delete "$R5\${NAME}"
+!macroend
+!macro havihubDeleteFolder NAME
+  RMDir /r "$R5\${NAME}"
+!macroend
+
+; What is in the folder $R5: $R3 is "" (nothing), "program" (only the program)
+; or "others" (something else, or a folder that can't be listed)
+!macro havihubLookInside
+  StrCpy $R3 ""
+  FindFirst $R1 $R2 "$R5\*.*"
+  ${if} $R1 == ""
+  ${andIf} ${FileExists} "$R5"
+    StrCpy $R3 "others"
+  ${endIf}
+  ${doWhile} $R2 != ""
+    ${if} $R2 != "."
+    ${andIf} $R2 != ".."
+      StrCpy $R4 ""
+      !insertmacro havihubProgramFiles havihubIsThis
+      !insertmacro havihubProgramFolders havihubIsThis
+      ${if} $R4 == ""
+        StrCpy $R3 "others"
+        ${break}
+      ${endIf}
+      StrCpy $R3 "program"
+    ${endIf}
+    FindNext $R1 $R2
+  ${loop}
+  FindClose $R1
+  ClearErrors
+!macroend
+
+; The program out of the folder $R5, with everything else left as it is
+!macro havihubRemoveProgram
+  !insertmacro havihubProgramFiles havihubDeleteFile
+  !insertmacro havihubProgramFolders havihubDeleteFolder
+  RMDir "$R5"
+  ClearErrors
+!macroend
+
+; The program goes in a folder of its own: where there is something else and
+; no Havi Hub (the data folder chosen by mistake, D:\Juegos), one inside it.
+!macro havihubOwnFolder
+  ${do}
+    ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    ${orIf} ${FileExists} "$INSTDIR\resources\havihub-windows.exe"
+      ${break}
+    ${endIf}
+    StrCpy $R5 "$INSTDIR"
+    !insertmacro havihubLookInside
+    ${if} $R3 != "others"
+      ${break}
+    ${endIf}
+    ${StrContains} $R4 "${APP_FILENAME}" "$INSTDIR"
+    ${if} $R4 == ""
+      StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+    ${else}
+      StrCpy $INSTDIR "$INSTDIR\programa"
+    ${endIf}
+  ${loop}
+!macroend
+
+; The uninstaller of an earlier version deletes its folder whole. When the last
+; install's folder has something else in it, that uninstaller is not run: the
+; program is taken out of it here.
+!macro havihubKeepOthers
+  ReadRegStr $R5 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ${if} $R5 != ""
+    !insertmacro havihubLookInside
+    ${if} $R3 == "others"
+      !insertmacro havihubRemoveProgram
+      DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
+      !ifdef UNINSTALL_REGISTRY_KEY_2
+        DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
+      !endif
+    ${endIf}
+  ${endIf}
+!macroend
+
+; electron-builder's own check for an open copy, and then, right before the old
+; version is removed (a silent install goes through here too), the folders
+!include "getProcessInfo.nsh"
+Var pid
+!macro customCheckAppRunning
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro havihubOwnFolder
+    StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    !insertmacro havihubKeepOthers
+  !endif
+!macroend
+
+; The files go as electron-builder removes them (in an update, all or nothing),
+; but only when there is nothing else in the folder
+!macro customRemoveFiles
+  StrCpy $R5 "$INSTDIR"
+  !insertmacro havihubLookInside
+  ${if} $R3 == "program"
+    ${if} ${isUpdated}
+      CreateDirectory "$PLUGINSDIR\old-install"
+      Push ""
+      Call un.atomicRMDir
+      Pop $R0
+      ${if} $R0 != 0
+        DetailPrint "File is busy, aborting: $R0"
+        Push ""
+        Call un.restoreFiles
+        Pop $R0
+        Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+      ${endIf}
+    ${endIf}
+    SetOutPath $TEMP
+    RMDir /r $INSTDIR
+  ${else}
+    SetOutPath $TEMP
+    !insertmacro havihubRemoveProgram
+  ${endIf}
+!macroend
+
 ; For this user only, as always: no administrator rights needed (there is no
 ; helper to ask for them, nsis.packElevateHelper), so no page asking who
 ; Havi Hub is installed for.
@@ -44,6 +203,12 @@
   Page custom havihubAfterDir
   Function havihubAfterDir
     !insertmacro havihubOldFolder
+    ; as electron-builder does with the folder chosen, right after this
+    ${StrContains} $R4 "${APP_FILENAME}" "$INSTDIR"
+    ${if} $R4 == ""
+      StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+    ${endIf}
+    !insertmacro havihubOwnFolder
     Abort
   FunctionEnd
 !macroend
@@ -110,7 +275,8 @@
 !macro customInstall
   ${if} $havihubOldDir != ""
   ${andIf} $havihubOldDir != $INSTDIR
-    RMDir /r "$havihubOldDir"
+    StrCpy $R5 "$havihubOldDir"
+    !insertmacro havihubRemoveProgram
     !insertmacro havihubRepinTaskbar
   ${endIf}
   ; electron-builder leaves a copy of this installer (about 100 MB) in

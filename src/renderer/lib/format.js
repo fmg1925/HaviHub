@@ -1,5 +1,6 @@
 // Formatting helpers (dates, durations, sizes, numbers)
 import { t, getLanguage } from './i18n.js';
+import { LIMITS } from '../../shared/limits.js';
 
 const loc = () => (getLanguage() === 'es' ? 'es-CL' : 'en-US');
 
@@ -12,6 +13,13 @@ export function formatDate(ms) {
 export function formatDateTime(ms) {
   if (!ms) return '—';
   return new Date(ms).toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+// the name offered for a copy of a profile: a long one is cut, so that
+// "(copia)" still fits and tells them apart
+export function copyName(name) {
+  const over = Array.from(t('{name} (copia)', { name })).length - LIMITS.instanceName;
+  return t('{name} (copia)', { name: over > 0 ? Array.from(name).slice(0, -over).join('').trimEnd() : name });
 }
 
 // only the time, written as formatDateTime writes it

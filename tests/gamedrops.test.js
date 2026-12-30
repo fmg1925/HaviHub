@@ -50,7 +50,7 @@ test('a resource pack is offered once, and copied only when the person says so',
   const told = [];
   const copied = [];
   state.win = { isDestroyed: () => false, isFocused: () => true, webContents: { send: (e, ch, p) => ch === 'game:dropped' && told.push(p) } };
-  state.services = { instances: { get: async (id) => ({ id, name: 'Perfil' }) }, content: { addFiles: async (id, kind, files) => (copied.push([id, kind, ...files]), files) } };
+  state.services = { instances: { get: async (id) => ({ id, name: 'Perfil' }) }, content: { addFiles: async (id, kind, files) => (copied.push([id, kind, ...files]), { added: files.map((name) => ({ name, kind })), left: [], notes: [] }) } };
   // (the path as it comes, whatever system the test runs on)
   const say = (p) => drops.onLines('p', [`[12:00:00] [Render thread/WARN]: Path ${p} does not seem like pack`]);
   await say(other);

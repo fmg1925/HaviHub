@@ -15,9 +15,10 @@ export default function PackBackupNotice({ instance, layout }) {
   const [busy, setBusy] = useState(false);
   const managed = instance && instance.managed;
   const running = app.running && app.running.has(instance.id);
+  const id = instance && instance.id;
+  useEffect(() => setState(null), [id, running]); // (looked at again when files change: it stays meanwhile)
   useEffect(() => {
     let alive = true;
-    setState(null);
     if (!managed || running) return undefined;
     call('modpacks.packBackup', instance.id)
       .then((r) => {
@@ -40,7 +41,7 @@ export default function PackBackupNotice({ instance, layout }) {
     setBusy(true);
     try {
       const r = await call('modpacks.restoreBackup', instance.id);
-      app.toast(t('Se recuperaron {n} archivos.', { n: r.restored }), { type: 'success', title: t('Archivos recuperados') });
+      app.toast(r.restored === 1 ? t('Se recuperó 1 archivo.') : t('Se recuperaron {n} archivos.', { n: r.restored }), { type: 'success', title: t('Archivos recuperados') });
       await app.refreshInstances();
       app.bumpContent();
     } catch (e) {
@@ -55,7 +56,7 @@ export default function PackBackupNotice({ instance, layout }) {
       <Icon name="alert" size={22} />
       <div className="pack-backup-text">
         <strong>{t('Faltan archivos de este perfil')}</strong>
-        <span>{t('Una actualización del modpack quedó a medias y apartó {n} archivos. Puedes devolverlos a su lugar.', { n: state.leftovers })}</span>
+        <span>{state.leftovers === 1 ? t('Una actualización del modpack quedó a medias y apartó 1 archivo. Puedes devolverlo a su lugar.') : t('Una actualización del modpack quedó a medias y apartó {n} archivos. Puedes devolverlos a su lugar.', { n: state.leftovers })}</span>
       </div>
       {layout === 'modrinth' ? (
         <button className="mr-btn brand" onClick={restore} disabled={busy}>

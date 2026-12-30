@@ -10,13 +10,14 @@ const { insideProgram } = require('../../util/winsys');
 const { sizeOf, safeToDecode, readImage } = require('../../util/image');
 const { removeUserMenuEntry, userMenuEntryState, installSystemMenuEntry } = require('../../prism/shortcuts');
 const { UserError } = require('../../../shared/usertext');
+const { prepareNew } = require('../../datadir');
 const { withHidden, withoutHidden } = require('../../../shared/hiddenProjects.js');
 const { withFavorite, withoutFavorite } = require('../../../shared/favorites.js');
 const state = require('../state');
 const env = require('../env');
 const { defaultDataDir, installKind, installChannel, osLabel, systemLocale, canMinimize } = require('../system');
 const { curseforgeKeySource, CF_BUILD_KEY } = require('../curseforge-key');
-const { initPrism, need, applyDownloadLimits, prepareEngineData } = require('../services');
+const { initPrism, nothingGoingOn, need, applyDownloadLimits, prepareEngineData } = require('../services');
 const { emit, pageReady } = require('../events');
 const { hideToTray, quitApp, closeAnswered, refreshTrayMenu } = require('../tray');
 const { rezoom, minimizeWindow } = require('../window');
@@ -25,7 +26,7 @@ const { syncLinuxMenu } = require('../linux-menu');
 const { takePendingLaunch } = require('../launch-args');
 const { themeColors } = require('../../../shared/themes');
 const { takePendingPack } = require('../open-pack');
-const { pickFiles, pickFolder, wasPicked, saveDialog } = require('../helpers');
+const { pickFiles, pickFolder, wasPicked, saveDialog, openPath } = require('../helpers');
 
 // files the interface may open: folders and pictures (see 'app.openPath')
 const OPENABLE_FILE = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -39,11 +40,23 @@ const NOT_HERE_SANDBOX = ['folders', 'off', 'allow', 'ack', 'netProfile', 'netAl
 // what the page sets whole, with app.setConfigKey
 const WHOLE_KEYS = new Set(['palette', 'inGameDefaults', 'envRepairNotice']);
 
+// Everything loaded from the data folder in the settings
+async function openData() {
+  const first = !state.engine;
+  await initPrism();
+  // (what main.js does at the start, when the folder is there)
+  if (first && state.engine) state.engine.check({ force: true });
+  emit('instances:changed', {});
+  emit('accounts:changed', {});
+  emit('skins:changed', {});
+}
+let opening = null; // one at a time
+
 const handlers = {
   // ---- app ----
   'app.state': async () => ({
     config: state.config.snapshot(),
-    prism: state.ctx ? { dataDir: state.ctx.dataDir, ok: true, defaultDataDir: defaultDataDir() } : { dataDir: '', ok: false, defaultDataDir: defaultDataDir() },
+    prism: state.dataProblem || !state.ctx ? { dataDir: '', why: 'other', ...(state.dataProblem && { dataDir: state.dataProblem.dir, why: state.dataProblem.why }), ok: false, defaultDataDir: defaultDataDir() } : { dataDir: state.ctx.dataDir, ok: true, defaultDataDir: defaultDataDir() },
     engine: state.engine ? state.engine.status() : null,
     sharing: state.sharing ? await state.sharing.status().catch(() => null) : null,
     platform: process.platform,
@@ -124,12 +137,28 @@ const handlers = {
       const [folder, exe] = await Promise.all([dir, process.execPath].map((p) => fsp.realpath(p).catch(() => p)));
       if (insideProgram(folder, exe)) throw new UserError('Esa es la carpeta del programa, que se borra entera en cada actualización. Elige otra.');
     }
-    if (dir) await fsp.mkdir(dir, { recursive: true });
+    nothingGoingOn();
+    // (one that is no good must not stay in the settings: the next start would have no profiles)
+    if (dir) await prepareNew(dir);
+    const before = state.config.get().dataDir || '';
     await state.config.update({ dataDir: dir || '' });
-    await initPrism();
-    emit('instances:changed', {});
-    emit('accounts:changed', {});
-    emit('skins:changed', {});
+    try {
+      await openData();
+    } catch (e) {
+      await state.config.update({ dataDir: before });
+      await initPrism().catch((x) => console.error('initPrism', x.message));
+      throw e;
+    }
+    return handlers['app.state']();
+  },
+  // the data folder wasn't there at the start (its disk not connected): again
+  'app.retryDataDir': async () => {
+    if (state.dataProblem || !state.ctx) {
+      opening = opening || openData().finally(() => {
+        opening = null;
+      });
+      await opening.catch((e) => console.error('initPrism', e.message));
+    }
     return handlers['app.state']();
   },
   'app.setEngineExe': async (exe) => {
@@ -139,7 +168,7 @@ const handlers = {
     if (!exe) state.engine.check({ force: true });
     return state.engine.status();
   },
-  'app.openDataDir': async () => state.ctx && shell.openPath(state.ctx.dataDir),
+  'app.openDataDir': async () => state.ctx && openPath(state.ctx.dataDir),
   'app.openExternal': async (url) => {
     if (/^https?:\/\//i.test(url)) await shell.openExternal(url);
   },
@@ -148,7 +177,7 @@ const handlers = {
   'app.openPath': async (p) => {
     const st = await fsp.stat(String(p || '')).catch(() => null);
     if (!st || (!st.isDirectory() && !OPENABLE_FILE.test(String(p)))) throw new UserError('Solo se pueden abrir carpetas e imágenes.');
-    return shell.openPath(p);
+    return openPath(p);
   },
   'app.showItem': async (p) => shell.showItemInFolder(p),
   'app.pickFiles': async (opts) => pickFiles(opts),

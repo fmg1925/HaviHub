@@ -77,7 +77,7 @@ export default function LabPanel({ instance, focus }) {
               ? t('Deteniendo…')
               : t('Prueba {i} de unas {n}', { i: status.step || 1, n: status.total || '?' })}
           {status.current ? ` · ${status.current}` : ''}
-          {status.kind === 'bisect' && status.suspects ? ` · ${t('{n} mods sospechosos', { n: status.suspects })}` : ''}
+          {status.kind === 'bisect' && status.suspects ? ` · ${status.suspects === 1 ? t('1 mod sospechoso') : t('{n} mods sospechosos', { n: status.suspects })}` : ''}
         </p>
         <Progress value={status.total ? Math.min(1, ((status.step || 1) - 1) / status.total) : 0} indeterminate={!status.total} />
         <p className="bench-note">{t('No toques nada: el juego se abre y se cierra solo.')}</p>
@@ -122,7 +122,7 @@ export default function LabPanel({ instance, focus }) {
             {t('Mide el perfil sin cada mod, uno a uno: unos 2 minutos por mod.')} <Help text={t('Usa el mundo de prueba. Si no eliges, mide los 8 mods más grandes que no son librerías.')} />
           </p>
           <Button size="sm" variant="ghost" icon={picking ? 'chevronUp' : 'chevronDown'} onClick={() => setPicking(!picking)}>
-            {chosen.length ? t('{n} mods elegidos', { n: chosen.length }) : t('Elegir los mods')}
+            {chosen.length === 1 ? t('1 mod elegido') : chosen.length ? t('{n} mods elegidos', { n: chosen.length }) : t('Elegir los mods')}
           </Button>
           {picking ? (
             mods === null ? (
@@ -187,7 +187,7 @@ function LabResult({ instance, status, innerRef }) {
   else if (r.kind === 'bisect') {
     body = r.culprit ? (
       <>
-        <p className="bench-text">{t('El juego se cierra por {mod}. Sin él abre bien ({n} pruebas).', { mod: r.culprit.name, n: r.tests })}</p>
+        <p className="bench-text">{r.tests === 1 ? t('El juego se cierra por {mod}. Sin él abre bien (1 prueba).', { mod: r.culprit.name }) : t('El juego se cierra por {mod}. Sin él abre bien ({n} pruebas).', { mod: r.culprit.name, n: r.tests })}</p>
         <p className="lab-culprit">
           <Icon name="bug" size={20} /> <b>{r.culprit.name}</b> <span className="muted">{r.culprit.file}</span>
         </p>
@@ -231,7 +231,7 @@ function LabResult({ instance, status, innerRef }) {
               <tr key={m.file}>
                 <td>
                   {m.name}
-                  {m.off ? <small className="muted"> {t('(y {n} que lo necesitan)', { n: m.off })}</small> : null}
+                  {m.off ? <small className="muted"> {m.off === 1 ? t('(y 1 que lo necesita)') : t('(y {n} que lo necesitan)', { n: m.off })}</small> : null}
                 </td>
                 <td>{m.stats ? num(m.stats.avg) : '—'}</td>
                 <td>{m.stats ? num(m.stats.p1) : '—'}</td>

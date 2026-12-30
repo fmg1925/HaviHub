@@ -1,15 +1,17 @@
 // API: where Havi Hub's profiles live and what runs them — profiles shared
 // with Prism Launcher, the engine, imports from other launchers and the
 // engine's own settings (prismlauncher.cfg).
-const { shell, dialog } = require('electron');
+const { dialog } = require('electron');
 const { findJavas } = require('../../java');
 const { compareVersions } = require('../../engine');
 const { cleanEnv } = require('../../../shared/envvars');
 const { UserError } = require('../../../shared/usertext');
 const { LIMITS, inRange } = require('../../../shared/limits.js');
 const state = require('../state');
-const { initPrism, need, refreshPrismCfgCache, setupWatchers } = require('../services');
+const { initPrism, nothingGoingOn, need, refreshPrismCfgCache, setupWatchers } = require('../services');
 const { emit } = require('../events');
+const { refuseOpenThere } = require('../gameopen');
+const { openPath } = require('../helpers');
 const sandbox = require('../sandbox');
 const { stripSandbox, withSandbox, prefixOf } = require('../../sandbox');
 
@@ -41,6 +43,7 @@ const handlers = {
     return p;
   },
   'share.enable': async (opts) => {
+    nothingGoingOn();
     const r = await state.sharing.enable(opts);
     await initPrism();
     emit('instances:changed', {});
@@ -48,6 +51,7 @@ const handlers = {
     return r;
   },
   'share.disable': async () => {
+    nothingGoingOn();
     const r = await state.sharing.disable();
     await initPrism();
     emit('instances:changed', {});
@@ -86,6 +90,7 @@ const handlers = {
   },
   'import.sizes': async (dir, ids) => need('importer').sizes(dir, ids),
   'import.run': async (opts) => {
+    if (opts && opts.move) await refuseOpenThere(opts.srcDir, opts.ids);
     const r = await need('importer').run(opts);
     await keepImported(r);
     await state.config.update({ importPromptDone: true });
@@ -110,6 +115,7 @@ const handlers = {
       const settings = await need('importer').launchSettingsFrom(opts);
       if (settings.length) return { confirm: 'launchSettings', settings };
     }
+    if (opts.move) await refuseOpenThere(opts.srcDir, opts.ids);
     const r = await need('importer').runFrom(opts);
     await keepImported(r);
     await state.config.update({ importPromptDone: true });
@@ -150,7 +156,7 @@ const handlers = {
     const javaDir = state.ctx ? (await state.ctx.dirs()).javaDir : null;
     return findJavas(javaDir);
   },
-  'prism.openDataDir': async () => state.ctx && shell.openPath(state.ctx.dataDir),
+  'prism.openDataDir': async () => state.ctx && openPath(state.ctx.dataDir),
 
   // ---- game sandbox ----
   'sandbox.status': async () => sandbox.status({ fresh: true }),

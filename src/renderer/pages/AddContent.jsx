@@ -14,9 +14,10 @@ import { t } from '../lib/i18n.js';
 import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
 import { projectCategory } from '../lib/project-categories.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, LoadFailed, useFillPage, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, LoadFailed, useFillPage, useFavorites, useFavoriteResults, FavStar, useChanged, useKeptSearch } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
+import { GlobalPacksHint } from './instance/ContentTab.jsx';
 import { SafeImg } from '../lib/images.jsx';
 
 const SUB_OF = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks', datapack: 'datapacks', world: 'worlds' };
@@ -175,24 +176,25 @@ export default function AddContent({ instance }) {
   const savedSource = route.source || (config && config.discoverSource) || 'both';
   const source = type === 'world' ? 'curseforge' : savedSource;
   const profileLoader = instance.loader ? instance.loader.id : '';
-  const [query, setQuery] = useState(route.query || '');
+  const kept = route.kept || {};
+  const [query, setQuery] = useState(kept.query || route.query || '');
   const dq = useDebounced(query, 400);
-  const [sort, setSort] = useState('relevance');
-  const [picks, setPicks] = useState({}); // per content type: { version, loader } chosen by the person
+  const [sort, setSort] = useState(kept.sort || 'relevance');
+  const [picks, setPicks] = useState(kept.picks || {}); // per content type: { version, loader } chosen by the person
   const pick = picks[type] || {};
   const setPick = (patch) => setPicks((all) => ({ ...all, [type]: { ...(all[type] || {}), ...patch } }));
   const setVersion = (v) => setPick({ version: v });
   const setLoader = (l) => setPick({ loader: l });
-  const [olderMaps, setOlderMaps] = useState(true);
+  const [olderMaps, setOlderMaps] = useState(kept.olderMaps !== false);
   const version = pick.version !== undefined ? pick.version : rules.gameVersion || '';
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(kept.categories || []);
   const [catList, setCatList] = useState([]);
   const [gameVersions, setGameVersions] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
   const hideInstalled = !app.config || app.config.hideInstalledContent !== false;
   const setHideInstalled = (v) => app.updateConfig({ hideInstalledContent: typeof v === 'function' ? v(hideInstalled) : v });
   const [worlds, setWorlds] = useState([]);
-  const [world, setWorld] = useState(route.world || '');
+  const [world, setWorld] = useState(kept.world || route.world || '');
   const sentinel = useRef(null);
   const usesLoader = type === 'mod';
   const effLoader = usesLoader ? (pick.loader !== undefined ? pick.loader : profileLoader) : '';
@@ -202,7 +204,8 @@ export default function AddContent({ instance }) {
   const { total, hasMore, loading, errors, failed, loadMore } = search;
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
-  const [favOnly, setFavOnly] = useState(false);
+  const [favOnly, setFavOnly] = useState(Boolean(kept.favOnly));
+  useKeptSearch({ query: dq, sort, picks, olderMaps, categories, world, favOnly });
   const favs = useFavorites();
   const favCount = favs.list.filter((f) => f && f.type === type).length;
   const favResults = useFavoriteResults(favOnly, type, query);
@@ -232,8 +235,8 @@ export default function AddContent({ instance }) {
       );
   }, []);
 
+  useChanged(() => setCategories([]), [type, source]);
   useEffect(() => {
-    setCategories([]);
     call('platforms.categories', source === 'curseforge' ? 'curseforge' : 'modrinth', type)
       .then(setCatList)
       .catch(() => setCatList([]));
@@ -324,6 +327,7 @@ export default function AddContent({ instance }) {
         ) : null}
       </div>
 
+      {type === 'datapack' && !world ? <GlobalPacksHint /> : null}
       <div className="ac-toolbar">
         <Select className="ac-type" value={type} onChange={setType} options={types} />
         <span className="ac-count">{results === null ? '' : favOnly ? t('{n} en favoritos', { n: results.length }) : total === 1 ? t('1 proyecto encontrado') : t('{n} proyectos encontrados', { n: formatCount(total) })}</span>
@@ -427,6 +431,12 @@ export default function AddContent({ instance }) {
         <Empty icon="check" title={t('Ya tienes todo lo que encontró esta búsqueda')} text={t('Están ocultos porque ya están en el perfil.')}>
           <Button variant="secondary" icon="eye" onClick={() => setHideInstalled(false)}>
             {t('Mostrar también los descargados')}
+          </Button>
+        </Empty>
+      ) : results.length === 0 && search.down ? (
+        <Empty icon="alert" title={t('No se pudo cargar ahora.')}>
+          <Button loading={loading} onClick={search.retry}>
+            {t('Reintentar')}
           </Button>
         </Empty>
       ) : results.length === 0 ? (

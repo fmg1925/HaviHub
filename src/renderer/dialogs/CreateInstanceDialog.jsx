@@ -1,7 +1,7 @@
 // Create a new Prism instance: name, image, group, Minecraft version and loader.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
-import { Button, Input, Select, Pills, Spinner, SearchInput } from '../components/ui.jsx';
+import { Button, Input, Select, Pills, Spinner, SearchInput, Empty } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { GeneratedIcon, LoaderIcon } from '../components/InstanceImage.jsx';
 import ImageDialog from './ImageDialog.jsx';
@@ -52,6 +52,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
   const [image, setImage] = useState(null); // { png, url }: a picture of the user's, used instead
   const [versions, setVersions] = useState(null);
   const [verErr, setVerErr] = useState('');
+  const [verAgain, setVerAgain] = useState(0);
   const [vfilter, setVfilter] = useState('release');
   const [vsearch, setVsearch] = useState('');
   const [mc, setMc] = useState('');
@@ -66,6 +67,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
   const wantedLoader = useRef(preset && preset.loader && preset.loader !== 'vanilla' ? preset.loader : null);
 
   useEffect(() => {
+    setVerErr('');
     call('meta.minecraft')
       .then((v) => {
         setVersions(v);
@@ -74,7 +76,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
         else if (firstRelease) setMc(firstRelease.version);
       })
       .catch((e) => setVerErr(e.message));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once per dialog: what the person chose afterwards stays
+  }, [verAgain]); // eslint-disable-line react-hooks/exhaustive-deps -- once per dialog: what the person chose afterwards stays
 
   useEffect(() => {
     if (!mc) return;
@@ -128,7 +130,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
   }, [versions, mc]);
   const shownVersions = useMemo(() => {
     if (!versions) return [];
-    return versions.filter((v) => vfilter === 'all' || kindOf(v) === vfilter).filter((v) => !vsearch || v.version.toLowerCase().includes(vsearch.toLowerCase()));
+    return versions.filter((v) => vfilter === 'all' || kindOf(v) === vfilter).filter((v) => v.version.toLowerCase().includes(vsearch.trim().toLowerCase()));
   }, [versions, vfilter, vsearch]);
 
   // on the old versions, the loaders they have (the newer ones don't run there)
@@ -228,7 +230,13 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
                 <Spinner />
               </div>
             ) : null}
-            {verErr ? <div className="form-error">{t('No se pudo cargar la lista de versiones: {e}', { e: verErr })}</div> : null}
+            {verErr ? (
+              <Empty icon="alert" text={t('No se pudo cargar la lista de versiones: {e}', { e: verErr })}>
+                <Button size="sm" onClick={() => setVerAgain((n) => n + 1)}>
+                  {t('Reintentar')}
+                </Button>
+              </Empty>
+            ) : null}
             {shownVersions.map((v) => (
               <button key={v.version} className={`version-row ${v.version === mc ? 'active' : ''}`} onClick={() => setMc(v.version)}>
                 <span className="version-name">{v.version}</span>

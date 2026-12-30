@@ -123,7 +123,7 @@ function PrismShare({ app }) {
           </span>
         </span>
         {on && st && !st.missing ? (
-          <Button size="sm" variant="secondary" icon="folder" onClick={() => call('app.openPath', st.instancesDir)}>
+          <Button size="sm" variant="secondary" icon="folder" onClick={() => call('app.openPath', st.instancesDir).catch(app.showError)}>
             {t('Abrir carpeta')}
           </Button>
         ) : null}
@@ -232,7 +232,7 @@ export default function SyncProfilesDialog({ onResolve }) {
                     <strong>{g.name}</strong>
                     <Version mcVersion={g.mcVersion} loader={g.loader ? { id: g.loader } : null} />
                     <span className="spacer" />
-                    <Button size="sm" variant="secondary" icon="folder" onClick={() => call('app.openPath', g.store)}>
+                    <Button size="sm" variant="secondary" icon="folder" onClick={() => call('app.openPath', g.store).catch(app.showError)}>
                       {t('Abrir carpeta')}
                     </Button>
                   </div>

@@ -2,10 +2,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const nbt = require('../src/main/util/nbt');
-const { SharedSettings, familyOf, mergeServers, serverList, serverBytes } = require('../src/main/sharedsettings');
+const { SharedSettings, familyOf, mergeServers, serverList, serverBytes, OWN_DIR } = require('../src/main/sharedsettings');
 
 function setup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-'));
@@ -229,6 +230,28 @@ test('a deleted profile is forgotten: a new one with its name joins as any other
   assert.ok(e.servers('a').includes('mc.one.net'));
 });
 
+test('two servers with one address: taking one out takes only that one out of the others', async () => {
+  const e = setup();
+  const list = (...names) => serverBytes(names.map((n) => ({ item: { ip: nbt.tag.string(n === 'Otro' ? 'o.com' : n === 'Mio' ? 'b.com' : 'mc.x.com'), name: nbt.tag.string(n) } })));
+  const names = (id) => nbt.simplify(nbt.parse(fs.readFileSync(datFile(e, id))).value).servers.map((s) => s.name);
+  e.add('a', '1.21.8', { fov: '0.0' });
+  e.add('b', '1.21.8', { fov: '0.0' });
+  fs.writeFileSync(datFile(e, 'a'), list('Survival', 'Creativo', 'Otro'));
+  fs.writeFileSync(datFile(e, 'b'), list('Mio'));
+  const play = async (id) => (await e.s.beforeLaunch(id), await e.s.afterGame(id));
+  for (const id of ['a', 'b', 'a']) await play(id);
+  assert.deepEqual(names('a'), ['Survival', 'Creativo', 'Otro', 'Mio']);
+  assert.deepEqual(names('b'), ['Survival', 'Creativo', 'Otro', 'Mio']);
+  fs.writeFileSync(datFile(e, 'a'), list('Creativo', 'Otro', 'Mio')); // (the first of the two)
+  await play('a');
+  await play('b');
+  assert.deepEqual(names('b'), ['Creativo', 'Otro', 'Mio']);
+  fs.writeFileSync(datFile(e, 'b'), list('Creativo', 'Survival', 'Otro', 'Mio'));
+  await play('b');
+  await play('a');
+  assert.deepEqual(names('a').sort(), ['Creativo', 'Mio', 'Otro', 'Survival']);
+});
+
 test('mergeServers keeps a lone game\'s order', () => {
   const x = (ip) => ({ ip, sig: ip, item: {} });
   const shared = [x('a'), x('b')];
@@ -266,4 +289,39 @@ test('off: nothing is touched', async () => {
   e.add('a', '1.21.8', { fov: '0.0' });
   assert.equal(await e.s.beforeLaunch('a'), null);
   assert.equal(fs.existsSync(path.join(e.base, 'shared')), false);
+});
+
+test("joining with an options.txt that can't be read waits for another start", async (t) => {
+  const e = setup();
+  e.add('a', '1.21.1', { version: 1, fov: 0.5 });
+  e.add('b', '1.21.1', { version: 1, fov: 0.9, resourcePacks: '["file/b.zip"]' });
+  await e.s.beforeLaunch('a');
+  const file = path.join(e.profiles.b.root, 'minecraft', 'options.txt');
+  const before = fs.readFileSync(file, 'utf8');
+  const open = fsp.open;
+  const m = t.mock.method(fsp, 'open', (p, ...a) => (path.resolve(String(p)) === file ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : open(p, ...a)));
+  await assert.rejects(e.s.beforeLaunch('b'), /No se pudo leer/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  m.mock.restore();
+  await e.s.beforeLaunch('b');
+  assert.equal(e.opts('b').fov, '0.5');
+  assert.equal(fs.readFileSync(path.join(e.profiles.b.root, OWN_DIR, 'options.txt'), 'utf8'), before);
+});
+
+test("another profile in the place of one with its name: its options aren't the player's newest choice", async () => {
+  const e = setup();
+  e.add('a', '1.21.1', { version: 1, fov: 0.5 });
+  e.add('Vida', '1.21.1', { version: 1, fov: 0.5 });
+  await e.s.beforeLaunch('a');
+  await e.s.beforeLaunch('Vida');
+  // now Prism Launcher's Vida (profiles shared with it)
+  const mine = e.profiles.Vida;
+  e.add('theirs', '1.21.1', { version: 1, fov: 0.9, renderDistance: 32 });
+  e.profiles.Vida = e.profiles.theirs;
+  await e.s.beforeLaunch('Vida');
+  assert.equal(e.opts('Vida').fov, '0.5');
+  assert.match(fs.readFileSync(path.join(e.profiles.theirs.root, OWN_DIR, 'options.txt'), 'utf8'), /fov:0\.9/, 'its own, kept aside');
+  e.profiles.Vida = mine;
+  await e.s.beforeLaunch('a');
+  assert.equal(e.opts('a').fov, '0.5');
 });

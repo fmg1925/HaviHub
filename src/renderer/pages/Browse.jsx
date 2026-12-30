@@ -9,7 +9,7 @@ import { t } from '../lib/i18n.js';
 import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, timeAgo } from '../lib/format.js';
 import { projectCategory } from '../lib/project-categories.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar, useChanged, useKeptSearch } from './browseShared.jsx';
 import AddContent from './AddContent.jsx';
 import { SafeImg } from '../lib/images.jsx';
 import TrustMark from '../components/TrustMark.jsx';
@@ -93,16 +93,17 @@ function Explore() {
   const { route, config } = app;
   const type = route.type || 'mod';
   const source = route.source || (config && config.discoverSource) || 'both';
-  const [query, setQuery] = useState(route.query || '');
+  const kept = route.kept || {};
+  const [query, setQuery] = useState(kept.query || route.query || '');
   const dq = useDebounced(query, 400);
   // the order can come with the way here (Discover's "Ver más")
-  const [sort, setSort] = useState(route.sort || 'relevance');
-  useEffect(() => {
+  const [sort, setSort] = useState(kept.sort || route.sort || 'relevance');
+  useChanged(() => {
     if (route.sort) setSort(route.sort);
   }, [route.sort, route.type]);
-  const [version, setVersion] = useState('');
-  const [loader, setLoader] = useState('');
-  const [categories, setCategories] = useState([]);
+  const [version, setVersion] = useState(kept.version || '');
+  const [loader, setLoader] = useState(kept.loader || '');
+  const [categories, setCategories] = useState(kept.categories || []);
   const [catList, setCatList] = useState([]);
   const [gameVersions, setGameVersions] = useState([]);
   const { install, busy } = useInstaller();
@@ -110,7 +111,8 @@ function Explore() {
   const { hasMore, loading, errors, failed, loadMore } = search;
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
-  const [favOnly, setFavOnly] = useState(false);
+  const [favOnly, setFavOnly] = useState(Boolean(kept.favOnly));
+  useKeptSearch({ query: dq, sort, version, loader, categories, favOnly });
   const favs = useFavorites();
   const favCount = favs.list.filter((f) => f && f.type === type).length;
   const favResults = useFavoriteResults(favOnly, type, query);
@@ -118,7 +120,7 @@ function Explore() {
   // a page left with too few after the hidden ones: the next comes by itself
   const filling = useFillPage(favOnly ? null : results, search, search.key);
 
-  useEffect(() => setQuery(route.query || ''), [route.query]);
+  useChanged(() => setQuery(route.query || ''), [route.query]);
 
   useEffect(() => {
     call('platforms.gameVersions')
@@ -130,8 +132,8 @@ function Explore() {
       });
   }, []);
 
+  useChanged(() => setCategories([]), [type, source]);
   useEffect(() => {
-    setCategories([]);
     call('platforms.categories', source === 'curseforge' || type === 'world' ? 'curseforge' : 'modrinth', type)
       .then(setCatList)
       .catch(() => setCatList([]));
@@ -213,6 +215,12 @@ function Explore() {
             <Empty icon="star" title={query ? t('Ningún favorito con ese nombre') : t('Todavía no tienes favoritos de este tipo')} text={t('Clic derecho en un proyecto → "Agregar a favoritos" y lo tendrás aquí en todos tus perfiles.')}>
               <Button variant="secondary" onClick={() => setFavOnly(false)}>
                 {t('Ver todo')}
+              </Button>
+            </Empty>
+          ) : results.length === 0 && search.down ? (
+            <Empty icon="alert" title={t('No se pudo cargar ahora.')}>
+              <Button loading={loading} onClick={search.retry}>
+                {t('Reintentar')}
               </Button>
             </Empty>
           ) : results.length === 0 ? (

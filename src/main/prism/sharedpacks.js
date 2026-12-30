@@ -201,6 +201,21 @@ function forget(root, instId, kind, fileNames) {
   });
 }
 
+// The profile was deleted: a new one by its name is another profile
+function forgetProfile(root, instId) {
+  return edit(root, async (data) => {
+    let changed = false;
+    for (const p of data.packs) {
+      if (p.from !== instId && !p.placed[instId] && !p.skip[instId]) continue;
+      delete p.placed[instId];
+      delete p.skip[instId];
+      if (p.from === instId) p.from = '';
+      changed = true;
+    }
+    if (changed) await write(root, data);
+  });
+}
+
 // items of a profile's list: the shared ones get `shared` ({id, origin})
 async function mark(root, instId, kind, items) {
   if (!KINDS.includes(kind)) return items;
@@ -213,4 +228,4 @@ async function mark(root, instId, kind, items) {
   return items;
 }
 
-module.exports = { KINDS, read, share, sync, unshare, forget, mark };
+module.exports = { KINDS, read, share, sync, unshare, forget, forgetProfile, mark };

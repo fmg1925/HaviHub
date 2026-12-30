@@ -192,3 +192,21 @@ test('cleaning up removes nothing when the points could not all be read', async 
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("a file a point couldn't keep stays when going back to it", async (t) => {
+  const { base, gameDir, h } = setup();
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const mod = (n) => path.join(gameDir, 'mods', n);
+  for (const n of ['a.jar', 'big.jar', 'locked.jar']) w(mod(n), n);
+  const real = { keep: h.keep, hashOf: h.hashOf };
+  h.keep = async (dir, abs, ...a) => (abs.endsWith('big.jar') ? false : real.keep.call(h, dir, abs, ...a)); // (the disk is full)
+  h.hashOf = async (dir, f) => (f.rel.endsWith('locked.jar') ? null : real.hashOf.call(h, dir, f));
+  const { point } = await h.snapshot('p', { reason: 'launch' });
+  Object.assign(h, real);
+  fs.renameSync(mod('big.jar'), mod('big.jar.disabled'));
+  w(mod('new.jar'), 'new');
+  assert.deepEqual((await h.preview('p', point.id)).removed, ['mods/new.jar']);
+  const r = await h.restore('p', point.id);
+  assert.deepEqual(r.kept.sort(), ['mods/big.jar.disabled', 'mods/locked.jar']);
+  assert.deepEqual(fs.readdirSync(path.join(gameDir, 'mods')).sort(), ['a.jar', 'big.jar.disabled', 'locked.jar']);
+});

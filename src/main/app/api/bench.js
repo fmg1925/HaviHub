@@ -1,6 +1,6 @@
 // Benchmarks (app/bench.js): measuring a profile, and the results kept on
 // this computer
-const { shell } = require('electron');
+const { openPath } = require('../helpers');
 const fsp = require('node:fs/promises');
 const bench = require('../bench');
 const { need } = require('../services');
@@ -27,6 +27,6 @@ module.exports = {
   'bench.rename': async (run, label) => bench.rename(Array.isArray(run) ? run.map((r) => String(r || '')) : String(run || ''), typeof label === 'string' ? label : ''),
   'bench.openFolder': async () => {
     await fsp.mkdir(bench.resultsDir(), { recursive: true });
-    return shell.openPath(bench.resultsDir());
+    return openPath(bench.resultsDir());
   },
 };

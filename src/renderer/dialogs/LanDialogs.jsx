@@ -90,9 +90,9 @@ export function useLanShare(instance, onClose) {
       <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
       {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro equipo, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
       <p className="muted">
-        {formatSize(status.size)} · {t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
+        {formatSize(status.size)} · {status.downloads === 1 ? t('Recibido 1 vez') : t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
       </p>
-      {status.wrong ? <p className="bench-note bench-warn">{t('{n} códigos incorrectos. Con 30, se deja de compartir.', { n: status.wrong })}</p> : null}
+      {status.wrong ? <p className="bench-note bench-warn">{status.wrong === 1 ? t('1 código incorrecto. Con 30, se deja de compartir.') : t('{n} códigos incorrectos. Con 30, se deja de compartir.', { n: status.wrong })}</p> : null}
     </div>
   );
 

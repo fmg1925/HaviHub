@@ -50,8 +50,25 @@ async function safeDir(root, dir) {
 // profile, a games folder on another disk) is not one of these: the game can't
 // change that link, and both sides are compared where they really are.
 let linkTargets = () => [];
+// and readTargets(game), the ones outside its own that it can read
+let readTargets = () => [];
 function configure(opts) {
   if (opts.linkTargets) linkTargets = opts.linkTargets;
+  if (opts.readTargets) readTargets = opts.readTargets;
+}
+
+// Where a link in the game folder leads: { to: the file or null when it isn't
+// there, seen: whether this profile's game can read it }
+async function leadsTo(game, file) {
+  const [to, g] = await Promise.all([realOf(file), realOf(game)]);
+  if (!to || !g) return { to, seen: false };
+  const ok = inside(to, g) ? null : await readTargets(path.resolve(game));
+  if (ok === null) return { to, seen: true };
+  for (const t of ok) {
+    const r = await realOf(t);
+    if (r && inside(to, r)) return { to, seen: true };
+  }
+  return { to, seen: false };
 }
 
 // Where p really is; what doesn't exist yet, under its deepest folder that
@@ -237,4 +254,4 @@ async function renameOver(from, to) {
   }
 }
 
-module.exports = { configure, ownDir, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };
+module.exports = { configure, ownDir, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };

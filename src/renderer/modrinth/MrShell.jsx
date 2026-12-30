@@ -3,7 +3,7 @@
 // account), the page in a rounded panel, and a sidebar on the right with the
 // account, first steps, downloads and Havikun's channels. Same features as the CurseForge
 // layout, arranged the way the Modrinth app arranges them.
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocus } from '../lib/focus.js';
 import Icon from '../components/Icon.jsx';
@@ -14,7 +14,7 @@ import InstanceImage from '../components/InstanceImage.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
 import ReportBugDialog from '../dialogs/ReportBugDialog.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
-import { useApp } from '../lib/store.jsx';
+import { useApp, PageRoute } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
 import { shownName } from '../lib/format.js';
@@ -130,7 +130,7 @@ function TitleBar() {
           <DownloadsPanel />
         </Popover>
         <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu mr-pop">
-          <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir'))} />
+          <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir').catch(app.showError))} />
           <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), app.navigate({ page: 'settings', section: 'minecraft' }))} />
           <MenuSeparator />
           <MenuItem icon="help" label={t('Ayuda')} onClick={() => (more.close(), app.navigate({ page: 'help' }))} />
@@ -355,7 +355,7 @@ function SettingsWindow({ onClose, children }) {
   const box = useRef(null);
   useDialogFocus(box);
   return (
-    <div className="mr-settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="mr-settings-backdrop" onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && onClose()}>
       <div ref={box} tabIndex={-1} className="mr-settings-window" role="dialog" aria-modal="true" aria-label={t('Ajustes')}>
         <button className="mr-settings-close" onClick={onClose} aria-label={t('Cerrar')}>
           <Icon name="x" size={20} />
@@ -381,7 +381,10 @@ export default function MrShell({ pages }) {
   }, [under.page, under.id, under.type]);
   // Escape closes the settings window, unless a dialog, a menu or a field
   // being edited takes it first
-  const back = app.back;
+  const { back, navigate } = app;
+  // (after sleeping in the tray with it open there is no page before it)
+  const first = history.index === 0;
+  const closeSettings = useCallback(() => (first ? navigate({ page: 'library' }, { replace: true }) : back()), [first, back, navigate]);
   useEffect(() => {
     if (!settingsOpen) return undefined;
     const onKey = (e) => {
@@ -389,11 +392,11 @@ export default function MrShell({ pages }) {
       if (document.querySelector('.modal-backdrop, .popover, .lightbox')) return;
       const el = e.target;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && el.value) return;
-      back();
+      closeSettings();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, back]);
+  }, [settingsOpen, closeSettings]);
   const Page = pages.pick(under);
   return (
     <SlotCtx.Provider value={slot}>
@@ -409,14 +412,16 @@ export default function MrShell({ pages }) {
               </div>
             ) : (
               <ErrorBoundary resetKey={JSON.stringify(under)}>
-                <Page route={under} />
+                <PageRoute route={under}>
+                  <Page route={under} />
+                </PageRoute>
               </ErrorBoundary>
             )}
           </main>
           {withSidebar ? <RightSidebar setSlot={setSlot} /> : null}
         </div>
         {settingsOpen && appState ? (
-          <SettingsWindow onClose={app.back}>
+          <SettingsWindow onClose={closeSettings}>
             <ErrorBoundary resetKey={JSON.stringify(route)}>
               <pages.Settings key={langVersion} />
             </ErrorBoundary>

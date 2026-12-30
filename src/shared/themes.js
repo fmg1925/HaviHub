@@ -52,7 +52,7 @@ const PRESETS = {
   ocean: {
     name: 'Océano',
     colors: {
-      accent: '#3d9cf0', accentText: '#ffffff', bg: '#0a1019', titlebar: '#0f1724', sidebar: '#121b2a', sidebarActive: '#22324a',
+      accent: '#3896ea', accentText: '#ffffff', bg: '#0a1019', titlebar: '#0f1724', sidebar: '#121b2a', sidebarActive: '#22324a',
       surface: '#141e2f', surface2: '#1d2a40', surface3: '#283952', border: '#22314a', text: '#eef4fb', text2: '#c3d1e3', textMuted: '#8295ad',
       success: '#43c58a', warning: '#f0b44c', danger: '#f0566a', info: '#5bb4ff', logTime: '#68b9ff', logWarn: '#f0b44c', logError: '#f0566a',
     },
@@ -70,13 +70,14 @@ const PRESETS = {
   oled: {
     name: 'CurseForge OLED',
     colors: {
-      accent: '#ff6a2b', accentText: '#ffffff', bg: '#000000', titlebar: '#000000', sidebar: '#000000', sidebarActive: '#1f1f1f',
+      accent: '#f96325', accentText: '#ffffff', bg: '#000000', titlebar: '#000000', sidebar: '#000000', sidebarActive: '#1f1f1f',
       surface: '#0b0b0b', surface2: '#171717', surface3: '#262626', border: '#1c1c1c', text: '#ffffff', text2: '#c4c4c4', textMuted: '#8a8a8a',
       success: '#3fd06a', warning: '#f0b03c', danger: '#ff4f5a', info: '#55a8ff', logTime: '#5aa9f5', logWarn: '#f0a33b', logError: '#ff5c5c',
     },
   },
   // Modrinth's own colors (its app's dark, OLED and light modes): the
-  // original look of the Modrinth layout
+  // original look of the Modrinth layout (the light one's green a bit darker,
+  // so that its texts can be read)
   modrinth: {
     name: 'Modrinth (original)',
     layout: 'modrinth',
@@ -99,7 +100,7 @@ const PRESETS = {
     name: 'Modrinth claro',
     layout: 'modrinth',
     colors: {
-      accent: '#00af5c', accentText: '#ffffff', bg: '#ebebeb', titlebar: '#f8f8f8', sidebar: '#f8f8f8', sidebarActive: '#c4e8d4',
+      accent: '#009b51', accentText: '#ffffff', bg: '#ebebeb', titlebar: '#f8f8f8', sidebar: '#f8f8f8', sidebarActive: '#c4e8d4',
       surface: '#f8f8f8', surface2: '#ffffff', surface3: '#dddddd', border: '#dddddd', text: '#1a202c', text2: '#2c2e31', textMuted: '#484d54',
       success: '#00af5c', warning: '#e08325', danger: '#cb2245', info: '#1f68c0', logTime: '#1f68c0', logWarn: '#c66019', logError: '#cb2245',
     },

@@ -12,7 +12,7 @@ const { consoleFile } = require('../../prism/gameconsole');
 const { ownDir, installKind, installChannel, osLabel, systemLocale } = require('../system');
 const { CF_BUILD_KEY } = require('../curseforge-key');
 const { need } = require('../services');
-const { trash, saveDialog } = require('../helpers');
+const { trash, saveDialog, openPath } = require('../helpers');
 const { UPLOAD_MAX } = require('../../prism/logs');
 
 // where Havi Hub's and the engine's logs are, and what to cover in them
@@ -85,7 +85,7 @@ const handlers = {
     const src = launcherSources();
     const dir = which === 'engine' && src.engineLogDir ? src.engineLogDir : src.appLogDir;
     await require('node:fs/promises').mkdir(dir, { recursive: true });
-    return shell.openPath(dir);
+    return openPath(dir);
   },
   // ---- logs & screenshots ----
   'logs.list': async (id) => need('logs').list(id),
@@ -110,7 +110,7 @@ const handlers = {
   'screenshots.remove': async (id, name, opts) => {
     const file = path.join(await need('screenshots').dir(id), path.basename(name));
     const st = await fsp.stat(file).catch(() => null);
-    await need('screenshots').remove(id, name, trash, { forever: Boolean(opts && opts.forever === true) });
+    await need('screenshots').remove(id, name, trash, { forever: Boolean(opts && opts.forever === true), path: opts && opts.path });
     if (st) await require('../protocol').previews().forget(file, st);
   },
 };

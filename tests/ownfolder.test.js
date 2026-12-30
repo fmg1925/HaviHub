@@ -49,7 +49,7 @@ test('a content folder that leads out of the profile: nothing out there changes'
   await jar(mine);
   await assert.rejects(s.content.remove('P', 'mods', 'v.jar'), LINKED);
   await assert.rejects(s.content.setEnabled('P', 'mods', 'v.jar', false), LINKED);
-  await assert.rejects(s.content.addFiles('P', 'mods', [mine]), LINKED);
+  assert.equal((await s.content.addFiles('P', 'mods', [mine])).left[0].code, 'LINKED_FOLDER');
   await assert.rejects(s.content.setLocked('P', 'mods', 'v.jar', true), LINKED);
   assert.deepEqual(fs.readdirSync(s.outside), ['v.jar']);
   assert.equal(fs.readFileSync(path.join(s.outside, 'v.jar'), 'utf8'), 'THEIRS');
@@ -85,7 +85,7 @@ test('a synced profile (its whole game folder is a link) works as always', async
   const s = setup(t, { synced: true });
   const mine = path.join(s.base, 'v.jar');
   await jar(mine);
-  assert.deepEqual(await s.content.addFiles('P', 'mods', [mine]), ['v.jar']);
+  assert.deepEqual((await s.content.addFiles('P', 'mods', [mine])).added, [{ name: 'v.jar', kind: 'mods' }]);
   await s.content.setLocked('P', 'mods', 'v.jar', true);
   await s.content.setEnabled('P', 'mods', 'v.jar', false);
   await s.content.remove('P', 'mods', 'v.jar.disabled');
@@ -106,9 +106,9 @@ test("the person's own link: allowed where that profile's game may write", async
   const mine = path.join(s.base, 'v.jar');
   await jar(mine);
   gamefs.configure({ linkTargets: () => [path.join(s.base, 'other')] });
-  await assert.rejects(s.content.addFiles('P', 'mods', [mine]), LINKED);
+  assert.equal((await s.content.addFiles('P', 'mods', [mine])).left[0].code, 'LINKED_FOLDER');
   gamefs.configure({ linkTargets: (game) => (assert.equal(game, s.game), [s.outside]) });
-  assert.deepEqual(await s.content.addFiles('P', 'mods', [mine]), ['v.jar']);
+  assert.deepEqual((await s.content.addFiles('P', 'mods', [mine])).added, [{ name: 'v.jar', kind: 'mods' }]);
   gamefs.configure({ linkTargets: () => null }); // not isolated
   await s.content.remove('P', 'mods', 'v.jar');
   assert.deepEqual(fs.readdirSync(s.outside).filter((f) => f !== '.index'), []);

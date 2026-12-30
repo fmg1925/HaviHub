@@ -180,7 +180,7 @@ function YoutubeBody({ feed }) {
               badge={v.short ? "Short" : ""}
               meta={[
                 v.published ? timeAgo(Date.parse(v.published)) : v.ago || "",
-                v.views ? t("{n} vistas", { n: formatCount(v.views) }) : "",
+                v.views === 1 ? t("1 vista") : v.views ? t("{n} vistas", { n: formatCount(v.views) }) : "",
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -220,7 +220,9 @@ function TwitchBody({ s, feed }) {
           <small>
             {[
               d.live.game,
-              d.live.viewers
+              d.live.viewers === 1
+                ? t("1 espectador")
+                : d.live.viewers
                 ? t("{n} espectadores", { n: formatCount(d.live.viewers) })
                 : "",
             ]

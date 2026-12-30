@@ -28,7 +28,8 @@ export function Modal({ title, onClose, children, footer, width = 520, className
       ref={backdrop}
       className="modal-backdrop"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && closeOnBackdrop && onClose) onClose();
+        // (the second press of a double click on the button that opened it is not one beside it)
+        if (e.target === e.currentTarget && closeOnBackdrop && onClose && e.detail < 2) onClose();
       }}
     >
       <div ref={box} tabIndex={-1} className={`modal ${className}`} style={{ width }} role="dialog" aria-modal="true" aria-labelledby={labelledBy || (title ? titleId : undefined)}>

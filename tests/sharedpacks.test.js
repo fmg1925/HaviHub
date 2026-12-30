@@ -100,3 +100,16 @@ test('shared: a profile whose game is open gets a copy, never a file it could ch
   assert.equal(fs.readFileSync(pack(b, 'Faithful.zip'), 'utf8'), 'faithful-bytes');
   assert.equal(fs.statSync(pack(b, 'Faithful.zip')).nlink, 1);
 });
+
+test('shared: a new profile with the name of a deleted one gets it', async () => {
+  await shared.share(root, { kind: 'resourcepacks', from: 'A', gameDir: a, fileName: 'Faithful.zip' }, insts);
+  await shared.forget(root, 'B', 'resourcepacks', ['Faithful.zip']);
+  // both are deleted, the one it came from too, and made again
+  for (const [id, g] of [['A', a], ['B', b]]) {
+    await fsp.rm(g, { recursive: true });
+    await shared.forgetProfile(root, id);
+    await fsp.mkdir(g, { recursive: true });
+    assert.equal(await shared.sync(root, { id, gameDir: g }), 1, id);
+    assert.equal(fs.readFileSync(pack(g, 'Faithful.zip'), 'utf8'), 'faithful-bytes');
+  }
+});

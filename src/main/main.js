@@ -109,10 +109,13 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
       settingsNotice.showUnreadable(config.file, e);
       return app.exit(1);
     }
-    if (process.env.HAVIHUB_PRISM_DIR) await config.update({ dataDir: process.env.HAVIHUB_PRISM_DIR });
+    if (process.env.HAVIHUB_PRISM_DIR) {
+      await config.update({ dataDir: process.env.HAVIHUB_PRISM_DIR });
+      await fsp.mkdir(path.join(process.env.HAVIHUB_PRISM_DIR, 'instances'), { recursive: true }).catch(() => {});
+    }
     if (process.env.HAVIHUB_TEST_CF_KEY) await config.update({ curseforgeApiKey: process.env.HAVIHUB_TEST_CF_KEY });
     for (const ses of [session.defaultSession, session.fromPartition('persist:social'), session.fromPartition('persist:curseforge-site')]) guardSession(ses);
-    guardFiles(session.defaultSession);
+    guardFiles(session.defaultSession, () => (state.win && !state.win.isDestroyed() ? state.win.webContents.id : undefined));
     registerProtocol();
     await initPrism().catch((e) => console.error('initPrism', e));
     // the games' questions about sites (the sandbox's proxy, app/firewall.js),
@@ -168,10 +171,9 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     }
     // Every start: look for a new Prism Launcher release in the background
     // (nothing is asked while automatic updates are off, engine.js check)
-    if (state.engine) {
-      setTimeout(() => state.engine.check({ force: true }), 2500);
-      setInterval(() => state.engine.check(), 6 * 3600 * 1000).unref();
-    }
+    // (no engine yet: the data folder isn't there, app.retryDataDir)
+    if (state.engine) setTimeout(() => state.engine.check({ force: true }), 2500);
+    setInterval(() => state.engine && state.engine.check(), 6 * 3600 * 1000).unref();
     // Discord: where a friend's "Unirse" reaches this computer (discord-presence.js)
     setTimeout(() => require('./app/discord-presence').start(), 6000).unref?.();
   });

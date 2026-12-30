@@ -93,10 +93,18 @@ async function resolveIcon(iconsDir, key) {
 
 // options.txt as an ordered map (key -> value). It is in the game folder,
 // the game's: read through gamefs (a link there is not followed, and reads
-// as no options at all; writeOptions then leaves it alone).
+// as no options at all; writeOptions then leaves it alone). One that is there
+// and can't be read (an antivirus or a backup has it for a moment) is tried
+// again, and then an error: taken as empty, it would be written over.
 async function readOptions(file) {
   const lines = new Map();
-  const text = await gamefs.readText(path.dirname(file), file, { max: 4 * 1024 * 1024 });
+  let text;
+  for (let i = 0; ; i++) {
+    text = await gamefs.readText(path.dirname(file), file, { max: 4 * 1024 * 1024 });
+    if (text !== null || !(await gamefs.stillThere(path.dirname(file), file))) break;
+    if (i >= 4) throw new UserError('No se pudo leer {name}', { name: path.basename(file) });
+    await new Promise((r) => setTimeout(r, 40 * (i + 1)));
+  }
   if (text) {
     for (const line of text.split(/\r?\n/)) {
       const i = line.indexOf(':');
@@ -215,6 +223,8 @@ function checkLoader(loader, version) {
 }
 
 class Instances {
+  static onNew = null; // (id): what is kept of a profile outside its folder is forgotten
+
   constructor(ctx, appConfig) {
     this.ctx = ctx;
     this.appConfig = appConfig;
@@ -597,7 +607,12 @@ class Instances {
         skipped.push(inst.name);
         continue;
       }
-      if (await this.writeKeys(inst, keys)) count++;
+      try {
+        if (await this.writeKeys(inst, keys)) count++;
+      } catch (e) {
+        console.error('keys', inst.id, e.message);
+        skipped.push(inst.name);
+      }
     }
     return { count, skipped };
   }
@@ -708,9 +723,12 @@ class Instances {
 
   // ---- clone ----
   // A profile that is new here: nothing an earlier one of the same name was
-  // given (appconfig.js forgetProfile) is its own
+  // given (appconfig.js forgetProfile) is its own. That one may have been
+  // deleted outside Havi Hub, and left its history too (Instances.onNew,
+  // app/services.js). Its worlds' points stay: they are the way to get them back.
   async newId(id) {
     if (this.appConfig && this.appConfig.forgetProfile) await this.appConfig.forgetProfile(id);
+    if (Instances.onNew) await Instances.onNew(id);
   }
 
   async clone(id, { name, copyWorlds = true, copyScreenshots = false, keepPlaytime = false, group } = {}) {

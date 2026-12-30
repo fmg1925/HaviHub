@@ -94,20 +94,21 @@ function samePath(a, b) {
 }
 
 // `target` must stay strictly inside `root` after following any link in
-// between, and must not itself be a link.
-async function assertInside(root, target) {
+// between, and must not itself be a link (link: it may be, for what is done
+// to the link and not to where it leads: rename it, delete it).
+async function assertInside(root, target, { link = false } = {}) {
   if (!isInside(target, root)) throw new UnsafePathError(target);
   const rootReal = await realPath(root);
   const parentReal = await realPath(path.dirname(target));
   if (!samePath(parentReal, rootReal) && !isInside(parentReal, rootReal)) throw new UnsafePathError(target);
-  if (await isLink(target)) throw new UnsafePathError(target);
+  if (!link && (await isLink(target))) throw new UnsafePathError(target);
   return target;
 }
 
 // dir + one plain file name, checked to resolve inside dir.
-async function resolveInside(dir, name) {
+async function resolveInside(dir, name, opts) {
   if (!isPlainFileName(name)) throw new UnsafePathError(name);
-  return assertInside(dir, path.join(path.resolve(dir), name));
+  return assertInside(dir, path.join(path.resolve(dir), name), opts);
 }
 
 // dir + relative pack path, checked to resolve inside dir.

@@ -9,6 +9,7 @@ import { Button, IconButton, Spinner, ExpandingSearch } from '../components/ui.j
 import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu, useContextMenu } from '../components/Menu.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
+import { toTrash } from '../lib/trash.js';
 import { t } from '../lib/i18n.js';
 import { shownName, shownSkinName } from '../lib/format.js';
 import { defaultSkinUrl, defaultCapeUrl, detectSlim, readPicture, dataUrlToBytes } from '../lib/skin.js';
@@ -330,7 +331,8 @@ export default function Skins() {
   const [anim, setAnim] = useState(cfg.animation || 'walk');
   const [capeTextures, setCapeTextures] = useState({});
   const [applying, setApplying] = useState(false);
-  const [search, setSearch] = useState('');
+  const [typed, setSearch] = useState('');
+  const search = typed.trim(); // (a space at the end is not part of a name)
   const [webglError, setWebglError] = useState('');
   const [fallbackFront, setFallbackFront] = useState(null);
   const capeMenu = useMenu();
@@ -339,12 +341,14 @@ export default function Skins() {
   const cardMenu = useContextMenu();
   const fileRef = useRef(null);
 
-  const loadSkins = useCallback(() => {
-    call('skins.list')
-      .then(setSkins)
-      .catch(() => setSkins([]));
-  }, []);
-  useEffect(loadSkins, [loadSkins, app.skinsVersion]);
+  const loadSkins = useCallback(
+    () =>
+      call('skins.list')
+        .then(setSkins)
+        .catch(() => setSkins([])),
+    [],
+  );
+  useEffect(() => void loadSkins(), [loadSkins, app.skinsVersion]);
   // The game's own skins. With no game on this computer yet, Havi Hub is
   // downloading its files (mcassets.js): they come when that ends
   useEffect(() => {
@@ -693,7 +697,7 @@ export default function Skins() {
       const { url } = await readPicture(file);
       const slim = await detectSlim(url);
       const name = await call('skins.add', dataUrlToBytes(url), { name: file.name.replace(/\.png$/i, ''), model: slim ? 'SLIM' : 'CLASSIC' });
-      loadSkins();
+      await loadSkins(); // (its arms come with the list)
       choose(name);
     } catch (e) {
       app.showError(e);
@@ -705,7 +709,7 @@ export default function Skins() {
     if (!name) return;
     try {
       const n = await call('skins.importPlayer', name);
-      loadSkins();
+      await loadSkins();
       choose(n);
     } catch (e) {
       app.showError(e);
@@ -816,7 +820,7 @@ export default function Skins() {
         <div className="skin-lib-head">
           <h2>{t('Mis skins')}</h2>
           <span className="spacer" />
-          <ExpandingSearch value={search} onChange={setSearch} placeholder={t('Buscar skins…')} size={22} />
+          <ExpandingSearch value={typed} onChange={setSearch} placeholder={t('Buscar skins…')} size={22} />
         </div>
         {!activeAccount ? (
           <div className="banner warn">
@@ -895,7 +899,8 @@ export default function Skins() {
             onClick={async () => {
               const s = cardMenu.data;
               cardMenu.close();
-              await call('skins.update', s.name, { model: s.model === 'SLIM' ? 'CLASSIC' : 'SLIM' }).catch(app.showError);
+              const arms = s.model === 'SLIM' ? 'CLASSIC' : 'SLIM';
+              await call('skins.update', s.name, { model: arms }).then(() => selected === s.name && setModel(arms), app.showError);
               loadSkins();
             }}
           />
@@ -909,10 +914,10 @@ export default function Skins() {
             onClick={async () => {
               const s = cardMenu.data;
               cardMenu.close();
-              const ok = await app.confirm({ title: t('Eliminar skin'), message: shownSkinName(s.name, app.accounts, app.config), confirmLabel: t('Eliminar'), danger: true });
+              const ok = await app.confirm({ title: t('Eliminar skin'), message: t('¿Eliminar "{name}"? Se moverá a la papelera.', { name: shownSkinName(s.name, app.accounts, app.config) }), confirmLabel: t('Eliminar'), danger: true });
               if (ok) {
-                await call('skins.remove', s.name).catch(app.showError);
-                if (selected === s.name) setSelected(null);
+                const gone = await toTrash(app, (opts) => call('skins.remove', s.name, opts)).catch(app.showError);
+                if (gone && selected === s.name) setSelected(null);
                 loadSkins();
               }
             }}

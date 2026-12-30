@@ -12,6 +12,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zip = require('../util/zip');
+const { UserError } = require('../../shared/usertext');
 const state = require('./state');
 const { emit } = require('./events');
 const { headsUp } = require('./headsup');
@@ -89,7 +90,9 @@ async function answer(req, yes) {
   asking = null;
   if (!yes || q.kind !== 'resourcepack') return false;
   if ((await kindOf(q.file)) !== 'resourcepack') return false;
-  return (await state.services.content.addFiles(q.id, 'resourcepacks', [q.file])).length > 0;
+  const { added, left } = await state.services.content.addFiles(q.id, 'resourcepacks', [q.file]);
+  if (!added.length && left.length) throw new UserError(left[0].i18n ? left[0].i18n.text : left[0].message, left[0].i18n && left[0].i18n.vars);
+  return added.length > 0;
 }
 
 module.exports = { onLines, answer, droppedPath, kindOf };

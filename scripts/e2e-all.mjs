@@ -89,7 +89,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 function run(file, lane) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `havihub-${file.replace(/\.mjs$/, '')}-`));
-  const args = [path.join(dir, file)];
+  const args = ['--require', path.join(dir, 'e2e-why.cjs'), path.join(dir, file)];
   // (-n before -a: a free screen is looked for from this lane's own number on)
   const [cmd, argv] = xvfb ? ['xvfb-run', ['-n', String(100 + lane * 20), '-a', '-s', '-screen 0 1920x1080x24', process.execPath, ...args]] : [process.execPath, args];
   return new Promise((resolve) => {

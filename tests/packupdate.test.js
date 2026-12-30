@@ -173,7 +173,7 @@ test('a download that fails leaves the profile exactly as it was', async () => {
     return download(f, dest);
   };
   try {
-    await assert.rejects(packupdate.update(mp, 'p', 'v2'), /No se pudieron descargar/);
+    await assert.rejects(packupdate.update(mp, 'p', 'v2'), /No se pudo descargar 1 archivo/);
     assert.equal(read(path.join(game, 'mods/a-1.jar')), 'a1', 'the installed mods stay where they are');
     assert.equal(read(path.join(game, 'mods/old-override.jar')), 'oo');
     assert.equal(read(path.join(game, 'config/a.toml')), 'old config');

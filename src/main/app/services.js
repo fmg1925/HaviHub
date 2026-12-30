@@ -32,6 +32,7 @@ const { JavaInstaller } = require('../javainstall');
 const { SyncManager } = require('../sync');
 const { EngineManager, prepareData, engineLanguage, HAVIHUB_MSA_CLIENT_ID } = require('../engine');
 const { Importer } = require('../importer');
+const { openDataDir } = require('../datadir');
 const { Sharing } = require('../sharing');
 const { resolvePalette } = require('../../shared/themes.js');
 const { UserError } = require('../../shared/usertext');
@@ -95,7 +96,13 @@ async function initPrism() {
   configureAccountVault();
   applyDownloadLimits();
   const dataDir = cfg.dataDir || defaultDataDir();
-  await fsp.mkdir(path.join(dataDir, 'instances'), { recursive: true });
+  try {
+    await openDataDir(dataDir, Boolean(cfg.dataDir));
+    state.dataProblem = null;
+  } catch (e) {
+    state.dataProblem = { dir: dataDir, why: e.why };
+    throw e;
+  }
   const tasks = state.services ? state.services.tasks : new TaskManager(events.emit);
   if (!state.sharing) {
     state.sharing = new Sharing({
@@ -118,7 +125,7 @@ async function initPrism() {
       autoUpdate: () => config.get().engineAutoUpdate !== false,
       iconBitmap: appIconBitmap,
       // (the accounts as they are: plain, or encrypted, prism/accountvault.js)
-      configFiles: () => [path.join(dataDir, 'prismlauncher.cfg'), path.join(dataDir, 'accounts.json')],
+      configFiles: () => ['prismlauncher.cfg', 'accounts.json'].map((n) => path.join(state.ctx.dataDir, n)),
     });
     await state.engine.load();
     // integrity and start check; goes back to the pre-update snapshot if it fails
@@ -146,21 +153,31 @@ async function initPrism() {
     },
   });
   // where a link in a profile's game folder may lead for Havi Hub to change
-  // things there: where that profile's game may write (null: not isolated)
+  // things there: where that profile's game may write (null: not isolated);
+  // and where the game itself can read what a link leads to
+  const allowedFolders = (game, want) => {
+    const sb = require('../sandbox');
+    const s = sb.settingsOf(config.get());
+    if (!s.enabled || !sb.supported() || s.off.includes(path.basename(path.dirname(game)))) return null;
+    const list = s.folders
+      .filter((f) => {
+        try {
+          return want(f) && Boolean(sandbox.checkFolder(f.path));
+        } catch {
+          return false;
+        }
+      })
+      .map((f) => f.path);
+    return { list, downloads: s.downloads };
+  };
   require('../util/gamefs').configure({
     linkTargets: (game) => {
-      const sb = require('../sandbox');
-      const s = sb.settingsOf(config.get());
-      if (!s.enabled || !sb.supported() || s.off.includes(path.basename(path.dirname(game)))) return null;
-      return s.folders
-        .filter((f) => {
-          try {
-            return f.write && Boolean(sandbox.checkFolder(f.path));
-          } catch {
-            return false;
-          }
-        })
-        .map((f) => f.path);
+      const r = allowedFolders(game, (f) => f.write);
+      return r && r.list;
+    },
+    readTargets: (game) => {
+      const r = allowedFolders(game, () => true);
+      return r && [...r.list, ...(r.downloads ? [app.getPath('downloads')] : [])];
     },
   });
   // what no profile uses any more, trimmed to the limit a while after starting
@@ -372,6 +389,7 @@ async function initPrism() {
       emit: events.emit,
     });
   }
+  Instances.onNew = forgetKept;
   services.sync = new SyncManager({
     appConfig: config,
     tasks,
@@ -679,4 +697,24 @@ function need(name) {
   return state.services[name];
 }
 
-Object.assign(module.exports, { initPrism, sealAccounts, accountsProtection, applyDownloadLimits, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });
+// What is kept of a profile by its name, outside its folder: the changed files
+// let through in it, its history, the record of its games and what it had of
+// the shared game settings. A new one of that name starts without them.
+async function forgetKept(id) {
+  const s = state.services;
+  // (nothing kept: no looking through everyone's history, history.js gc)
+  const had = s.history && fs.existsSync(s.history.profileDir(id));
+  const all = [s.security && s.security.forget(id), had && s.history.clear(id), s.activity && s.activity.clear(id), s.sharedsettings && s.sharedsettings.forget(id)];
+  for (const r of await Promise.allSettled(all)) if (r.status === 'rejected') console.error('kept of a profile', r.reason && r.reason.message);
+}
+
+// Not in the middle of a game or a download: what they still have to write
+// would go to the new folder, or stay unfinished in the old one
+function nothingGoingOn() {
+  const s = state.services;
+  if (!s) return;
+  if (s.launcher.anyEngineRunning() || s.launcher.runningIds().length) throw new UserError('Cierra el juego antes');
+  if (s.tasks.running().some((x) => x.kind !== 'engine')) throw new UserError('Espera a que terminen las tareas en curso.');
+}
+
+Object.assign(module.exports, { initPrism, nothingGoingOn, forgetKept, sealAccounts, accountsProtection, applyDownloadLimits, need, prepareEngineData, refreshPrismCfgCache, setupWatchers, allowRoots, msaClientIdNow });

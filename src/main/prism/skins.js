@@ -5,6 +5,7 @@ const path = require('node:path');
 const { writeJson, listDir, statSafe, safeName, isChildName, exists, inTurn, parseLenientJson } = require('../util/fsx');
 const { readImage, wholePng } = require('../util/image');
 const { fileUrl } = require('../urls');
+const { toTrash } = require('../util/trash');
 const { UserError } = require('../../shared/usertext');
 
 function pngSize(buf) {
@@ -142,15 +143,17 @@ class Skins {
     await this.writeIndex(index);
   }
 
-  async remove(name) {
+  // forever: without the trash (util/trash.js)
+  async remove(name, trashFn, opts) {
     checkName(name);
-    return this.change(() => this.removeNow(name));
+    return this.change(() => this.removeNow(name, trashFn, opts));
   }
 
-  async removeNow(name) {
+  async removeNow(name, trashFn, opts) {
     const dir = await this.dir();
-    await fsp.rm(path.join(dir, `${name}.png`), { force: true });
-    await this.writeIndex((await this.readIndex({ strict: true })).filter((s) => s.name !== name));
+    const index = await this.readIndex({ strict: true });
+    await toTrash(path.join(dir, `${name}.png`), trashFn, opts);
+    await this.writeIndex(index.filter((s) => s.name !== name));
   }
 
   async read(name) {

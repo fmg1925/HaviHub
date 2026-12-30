@@ -251,6 +251,25 @@ test('Linux: profiles, engine, Java and consoles move to ~/.local/share, the cac
   assert.deepEqual(again.dirs, r.dirs);
 });
 
+test('Linux: a first start stopped, or with the disk full, after moving the folders is finished by the next one', { skip: process.platform === 'win32' }, (t) => {
+  const x = oldLinuxLayout();
+  const open = fs.openSync;
+  const link = fs.symlinkSync;
+  const full = () => {
+    throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+  };
+  t.mock.method(fs, 'openSync', (p, flags, ...a) => (flags === 'wx' ? full() : open(p, flags, ...a)));
+  t.mock.method(fs, 'symlinkSync', full);
+  assert.equal(moveToXdg({ userData: x.userData, data: x.data, cache: x.cache }).moved.length, 5);
+  fs.openSync = open;
+  fs.symlinkSync = link;
+  assert.deepEqual(moveToXdg({ userData: x.userData, data: x.data, cache: x.cache }).moved, []);
+  const profile = path.join(x.data, 'launcher', 'instances', 'Vanilla');
+  assert.equal(fs.readFileSync(path.join(profile, 'minecraft', 'mods', 'a.jar'), 'utf8'), 'x');
+  assert.equal(fs.readFileSync(path.join(x.other, 'mods', 'a.jar'), 'utf8'), 'x');
+  assert.ok(fs.readFileSync(path.join(profile, 'instance.cfg'), 'utf8').includes(`JavaPath=${x.data}/java/temurin-21/bin/java\n`));
+});
+
 test('Linux: a folder in use stays where it is, and its paths are left as they were', { skip: process.platform === 'win32' }, () => {
   const t = oldLinuxLayout();
   const javaOld = path.join(t.userData, 'java');

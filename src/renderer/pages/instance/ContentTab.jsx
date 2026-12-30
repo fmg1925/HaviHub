@@ -8,7 +8,9 @@ import ModNotes from '../../components/ModNotes.jsx';
 import { Button, IconButton, Toggle, Checkbox, Spinner, Empty, Select, EnvBadge, ExpandingSearch } from '../../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../../components/Menu.jsx';
 import { useApp } from '../../lib/store.jsx';
-import { call, pathForFile } from '../../lib/api.js';
+import { call } from '../../lib/api.js';
+import { useDropList } from '../../lib/dropList.js';
+import { useFolderWatch } from '../../lib/folderWatch.js';
 import { t } from '../../lib/i18n.js';
 import { formatSize, formatDate } from '../../lib/format.js';
 import { projectCategory } from '../../lib/project-categories.js';
@@ -81,19 +83,18 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
   keyRef.current = key;
   const seen = recall(key);
   const [items, setItems] = useState(seen ? seen.items : null);
-  const [folder, setFolder] = useState(seen ? seen.folder : '');
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(new Set());
   const [updates, setUpdates] = useState(seen && seen.updates ? seen.updates : {});
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState(new Set());
-  const [search, setSearch] = useState('');
+  const [typed, setSearch] = useState('');
+  const search = typed.trim(); // (a space at the end is not part of a name)
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState({ key: 'name', dir: 1 });
   const cols = { author: true, env: true, action: true, ...((app.config && app.config.contentColumns) || {}) };
   const [compact, setCompact] = useState(false);
   const [extra, setExtra] = useState(seen && seen.extra ? seen.extra : {});
-  const [dropping, setDropping] = useState(false);
   const [opening, setOpening] = useState('');
   const filterMenu = useMenu();
   const sortMenu = useMenu();
@@ -111,12 +112,11 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       const r = await call('content.list', instance.id, kind, opts);
       if (my !== loadId.current) return;
       setItems(r.items);
-      setFolder(r.folder);
       // a file turned off or on has another name (.disabled) and stays chosen; one that is gone doesn't
       const names = new Set(r.items.map((i) => i.fileName));
       const now = new Map(r.items.map((i) => [i.baseName, i.fileName]));
       setSelected((s) => ([...s].every((n) => names.has(n)) ? s : new Set([...s].map((n) => (names.has(n) ? n : now.get(n.replace(/\.disabled$/i, '')))).filter(Boolean))));
-      remember(keyRef.current, { items: r.items, folder: r.folder });
+      remember(keyRef.current, { items: r.items });
       setError('');
       onCount && onCount(r.items.length);
       const missing = r.items.filter((i) => i.meta && (!i.authors.length || !i.icon));
@@ -165,7 +165,6 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
   useEffect(() => {
     const m = recall(key);
     setItems(m ? m.items : null);
-    setFolder(m ? m.folder : '');
     setSelected(new Set());
     setUpdates(m && m.updates ? m.updates : {});
     if (m && m.extra) setExtra(m.extra);
@@ -237,12 +236,17 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
 
   const toggle = async (item, enabled) => {
     setItems((l) => l.map((i) => (i.fileName === item.fileName ? { ...i, enabled } : i)));
-    await act.setEnabled(app, instance, [item], enabled, { kind, world });
-    load();
+    await setAllEnabled([item], enabled);
   };
 
   const scope = { kind, world };
+  const fixLink = async (item) => (await act.copyLinked(app, instance, item, scope)) && load();
   const setAllEnabled = async (list, enabled) => {
+    setUpdates((u) => {
+      const next = act.bothNames(u, list);
+      remember(keyRef.current, { updates: next });
+      return next;
+    });
     await act.setEnabled(app, instance, list, enabled, scope);
     load();
   };
@@ -298,8 +302,11 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
   // looked up by their hash first)
   const openProject = (item) => act.openProject(app, instance, item, { kind, world, onLooking: (on) => setOpening(on ? item.fileName : '') });
 
-  const addFiles = async (paths) => {
-    if ((await act.addFiles(app, instance, kind, { world, paths })).length) load();
+  // (files dropped anywhere on the page go to this list's kind, if they can: components/DropFiles.jsx)
+  useDropList(kind, world);
+  useFolderWatch(instance.id, [kind], world);
+  const addFiles = async () => {
+    if ((await act.addFiles(app, instance, kind, { world })).length) load();
   };
 
   const exOf = (item) => act.extraOf(extra, item);
@@ -378,29 +385,12 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
   }
 
   return (
-    <div
-      className={`content-tab ${dropping ? 'dropping' : ''}`}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) {
-          e.preventDefault();
-          setDropping(true);
-        }
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDropping(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDropping(false);
-        const paths = [...e.dataTransfer.files].map(pathForFile).filter(Boolean);
-        if (paths.length) addFiles(paths);
-      }}
-    >
+    <div className="content-tab">
       <div className="content-toolbar" data-tour="content-bar">
         {toolbarStart}
         {selItems.length ? (
           <div className="bulk-bar">
-            <span className="bulk-count">{t('{n} seleccionados', { n: selItems.length })}</span>
+            <span className="bulk-count">{selItems.length === 1 ? t('1 seleccionado') : t('{n} seleccionados', { n: selItems.length })}</span>
             <Button size="sm" variant="secondary" icon="check" onClick={() => setAllEnabled(selItems, true)}>
               {t('Activar')}
             </Button>
@@ -443,7 +433,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
           </button>
         )}
         <span className="spacer" />
-        <ExpandingSearch value={search} onChange={setSearch} placeholder={t('Buscar…')} />
+        <ExpandingSearch value={typed} onChange={setSearch} placeholder={t('Buscar…')} />
         <button ref={filterMenu.anchor} className={`icon-btn tool-btn ${filter !== 'all' || filterMenu.open ? 'active' : ''}`} data-tip={t('Filtrar')} aria-label={t('Filtrar')} onClick={filterMenu.toggle}>
           <Icon name="filter" size={29} />
         </button>
@@ -459,7 +449,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
           </button>
         ) : null}
         <RefreshButton className="tool-btn" size={30} title={t('Buscar actualizaciones')} onRefresh={() => Promise.all([load(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
-        <IconButton className="tool-btn" icon="folder" size={26} title={t('Abrir carpeta')} onClick={() => call('app.openPath', folder).catch(() => call('content.openFolder', instance.id, kind, opts))} />
+        <IconButton className="tool-btn" icon="folder" size={26} title={t('Abrir carpeta')} onClick={() => call('content.openFolder', instance.id, kind, opts).catch(app.showError)} />
 
         <Popover anchor={viewMenu.anchor} open={viewMenu.open} onClose={viewMenu.close} align="right" className="menu view-menu">
           {VIEWS.map((v) => (
@@ -549,7 +539,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
                         <span className="name-text">
                           <span className="name-line">
                             <strong title={item.description || item.name}>{item.name}</strong>
-                            <DepTag item={item} />
+                            <DepTag item={item} onFix={fixLink} />
                           </span>
                           <small title={item.fileName}>{item.baseName}</small>
                         </span>
@@ -647,7 +637,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
                       {item.name}
                     </button>
                     {author ? <span className="clist-by">{t('por {author}', { author })}</span> : null}
-                    <DepTag item={item} />
+                    <DepTag item={item} onFix={fixLink} />
                     <ModNotes item={item} title={item.name} />
                     {opening === item.fileName ? <Spinner size={16} /> : null}
                   </div>
@@ -732,14 +722,13 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
           <div className="menu-foot muted small">{formatSize(rowMenu.data.size)}</div>
         </Popover>
       ) : null}
-      {dropping ? (
-        <div className="drop-overlay">
-          <Icon name="import" size={44} />
-          {t('Suelta los archivos para agregarlos')}
-        </div>
-      ) : null}
     </div>
   );
+}
+
+// Havi Hub offers the global folder, but the game by itself doesn't read it
+export function GlobalPacksHint() {
+  return <p className="muted small global-packs-hint">{t('El juego solo lee la carpeta global con un mod como Global Packs o Paxi. Sin él, elige un mundo.')}</p>;
 }
 
 export function DataPacksTab({ instance, worlds, onCount }) {
@@ -750,6 +739,7 @@ export function DataPacksTab({ instance, worlds, onCount }) {
   }, [worlds]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the list of worlds changes
   return (
     <div className="datapacks">
+      {loc === '__global' ? <GlobalPacksHint /> : null}
       {/* the world picker sits in the toolbar, so the list starts where it does in the other subsections */}
       <ContentTab
         instance={instance}

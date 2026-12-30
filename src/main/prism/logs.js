@@ -250,9 +250,11 @@ class Screenshots {
     return out;
   }
 
-  // forever: without the trash (util/trash.js)
-  async remove(id, name, trashFn, opts) {
+  // forever: without the trash (util/trash.js). path: where the one the person
+  // sees is (as list gave it): never another profile's with the same name
+  async remove(id, name, trashFn, { path: seen, ...opts } = {}) {
     const full = path.join(await this.dir(id), path.basename(name));
+    if (seen && seen !== full) throw new UserError('La lista de capturas cambió. Prueba otra vez.');
     await toTrash(full, trashFn, opts);
   }
 }

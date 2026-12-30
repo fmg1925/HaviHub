@@ -453,6 +453,16 @@ Al eliminar un mod, si deja dependencias que ya nadie usa, Havi Hub te pregunta 
 8. Para volver al perfil: en CurseForge, la **X** de arriba a la derecha; en Modrinth, la flecha **←**.
 9. **Ocultar ya descargados** (en Modrinth, el interruptor de la columna de filtros) saca de la lista lo que ya está en el perfil. Si en una página queda poco, Havi Hub trae las siguientes solo, sin que tengas que bajar ni apagarlo. Si ya tienes todo lo que encontró la búsqueda, lo dice y te ofrece **Mostrar también los descargados**.
 
+### Agregar archivos que ya descargaste
+
+1. Abre el perfil y **arrastra los archivos** desde tu carpeta de descargas a cualquier parte de la ventana, o usa **Agregar archivos…** (en Modrinth: **Subir archivos**).
+2. Cada archivo va a su sitio según lo que trae: mods, resource packs, shaders o mapas. Con un data pack, Havi Hub te pregunta en qué mundo va; un modpack se importa como un perfil nuevo.
+3. Si es un `.zip` o una carpeta con mods adentro, te ofrece sacarlos y agregarlos uno por uno (el juego no lee los que están dentro de un `.zip`).
+
+- Si algo no va a funcionar en ese perfil (es vanilla, el mod es para otro cargador, ya estaba), te lo dice y te ofrece cómo arreglarlo.
+- También puedes moverlos a mano: **Abrir carpeta** → `mods`, `resourcepacks` o `shaderpacks`. La lista se actualiza sola. Si un mod queda en una carpeta donde el juego no lo busca, aparece un aviso con **Mover a mods**.
+- Con el juego abierto, los mods nuevos se cargan la próxima vez que lo abras.
+
 ### No volver a ver un proyecto
 
 ¿Hay un mod o modpack que no quieres ver nunca más? Haz **clic derecho** sobre él → **No mostrar más** (o **No mostrar más** en su página). Desaparece de Explorar, Descubrir, el Inicio y Agregar contenido, en los dos diseños; si está en CurseForge y en Modrinth, se oculta en los dos.

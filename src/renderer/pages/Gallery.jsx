@@ -161,7 +161,7 @@ export default function Gallery() {
     const ok = await app.confirm({ title: t('Eliminar captura'), message: t('Se moverá a la papelera: {name}', { name: s.name }), confirmLabel: t('Eliminar'), danger: true });
     if (!ok) return;
     try {
-      if (!(await toTrash(app, (opts) => call('screenshots.remove', s.instanceId, s.name, opts)))) return;
+      if (!(await toTrash(app, (opts) => call('screenshots.remove', s.instanceId, s.name, { ...opts, path: s.path })))) return;
       setAll((list) => list.filter((x) => x.key !== s.key));
       setView((v) => (filtered.length <= 1 ? -1 : Math.min(v, filtered.length - 2)));
     } catch (e) {
@@ -188,7 +188,7 @@ export default function Gallery() {
         />
         <span className="spacer" />
         {all ? <span className="muted gallery-count">{filtersOn ? t('{n} de {total} capturas', { n: filtered.length, total: shots.length }) : shotsLabel(shots.length)}</span> : null}
-        {inst ? <IconButton icon="folder" title={t('Abrir carpeta de capturas')} onClick={() => call('instances.openFolder', inst, 'screenshots')} /> : null}
+        {inst ? <IconButton icon="folder" title={t('Abrir carpeta de capturas')} onClick={() => call('instances.openFolder', inst, 'screenshots').catch(app.showError)} /> : null}
         <RefreshButton onRefresh={reload} describe={shotsChange} />
       </div>
       {all === null ? (

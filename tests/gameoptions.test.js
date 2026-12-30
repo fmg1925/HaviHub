@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { Instances } = require('../src/main/prism/instances');
@@ -53,4 +54,30 @@ test('a profile never started: no file, and one made with only what was changed'
   const before = fs.statSync(file).mtimeMs;
   assert.deepEqual(await inst.setGameOptions('x', {}), { changed: 0 });
   assert.equal(fs.statSync(file).mtimeMs, before);
+});
+
+// options.txt can't be opened, `times` times (an antivirus, a backup)
+function refused(t, file, times) {
+  const open = fsp.open;
+  const m = t.mock.method(fsp, 'open', (p, ...a) => (path.resolve(String(p)) === file && times-- > 0 ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' })) : open(p, ...a)));
+  t.after(() => m.mock.restore());
+}
+
+test("an options.txt that can't be read for a moment loses nothing", async (t) => {
+  const text = 'version:3955\nfov:0.5\nresourcePacks:["vanilla","file/x.zip"]\nkey_key.jump:key.keyboard.j\n';
+  const { inst, file } = profile('1.21.1', text);
+  refused(t, file, 2);
+  await inst.setGameOptions('x', { fov: '0.1' });
+  assert.equal(fs.readFileSync(file, 'utf8'), text.replace('0.5', '0.1'));
+});
+
+test("nor one that can't be read at all: it is said, and the file stays", async (t) => {
+  const text = 'version:3955\nfov:0.5\nresourcePacks:["vanilla","file/x.zip"]\n';
+  const { inst, file } = profile('1.21.1', text);
+  inst.appConfig.get = () => ({ inGameDefaults: { enabled: true, fov: 90, keys: { 'key.jump': 'key.keyboard.j' } } });
+  refused(t, file, Infinity);
+  await assert.rejects(inst.setGameOptions('x', { fov: '0.1' }), /No se pudo leer/);
+  await assert.rejects(inst.applyKeysTo('x'), /No se pudo leer/);
+  await assert.rejects(inst.syncGameSettings('x'), /No se pudo leer/);
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
 });

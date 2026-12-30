@@ -1,16 +1,20 @@
 // API: what is installed in a profile (mods, resource packs, shaders, data
 // packs): listing, turning on and off, adding, removing, and their updates
 // and versions.
-const { shell } = require('electron');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const autodeps = require('../../prism/deps');
 const folders = require('../../prism/folders');
+const { whatIs } = require('../../prism/whatis');
+const misplaced = require('../../prism/misplaced');
+const { isVanilla, KINDS } = require('../../prism/content');
+const folderwatch = require('../../util/folderwatch');
 const shared = require('../../prism/sharedpacks');
 const state = require('../state');
-const { gameDirOf } = require('../../prism/instances');
+const { gameDirOf, readPack } = require('../../prism/instances');
 const { need } = require('../services');
-const { trash, pickFiles } = require('../helpers');
+const { emit } = require('../events');
+const { trash, pickFiles, openPath } = require('../helpers');
 
 const store = require('../../contentStore');
 const { tr } = require('../../../shared/usertext');
@@ -22,6 +26,9 @@ const allGames = async () => {
   const l = await need('instances').list();
   return (l.instances || l || []).filter((i) => i && i.root && !i.broken).map((i) => ({ id: i.id, gameDir: i.gameDir || gameDirOf(i.root) }));
 };
+
+// the list being watched: its number, so one asked for before it is not started after it
+let watching = 0;
 
 const handlers = {
   // ---- shared content store (Ajustes → Launcher) ----
@@ -73,7 +80,10 @@ const handlers = {
   // without metadata (a modpack's), recognized by their hash (platforms/adopt.js)
   'content.installedKeys': async (id, kind, opts) => need('platforms').installedKeys(id, kind, { world: opts && typeof opts.world === 'string' ? opts.world : undefined }),
   'content.setEnabled': async (id, kind, files, enabled, opts) => {
-    for (const f of [].concat(files)) await need('content').setEnabled(id, kind, f, enabled, opts);
+    for (const f of [].concat(files)) {
+      await need('content').setEnabled(id, kind, f, enabled, opts);
+      await need('platforms').fileRenamed(id, kind, f, enabled ? f.replace(/\.disabled$/i, '') : `${f}.disabled`, opts && opts.world);
+    }
   },
   // locked files are never updated: the pending update for them goes away
   'content.setLocked': async (id, kind, files, locked, opts = {}) => {
@@ -115,17 +125,72 @@ const handlers = {
   'content.folderCreate': async (id, kind, name) => folders.create(await gameOf(id), kind, name),
   'content.folderRename': async (id, folderId, name) => folders.rename(await gameOf(id), folderId, name),
   'content.folderRemove': async (id, folderId) => folders.remove(await gameOf(id), folderId),
-  'content.moveToFolder': async (id, kind, keys, folderId) => folders.move(await gameOf(id), kind, [].concat(keys).map(String), folderId || null),
+  'content.moveToFolder': async (id, kind, keys, folderId) => {
+    const want = new Set([].concat(keys).map(String));
+    const { items } = await need('content').list(id, kind);
+    const old = items.filter((i) => want.has(i.key)).map(autodeps.fileKey);
+    return folders.move(await gameOf(id), kind, [...want], folderId || null, old);
+  },
+  // opts.paths: files dropped on the profile; none, the person picks them. Each
+  // goes where its contents say (prism/content.js); null when none was picked
   'content.addFiles': async (id, kind, opts = {}) => {
-    const exts = kind === 'mods' ? ['jar', 'zip', 'litemod'] : ['zip', 'jar'];
-    const files = opts.paths || (await pickFiles({ multi: true, filters: [{ name: 'Archivos', extensions: exts }] }));
-    if (!files.length) return [];
-    return need('content').addFiles(id, kind, files, opts);
+    const files = opts.paths || (await pickFiles({ multi: true, filters: [{ name: 'Archivos', extensions: ['jar', 'zip', 'litemod', 'mrpack'] }] }));
+    if (!files.length) return null;
+    const r = await need('content').addFiles(id, kind || null, files, opts, trash);
+    const left = [];
+    for (const l of r.left) {
+      // a world goes with the others; a modpack is for the page to ask about
+      if (l.code === 'world') {
+        try {
+          r.added.push({ name: await need('worlds').importZip(id, l.path), kind: 'worlds' });
+          continue;
+        } catch (e) {
+          Object.assign(l, { message: e.message, i18n: e.i18n, code: e.code || '' });
+        }
+      }
+      if (l.code === 'pack') l.info = await need('modpacks').packInfo(l.path);
+      left.push(l);
+    }
+    return { ...r, left };
+  },
+  // a link the game can't follow, changed for the file it leads to (to: where the page said it led)
+  'content.copyLinked': async (id, kind, fileName, to, opts) => need('content').copyLinked(id, kind, String(fileName), String(to), opts || {}),
+  // The folders of the list on screen: 'content:changed' when something else
+  // moves files in or out of them (util/folderwatch.js). One list at a time.
+  'content.watch': async (id, kinds, opts) => {
+    const mine = ++watching;
+    folderwatch.stop();
+    const content = need('content');
+    const root = await need('instances').locate(id);
+    const dirs = [];
+    for (const k of [].concat(kinds).filter((x) => KINDS[x])) dirs.push(await content.folderFor(id, k, opts || {}));
+    if (mine !== watching || !state.win) return;
+    folderwatch.watch({ root, game: gameDirOf(root), dirs }, () => emit('content:changed', { instanceId: id }));
+  },
+  'content.unwatch': async () => {
+    watching++;
+    folderwatch.stop();
+  },
+  // What the profile's page warns about before the game does: mods where the
+  // game doesn't look (prism/misplaced.js), mods in a profile that loads none,
+  // two game folders
+  'content.notices': async (id) => {
+    const root = await need('instances').locate(id);
+    const { files, folders: two } = await misplaced.find(root);
+    const vanilla = isVanilla(await readPack(root)) ? files.length + (await need('instances').counts(id)).mods : 0;
+    return { misplaced: vanilla ? [] : files.map((f) => ({ name: f.name, where: f.where })), vanilla, folders: two };
+  },
+  'content.moveMisplaced': async (id) => misplaced.move(need('content'), id, trash),
+  // the modpacks among some files dropped where there is no profile
+  'content.packs': async (paths) => {
+    const out = [];
+    for (const p of [].concat(paths).slice(0, 50).map(String)) if ((await whatIs(p).catch(() => ({}))).is === 'pack') out.push(await need('modpacks').packInfo(p));
+    return out;
   },
   'content.openFolder': async (id, kind, opts) => {
     const folder = await need('content').folderFor(id, kind, opts || {});
     await fsp.mkdir(folder, { recursive: true });
-    return shell.openPath(folder);
+    return openPath(folder);
   },
   'content.checkUpdates': async (id, kind, opts) => need('platforms').checkUpdates(id, kind, opts),
   'content.cachedUpdates': async (id, kind, opts = {}) => need('platforms').cachedUpdates(id, kind, opts.world),

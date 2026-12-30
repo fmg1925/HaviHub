@@ -87,3 +87,52 @@ test("macOS: a shortcut hands the program each word as it is, whatever the profi
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a profile's shortcut never takes the place of another one", linuxOnly, async (t) => {
+  const { createDesktopShortcut } = require('../src/main/prism/shortcuts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-desktop-'));
+  const old = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = path.join(dir, 'share');
+  t.after(() => {
+    if (old === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = old;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const desktop = path.join(dir, 'Desktop');
+  fs.mkdirSync(desktop);
+  // the program's own, which the desktop has as a link
+  const steam = path.join(dir, 'steam.desktop');
+  fs.writeFileSync(steam, '[Desktop Entry]\nExec=steam\n');
+  fs.symlinkSync(steam, path.join(desktop, 'Steam.desktop'));
+  const make = async (instanceId, name) => path.basename((await createDesktopShortcut({ electron: { app: { getPath: () => desktop } }, exe: '/opt/havihub/havihub', instanceId, name })).files[0]);
+  assert.equal(await make('Steam', 'Steam'), 'Steam (2).desktop');
+  assert.equal(fs.readFileSync(steam, 'utf8'), '[Desktop Entry]\nExec=steam\n');
+  assert.equal(await make('Vida', 'Vida'), 'Vida.desktop');
+  assert.equal(await make('Vida (2)', 'Vida'), 'Vida (2).desktop');
+  assert.match(fs.readFileSync(path.join(desktop, 'Vida.desktop'), 'utf8'), /--launch Vida$/m);
+  // again: the same one
+  assert.equal(await make('Vida (2)', 'Vida'), 'Vida (2).desktop');
+  assert.equal(fs.statSync(path.join(desktop, 'Vida.desktop')).mode & 0o111, 0o111);
+  assert.equal(fs.readdirSync(desktop).length, 4);
+});
+
+test('Windows: the same, by what the shortcut opens', { skip: process.platform === 'win32' }, async (t) => {
+  const { createDesktopShortcut } = require('../src/main/prism/shortcuts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-desktop-'));
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...real, value: 'win32' });
+  t.after(() => {
+    Object.defineProperty(process, 'platform', real);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const shell = {
+    readShortcutLink: (f) => JSON.parse(fs.readFileSync(f, 'utf8')),
+    writeShortcutLink: (f, how, o) => (fs.writeFileSync(f, JSON.stringify(o)), true),
+  };
+  fs.writeFileSync(path.join(dir, 'Steam.lnk'), JSON.stringify({ target: 'steam.exe' }));
+  const make = async (instanceId, name) => path.basename((await createDesktopShortcut({ electron: { app: { getPath: () => dir }, shell }, exe: 'C:\\havihub\\Havi Hub.exe', instanceId, name })).files[0]);
+  assert.equal(await make('Steam', 'Steam'), 'Steam (2).lnk');
+  assert.equal(await make('Steam', 'Steam'), 'Steam (2).lnk');
+  assert.equal(await make('Otro', 'Steam'), 'Steam (3).lnk');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'Steam.lnk'), 'utf8')), { target: 'steam.exe' });
+});

@@ -202,6 +202,23 @@ async function run(layout) {
       check(`${layout} @${w}: world rows keep the button and the name`, r);
       if (w === 820) await page.screenshot({ path: path.join(out, `${layout}-list-820.png`) });
     }
+    // 9. a deleted world is listed apart while it has points, and comes back
+    await size(1440);
+    fs.rmSync(world, { recursive: true, force: true });
+    await page.locator('.worlds-tab .content-toolbar .icon-btn').last().click();
+    await page.locator('.worlds-gone').waitFor();
+    const lost = page.locator('.worlds-gone + .world-list .world-row', { hasText: 'Creativo' });
+    await page.screenshot({ path: path.join(out, `${layout}-gone.png`) });
+    await lost.locator('.world-points').click();
+    await dlg.locator('.wp-row').first().waitFor();
+    check(`${layout}: no point can be kept of a world that is gone`, (await dlg.locator('.wp-head .btn').count()) === 0);
+    await dlg.locator('.wp-row', { hasText: 'Antes del castillo' }).locator('.btn', { hasText: 'Volver a este punto' }).click();
+    await page.locator('.modal-backdrop').last().locator('.btn-primary').click();
+    await page.locator('.toast', { hasText: 'volvió al' }).last().waitFor();
+    check(`${layout}: the deleted world is back`, fs.readFileSync(region, 'utf8') === 'casa con piscina');
+    await page.locator('.wp-dialog .modal-foot .btn', { hasText: 'Cerrar' }).click();
+    await page.locator('.worlds-gone').waitFor({ state: 'detached' });
+    check(`${layout}: and in the list`, (await row('Mundo creativo').count()) === 1);
     check(`${layout}: no page errors`, errors.length === 0, errors.join(' | '));
   } finally {
     await app.close().catch(() => {});

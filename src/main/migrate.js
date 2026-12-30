@@ -129,13 +129,17 @@ function relinkSynced(userData, oldRoots) {
         if (!fs.lstatSync(m.dir).isSymbolicLink()) continue;
         const target = path.resolve(path.dirname(m.dir), fs.readlinkSync(m.dir));
         if (same(cleanPath(target), g.store) || !oldRoots.some((r) => inside(target, r))) continue;
+        // (the new link first: with the disk full, the old one stays)
+        const made = `${m.dir}.havihub-new`;
+        fs.rmSync(made, { force: true });
+        fs.symlinkSync(g.store, made, process.platform === 'win32' ? 'junction' : 'dir');
         try {
           fs.unlinkSync(m.dir);
         } catch (e) {
           if (process.platform !== 'win32') throw e;
           fs.rmdirSync(m.dir); // a junction
         }
-        fs.symlinkSync(g.store, m.dir, process.platform === 'win32' ? 'junction' : 'dir');
+        fs.renameSync(made, m.dir);
         fixed++;
       } catch {
         // not there, or not ours to change: the sync screen shows it as missing
@@ -250,11 +254,17 @@ function xdgRoots(env = process.env, home = os.homedir()) {
 // what moved.
 function moveToXdg({ userData, data, cache, busy = () => false }) {
   const out = { dirs: {}, moved: [], kept: [] };
+  // moved by an earlier start, which may have stopped (or found the disk full)
+  // before it wrote the new paths: looked at again, as that can be repeated
+  const settled = [];
   const places = [...XDG_DATA_FOLDERS.map((name) => [name, path.join(data, name)]), ['cache', cache]];
   for (const [name, to] of places) {
     const from = path.join(userData, name);
     out.dirs[name] = to;
-    if (!isDir(from) || isEmptyDir(from)) continue;
+    if (!isDir(from) || isEmptyDir(from)) {
+      if (isDir(to) && !isEmptyDir(to)) settled.push({ name, from, to });
+      continue;
+    }
     // already in its new place (an older version ran again since): that one counts
     if (isDir(to) && !isEmptyDir(to)) {
       out.kept.push(from);
@@ -268,8 +278,9 @@ function moveToXdg({ userData, data, cache, busy = () => false }) {
     }
   }
   const configFile = path.join(userData, 'config.json');
-  for (const m of out.moved) if (m.name !== 'cache') fixPaths({ configFile, launcher: out.dirs.launcher }, m.from, m.to);
-  const launcher = out.moved.find((m) => m.name === 'launcher');
+  const all = [...out.moved, ...settled];
+  for (const m of all) if (m.name !== 'cache') fixPaths({ configFile, launcher: out.dirs.launcher }, m.from, m.to);
+  const launcher = all.find((m) => m.name === 'launcher');
   if (launcher) relinkSynced(userData, [launcher.from]);
   return out;
 }

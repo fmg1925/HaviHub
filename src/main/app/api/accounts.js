@@ -8,7 +8,7 @@ const state = require('../state');
 const { watchEngineWindows } = require('../system');
 const { need, prepareEngineData } = require('../services');
 const { emit } = require('../events');
-const { decodePng, toBuffer } = require('../helpers');
+const { decodePng, toBuffer, trash } = require('../helpers');
 
 const handlers = {
   // ---- accounts & skins ----
@@ -98,8 +98,9 @@ const handlers = {
     await need('skins').update(name, patch);
     emit('skins:changed', {});
   },
-  'skins.remove': async (name) => {
-    await need('skins').remove(name);
+  // forever: the page asked again, after NO_TRASH (util/trash.js)
+  'skins.remove': async (name, opts) => {
+    await need('skins').remove(name, trash, { forever: Boolean(opts && opts.forever === true) });
     emit('skins:changed', {});
   },
   'skins.importPlayer': async (username) => {

@@ -213,7 +213,7 @@ class AppConfig {
       saved.inGameDefaults = deepMerge(structuredClone(HAVI), saved.inGameDefaults || {});
       this.migrated = true;
     }
-    this.data = deepMerge(structuredClone(DEFAULTS), saved || {});
+    this.data = rightKinds(deepMerge(structuredClone(DEFAULTS), saved || {}), DEFAULTS);
     // the scene's opacity was set for each season: the one for the season
     // that is on now, or else one that was changed, becomes the setting for all three
     if (saved && saved.seasonBackdropOpacity === undefined && saved.backdropOpacity && typeof saved.backdropOpacity === 'object') {
@@ -290,6 +290,19 @@ class AppConfig {
   onChange(fn) {
     this.listeners.add(fn);
   }
+}
+
+// A list, or a group of settings, that is something else in the file (edited by
+// hand) goes back to its default: whoever goes through it would fail, and with
+// it the whole list of profiles
+function rightKinds(data, defaults) {
+  for (const [k, d] of Object.entries(defaults)) {
+    if (!d || typeof d !== 'object') continue;
+    const v = data[k];
+    if (!v || typeof v !== 'object' || Array.isArray(v) !== Array.isArray(d)) data[k] = structuredClone(d);
+    else if (!Array.isArray(d)) rightKinds(v, d);
+  }
+  return data;
 }
 
 function deepMerge(base, patch) {

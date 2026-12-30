@@ -28,6 +28,7 @@ export default function Project() {
   const hidden = useHiddenProjects();
   const favs = useFavorites();
   const [error, setError] = useState('');
+  const [again, setAgain] = useState(0);
   const [tab, setTab] = useState('description');
   const [versions, setVersions] = useState(null);
   const [allVersions, setAllVersions] = useState(null);
@@ -42,13 +43,17 @@ export default function Project() {
   const { install, busy } = useInstaller();
 
   useEffect(() => {
+    let alive = true;
     setP(null);
     setError('');
     setTab('description');
     call('platforms.project', route.source, route.id)
-      .then(setP)
-      .catch((e) => setError(e.message));
-  }, [route.source, route.id]);
+      .then((x) => alive && setP(x))
+      .catch((e) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [route.source, route.id, again]);
 
   // Inside a profile: is there a version of this project that works there?
   const [compat, setCompat] = useState({ ok: true, reason: '' });
@@ -79,20 +84,26 @@ export default function Project() {
 
   const isMod = p && (p.type === 'mod' || p.type === 'modpack');
   useEffect(() => {
-    if (tab !== 'versions' || !p) return;
+    if (tab !== 'versions' || !p) return undefined;
+    let alive = true; // (another filter chosen meanwhile: its list, not this one)
     setVersions(null);
     const filters = {};
     if (fGame) filters.gameVersion = fGame;
     if (fLoader && isMod) filters.loaders = p.type === 'mod' ? loadersRun(fLoader) : [fLoader];
     call('platforms.versions', p.source, p.id, filters)
       .then((list) => {
+        if (!alive) return;
         setVersions(list);
         if (!fGame && !fLoader) setAllVersions(list);
       })
       .catch((e) => {
+        if (!alive) return;
         app.showError(e);
         setVersions([]);
       });
+    return () => {
+      alive = false;
+    };
   }, [tab, p, fGame, fLoader]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only these ask again
 
   // Options: everything the project supports (plus what the loaded versions show)
@@ -134,7 +145,10 @@ export default function Project() {
     return (
       <div className="page">
         <Empty icon="alert" title={t('No se pudo cargar el proyecto')} text={error}>
-          <Button onClick={app.back}>{t('Volver')}</Button>
+          <div className="row">
+            <Button onClick={app.back}>{t('Volver')}</Button>
+            <Button onClick={() => setAgain((n) => n + 1)}>{t('Reintentar')}</Button>
+          </div>
         </Empty>
       </div>
     );
@@ -399,7 +413,7 @@ export default function Project() {
           role="dialog"
           aria-modal="true"
           aria-label={p.gallery[lightbox].title || p.title}
-          onMouseDown={(e) => e.target === e.currentTarget && setLightbox(-1)}
+          onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && setLightbox(-1)}
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return;
             e.preventDefault(); // used here: the page below stays

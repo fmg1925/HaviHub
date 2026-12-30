@@ -42,3 +42,15 @@ test('no other theme gets harder to read', () => {
   }
   assert.deepEqual(low.sort(), ['emerald: danger', 'emerald: logError', 'modrinth: danger', 'modrinth: logError', 'modrinthLight: logWarn', 'modrinthLight: success', 'modrinthLight: warning']);
 });
+
+// Buttons (large text on the accent) and what the accent writes on the page: 3 to 1
+test('buttons and chosen tabs can be read in every theme', () => {
+  const low = [];
+  for (const [theme, { colors: c }] of Object.entries(PRESETS)) {
+    for (const [a, b] of [['accentText', 'accent'], ['accent', 'bg'], ['accent', 'surface']]) {
+      const n = contrast(c[a], c[b]);
+      if (n < 3) low.push(`${theme}: ${a} on ${b} ${n.toFixed(2)}`);
+    }
+  }
+  assert.deepEqual(low, []);
+});

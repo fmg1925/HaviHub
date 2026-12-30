@@ -12,6 +12,7 @@ import LaunchSettingsDialog from '../dialogs/LaunchSettingsDialog.jsx';
 import PackwizDialog from '../dialogs/PackwizDialog.jsx';
 import DeleteProfilesDialog from '../dialogs/DeleteProfilesDialog.jsx';
 import UpdateModpackDialog from '../dialogs/UpdateModpackDialog.jsx';
+import OpenPackDialog from '../dialogs/OpenPackDialog.jsx';
 import { packLeftovers } from './packResult.js';
 
 // "Detener": the game's process is ended, with no time to save the world, so
@@ -116,7 +117,7 @@ export async function moveManyToGroup(app, list) {
 
 // the copies of worlds of a deleted profile are kept: where they are now
 function copiesKept(app, dir) {
-  app.toast(t('Tus copias de mundos quedaron en {dir}', { dir }), { type: 'info', duration: 15000, action: { label: t('Abrir carpeta'), onClick: () => call('app.openPath', dir) } });
+  app.toast(t('Tus copias de mundos quedaron en {dir}', { dir }), { type: 'info', duration: 15000, action: { label: t('Abrir carpeta'), onClick: () => call('app.openPath', dir).catch(app.showError) } });
 }
 
 // Deleting is for good (not to the trash): asked twice (DeleteProfilesDialog)
@@ -143,6 +144,7 @@ export async function deleteMany(app, list) {
 export async function profileOptions(app, inst, section) {
   const changed = await app.openDialog(ProfileOptionsDialog, { instance: inst, initialSection: section });
   if (changed) await app.refreshInstances();
+  return changed;
 }
 
 export async function deleteInstance(app, inst) {
@@ -205,7 +207,7 @@ export async function repairInstance(app, inst) {
     app.toast(t('Reparando {name}…', { name: inst.name }));
     const r = await call('instances.repair', inst.id);
     const lines = [];
-    lines.push(t('{n} archivos verificados correctamente.', { n: r.ok }));
+    lines.push(r.ok === 1 ? t('1 archivo verificado correctamente.') : t('{n} archivos verificados correctamente.', { n: r.ok }));
     if (r.redownloaded.length) lines.push(t('Se volvieron a descargar: {list}', { list: r.redownloaded.join(', ') }));
     if (r.removedMetadata.length) lines.push(t('Metadatos huérfanos eliminados: {list}', { list: r.removedMetadata.join(', ') }));
     if (r.problems.length) lines.push(t('Problemas: {list}', { list: r.problems.map((p) => (typeof p === 'string' ? p : `${p.file}: ${tm(p.error)}`)).join('; ') }));
@@ -260,7 +262,7 @@ export async function showInstallResult(app, result, title, { updated = false } 
     const deps = result.installed.filter((i) => i.isDep).length;
     const names = result.installed.filter((i) => !i.isDep).map((i) => i.title).join(', ');
     if (updated && names) app.toast(!deps ? t('Actualizado {name}', { name: names }) : deps === 1 ? t('Actualizado {name} (+1 dependencia)', { name: names }) : t('Actualizado {name} (+{n} dependencias)', { name: names, n: deps }), { type: 'success' });
-    else app.toast(deps ? t('Instalado {name} (+{n} dependencias)', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
+    else app.toast(deps === 1 ? t('Instalado {name} (+1 dependencia)', { name: result.installed[0].title }) : deps ? t('Instalado {name} (+{n} dependencias)', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
     return;
   }
   return app.openDialog(InstallResultDialog, { result, title, updated });
@@ -362,4 +364,14 @@ export async function importArchive(app, opts = {}) {
   }
   if (r) await app.refreshInstances();
   return r;
+}
+
+// A modpack's file dropped on Havi Hub (info: main's packInfo): whether to
+// import it, and then as the Import button does (one opened with Havi Hub: App.jsx)
+export async function offerPack(app, info) {
+  if (!(await app.openDialog(OpenPackDialog, { info }))) return;
+  const r = await importArchive(app, { path: info.path });
+  if (!r || !r.id) return;
+  await showPackResult(app, r, t('Importación'));
+  app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' });
 }

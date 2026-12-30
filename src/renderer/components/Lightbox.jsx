@@ -54,7 +54,7 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
   if (!current) return null;
   // on top of everything but the window's title bar (the page it comes from sits under the side bar)
   return createPortal(
-    <div ref={box} tabIndex={-1} className="lightbox" role="dialog" aria-modal="true" aria-label={current.name} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={box} tabIndex={-1} className="lightbox" role="dialog" aria-modal="true" aria-label={current.name} onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && onClose()}>
       <div className="lightbox-top">
         {head ? head(current) : <span className="lightbox-name">{current.name}</span>}
         <span className="lightbox-meta">{formatDateTime(current.mtime)}</span>
@@ -71,7 +71,7 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
             <Icon name="folder" size={18} />
             <span>{t('Carpeta')}</span>
           </button>
-          <button className="lb-btn" onClick={() => call('app.openPath', current.path)} data-tip={t('Abrir con el visor del sistema')}>
+          <button className="lb-btn" onClick={() => call('app.openPath', current.path).catch(app.showError)} data-tip={t('Abrir con el visor del sistema')}>
             <Icon name="external" size={18} />
             <span>{t('Abrir')}</span>
           </button>

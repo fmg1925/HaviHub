@@ -34,7 +34,7 @@ export default function ScreenshotsTab({ instance }) {
     const ok = await app.confirm({ title: t('Eliminar captura'), message: s.name, confirmLabel: t('Eliminar'), danger: true });
     if (!ok) return;
     try {
-      if (!(await toTrash(app, (opts) => call('screenshots.remove', instance.id, s.name, opts)))) return;
+      if (!(await toTrash(app, (opts) => call('screenshots.remove', instance.id, s.name, { ...opts, path: s.path })))) return;
     } catch (e) {
       app.showError(e);
     }
@@ -47,11 +47,11 @@ export default function ScreenshotsTab({ instance }) {
   return (
     <div className="shots-tab">
       <div className="content-toolbar">
-        <Button variant="flat" icon="folder" onClick={() => call('instances.openFolder', instance.id, 'screenshots')}>
+        <Button variant="flat" icon="folder" onClick={() => call('instances.openFolder', instance.id, 'screenshots').catch(app.showError)}>
           {t('Abrir carpeta')}
         </Button>
         <span className="spacer" />
-        {shots ? <span className="muted">{t('{n} capturas', { n: shots.length })}</span> : null}
+        {shots ? <span className="muted">{shots.length === 1 ? t('1 captura') : t('{n} capturas', { n: shots.length })}</span> : null}
         <RefreshButton size={22} onRefresh={reload} describe={shotsChange} />
       </div>
       {!shots ? (

@@ -1126,6 +1126,18 @@ function SeasonNotice({ season, onClose }) {
     month: "long",
   }).format(end);
   const n = NOTICE[season];
+  // Escape is "Entendido" too, unless something open or being typed takes it first
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".modal-backdrop, .popover, .lightbox, .settings, .tour")) return;
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <div className={`season-notice ${season}`} role="status">
       <Pixels {...n.art} size={n.size} className="sn-art" />

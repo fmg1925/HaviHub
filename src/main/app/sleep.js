@@ -42,6 +42,7 @@ async function trySleep() {
   const logs = state.services && state.services.logs;
   if (logs && logs.watchers) for (const id of [...logs.watchers.keys()]) logs.unwatch(id);
   require('./lanworlds').forget();
+  require('../util/folderwatch').stop();
   asleep = { bounds: state.win.getNormalBounds(), maximized: state.win.isMaximized() };
   events.holdEvents();
   const old = state.win;

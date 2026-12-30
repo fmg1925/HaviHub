@@ -108,6 +108,22 @@ test('going back brings a deleted world back too', async (t) => {
   assert.equal(s.level(), 'v1');
 });
 
+test('a world that lost its level.dat is still listed, with its points', async (t) => {
+  const s = await setup(t);
+  const p = await s.wp.save('Pack', 'Mundo', {});
+  await fsp.rm(path.join(s.world, 'level.dat'));
+  await fsp.mkdir(path.join(s.saves, 'notes'));
+  let [w, ...rest] = await s.worlds.list('Pack');
+  assert.deepEqual([w.folder, w.broken, w.levelName, rest.length], ['Mundo', true, 'Mundo', 0]);
+  // named by the one the game keeps from before
+  const nbt = require('../src/main/util/nbt');
+  await fsp.writeFile(path.join(s.world, 'level.dat_old'), nbt.serialize({ name: '', value: { Data: { t: nbt.T.Compound, v: { LevelName: nbt.tag.string('Mi casa') } } } }));
+  [w] = await s.worlds.list('Pack');
+  assert.deepEqual([w.levelName, w.broken], ['Mi casa', true]);
+  await s.wp.restore('Pack', 'Mundo', p.id, s.trash);
+  assert.equal(s.level(), 'v1');
+});
+
 test('a world with something that cannot be read: no point or backup without it, but it can go back', async (t) => {
   const s = await setup(t);
   const p = await s.wp.save('Pack', 'Mundo', {});
@@ -385,6 +401,15 @@ test('a world that cannot go to the trash is not deleted', async (t) => {
   await assert.rejects(s.worlds.remove('Pack', 'Mundo', s.noTrash), { code: 'NO_TRASH' });
   assert.equal(s.level(), 'v1');
   await s.worlds.remove('Pack', 'Mundo', s.noTrash, { forever: true });
+  assert.deepEqual(s.saved(), []);
+});
+
+test('a world of another profile with the same name is not the one deleted', async (t) => {
+  const s = await setup(t);
+  const [seen] = await s.worlds.list('Pack');
+  await assert.rejects(s.worlds.remove('Pack', 'Mundo', null, { path: path.join(path.dirname(s.world), '..', '..', 'Otro', 'saves', 'Mundo') }), /cambió/);
+  assert.equal(s.level(), 'v1');
+  await s.worlds.remove('Pack', 'Mundo', null, { path: seen.path });
   assert.deepEqual(s.saved(), []);
 });
 

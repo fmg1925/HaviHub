@@ -1,4 +1,4 @@
-// A .mrpack opened with Havi Hub from the file manager: what it is, and
+// A modpack opened with Havi Hub from the file manager, or dropped on it: what it is, and
 // whether to import it. Nothing is imported unless the person chooses to.
 // Resolves true (import) or false.
 import { Modal } from '../components/Modal.jsx';
@@ -12,7 +12,7 @@ export default function OpenPackDialog({ info, onResolve }) {
   const facts = [
     info.mcVersion ? `Minecraft ${info.mcVersion}` : null,
     info.loader ? `${loaderDisplayName(info.loader.id)} ${info.loader.version || ''}`.trim() : null,
-    info.files ? t('{n} archivos', { n: info.files }) : null,
+    info.files === 1 ? t('1 archivo') : info.files ? t('{n} archivos', { n: info.files }) : null,
     info.size ? formatSize(info.size) : null,
   ].filter(Boolean);
   return (
@@ -38,7 +38,7 @@ export default function OpenPackDialog({ info, onResolve }) {
             <Icon name="package" size={34} />
           </div>
           <div className="open-pack-text">
-            <strong className="open-pack-name">{info.name}</strong>
+            <strong className="open-pack-name">{info.name || info.file}</strong>
             {info.version ? <span className="muted">{info.version}</span> : null}
             {facts.length ? (
               <div className="open-pack-facts">

@@ -51,7 +51,7 @@ function ownNames({ mod, file, modId }) {
 // local network). who: { mod, file, modId }; traffic: ", 2 KB" or ""
 function netNote(host, port, n, traffic, who) {
   if (isLocal(host) || within(host, GAME_HOSTS)) return null;
-  const times = { es: `${n} veces${traffic}`, en: `${n} times${traffic}` };
+  const times = { es: `${n} ${n === 1 ? 'vez' : 'veces'}${traffic}`, en: `${n} ${n === 1 ? 'time' : 'times'}${traffic}` };
   if (within(host, UPDATE_HOSTS)) {
     return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): suele ser para buscar actualizaciones o descargar sus archivos.`, en: `Connects to ${host} (${times.en}): usually to look for updates or download its files.` } };
   }

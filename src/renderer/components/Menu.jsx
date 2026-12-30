@@ -110,9 +110,14 @@ export function Popover({ anchor, point, open, onClose, align = 'left', side = '
     };
   }, [open, onClose, anchor]);
 
+  // opened under the pointer: the second press of a double click chooses nothing
+  const onClickCapture = (e) => {
+    if (point && e.detail > 1) e.stopPropagation();
+  };
+
   if (!open) return null;
   return createPortal(
-    <div ref={ref} className={`popover ${className}`} style={{ left: pos.left, top: pos.top, minWidth: pos.minWidth || undefined, maxHeight }} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} onClickCapture={onClickCapture} className={`popover ${className}`} style={{ left: pos.left, top: pos.top, minWidth: pos.minWidth || undefined, maxHeight }} onContextMenu={(e) => e.preventDefault()}>
       {children}
     </div>,
     document.body,

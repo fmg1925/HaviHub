@@ -30,6 +30,16 @@ function modLoadersFor(instance) {
   return [l];
 }
 
+// the same, for a file that is there already: also what runs without a site
+// listing it so (NeoForge read Forge's mods.toml until 1.20.5)
+function loadersRunning(instance) {
+  const l = loaderOf(instance);
+  if (l === 'ornithe') return ['ornithe', 'fabric'];
+  if (l === 'neoforge' && instance.mcVersion && cmpVersion(instance.mcVersion, '1.20.5') < 0) return ['neoforge', 'forge'];
+  if (l === 'forge') return ['forge', 'liteloader'];
+  return modLoadersFor(instance);
+}
+
 // content types that make sense for this instance (no mods or shaders on vanilla)
 function typesFor(instance) {
   const types = ['resourcepack', 'datapack', 'world'];
@@ -100,4 +110,4 @@ function compatIssue(hit, instance, type) {
 // kind (folder) -> type
 const TYPE_OF_KIND = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack', worlds: 'world' };
 
-module.exports = { loaderOf, loadersRun, modLoadersFor, typesFor, typeAllowed, searchFiltersFor, versionCompatible, compatIssue, cmpVersion, TYPE_OF_KIND };
+module.exports = { loaderOf, loadersRun, modLoadersFor, loadersRunning, typesFor, typeAllowed, searchFiltersFor, versionCompatible, compatIssue, cmpVersion, TYPE_OF_KIND };

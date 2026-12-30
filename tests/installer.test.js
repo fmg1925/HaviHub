@@ -29,3 +29,32 @@ test('every block of the installer is closed', () => {
   assert.equal(count(/\$\{if(?:Not)?\}/gi), count(/\$\{endif\}/gi));
   assert.equal(count(/^!macro /gm), count(/^!macroend/gm));
 });
+
+const macro = (name) => code.match(new RegExp(`^!macro ${name}\\b[^\\n]*\\n([\\s\\S]*?)^!macroend`, 'm'))[1];
+
+test("no folder is deleted whole but the program's own, and only with nothing else in it", () => {
+  const whole = [...code.matchAll(/RMDir \/r "?([^"\n]+)"?/g)].map((m) => m[1]);
+  assert.deepEqual(whole, ['$R5\\${NAME}', '$INSTDIR', '${BASE}\\engine-removing', '${BASE}\\engine-removing']);
+  // the one of $INSTDIR: after looking inside
+  const remove = macro('customRemoveFiles');
+  assert.match(remove, /StrCpy \$R5 "\$INSTDIR"\n\s*!insertmacro havihubLookInside\n\s*\$\{if\} \$R3 == "program"\n[\s\S]*RMDir \/r \$INSTDIR\n\s*\$\{else\}\n[\s\S]*havihubRemoveProgram/);
+  assert.deepEqual([...macro('havihubProgramFolders').matchAll(/"([^"]+)"/g)].map((m) => m[1]), ['locales', 'resources']);
+});
+
+test('the program is not installed into a folder with something else in it', () => {
+  // the folder chosen, and the one of a silent install (/D=…)
+  assert.match(macro('customPageAfterChangeDir'), /havihubOldFolder[\s\S]*havihubOwnFolder/);
+  const check = macro('customCheckAppRunning');
+  assert.match(check, /havihubOwnFolder\n[\s\S]*havihubKeepOthers/);
+  // an earlier version's uninstaller, which deletes everything, isn't run there
+  assert.match(macro('havihubKeepOthers'), /\$R3 == "others"\n\s*!insertmacro havihubRemoveProgram\n\s*DeleteRegValue SHELL_CONTEXT "\$\{UNINSTALL_REGISTRY_KEY\}" UninstallString/);
+});
+
+test("the installer knows every file of the program's folder", (t) => {
+  const dist = path.join(__dirname, '..', 'node_modules', 'electron', 'dist');
+  if (!fs.existsSync(path.join(dist, 'electron.exe'))) return t.skip("only Windows' Electron has the files");
+  const known = new Set([...(macro('havihubProgramFiles') + macro('havihubProgramFolders')).matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+  // (electron-builder renames or leaves out these)
+  const renamed = new Set(['electron.exe', 'electron_wer.dll', 'version', 'LICENSE']);
+  assert.deepEqual(fs.readdirSync(dist).filter((n) => !known.has(n) && !renamed.has(n)), []);
+});

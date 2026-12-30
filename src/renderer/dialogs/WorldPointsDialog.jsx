@@ -27,6 +27,8 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   const [busy, setBusy] = useState('');
   const [changed, setChanged] = useState(false);
   const auto = app.config.worldPoints !== false;
+  // a world that isn't there (and hasn't come back yet): nothing to keep of it
+  const [gone, setGone] = useState(Boolean(world.gone));
 
   const load = useCallback(
     () =>
@@ -70,13 +72,14 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
     const when = formatDateTime(p.at);
     const ok = await app.confirm({
       title: t('Volver a este punto'),
-      message: t('"{world}" queda como estaba el {when}. Lo de ahora se guarda como otro punto.', { world: world.levelName, when }),
+      message: gone ? t('"{world}" vuelve como estaba el {when}.', { world: world.levelName, when }) : t('"{world}" queda como estaba el {when}. Lo de ahora se guarda como otro punto.', { world: world.levelName, when }),
       confirmLabel: t('Volver a este punto'),
     });
     if (!ok) return;
     const r = await run(p.id, () => call('worlds.restorePoint', instance.id, world.folder, p.id));
     if (!r) return;
     setChanged(true);
+    setGone(false);
     app.toast(t('"{world}" volvió al {when}.', { world: world.levelName, when }), {
       type: 'success',
       duration: 10000,
@@ -141,9 +144,11 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
             </>
           ) : null}
         </p>
-        <Button variant="primary" icon="plus" loading={busy === 'save'} disabled={Boolean(busy)} onClick={saveNow}>
-          {t('Guardar un punto')}
-        </Button>
+        {gone ? null : (
+          <Button variant="primary" icon="plus" loading={busy === 'save'} disabled={Boolean(busy)} onClick={saveNow}>
+            {t('Guardar un punto')}
+          </Button>
+        )}
       </div>
       {!points ? (
         <div className="center-spinner">

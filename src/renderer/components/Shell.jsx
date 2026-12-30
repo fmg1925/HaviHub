@@ -250,7 +250,7 @@ export function AccountMenuContent({ onClose }) {
 }
 
 export function GameHeader() {
-  const { activeAccount, navigate, route, config, openDialog } = useApp();
+  const { activeAccount, navigate, route, config, openDialog, showError } = useApp();
   const [q, setQ] = useState(route.page === 'browse' ? route.query || '' : '');
   const acc = useMenu();
   const more = useMenu();
@@ -285,7 +285,7 @@ export function GameHeader() {
         <AccountMenuContent onClose={acc.close} />
       </Popover>
       <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu">
-        <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir'))} />
+        <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir').catch(showError))} />
         <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), navigate({ page: 'settings', section: 'minecraft' }))} />
       </Popover>
     </div>

@@ -107,7 +107,8 @@ async function forgetAuto(game, keys) {
   });
 }
 
-const keyOf = (item) => (item.meta && item.meta.provider && item.meta.projectId ? `${item.meta.provider}:${item.meta.projectId}` : `file:${String(item.baseName || item.fileName || '').toLowerCase()}`);
+const fileKey = (item) => `file:${String(item.baseName || item.fileName || '').toLowerCase()}`;
+const keyOf = (item) => (item.meta && item.meta.provider && item.meta.projectId ? `${item.meta.provider}:${item.meta.projectId}` : fileKey(item));
 
 // Fabric API is one mod made of many modules: a mod that needs one of them
 // ("fabric-networking-api-v1"…) needs Fabric API
@@ -149,4 +150,4 @@ function relations(items, auto) {
   });
 }
 
-module.exports = { ownDeps, readAuto, markAuto, forgetAuto, keyOf, relations, NOT_MODS };
+module.exports = { ownDeps, readAuto, markAuto, forgetAuto, keyOf, fileKey, relations, NOT_MODS };

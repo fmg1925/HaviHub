@@ -46,3 +46,17 @@ test('a write that fails is told to who asked, and the next one still works', as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a list or a group of settings that is something else in the file goes back to its default', async (t) => {
+  const { DEFAULTS } = require('../src/main/appconfig');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-cfg-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ layout: 'modrinth', inGameBase: 'havi', extraGroups: 5, envRepairDone: {}, sandbox: { folders: 'x', off: ['Pack'] }, sync: null, groupImages: [], favoriteProjects: [{ key: 'a' }], sharedInstances: { prismDir: '/p' } }));
+  const cfg = new AppConfig(dir);
+  const c = await cfg.load();
+  assert.deepEqual([c.extraGroups, c.envRepairDone, c.sandbox.folders, c.sync, c.groupImages], [[], [], [], { groups: [] }, {}]);
+  // the rest stays
+  assert.deepEqual([c.layout, c.sandbox.off, c.favoriteProjects, c.sharedInstances], ['modrinth', ['Pack'], [{ key: 'a' }], { enabled: false, prismDir: '/p' }]);
+  c.extraGroups.push('x');
+  assert.deepEqual(DEFAULTS.extraGroups, []);
+});

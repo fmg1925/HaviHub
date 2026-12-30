@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import { call } from '../lib/api.js';
 import { t, tm } from '../lib/i18n.js';
+import { copyName } from '../lib/format.js';
 import { useApp } from '../lib/store.jsx';
 import { LIMITS } from '../../shared/limits.js';
 import { compatIssue, cmpVersion } from '../../shared/compat.js';
@@ -16,7 +17,7 @@ import { SHARE_LAUNCHERS, LauncherPicker, ShareChoice, startChoice, choiceForExp
 
 export function CloneDialog({ instance, onResolve }) {
   const app = useApp();
-  const [name, setName] = useState(`${instance.name} (copia)`);
+  const [name, setName] = useState(() => copyName(instance.name));
   const [copyWorlds, setCopyWorlds] = useState(true);
   const [copyScreenshots, setCopyScreenshots] = useState(false);
   const [keepPlaytime, setKeepPlaytime] = useState(false);
@@ -25,6 +26,7 @@ export function CloneDialog({ instance, onResolve }) {
     <Modal
       title={t('Clonar como…')}
       icon="clone"
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       footer={
         <>
@@ -241,6 +243,7 @@ export function ShareDialog({ instance, onResolve }) {
       title={t('Compartir perfil')}
       icon="share"
       className="share-dialog"
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       width={820}
       footer={
@@ -379,6 +382,7 @@ export function MoveGroupDialog({ instance, instances, onResolve }) {
 // Summary after installing content/modpacks, including CurseForge files whose
 // authors don't allow third-party downloads.
 export function InstallResultDialog({ result, title, updated = false, onResolve }) {
+  const app = useApp();
   const { installed = [], skipped = [], blocked = [], failed = [], retry } = result || {};
   return (
     <Modal
@@ -437,7 +441,7 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
                     {t('Abrir página')}
                   </Button>
                 ) : null}
-                <Button size="sm" variant="ghost" icon="folder" onClick={() => call('app.openPath', b.folder)}>
+                <Button size="sm" variant="ghost" icon="folder" onClick={() => call('app.openPath', b.folder).catch(app.showError)}>
                   {t('Carpeta')}
                 </Button>
               </div>

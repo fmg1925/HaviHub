@@ -7,11 +7,7 @@ const { need } = require('../services');
 const { emit } = require('../events');
 const { pingServer } = require('../ping');
 const { trash, pickFiles } = require('../helpers');
-const { UserError } = require('../../../shared/usertext');
-
-const closed = (id) => {
-  if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes');
-};
+const { refuseOpen } = require('../gameopen');
 
 const handlers = {
   // ---- worlds & servers ----
@@ -19,10 +15,11 @@ const handlers = {
     if (!need('launcher').isRunning(id)) await need('worlds').tidy(id).catch((e) => console.error('worlds', e.message));
     return need('worlds').list(id);
   },
-  // forever: the page asked again, after NO_TRASH (util/trash.js)
+  // forever: the page asked again, after NO_TRASH (util/trash.js). path: the
+  // world's folder as the page has it: that one is deleted or none
   'worlds.remove': async (id, folder, opts) => {
-    closed(id);
-    return need('worlds').remove(id, folder, trash, { forever: Boolean(opts && opts.forever === true) });
+    await refuseOpen(id);
+    return need('worlds').remove(id, folder, trash, { forever: Boolean(opts && opts.forever === true), path: opts && opts.path });
   },
   'worlds.duplicate': async (id, folder) => need('worlds').duplicate(id, folder),
   'worlds.backupAll': async (id) => need('worlds').backupAll(id, { keep: 3 }),
@@ -43,7 +40,7 @@ const handlers = {
   'worlds.pointCounts': async (id) => need('worldpoints').counts(id),
   'worlds.savePoint': async (id, folder, name) => need('worldpoints').save(id, folder, { kind: 'mine', name: cleanText(name, 60) }),
   'worlds.restorePoint': async (id, folder, pointId) => {
-    closed(id);
+    await refuseOpen(id);
     return need('worldpoints').restore(id, folder, pointId, trash);
   },
   'worlds.openPoint': async (id, folder, pointId, label) => need('worldpoints').openAsCopy(id, folder, pointId, cleanText(label, 40)),

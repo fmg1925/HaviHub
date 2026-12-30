@@ -1463,10 +1463,16 @@ html[data-layout='modrinth'] .mr-select {
 .mr-install-text strong {
   color: var(--text);
   font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Add content / Browse: denser, even rhythm between tabs, search, filters and results */
 .mr-page.mr-browse {
   gap: 0.75rem;
+}
+.mr-install-head > .mr-chip {
+  flex-shrink: 0;
 }
 .mr-browse .mr-install-head {
   padding-top: 0.75rem;
@@ -1954,6 +1960,30 @@ html[data-layout='modrinth'] .season-notice {
   border: 1px solid var(--surface2);
   background: var(--surface);
   right: calc(var(--mr-right) + 1rem);
+}
+/* a short window: one low row, under the library's buttons instead of over them */
+@media (max-height: 780px) {
+  html[data-layout='modrinth'] .season-notice {
+    right: auto;
+    bottom: 8px;
+    align-items: center;
+    width: auto;
+    max-width: calc(100vw - 128px);
+    padding: 6px 18px;
+  }
+  html[data-layout='modrinth'] .season-notice .sn-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 22px;
+  }
+  html[data-layout='modrinth'] .season-notice p {
+    grid-column: 1;
+    margin: 2px 0 0;
+  }
+  html[data-layout='modrinth'] .season-notice .sn-actions {
+    grid-area: 1 / 2 / span 2;
+  }
 }
 html[data-layout='modrinth'] .season-preview-bar {
   border-radius: 999px;

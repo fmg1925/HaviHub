@@ -12,7 +12,7 @@ export const NO_SEARCH = { results: null, total: 0, offset: { modrinth: 0, curse
 // isn't hasMore: the lists ask for more by themselves while their end is in
 // sight, and a service that is down would be asked without pause.
 export function nextSearch(state, r, more) {
-  if (!r) return more ? { ...state, hasMore: false, failed: true } : { ...NO_SEARCH, results: [] };
+  if (!r) return more ? { ...state, hasMore: false, failed: true } : { ...NO_SEARCH, results: [], failed: true };
   const errors = r.errors || {};
   const page = { offset: r.nextOffset, hasMore: r.hasMore, errors, failed: false };
   if (!more) return { ...page, results: r.hits, total: r.total || 0 };
@@ -25,4 +25,13 @@ export function nextSearch(state, r, more) {
     // while the other one has more, the one that failed is asked again with the next page
     failed: !r.hasMore && Object.values(errors).some((e) => e && !KEY_CODES.includes(e.code)),
   };
+}
+
+// Nothing on screen because nobody answered (source: who was asked, 'both' or
+// one of them), which is not a search that finds nothing. One with a missing
+// key doesn't answer either, but on its own it has its notice.
+export function searchDown({ results, errors, failed }, source) {
+  if (!results || results.length) return false;
+  const asked = (source === 'both' ? ['modrinth', 'curseforge'] : [source]).map((s) => errors[s]);
+  return failed || (asked.every(Boolean) && asked.some((e) => !KEY_CODES.includes(e.code)));
 }

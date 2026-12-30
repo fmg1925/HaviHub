@@ -34,6 +34,14 @@ function resumeRoute() {
   }
 }
 
+// A page kept under a window that has a route of its own (Modrinth's Ajustes):
+// it goes on with its route, and can't write in the window's
+export function PageRoute({ route, children }) {
+  const app = useContext(Ctx);
+  const value = useMemo(() => (app.route === route ? app : { ...app, route, patchRoute: () => {} }), [app, route]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
 export function AppProvider({ children }) {
   const [appState, setAppState] = useState(null);
   const [instances, setInstances] = useState([]);
@@ -49,6 +57,7 @@ export function AppProvider({ children }) {
   const [running, setRunning] = useState(new Set());
   latest.current.running = running;
   const launchingNow = useRef(new Set()); // asked for here, until the main process has it under way
+  const notStarted = useRef(new Map()); // and the ones that didn't start: when it was said
   const [launching, setLaunching] = useState(new Set());
   const [engineStatus, setEngineStatus] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -105,6 +114,27 @@ export function AppProvider({ children }) {
       setQuiet(false);
     };
   }, [gameOpen]);
+
+  // Files moved by hand while the window was behind: where the system doesn't
+  // tell of them (lib/folderWatch.js), a profile's page looks again when it
+  // comes back. (A moment later: the click that brought it may be changing one.)
+  const onProfile = route.page === 'instance';
+  useEffect(() => {
+    if (!onProfile) return undefined;
+    let timer = 0;
+    let last = 0;
+    const look = () => {
+      if (Date.now() - last < 1500) return;
+      last = Date.now();
+      clearTimeout(timer);
+      timer = setTimeout(() => setContentVersion((v) => v + 1), 300);
+    };
+    window.addEventListener('focus', look);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', look);
+    };
+  }, [onProfile]);
 
   // config arrives in replies and in change events (different IPC channels,
   // either can come first): keep only the newest revision
@@ -172,7 +202,8 @@ export function AppProvider({ children }) {
   // ---- navigation ----
   const navigate = useCallback((r, { replace = false } = {}) => {
     setHistory((h) => {
-      const cur = h.stack[h.index];
+      // (kept: what a search page had on, useKeptSearch: the same place all the same)
+      const cur = { ...h.stack[h.index], kept: undefined };
       if (JSON.stringify(cur) === JSON.stringify(r)) return h;
       if (replace) {
         const stack = [...h.stack];
@@ -382,8 +413,8 @@ export function AppProvider({ children }) {
           else n.delete(id);
           return n;
         });
-        // (one asked for just now is told by its own call, launch())
-        if (error && !launchingNow.current.has(id)) toast(t('No se pudo iniciar el juego: {e}', { e: tm(error) }), { type: 'error', duration: 10000 });
+        // (one asked for just now is told by its own call, launch(): this can come after it)
+        if (error && !launchingNow.current.has(id) && !(Date.now() - notStarted.current.get(id) < 3000)) toast(t('No se pudo iniciar el juego: {e}', { e: tm(error) }), { type: 'error', duration: 10000 });
         if (!isRunning) refreshInstances();
         if (crashed) window.dispatchEvent(new CustomEvent('havihub:crashed', { detail: { id, crash, failed, why } }));
       }),
@@ -480,6 +511,7 @@ export function AppProvider({ children }) {
           alreadyOpen();
         } else launchingNow.current.delete(id);
       } catch (e) {
+        notStarted.current.set(id, Date.now());
         notStarting();
         if (e.code === 'NO_ENGINE') {
           toast(e.message, { type: 'error', duration: 10000, action: { label: t('Abrir ajustes'), onClick: () => navigate({ page: 'settings', section: 'launcher' }) } });

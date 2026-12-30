@@ -22,6 +22,17 @@ test("only Havi Hub's own page is given files", () => {
   assert.equal(mayAsk({ resourceType: 'image', frame: { url: 'havihub://application/x' } }), false);
 });
 
+test("the window's page is given its script also before Electron knows where it is", () => {
+  const top = (url) => ({ url, parent: null });
+  const ask = (webContentsId, frame) => mayAsk({ resourceType: 'script', webContentsId, frame }, 1);
+  assert.equal(ask(1, top('')), true);
+  assert.equal(ask(1, top('about:blank')), true);
+  assert.equal(ask(1, { url: '', parent: top(OWN) }), false, 'a video in the page');
+  assert.equal(ask(2, top('')), false, 'a webview, or another window');
+  assert.equal(ask(1, null), false);
+  assert.equal(mayAsk({ resourceType: 'script', webContentsId: 1, frame: top('') }), false, 'no window yet');
+});
+
 test('a page gets full screen and nothing else; the own one copies text', () => {
   for (const p of ['openExternal', 'media', 'geolocation', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'storage-access']) assert.equal(allowed(p, { requestingUrl: VIDEO, isMainFrame: false }), false, p);
   assert.equal(allowed('fullscreen', { requestingUrl: VIDEO, isMainFrame: false }), true);

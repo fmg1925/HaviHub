@@ -104,7 +104,7 @@ test('packwiz: a mod whose description does not download is not taken for one th
   w.hook = (u) => (u.endsWith('create.pw.toml') ? new Response('busy', { status: 410 }) : null);
   // (looked at first: what was read then is not used again)
   await w.mp.contents({ source: 'packwiz', projectId: url, versionId: latest.id });
-  await assert.rejects(w.mp.update(id, latest.id), /No se pudieron descargar 1 archivos \(create\)/);
+  await assert.rejects(w.mp.update(id, latest.id), /No se pudo descargar 1 archivo \(create\)/);
   assert.deepEqual(w.mods(id), was);
   w.hook = null;
   assert.deepEqual((await w.mp.update(id, latest.id)).failed, []);

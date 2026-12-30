@@ -1,6 +1,6 @@
 // Instance page: header (image, name, play + dropdown, ⋮ menu), tabs
 // Content / Logs / Screenshots and content sub-tabs.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, Tabs, SubTabs, Spinner, Empty } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.jsx';
@@ -14,6 +14,7 @@ import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import { InviteButton } from '../components/PlayTogether.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
+import ContentNotices from '../components/ContentNotices.jsx';
 import { instanceSubtitle } from './Library.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
@@ -74,7 +75,7 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
       {packOf(instance) ? <MenuItem icon="tag" label={t('Proponer un aviso para el modpack…')} onClick={go(() => app.openDialog(ProposeModNoteDialog, { item: packOf(instance), pack: true }))} /> : null}
       <MenuItem icon="shareBox" label={t('Crear acceso directo')} onClick={go(() => actions.createShortcut(app, instance))} />
       <MenuSeparator />
-      <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={go(() => call('instances.openFolder', instance.id))} />
+      <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={go(() => call('instances.openFolder', instance.id).catch(app.showError))} />
       <MenuItem icon="folder" label={t('Crear logs.zip')} external onClick={go(() => actions.createLogsZip(app, instance))} />
       <MenuItem icon="image" label={t('Cambiar ícono…')} onClick={go(() => actions.editIcon(app, instance))} />
       <MenuItem icon="listOptions" label={t('Opciones del perfil')} onClick={go(() => actions.profileOptions(app, instance))} />
@@ -93,8 +94,9 @@ export default function InstancePage() {
   const instance = instances.find((i) => i.id === route.id);
   const tab = route.tab || 'content';
   const modded = Boolean(instance && instance.loader);
-  const sub = route.sub || (modded ? 'mods' : 'resourcepacks');
   const [counts, setCounts] = useState(null);
+  // (a profile with no loader has no list of mods, unless there are some already)
+  const sub = route.sub === 'mods' && instance && !modded && !(counts && counts.mods) ? 'resourcepacks' : route.sub || (modded ? 'mods' : 'resourcepacks');
   const [worlds, setWorlds] = useState(null);
   const [servers, setServers] = useState(null);
   const kebab = useMenu();
@@ -102,19 +104,27 @@ export default function InstancePage() {
   const running = instance && app.running.has(instance.id);
   const launching = Boolean(app.launching && instance && app.launching.has(instance.id));
 
+  // the profile on screen: what is read for another one, and comes late, is not shown
+  const shown = useRef(route.id);
+  shown.current = route.id;
+
   const loadCounts = useCallback(() => {
-    if (!route.id) return;
-    call('instances.counts', route.id).then(setCounts).catch(() => {});
+    const id = route.id;
+    if (!id) return;
+    call('instances.counts', id).then((c) => shown.current === id && setCounts(c)).catch(() => {});
   }, [route.id]);
 
   const loadWorlds = useCallback(() => {
-    if (!route.id) return;
-    return Promise.all([call('worlds.list', route.id).then(setWorlds).catch(() => setWorlds([])), call('servers.list', route.id).then(setServers).catch(() => setServers([]))]);
+    const id = route.id;
+    if (!id) return;
+    const read = (method, set) => call(method, id).catch(() => []).then((l) => shown.current === id && set(l));
+    return Promise.all([read('worlds.list', setWorlds), read('servers.list', setServers)]);
   }, [route.id]);
 
   useEffect(() => {
     setCounts(null);
     setWorlds(null);
+    setServers(null);
     loadCounts();
     loadWorlds();
   }, [route.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another profile
@@ -242,9 +252,10 @@ export default function InstancePage() {
               { value: 'worlds', label: t('Mundos'), count: counts ? counts.worlds : undefined },
             ]}
           />
+          {sub === 'worlds' ? null : <ContentNotices instance={instance} />}
           <div className="sub-content">
             {sub === 'worlds' ? (
-              <WorldsTab instance={instance} worlds={worlds} reload={() => Promise.all([loadWorlds(), loadCounts()])} />
+              <WorldsTab key={instance.id} instance={instance} worlds={worlds} reload={() => Promise.all([loadWorlds(), loadCounts()])} />
             ) : sub === 'datapacks' ? (
               worlds ? <DataPacksTab instance={instance} worlds={worlds} onCount={countHandlers.datapacks} /> : <Spinner />
             ) : (
@@ -255,7 +266,7 @@ export default function InstancePage() {
       ) : null}
       {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
       {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
-      {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
+      {tab === 'screenshots' ? <ScreenshotsTab key={instance.id} instance={instance} /> : null}
       {ADVANCED.includes(tab) ? <AdvancedTab instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} /> : null}
     </div>
   );

@@ -722,7 +722,7 @@ class Modpacks {
     const entries = manifest.files.filter((f) => f.required !== false && !skip.has(String(f.fileID)));
     if (entries.length) {
       if (!curseforge.hasKey()) {
-        failed.push({ title: tr('{n} archivos', { n: entries.length }), reason: tr('Falta la API key de CurseForge para descargar los mods del modpack') });
+        failed.push({ title: entries.length === 1 ? tr('1 archivo') : tr('{n} archivos', { n: entries.length }), reason: tr('Falta la API key de CurseForge para descargar los mods del modpack') });
       } else {
         if (task) task.progress(0.22, tr('Resolviendo archivos…'));
         const files = [];

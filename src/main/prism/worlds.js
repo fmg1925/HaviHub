@@ -25,8 +25,8 @@ const HALF_BACKUP = /_\d{4}(-\d\d){5}\.zip\.part$/;
 
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
-async function readLevel(worldDir) {
-  const file = path.join(worldDir, 'level.dat');
+async function readLevel(worldDir, name = 'level.dat') {
+  const file = path.join(worldDir, name);
   // (a plain file: a pipe, say, would never end)
   const buf = await gamefs.readFile(worldDir, file, { max: 64 * 1024 * 1024 });
   if (!buf) throw new Error('not a file');
@@ -91,16 +91,21 @@ class Worlds {
     for (const ent of await readFolder(saves)) {
       if (!ent.isDirectory() || ent.name.startsWith(stages.STAGE_NAME)) continue;
       const dir = path.join(saves, ent.name);
-      if (!(await exists(path.join(dir, 'level.dat')))) continue;
+      // A world without its level.dat (the computer went off while the game
+      // saved) is still a world: shown, so its points can bring it back
+      const files = await Promise.all(['level.dat', 'level.dat_old', 'region'].map((n) => exists(path.join(dir, n))));
+      if (!files.includes(true)) continue;
       let lvl;
       try {
         lvl = await readLevel(dir);
       } catch {
-        lvl = { levelName: ent.name, gameMode: 'survival', lastPlayed: 0, broken: true };
+        // (the game keeps the one from before next to it)
+        const old = await readLevel(dir, 'level.dat_old').catch(() => ({ levelName: ent.name, gameMode: 'survival', lastPlayed: 0 }));
+        lvl = { ...old, broken: true };
       }
       // (a plain file: a pipe, say, would hold whoever opens it)
       const icon = await gamefs.stat(dir, path.join(dir, 'icon.png'));
-      const st = await statSafe(path.join(dir, 'level.dat'));
+      const st = (await statSafe(path.join(dir, 'level.dat'))) || (await statSafe(dir));
       out.push({
         folder: ent.name,
         path: dir,
@@ -113,9 +118,12 @@ class Worlds {
     return out;
   }
 
-  // forever: without the trash (util/trash.js)
-  async remove(id, folder, trashFn, opts) {
-    await toTrash(path.join(await this.ownSaves(id), worldFolder(folder)), trashFn, opts);
+  // forever: without the trash (util/trash.js). path: where the world the person
+  // sees is (as list gave it): another profile's with the same name isn't touched
+  async remove(id, folder, trashFn, { path: seen, ...opts } = {}) {
+    const dir = path.join(await this.ownSaves(id), worldFolder(folder));
+    if (seen && seen !== path.join(await this.savesDir(id), folder)) throw new UserError('La lista de mundos cambió. Prueba otra vez.');
+    await toTrash(dir, trashFn, opts);
   }
 
   // what an earlier Havi Hub that stopped half way left (worldstage.js)

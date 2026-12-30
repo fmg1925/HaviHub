@@ -5,10 +5,13 @@
 // (item.kind) and, for a data pack, its world (item.world); where it doesn't,
 // the `kind` and `world` given stand for it.
 import { call } from './api.js';
-import { t } from './i18n.js';
+import { t, tm } from './i18n.js';
 import { checkModPerms } from './sandboxPerms.js';
 import { toTrash, askForever } from './trash.js';
 import { namesList } from '../components/DepTag.jsx';
+import { compatText, loaderDisplayName } from './compatText.js';
+import { offerPack, profileOptions } from './actions.js';
+import PickWorldDialog from '../dialogs/PickWorldDialog.jsx';
 
 // what Modrinth / CurseForge add about an item (content.enrich): author, icon, categories, env
 export const extraOf = (extra, i) => (i && i.meta ? extra[`${i.meta.provider}:${i.meta.projectId}`] || null : null);
@@ -90,10 +93,42 @@ export async function shareOnlyHere(app, instance, item) {
   }
 }
 
+// The updates known, also by the other name of each file (one turned off ends
+// in .disabled): the same map with both, for the list until it is read again
+export function bothNames(updates, list, key = (i, f) => f) {
+  const out = { ...updates };
+  for (const i of list) {
+    const u = updates[key(i, i.fileName)];
+    if (u) for (const f of [i.baseName, `${i.baseName}.disabled`]) out[key(i, f)] = u;
+  }
+  return out;
+}
+
 // Turns them on or off; an error is shown, the others still change
 export async function setEnabled(app, instance, list, enabled, scope = {}) {
   for (const g of groups(list, scope)) {
     await Promise.all(g.items.map((i) => call('content.setEnabled', instance.id, g.kind, i.fileName, enabled, g.opts).catch((e) => app.showError(e))));
+  }
+}
+
+// A link the game can't follow: the file it leads to, copied in its place.
+// Where it leads is shown (a mod can leave a link to anything). True when done
+export async function copyLinked(app, instance, item, { kind, world } = {}) {
+  const ok = await app.confirm({
+    title: t('¿Copiar {name} al perfil?', { name: item.name }),
+    message: t('Ahora es un enlace a {to}, que el juego no puede leer. Se pone una copia del archivo en su lugar.', { to: item.to }),
+    confirmLabel: t('Copiar'),
+    icon: 'link',
+  });
+  if (!ok) return false;
+  try {
+    const k = kindOf(item, kind);
+    await call('content.copyLinked', instance.id, k, item.fileName, item.to, optsOf(k, worldOf(item, world)));
+    app.toast(t('Agregado: {list}', { list: item.baseName }), { type: 'success' });
+    return true;
+  } catch (e) {
+    app.showError(e);
+    return false;
   }
 }
 
@@ -215,18 +250,91 @@ export async function openProject(app, instance, i, { kind, world, onLooking } =
   app.navigate({ page: 'project', source: target.source, id: target.projectId, instanceId: instance.id, world: w || undefined });
 }
 
-// Files into the profile (paths: dropped on it; none: the person picks them)
-export async function addFiles(app, instance, kind, { world, paths } = {}) {
+// Files into the profile (paths: dropped on it; none: the person picks them).
+// Each goes where its contents say (main: prism/content.js addFiles); kind and
+// world are the list on screen, if there is one. What couldn't be added, or may
+// not work, is said with the step that fixes it. Returns what was added.
+const PLACE = { mods: () => t('Mods'), resourcepacks: () => t('Resource Packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data Packs'), worlds: () => t('Mundos') };
+export async function addFiles(app, instance, kind, { world, paths, inside } = {}) {
+  let r;
   try {
-    const added = await call('content.addFiles', instance.id, kind, { ...optsOf(kind, world), ...(paths ? { paths } : {}) });
-    if (added && added.length) app.toast(t('Agregado: {list}', { list: added.join(', ') }), { type: 'success' });
-    // a new mod may ask for permissions in the sandbox (microphone…)
-    if (added && added.length && kind === 'mods') await checkModPerms(app, instance.id);
-    return added || [];
+    r = await call('content.addFiles', instance.id, kind, { ...optsOf(kind, world), ...(paths ? { paths } : {}), ...(inside ? { inside } : {}) });
   } catch (e) {
     app.showError(e);
     return [];
   }
+  if (!r) return [];
+  const { added, left, notes } = r;
+  for (const k of [...new Set(added.map((a) => a.kind))]) {
+    const list = namesList(added.filter((a) => a.kind === k).map((a) => a.name), 6);
+    app.toast(k === kind ? t('Agregado: {list}', { list }) : t('Agregado en {place}: {list}', { place: PLACE[k](), list }), { type: 'success' });
+  }
+  const mods = added.some((a) => a.kind === 'mods');
+  if (mods && app.running && app.running.has(instance.id)) app.toast(t('El juego está abierto: los mods nuevos se cargan la próxima vez que lo abras.'), { type: 'info' });
+  sayNotes(app, instance, notes);
+  // (one after another: each may ask something)
+  const more = await askAbout(app, instance, left, { kind, world });
+  // a new mod may ask for permissions in the sandbox (microphone…)
+  if (mods) await checkModPerms(app, instance.id);
+  return [...added, ...more];
+}
+
+function sayNotes(app, instance, notes) {
+  const change = (fn) => () => fn().then(app.bumpContent, app.showError);
+  for (const n of notes.slice(0, 4)) {
+    if (n.code === 'loader') {
+      app.toast(t('{name} es para {a} y este perfil usa {b}: el juego no lo cargará.', { name: n.name, a: loaderDisplayName(n.loaders[0]), b: n.mine }), {
+        type: 'warning',
+        action: { label: t('Quitar'), onClick: change(() => removeFiles(app, instance, 'mods', [n.name], {})) },
+      });
+    } else if (n.code === 'twice') {
+      app.toast(t('{name} ya estaba, en {file}. Con dos copias el juego puede no abrir.', { name: n.name, file: n.other }), {
+        type: 'warning',
+        action: { label: t('Desactivar la anterior'), onClick: change(() => call('content.setEnabled', instance.id, 'mods', n.other, false)) },
+      });
+    } else app.toast(t('Puede que el juego no reconozca {name}: le faltan archivos.', { name: n.name }), { type: 'warning' });
+  }
+}
+
+async function askAbout(app, instance, left, scope) {
+  const of = (code) => left.filter((l) => l.code === code);
+  const added = [];
+  const again = async (list, opts = {}) => added.push(...(await addFiles(app, instance, scope.kind, { world: scope.world, paths: list.map((l) => l.path), ...opts })));
+  const rest = left.filter((l) => !['vanilla', 'jars', 'pack', 'datapack'].includes(l.code));
+  if (rest.length > 3) app.toast(t('No se agregaron {n} archivos: {list}', { n: rest.length, list: namesList(rest.map((l) => l.name)) }), { type: 'error' });
+  else for (const l of rest) app.toast(tm(l.message, l.i18n), { type: 'error' });
+
+  const bare = of('vanilla');
+  if (bare.length) {
+    app.toast(compatText({ code: 'vanilla', type: bare.every((l) => l.kind === 'shaderpacks') ? 'shader' : 'mod' }), {
+      type: 'warning',
+      // with a loader chosen, they go in
+      action: { label: t('Elegir cargador'), onClick: async () => (await profileOptions(app, instance, 'version')) && again(bare).then(app.bumpContent) },
+    });
+  }
+  const full = of('jars');
+  if (full.length) {
+    const n = full.reduce((sum, l) => sum + l.count, 0);
+    const ok = await app.confirm({
+      title: n === 1 ? t('¿Agregar el mod que trae {name}?', { name: full[0].name }) : t('¿Agregar los {n} mods que trae {name}?', { n, name: namesList(full.map((l) => l.name), 2) }),
+      message: t('El juego no lee los mods dentro de un .zip o una carpeta. Se sacan y se agregan uno por uno.'),
+      confirmLabel: t('Agregar'),
+      icon: 'puzzle',
+    });
+    if (ok) await again(full, { inside: full.map((l) => l.path) });
+  }
+  const data = of('datapack');
+  if (data.length) {
+    const names = namesList(data.map((l) => l.name));
+    const worlds = await call('worlds.list', instance.id).catch(() => []);
+    if (!worlds.length) app.toast(t('Un data pack va dentro de un mundo: crea uno en el juego y vuelve a agregar {name}.', { name: names }), { type: 'warning' });
+    else {
+      const world = await app.openDialog(PickWorldDialog, { worlds, name: names });
+      if (world) added.push(...(await addFiles(app, instance, 'datapacks', { world, paths: data.map((l) => l.path) })));
+    }
+  }
+  for (const l of of('pack')) await offerPack(app, l.info).catch(app.showError);
+  return added;
 }
 
 // The updates known (cached) for these kinds, keyed by key(kind, fileName)

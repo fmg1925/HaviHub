@@ -189,6 +189,8 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
   const [loader, setLoader] = useState(instance.loader ? instance.loader.id : 'vanilla');
   const [loaderVersion, setLoaderVersion] = useState(instance.loader ? instance.loader.version : '');
   const [versions, setVersions] = useState([]);
+  const [versionsFailed, setVersionsFailed] = useState(false);
+  const [versionsAgain, setVersionsAgain] = useState(0);
   const [loaderVersions, setLoaderVersions] = useState([]);
   const [loaderState, setLoaderState] = useState(''); // '', 'loading', 'failed' or 'none' (no version for this Minecraft)
   const [again, setAgain] = useState(0);
@@ -217,8 +219,9 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
   useEffect(() => {
     if (section !== 'version' || versions.length) return;
-    call('meta.minecraft').then((v) => setVersions(v.filter((x) => x.type === 'release' || x.version === instance.mcVersion))).catch(() => {});
-  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps -- read when the section is opened
+    setVersionsFailed(false);
+    call('meta.minecraft').then((v) => setVersions(v.filter((x) => x.type === 'release' || x.version === instance.mcVersion))).catch(() => setVersionsFailed(true));
+  }, [section, versionsAgain]); // eslint-disable-line react-hooks/exhaustive-deps -- read when the section is opened
 
   useEffect(() => {
     if (section !== 'version' || !mc) return undefined;
@@ -271,7 +274,16 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
   // another Minecraft or loader with mods: first what happens to each mod
   const gameMoved = mc !== instance.mcVersion || loader !== (instance.loader ? instance.loader.id : 'vanilla');
+  // turned on here with nothing beside it: it would do nothing at the next start
+  const [toFill, setToFill] = useState(false); // (said once Guardar is pressed)
+  const noServer = ('JoinServerOnLaunch' in patch || 'JoinServerOnLaunchAddress' in patch) && bool('JoinServerOnLaunch') && !val('JoinServerOnLaunchAddress').trim();
+  const noAccount = ('UseAccountForInstance' in patch || 'InstanceAccountId' in patch) && bool('UseAccountForInstance') && !val('InstanceAccountId');
   const save = async () => {
+    if (noServer || noAccount) {
+      setToFill(true);
+      setSection('advanced');
+      return;
+    }
     setBusy(true);
     try {
       let moved = null;
@@ -288,7 +300,8 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
       if (moved) {
         const n = (moved.installed || []).length;
         const off = (moved.disabled || []).length;
-        app.toast(off ? t('Listo: {n} mods actualizados, {off} desactivados', { n, off }) : t('Listo: {n} mods actualizados', { n }), { type: off ? 'warning' : 'success' });
+        const list = [n === 1 ? t('1 mod actualizado') : t('{n} mods actualizados', { n }), off === 1 ? t('1 desactivado') : off ? t('{n} desactivados', { n: off }) : ''].filter(Boolean).join(', ');
+        app.toast(t('Listo: {list}', { list }), { type: off ? 'warning' : 'success' });
       } else app.toast(t('Opciones guardadas'), { type: 'success' });
       onResolve(true);
     } catch (e) {
@@ -359,6 +372,15 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 <Field label={t('Versión de Minecraft')}>
                   <Select value={mc} options={(versions.length ? versions : [{ version: mc }]).map((v) => ({ value: v.version, label: v.version }))} onChange={setMc} maxHeight={360} />
                 </Field>
+                {versionsFailed ? (
+                  <div className="banner err">
+                    <Icon name="xCircle" size={20} />
+                    <span>{t('No se pudo cargar ahora.')}</span>
+                    <Button size="sm" variant="secondary" onClick={() => setVersionsAgain((n) => n + 1)}>
+                      {t('Reintentar')}
+                    </Button>
+                  </div>
+                ) : null}
                 <Field label={t('Cargador de mods')}>
                   <div className="loader-picker small">
                     {['vanilla', 'fabric', 'quilt', 'forge', 'neoforge', ...Object.keys(OLD_LOADERS).filter((l) => oldLoaders.includes(l) || loader === l)].map((l) => (
@@ -437,7 +459,8 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                     <Toggle label={t('Entrar directo a un servidor')} checked={bool('JoinServerOnLaunch')} onChange={(v) => set('JoinServerOnLaunch', v)} />
                   </div>
                   <div className="override-body">
-                    <Input value={val('JoinServerOnLaunchAddress')} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" disabled={!bool('JoinServerOnLaunch')} onChange={(e) => set('JoinServerOnLaunchAddress', e.target.value)} />
+                    <Input value={val('JoinServerOnLaunchAddress')} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" disabled={!bool('JoinServerOnLaunch')} onChange={(e) => set('JoinServerOnLaunchAddress', e.target.value)} aria-invalid={toFill && noServer ? true : undefined} />
+                    {toFill && noServer ? <p className="field-error" role="alert">{t('Escribe la dirección del servidor.')}</p> : null}
                   </div>
                 </div>
                 <div className="override on">
@@ -447,6 +470,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   </div>
                   <div className="override-body">
                     <Select label={t('Usar una cuenta específica para este perfil')} value={val('InstanceAccountId')} disabled={!bool('UseAccountForInstance')} onChange={(v) => set('InstanceAccountId', v)} options={app.accounts.map((a) => ({ value: a.id, label: shownName(a, app.config) }))} />
+                    {toFill && noAccount ? <p className="field-error" role="alert">{t('Elige una cuenta.')}</p> : null}
                   </div>
                 </div>
                 <OverrideBlock title={t('Comandos personalizados')} enabled={bool('OverrideCommands')} onToggle={(v) => set('OverrideCommands', v)} hint={t('Variables: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>

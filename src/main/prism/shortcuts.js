@@ -9,7 +9,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
-const { safeName } = require('../util/fsx');
+const { safeName, isMissing, writeFileAtomic } = require('../util/fsx');
 const { UserError } = require('../../shared/usertext');
 
 // Havi Hub's name on Linux: its menu entry, its icon and its window class.
@@ -128,6 +128,17 @@ const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // macOS: the .command file that starts this program with these arguments
 const commandFile = (args) => `#!/bin/sh\n${args.map(sh).join(' ')} &\n`;
 
+// Where a profile's shortcut goes on the desktop: its own one again, or the
+// first name nobody has ("Steam (2)"). A program, or another profile, may have
+// one called the same. mine(file): whether that one opens this profile
+async function shortcutPlace(desktop, label, ext, mine) {
+  for (let n = 1; ; n++) {
+    const file = path.join(desktop, `${n > 1 ? `${label} (${n})` : label}${ext}`);
+    if (!(await fsp.lstat(file).catch((e) => (isMissing(e) ? null : Promise.reject(e))))) return file;
+    if (await Promise.resolve(mine(file)).catch(() => false)) return file;
+  }
+}
+
 async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, name, iconPng, instanceRoot, iconDir }) {
   const desktop = electron ? electron.app.getPath('desktop') : path.join(os.homedir(), 'Desktop');
   const label = safeName(name, 'Minecraft');
@@ -139,7 +150,7 @@ async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, 
       icon = path.join(instanceRoot, 'icon.ico');
       await fsp.writeFile(icon, pngToIco(iconPng));
     }
-    const file = path.join(desktop, `${label}.lnk`);
+    const file = await shortcutPlace(desktop, label, '.lnk', async (f) => (electron.shell.readShortcutLink(f).args || '').endsWith(`--launch ${q(instanceId)}`));
     const ok = electron.shell.writeShortcutLink(file, 'create', {
       target: exe,
       cwd: path.dirname(exe),
@@ -161,17 +172,19 @@ async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, 
       await fsp.writeFile(icon, iconPng);
     }
     const exec = [exe, ...preArgs, '--launch', instanceId].map(desktopArg).join(' ');
+    const mark = `X-HaviHub-Instance=${desktopValue(instanceId)}`;
     const content = desktopEntry({
       name,
       comment: `Jugar ${name} en Havi Hub`,
       exec,
       icon: icon || APP_ICON,
-      extra: ['StartupNotify=true', `X-HaviHub-Instance=${desktopValue(instanceId)}`],
+      extra: ['StartupNotify=true', mark],
     });
     const files = [];
     await fsp.mkdir(desktop, { recursive: true });
-    const onDesktop = path.join(desktop, `${label}.desktop`);
-    await fsp.writeFile(onDesktop, content, { mode: 0o755 });
+    const onDesktop = await shortcutPlace(desktop, label, '.desktop', async (f) => (await fsp.readFile(f, 'utf8')).split('\n').includes(mark));
+    // (a new file in its place: never written through a link)
+    await writeFileAtomic(onDesktop, content);
     await fsp.chmod(onDesktop, 0o755).catch(() => {});
     await markTrusted(onDesktop);
     files.push(onDesktop);
@@ -186,8 +199,10 @@ async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, 
     return { files };
   }
   if (process.platform === 'darwin') {
-    const file = path.join(desktop, `${label}.command`);
-    await fsp.writeFile(file, commandFile([exe, ...preArgs, '--launch', instanceId]), { mode: 0o755 });
+    const words = ['--launch', instanceId];
+    const file = await shortcutPlace(desktop, label, '.command', async (f) => (await fsp.readFile(f, 'utf8')).endsWith(` ${words.map(sh).join(' ')} &\n`));
+    await writeFileAtomic(file, commandFile([exe, ...preArgs, ...words]));
+    await fsp.chmod(file, 0o755);
     return { files: [file] };
   }
   throw new UserError('Plataforma no soportada');

@@ -6,8 +6,9 @@ const hit = (source, id) => ({ source, id, title: `${source} ${id}`, author: id,
 const first = { hits: [hit('modrinth', 'aa'), hit('curseforge', 'bb')], total: 40, nextOffset: { modrinth: 1, curseforge: 1 }, hasMore: true, errors: {} };
 
 let nextSearch;
+let searchDown;
 let NO_SEARCH;
-test.before(async () => ({ nextSearch, NO_SEARCH } = await import('../src/renderer/lib/search.js')));
+test.before(async () => ({ nextSearch, searchDown, NO_SEARCH } = await import('../src/renderer/lib/search.js')));
 
 test('a later page that does not come leaves what was found, and can be asked again', () => {
   const one = nextSearch(NO_SEARCH, first, false);
@@ -29,8 +30,22 @@ test('one service failing while the other goes on is not the end of the list', (
   assert.deepEqual([r.results.length, r.total, r.hasMore, r.failed], [3, 40, true, false]);
 });
 
-test('a missing CurseForge key is no failed page, and a first page with no answer is empty', () => {
+test('a missing CurseForge key is no failed page, and a first page with no answer is empty, and says so', () => {
   const one = nextSearch(NO_SEARCH, first, false);
   assert.equal(nextSearch(one, { hits: [], total: 1, nextOffset: one.offset, hasMore: false, errors: { curseforge: { code: 'CF_NO_KEY' } } }, true).failed, false);
-  assert.deepEqual(nextSearch(one, null, false), { ...NO_SEARCH, results: [] });
+  assert.deepEqual(nextSearch(one, null, false), { ...NO_SEARCH, results: [], failed: true });
+});
+
+test('nobody answering is not a search that finds nothing', () => {
+  const empty = (errors) => nextSearch(NO_SEARCH, { hits: [], total: 0, nextOffset: {}, hasMore: false, errors }, false);
+  const off = { code: 'ERROR' };
+  const key = { code: 'CF_NO_KEY' };
+  assert.equal(searchDown(nextSearch(NO_SEARCH, null, false), 'both'), true);
+  assert.equal(searchDown(empty({ modrinth: off, curseforge: off }), 'both'), true);
+  assert.equal(searchDown(empty({ modrinth: off, curseforge: key }), 'both'), true);
+  assert.equal(searchDown(empty({ curseforge: off }), 'curseforge'), true);
+  assert.equal(searchDown(empty({ curseforge: off }), 'both'), false, 'the other one answered');
+  assert.equal(searchDown(empty({ curseforge: key }), 'curseforge'), false, 'the key has its own notice');
+  assert.equal(searchDown(empty({}), 'both'), false);
+  assert.equal(searchDown(NO_SEARCH, 'both'), false, 'still asking');
 });

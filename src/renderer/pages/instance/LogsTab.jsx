@@ -207,7 +207,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
         {consoleMode ? (
           <IconButton icon="trash" size={22} title={t('Limpiar la consola')} disabled={!text} onClick={() => setText('')} />
         ) : null}
-        <IconButton icon="folder" size={22} title={t('Abrir carpeta de logs')} onClick={() => (launcherWhich ? call('app.openLogsFolder', launcherWhich) : call('instances.openFolder', instance.id, 'logs'))} />
+        <IconButton icon="folder" size={22} title={t('Abrir carpeta de logs')} onClick={() => (launcherWhich ? call('app.openLogsFolder', launcherWhich) : call('instances.openFolder', instance.id, 'logs')).catch(app.showError)} />
         {uploading ? <Spinner size={18} /> : null}
         <span className="spacer" />
         <div className="log-search">

@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { closeHungGames, profileOf, gamesIn, windowsEngineOn, forTests } = require('../src/main/prism/hunggames');
+const { spawn } = require('node:child_process');
+const { closeHungGames, profileOf, gamesIn, gameOpenIn, windowsEngineOn, forTests } = require('../src/main/prism/hunggames');
 
 test("a game's profile, from its Java's command line", () => {
   const lin = '/home/ana/.config/havihub/launcher/instances';
@@ -104,7 +105,6 @@ test('Windows, with accents in the person\'s name and in the profile\'s: its ope
 
 // the real thing, on each system: a program called java with those arguments
 test("a game open in a folder with accents is found among the system's programs", { skip: !['win32', 'linux'].includes(process.platform) }, async (t) => {
-  const { spawn } = require('node:child_process');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-ñ-'));
   const java = path.join(root, process.platform === 'win32' ? 'java.exe' : 'java');
   if (process.platform === 'win32') fs.copyFileSync(process.execPath, java);
@@ -119,4 +119,36 @@ test("a game open in a folder with accents is found among the system's programs"
   });
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual((await gamesIn(instances)).map((g) => [g.id, g.pid]), [['Año nuevo', child.pid]]);
+});
+
+test('a command line names a folder, and not another that starts the same', () => {
+  const { namesFolder } = require('../src/main/prism/hunggames').forTests;
+  const names = (text, dir) => namesFolder(text, [dir], path.posix);
+  assert.ok(names('java -Djava.library.path=/d/instances/Vida/natives -cp x', '/d/instances/Vida'));
+  assert.ok(names('java --gameDir /home/ana/curseforge/Mi pack --assetsDir /a', '/home/ana/curseforge/Mi pack'));
+  assert.ok(!names('java -Djava.library.path=/d/instances/Vida 2/natives', '/d/instances/Vida'));
+  assert.ok(!names('java --gameDir /home/ana/Vida 2', '/home/ana/Vida'));
+  const win = (text, dir) => namesFolder(text, [dir], path.win32);
+  assert.ok(win('"javaw.exe" --gameDir "C:\\Users\\Ana\\curseforge\\Instances\\Pack" --x', 'C:\\Users\\Ana\\curseforge\\Instances\\Pack'));
+  assert.ok(win('javaw.exe -Djava.library.path=D:/Juegos/instances/vida/natives', 'D:\\Juegos\\instances\\Vida'));
+  assert.ok(!win('javaw.exe --gameDir C:\\Juegos\\Pack2', 'C:\\Juegos\\Pack'));
+});
+
+// a stand-in for a game another launcher opened: a program called java
+test('a profile being played from another launcher counts as open', { skip: process.platform !== 'linux' }, async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-open-')));
+  const bin = path.join(root, 'java');
+  fs.symlinkSync(process.execPath, bin);
+  const [byArgs, byFolder, closed] = ['Vida', 'Sync', 'Vida 2'].map((n) => path.join(root, 'instances', n));
+  for (const d of [byArgs, byFolder, closed]) fs.mkdirSync(d, { recursive: true });
+  const start = (args, cwd) => spawn(bin, ['-e', 'console.log(1); setTimeout(() => {}, 60000)', '--', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+  const games = [start([`-Djava.library.path=${byArgs}/natives`], root), start([], byFolder)];
+  t.after(() => {
+    for (const g of games) g.kill('SIGKILL');
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  await Promise.all(games.map((g) => new Promise((r) => g.stdout.once('data', r))));
+  assert.equal(await gameOpenIn([byArgs]), true);
+  assert.equal(await gameOpenIn([byFolder]), true);
+  assert.equal(await gameOpenIn([closed]), false);
 });

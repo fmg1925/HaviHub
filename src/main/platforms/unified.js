@@ -814,6 +814,17 @@ class Platforms {
     return res;
   }
 
+  // A file turned on or off has another name: what was found out about it stays
+  async fileRenamed(instanceId, kind, from, to, world) {
+    const res = await this.cachedUpdates(instanceId, kind, world);
+    if (!res || from === to) return;
+    for (const known of [res.updates, res.identified]) {
+      if (!known || !Object.hasOwn(known, from)) continue;
+      known[to] = known[from];
+      delete known[from];
+    }
+  }
+
   async applyUpdate(instanceId, kind, fileName, upd, { world, reason = 'update' } = {}) {
     const instance = await this.instances.get(instanceId);
     const baseName = fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName;

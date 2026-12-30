@@ -7,8 +7,11 @@ const { headerSize, safeToDecode } = require('../util/image');
 const { listDir } = require('../util/fsx');
 const { gameDirOf } = require('../prism/instances');
 const { UserError } = require('../../shared/usertext');
+const { openWith } = require('../util/openpath');
 
 const trash = (p) => shell.trashItem(p);
+// an error the person can read when it can't be opened
+const openPath = (p) => openWith(shell, p);
 
 // What the person chose in a dialog of this session: the settings that make
 // Havi Hub run a program or use a folder for its data take only those, never
@@ -70,4 +73,4 @@ async function refuseOpenWorlds(id) {
   if (saves.some((e) => !e.isFile())) throw new UserError('Cierra el juego antes de copiar sus mundos, o hazlo sin ellos.');
 }
 
-module.exports = { trash, pickFiles, pickFolder, wasPicked, saveDialog, decodePng, toBuffer, refuseOpenWorlds };
+module.exports = { trash, openPath, pickFiles, pickFolder, wasPicked, saveDialog, decodePng, toBuffer, refuseOpenWorlds };

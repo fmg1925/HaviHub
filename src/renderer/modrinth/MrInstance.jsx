@@ -1,7 +1,7 @@
 // An instance in the Modrinth layout: its picture, name, loader, version and
 // time played, Play (or Stop) with the world/server picker, settings and
 // more options, then tabs: Content, Worlds, Logs, Screenshots.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { Popover, useMenu } from '../components/Menu.jsx';
@@ -49,12 +49,19 @@ export default function MrInstance() {
   const running = instance && app.running.has(instance.id);
   const launching = Boolean(instance && app.launching && app.launching.has(instance.id));
 
+  // the profile on screen: what is read for another one, and comes late, is not shown
+  const shown = useRef(route.id);
+  shown.current = route.id;
+
   const loadWorlds = useCallback(() => {
-    if (!route.id) return;
-    return Promise.all([call('worlds.list', route.id).then(setWorlds).catch(() => setWorlds([])), call('servers.list', route.id).then(setServers).catch(() => setServers([]))]);
+    const id = route.id;
+    if (!id) return;
+    const read = (method, set) => call(method, id).catch(() => []).then((l) => shown.current === id && set(l));
+    return Promise.all([read('worlds.list', setWorlds), read('servers.list', setServers)]);
   }, [route.id]);
   useEffect(() => {
     setWorlds(null);
+    setServers(null);
     loadWorlds();
   }, [route.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only for another profile
   useEffect(() => {
@@ -152,10 +159,10 @@ export default function MrInstance() {
       />
       <div className="mr-inst-body">
         {tab === 'content' ? <MrContent instance={instance} /> : null}
-        {tab === 'worlds' ? <WorldsTab instance={instance} worlds={worlds} reload={loadWorlds} /> : null}
+        {tab === 'worlds' ? <WorldsTab key={instance.id} instance={instance} worlds={worlds} reload={loadWorlds} /> : null}
         {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
         {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
-        {tab === 'screenshots' ? <ScreenshotsTab instance={instance} /> : null}
+        {tab === 'screenshots' ? <ScreenshotsTab key={instance.id} instance={instance} /> : null}
         {ADVANCED.includes(tab) ? <AdvancedTab instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} layout="modrinth" /> : null}
       </div>
     </div>

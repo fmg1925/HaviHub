@@ -235,7 +235,7 @@ export function useInstanceContextMenu() {
       <MenuItem icon="arrowRight" label={t('Abrir perfil')} onClick={() => (cm.close(), app.navigate({ page: 'instance', id: inst.id, tab: 'content', sub: 'mods' }))} />
       <MenuItem icon="puzzle" label={t('Agregar contenido')} onClick={() => (cm.close(), app.navigate({ page: 'browse', type: 'mod', instanceId: inst.id }))} />
       <MenuSeparator />
-      <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={() => (cm.close(), call('instances.openFolder', inst.id))} />
+      <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={() => (cm.close(), call('instances.openFolder', inst.id).catch(app.showError))} />
       <MenuItem icon="image" label={t('Cambiar ícono…')} onClick={() => (cm.close(), actions.editIcon(app, inst))} />
       <MenuItem icon="groupGrid" label={t('Mover a grupo…')} onClick={() => (cm.close(), actions.moveToGroup(app, inst))} />
       <MenuItem icon="listOptions" label={t('Opciones del perfil')} onClick={() => (cm.close(), actions.profileOptions(app, inst))} />
@@ -370,7 +370,8 @@ export default function Library() {
   const app = useApp();
   const { instances, groups, instancesLoaded, route, config } = app;
   const group = route.group || null;
-  const [search, setSearch] = useState('');
+  const [typed, setSearch] = useState('');
+  const search = typed.trim(); // (a space at the end is not part of a name)
   const lf = useLibraryFilters(app);
   const [selected, setSelected] = useState(new Set());
   const sortMenu = useMenu();
@@ -495,7 +496,7 @@ export default function Library() {
         {/* nothing to look through yet: only what makes the first ones */}
         {instances.length ? (
           <>
-            <ExpandingSearch value={search} onChange={setSearch} placeholder={t('Buscar perfiles…')} />
+            <ExpandingSearch value={typed} onChange={setSearch} placeholder={t('Buscar perfiles…')} />
             <button ref={sortMenu.anchor} className={`icon-btn tool-btn ${sortMenu.open ? 'active' : ''}`} data-tip={t('Ordenar')} aria-label={t('Ordenar')} onClick={sortMenu.toggle}>
               <Icon name="sort" size={27} />
             </button>

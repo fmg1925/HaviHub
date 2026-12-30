@@ -255,7 +255,16 @@ test('a cloned profile moved to another Minecraft version gets the mods of that 
 
   // the original profile was left as it was, and its last check still counts
   assert.ok(modsOf(src).every((f) => f.startsWith('jei-fabric-26.2-')), modsOf(src).join(','));
-  assert.ok(await platforms.cachedUpdates(src, 'mods'));
+  const kept = await platforms.cachedUpdates(src, 'mods');
+  assert.ok(kept);
+
+  // turned off and on, a mod keeps the update that was found for it
+  kept.updates['x.jar'] = { versionId: 'V' };
+  await platforms.fileRenamed(src, 'mods', 'x.jar', 'x.jar.disabled');
+  assert.deepEqual([kept.updates['x.jar'], kept.updates['x.jar.disabled']], [undefined, { versionId: 'V' }]);
+  await platforms.fileRenamed(src, 'mods', 'x.jar.disabled', 'x.jar');
+  assert.deepEqual((await platforms.cachedUpdates(src, 'mods')).updates['x.jar'], { versionId: 'V' });
+  await platforms.fileRenamed('no existe', 'mods', 'x.jar', 'x.jar.disabled');
 });
 
 test('curseforge install with blocked file reported', async () => {
@@ -639,6 +648,16 @@ test("a new profile has nothing of what an earlier one of its name was given in 
   assert.equal(s.netProfile.Another, 'all');
   await cfg.forgetProfile('Another');
   assert.doesNotMatch(JSON.stringify(cfg.get().sandbox), /Another/);
+  // nor its history and the rest of what is kept by its name (app/services.js)
+  const { Instances } = require('../src/main/prism/instances');
+  const forgotten = [];
+  Instances.onNew = async (id) => forgotten.push(id);
+  try {
+    await instances.create({ name: 'Once more', mcVersion: '26.2' });
+  } finally {
+    Instances.onNew = null;
+  }
+  assert.deepEqual(forgotten, ['Once more']);
 });
 
 test("the settings of a new Havi Hub are the sandbox's own defaults: no Downloads", async () => {

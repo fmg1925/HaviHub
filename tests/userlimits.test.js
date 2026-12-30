@@ -230,6 +230,18 @@ test('skins added, changed and taken out at the same time are all kept', async (
   assert.equal((await skins.readIndex()).filter((s) => s.name.startsWith('Igual')).length, 2);
 });
 
+test('a skin goes to the trash, or stays when there is none', async () => {
+  const skins = new Skins(ctx);
+  const name = await skins.add(png(64, 64), { name: 'Papelera' });
+  const { file } = (await skins.list()).find((s) => s.name === name);
+  await assert.rejects(skins.remove(name, async () => Promise.reject(new Error('no trash'))), (e) => e.code === 'NO_TRASH');
+  assert.ok((await skins.list()).some((s) => s.name === name));
+  const trashed = [];
+  await skins.remove(name, async (p) => (trashed.push(p), fs.renameSync(p, `${p}.trash`)));
+  assert.deepEqual(trashed, [file]);
+  assert.ok(!(await skins.list()).some((s) => s.name === name));
+});
+
 test('the files that may hold keys are only for this person to read', { skip: process.platform === 'win32' }, async () => {
   const { writeFileAtomic } = require('../src/main/util/fsx');
   const { IniFile } = require('../src/main/util/ini');
@@ -291,12 +303,12 @@ test('a mod dragged from its own folder stays where it is', async () => {
   const file = path.join(mods, 'ok.jar');
   await jar(file, { id: 'ok', name: 'Ok', version: '1' });
   const before = await fsp.readFile(file);
-  await content.addFiles(id, 'mods', [file]).catch(() => {});
+  await content.addFiles(id, 'mods', [file]);
   assert.deepEqual(await fsp.readFile(file), before);
 });
 
 test('only real mods are added, and a bad one does not stop the rest', async () => {
-  const id = await create('Agregados');
+  const id = await instances.create({ name: 'Agregados', mcVersion: '1.21.1', loader: 'fabric', loaderVersion: '0.16.0' });
   const mods = path.join(gameDir(id), 'mods');
   const src = path.join(tmp, 'src');
   await fsp.mkdir(path.join(src, 'carpeta.jar'), { recursive: true });
@@ -306,7 +318,8 @@ test('only real mods are added, and a bad one does not stop the rest', async () 
   await fsp.writeFile(at('vacio.jar'), '');
   await jar(at('bien.jar'), { id: 'bien', name: 'Bien', version: '1' });
   for (const n of ['virus.exe', 'virus.jar', 'vacio.jar', 'carpeta.jar', 'no-esta.jar']) {
-    await assert.rejects(content.addFiles(id, 'mods', [at(n)]), (e) => !/EISDIR|ENOENT/.test(e.message), n);
+    const { added, left } = await content.addFiles(id, 'mods', [at(n)]);
+    assert.ok(!added.length && left.length === 1 && !/EISDIR|ENOENT/.test(left[0].message), n);
   }
   await content.addFiles(id, 'mods', ['virus.exe', 'vacio.jar', 'bien.jar'].map(at));
   assert.deepEqual(await fsp.readdir(mods), ['bien.jar']);

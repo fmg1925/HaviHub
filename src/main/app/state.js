@@ -5,6 +5,7 @@ module.exports = {
   win: null, // the main window (null while put away in the tray, see sleep.js)
   config: undefined, // AppConfig (appconfig.js), loaded once the app is ready
   ctx: null, // PrismContext for Havi Hub's own data folder
+  dataProblem: null, // { dir, why }: the data folder could not be opened (datadir.js); nothing is loaded
   services: null, // instances, content, platforms… (services.js)
   engine: null, // EngineManager: the private Prism Launcher build (engine.js)
   sharing: null, // profiles shared with Prism Launcher (sharing.js)

@@ -111,3 +111,16 @@ test("Modrinth's and CurseForge's categories are in the interface's language", a
   assert.deepEqual(['adventure', 'kitchen-sink', 'Adventure and RPG'].map(projectCategory), ['adventure', 'kitchen-sink', 'Adventure and RPG']);
   setLanguage('es');
 });
+
+test('the name offered for a copy is another one, also when it is long', () => {
+  const { copyName } = format;
+  setLanguage('es');
+  assert.equal(copyName('Vanilla'), 'Vanilla (copia)');
+  for (const long of ['A'.repeat(64), '🙂'.repeat(64)]) {
+    const name = copyName(long);
+    assert.equal(Array.from(name).length, 64);
+    assert.ok(name.endsWith(' (copia)') && name.startsWith(long.slice(0, 20)), name);
+  }
+  setLanguage('en');
+  assert.notEqual(copyName('A'.repeat(64)), 'A'.repeat(64));
+});

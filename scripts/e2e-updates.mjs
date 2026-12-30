@@ -172,7 +172,7 @@ for (const layout of ['curseforge', 'modrinth']) {
       check(`${tag} C: in Ajustes, on`, (await field.locator('[role="switch"]').getAttribute('aria-checked')) === 'true');
       await shot('c-settings');
       await field.locator('[role="switch"]').click();
-      await page.waitForTimeout(400);
+      for (let i = 0; i < 40 && configOf().reviewUpdates !== false; i++) await page.waitForTimeout(200);
       check(`${tag} C: turned off`, configOf().reviewUpdates === false);
       await page.keyboard.press('Escape');
       if (layout !== 'modrinth') {

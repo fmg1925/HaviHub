@@ -9,6 +9,7 @@
 // A game that is being played never writes "Stopping!", so two games open
 // at once (two profiles, two accounts) are never touched.
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const gamefs = require('../util/gamefs');
@@ -198,7 +199,40 @@ async function openGames({ instancesDir, gameDir, sys = system } = {}) {
   return out;
 }
 
+// The command line of every Java open, and on Linux the folder it works in
+// (the game folder, whichever launcher opened it): [[text, folder]]
+async function javas() {
+  if (process.platform === 'win32') return (await windowsQuery()).split(/\r?\n/).map((l) => [l.trim().split('|').slice(3).join('|'), '']);
+  const out = [];
+  for (const pid of await fsp.readdir('/proc').catch(() => [])) {
+    if (!/^\d+$/.test(pid)) continue;
+    const args = (await fsp.readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')).split('\0').filter(Boolean);
+    if (args.length && /^javaw?$/.test(path.basename(args[0]))) out.push([args.join(' '), await fsp.readlink(`/proc/${pid}/cwd`).catch(() => '')]);
+  }
+  return out;
+}
+
+// Whether a command line names one of these folders, or something in it
+// ("…/Vida/natives" is of "…/Vida", "…/Vida 2/natives" is not)
+function namesFolder(text, dirs, p = path) {
+  const win = p === path.win32;
+  const t = win ? text.replaceAll('/', '\\').toLowerCase() : text;
+  return dirs.some((dir) => {
+    const d = win ? p.resolve(dir).toLowerCase() : p.resolve(dir);
+    for (let at = t.indexOf(d); at >= 0; at = t.indexOf(d, at + 1)) {
+      const next = t[at + d.length];
+      if (next === undefined || next === p.sep || next === '"' || next === p.delimiter || /^ -/.test(t.slice(at + d.length))) return true;
+    }
+    return false;
+  });
+}
+
+// A game (from any launcher) open on one of these folders
+async function gameOpenIn(dirs) {
+  return (await javas()).some(([text, cwd]) => namesFolder(text, dirs) || (cwd && namesFolder(cwd, dirs)));
+}
+
 // every game's Java in a profiles' folder: [{ id, pid, started }]
 const gamesIn = (instancesDir) => system.games(instancesDir);
 
-module.exports = { closeHungGames, openGames, gamesIn, profileOf, quitAt, windowsEngineOn, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames, windowsGames } };
+module.exports = { closeHungGames, openGames, gamesIn, gameOpenIn, profileOf, quitAt, windowsEngineOn, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames, windowsGames, namesFolder } };

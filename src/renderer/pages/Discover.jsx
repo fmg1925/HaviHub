@@ -248,6 +248,7 @@ export default function Discover() {
   const mr = app.config && app.config.layout === 'modrinth';
   const [type, setType] = useState((app.route && app.route.type) || 'modpack');
   const [loaded, setData] = useState(null);
+  const [again, setAgain] = useState(0);
   const { install, busy } = useInstaller();
   // without the projects the person chose never to see again
   const { visible } = useHiddenProjects();
@@ -276,7 +277,7 @@ export default function Discover() {
     return () => {
       alive = false;
     };
-  }, [source, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only these ask again
+  }, [source, type, again]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only these ask again
 
   const open = (p) => app.navigate({ page: 'project', source: p.source, id: p.id, alsoOn: p.alsoOn });
   const ctx = (e, p) => projectMenu.show(e, p, { open: () => open(p), install: () => install(p) });
@@ -313,7 +314,9 @@ export default function Discover() {
           <Spinner />
         </div>
       ) : !data.featured.length && !data.popular.length ? (
-        <Empty icon="compass" title={t('No se pudo cargar contenido')} text={data.errors && Object.values(data.errors).map((e) => e.message).join(' · ')} />
+        <Empty icon="compass" title={t('No se pudo cargar contenido')} text={data.errors && Object.values(data.errors).map((e) => e.message).join(' · ')}>
+          <Button onClick={() => setAgain((n) => n + 1)}>{t('Reintentar')}</Button>
+        </Empty>
       ) : (
         <>
           <Carousel items={data.featured} onOpen={open} onInstall={(p) => install(p)} onContext={ctx} busy={busy} />

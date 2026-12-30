@@ -67,10 +67,12 @@ async function remove(game, id) {
   });
 }
 
-// keys: the items' keys (deps.keyOf); folderId null takes them out
-async function move(game, kind, keys, folderId) {
+// keys: the items' keys (deps.keyOf); folderId null takes them out. old: keys
+// they had before (their file's, until Havi Hub knew their project)
+async function move(game, kind, keys, folderId, old = []) {
   await edit(game, (data) => {
     if (folderId && !data.folders.some((f) => f.id === folderId && f.kind === kind)) throw new UserError('Esa carpeta ya no existe');
+    for (const k of old) delete data.items[itemKey(kind, k)];
     for (const k of keys.slice(0, 5000)) {
       if (folderId) data.items[itemKey(kind, k)] = folderId;
       else delete data.items[itemKey(kind, k)];

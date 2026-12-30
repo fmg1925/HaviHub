@@ -637,6 +637,7 @@ const withRetry = (r, managed) => (managed && managed.id && managed.versionId &&
 // something didn't download: nothing of the profile has changed yet, nor will it
 function refuseFailed(failed) {
   if (!failed.length) return;
+  if (failed.length === 1) throw new UserError('No se pudo descargar 1 archivo ({list}). El perfil quedó como estaba: prueba más tarde', { list: failed[0].title });
   const list = failed.slice(0, 5).map((f) => f.title).join(', ') + (failed.length > 5 ? '…' : '');
   throw new UserError('No se pudieron descargar {n} archivos ({list}). El perfil quedó como estaba: prueba más tarde', { n: failed.length, list });
 }

@@ -22,11 +22,12 @@ const { UserError } = require('../../../shared/usertext');
 const state = require('../state');
 const env = require('../env');
 const { selfCommand } = require('../system');
-const { need } = require('../services');
+const { need, forgetKept } = require('../services');
 const { emit } = require('../events');
 const away = require('../away');
 const { repairInstance } = require('../repair');
-const { pickFiles, saveDialog, toBuffer, trash, refuseOpenWorlds } = require('../helpers');
+const { refuseOpen } = require('../gameopen');
+const { pickFiles, saveDialog, toBuffer, trash, openPath, refuseOpenWorlds } = require('../helpers');
 const os = require('node:os');
 const crashdoctor = require('../../crashdoctor');
 const { IniFile } = require('../../util/ini');
@@ -238,7 +239,7 @@ const handlers = {
   // asks twice first (dialogs/DeleteProfilesDialog.jsx). The copies of worlds
   // the person made are kept (prism/worldcopies.js): gives back where, if any
   'instances.remove': async (id) => {
-    if (need('launcher').isRunning(id)) throw new UserError('Cierra el juego antes de eliminar el perfil');
+    await refuseOpen(id, new UserError('Cierra el juego antes de eliminar el perfil'));
     // still being installed: that stops, and takes its folder with it
     if (need('modpacks').isMaking(id)) {
       await need('modpacks').stopMaking(id);
@@ -252,11 +253,11 @@ const handlers = {
     await need('instances').remove(id);
     // what it was given in the sandbox, and the changed files let through in it
     await state.config.forgetProfile(String(id)).catch((e) => console.error('settings', e.message));
-    if (state.services.security) state.services.security.forget(String(id)).catch(() => {});
     require('../sandbox').forgetProfile(id).catch((e) => console.error('sandbox', e.message));
     // its history, the record of its games and its worlds' restore points go with it
-    for (const s of ['history', 'activity', 'worldpoints']) if (state.services[s]) state.services[s].clear(String(id)).catch(() => {});
-    if (state.services.sharedsettings) state.services.sharedsettings.forget(String(id)).catch(() => {});
+    if (state.ctx) await sharedpacks.forgetProfile(state.ctx.dataDir, String(id)).catch((e) => console.error('shared packs', e.message));
+    forgetKept(String(id));
+    if (state.services.worldpoints) state.services.worldpoints.clear(String(id)).catch(() => {});
     emit('instances:changed', {});
     return { copies };
   },
@@ -330,9 +331,10 @@ const handlers = {
     if (sub && !OPEN_SUB.test(String(sub))) throw new UserError('Esa carpeta no es del perfil.');
     const target = sub ? path.join(gameDirOf(root), sub) : gameDirOf(root);
     await fsp.mkdir(target, { recursive: true });
-    return shell.openPath(target);
+    if (!sub) await need('content').makeFolders(id);
+    return openPath(target);
   },
-  'instances.openRoot': async (id) => shell.openPath(await need('instances').locate(id)),
+  'instances.openRoot': async (id) => openPath(await need('instances').locate(id)),
   // (what the page may choose: never the environment, see launchInstance)
   'instances.launch': async (id, opts = {}) => {
     const { extraEnv, ...clean } = opts && typeof opts === 'object' ? opts : {};

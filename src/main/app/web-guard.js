@@ -7,12 +7,21 @@
 const OWN = 'havihub://app/';
 const own = (url) => String(url || '').startsWith(OWN);
 
-// details of webRequest.onBeforeRequest: whether it may be answered
-function mayAsk(d) {
+// details of webRequest.onBeforeRequest: whether it may be answered.
+// windowId: Havi Hub's window (its webContents)
+function mayAsk(d, windowId) {
   // (the window's own page: where it may go is decided by will-navigate, window.js)
   if (d.resourceType === 'mainFrame') return true;
   try {
-    return own(d.frame && d.frame.url); // (a frame that is already gone: no)
+    // (a frame that is already gone: no)
+    if (!d.frame) return false;
+    if (own(d.frame.url)) return true;
+    // The window's page while it opens: its first requests (its script, its
+    // styles) can come before Electron says where the frame is now, and refused
+    // they would leave the window blank. Only the window itself, which never
+    // goes to another page: what is shown inside it is in frames under that
+    // one, or in a webview with an id of its own.
+    return windowId !== undefined && d.webContentsId === windowId && d.frame.parent === null;
   } catch {
     return false;
   }
@@ -34,8 +43,8 @@ function guardSession(ses) {
 }
 
 // (one listener of each kind per session: this must stay the only onBeforeRequest of the default one)
-function guardFiles(ses) {
-  ses.webRequest.onBeforeRequest({ urls: ['havihub://*/*'] }, (d, cb) => cb({ cancel: !mayAsk(d) }));
+function guardFiles(ses, windowId = () => undefined) {
+  ses.webRequest.onBeforeRequest({ urls: ['havihub://*/*'] }, (d, cb) => cb({ cancel: !mayAsk(d, windowId()) }));
 }
 
 // Whether the person clicked or pressed a key in this page (any of its frames)

@@ -8,13 +8,16 @@ import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Checkbox, Spinner, Toggle, Select, EnvBadge } from '../components/ui.jsx';
 import DepTag from '../components/DepTag.jsx';
+import ContentNotices from '../components/ContentNotices.jsx';
 import { useFolders, FolderBar, dragItems, FOLDER_KINDS } from '../components/ContentFolders.jsx';
 import { envOf } from '../pages/instance/ContentTab.jsx';
 import { Popover, MenuItem, MenuHeader, MenuSeparator, useMenu, useContextMenu } from '../components/Menu.jsx';
 import SwitchVersionDialog from '../dialogs/SwitchVersionDialog.jsx';
 import { updateProjects } from '../lib/updateProjects.js';
 import { useApp } from '../lib/store.jsx';
-import { call, pathForFile } from '../lib/api.js';
+import { call } from '../lib/api.js';
+import { useDropList } from '../lib/dropList.js';
+import { useFolderWatch } from '../lib/folderWatch.js';
 import { t } from '../lib/i18n.js';
 import { formatSize } from '../lib/format.js';
 import { showInstallResult } from '../lib/actions.js';
@@ -73,7 +76,6 @@ export default function MrContent({ instance }) {
   const [worlds, setWorlds] = useState(seen && seen.worlds ? seen.worlds : []);
   const [world, setWorld] = useState(seen && seen.world ? seen.world : '');
   const [dpItems, setDpItems] = useState(() => (seen && seen.world ? (recall(memoKey(instance, 'mr-dp', seen.world)) || {}).items || null : null));
-  const [dropping, setDropping] = useState(false);
   const filterMenu = useMenu();
   const rowMenu = useContextMenu();
   const favs = useFavorites();
@@ -103,14 +105,18 @@ export default function MrContent({ instance }) {
     if (missing.length) call('content.enrich', missing).then((m) => my === loadId.current && setExtra(m)).catch(() => {});
   }, [instance.id]);
 
+  const dpId = useRef(0);
   const loadDatapacks = useCallback(async () => {
+    const my = ++dpId.current;
     try {
       const r = await call('content.list', instance.id, 'datapacks', world ? { world } : {});
+      if (my !== dpId.current) return; // (another world or profile was chosen meanwhile)
       const items = r.items.map((i) => ({ ...i, kind: 'datapacks', world }));
       setDpItems(items);
       setDpError('');
       remember(memoKey(instance, 'mr-dp', world), { items });
     } catch (e) {
+      if (my !== dpId.current) return;
       setDpItems([]);
       setDpError(world ? e.message || String(e) : ''); // (with no world there is nothing to read)
     }
@@ -153,15 +159,17 @@ export default function MrContent({ instance }) {
     if (m && m.updates) setUpdates(m.updates);
     if (m && m.extra) setExtra(m.extra);
     setSelected(new Set());
+    setDpItems(null);
     load();
     check(false);
     call('worlds.list', instance.id)
       .then((l) => {
+        if (key !== keyRef.current) return; // (another profile by now)
         setWorlds(l);
         setWorld((w) => (w && l.some((x) => x.folder === w) ? w : l[0] ? l[0].folder : ''));
         remember(keyRef.current, { worlds: l });
       })
-      .catch(() => setWorlds([]));
+      .catch(() => key === keyRef.current && setWorlds([]));
     // also when the profile moves to another game version or loader: its updates are others
   }, [instance.id, instance.mcVersion, instance.loader && instance.loader.id]); // eslint-disable-line react-hooks/exhaustive-deps -- not every time the profile's data is read again
   useEffect(() => {
@@ -174,7 +182,7 @@ export default function MrContent({ instance }) {
     const m = recall(memoKey(instance, 'mr-dp', world));
     setDpItems((cur) => (m ? m.items : cur && cur.length && cur[0].world === world ? cur : null));
     if (filter === 'datapacks') loadDatapacks();
-  }, [filter, world]); // eslint-disable-line react-hooks/exhaustive-deps -- only when one of them is chosen
+  }, [filter, world, key]); // eslint-disable-line react-hooks/exhaustive-deps -- only when one of them is chosen
 
   useEffect(() => {
     if (Object.keys(extra).length) remember(keyRef.current, { extra });
@@ -229,10 +237,11 @@ export default function MrContent({ instance }) {
     });
 
   const toggle = async (i, v) => {
-    await act.setEnabled(app, instance, [i], v);
-    reload();
+    await setAllEnabled([i], v);
   };
+  const fixLink = async (i) => (await act.copyLinked(app, instance, i)) && reload();
   const setAllEnabled = async (list, v) => {
+    setUpdates((u) => act.bothNames(u, list, (i, f) => `${i.kind}|${f}`));
     await act.setEnabled(app, instance, list, v);
     reload();
   };
@@ -278,14 +287,19 @@ export default function MrContent({ instance }) {
     }
   };
   const openProject = (i) => act.openProject(app, instance, i, { onLooking: (on) => setOpening(on ? keyOf(i) : '') });
-  const addFiles = async (paths) => {
-    const kind = filter === 'all' ? (modded ? 'mods' : 'resourcepacks') : filter;
-    if ((await act.addFiles(app, instance, kind, { world, paths })).length) reload();
+  // (files dropped anywhere on the page go to this list's kind, if they can: components/DropFiles.jsx)
+  const kind = filter === 'all' ? null : filter;
+  useDropList(kind, kind === 'datapacks' ? world : '');
+  useFolderWatch(instance.id, filter === 'datapacks' ? [...KINDS, 'datapacks'] : KINDS, filter === 'datapacks' ? world : '');
+  const addFiles = async () => {
+    if ((await act.addFiles(app, instance, kind, { world })).length) reload();
   };
   const browse = () => app.navigate({ page: 'browse', type: filter === 'all' ? (modded ? 'mod' : 'resourcepack') : TYPE_OF[filter], instanceId: instance.id, world: filter === 'datapacks' ? world : undefined });
-  // the folder of what the filter shows (the game folder for all of it)
+  // the folder of what the filter shows; for all of it, the one people look for: mods
+  // (in a profile without them, the game folder)
   const openFolder = () => {
-    const done = filter === 'all' || (filter === 'datapacks' && !world) ? call('instances.openFolder', instance.id) : call('content.openFolder', instance.id, filter, filter === 'datapacks' ? { world } : {});
+    const what = filter === 'all' && modded ? 'mods' : filter;
+    const done = what === 'all' || (what === 'datapacks' && !world) ? call('instances.openFolder', instance.id) : call('content.openFolder', instance.id, what, what === 'datapacks' ? { world } : {});
     done.catch((e) => app.showError(e));
   };
 
@@ -301,27 +315,12 @@ export default function MrContent({ instance }) {
   const counts = lists ? Object.fromEntries(kinds.map((k) => [k, (lists[k] || []).length])) : {};
 
   return (
-    <div
-      className={`mr-content ${dropping ? 'dropping' : ''}`}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) {
-          e.preventDefault();
-          setDropping(true);
-        }
-      }}
-      onDragLeave={(e) => e.currentTarget === e.target && setDropping(false)}
-      onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        setDropping(false);
-        const paths = [...e.dataTransfer.files].map(pathForFile).filter(Boolean);
-        if (paths.length) addFiles(paths);
-      }}
-    >
+    <div className="mr-content">
+      <ContentNotices instance={instance} layout="modrinth" />
       <div className="mr-ct-top">
         <div className="mr-search grow">
           <Icon name="search" size={18} />
-          <input value={query} maxLength={120} placeholder={t('Buscar {n} proyectos…', { n: total })} onChange={(e) => setQuery(e.target.value)} />
+          <input value={query} maxLength={120} placeholder={total === 1 ? t('Buscar 1 proyecto…') : t('Buscar {n} proyectos…', { n: total })} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {/* data packs live in a world: its picker sits in this row, so the list doesn't move down */}
         {filter === 'datapacks' ? (
@@ -343,6 +342,7 @@ export default function MrContent({ instance }) {
           <Icon name="folder" size={18} />
         </button>
       </div>
+      {filter === 'datapacks' && !worlds.length ? <p className="muted small mr-ct-hint">{t('Sin mundos, los data packs van a la carpeta global, que el juego solo lee con un mod como Global Packs o Paxi.')}</p> : null}
       <div className="mr-ct-bar" data-tour="content-bar">
         <span className="mr-select-wrap">
           <Icon name="sort" size={16} />
@@ -386,7 +386,7 @@ export default function MrContent({ instance }) {
       <FolderBar fs={fs} items={all} value={folderView} onChange={setFolderView} className="mr-folder-bar" />
       {sel.length ? (
         <div className="mr-bulk">
-          <strong>{t('{n} seleccionados', { n: sel.length })}</strong>
+          <strong>{sel.length === 1 ? t('1 seleccionado') : t('{n} seleccionados', { n: sel.length })}</strong>
           <button className="mr-btn" onClick={() => setAllEnabled(sel, true)}>
             <Icon name="check" size={16} />
             {t('Activar')}
@@ -476,7 +476,7 @@ export default function MrContent({ instance }) {
                     <small>{authorOf(i) || i.baseName}</small>
                   </span>
                   {i.kind === 'mods' ? <EnvBadge env={envOf(i, exOf(i))} compact /> : null}
-                  <DepTag item={i} />
+                  <DepTag item={i} onFix={fixLink} />
                   <ModNotes item={i} title={i.name} compact />
                   {opening === k ? <Spinner size={16} /> : null}
                 </span>
@@ -540,12 +540,6 @@ export default function MrContent({ instance }) {
           <MenuItem icon="trash" label={t('Eliminar')} danger onClick={() => (rowMenu.close(), remove([rowMenu.data]))} />
           <div className="menu-foot muted small">{formatSize(rowMenu.data.size)}</div>
         </Popover>
-      ) : null}
-      {dropping ? (
-        <div className="drop-overlay">
-          <Icon name="import" size={44} />
-          {t('Suelta los archivos para agregarlos')}
-        </div>
       ) : null}
     </div>
   );

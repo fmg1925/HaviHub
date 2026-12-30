@@ -104,8 +104,8 @@ export default function VersionChangeDialog({ instance, mcVersion, loader, loade
             <Group
               tone="ok"
               icon="checkCircle"
-              title={t('{n} mods funcionan en {v}', { n: fits, v: mcVersion })}
-              note={plan.updates.length ? t('{n} pasan a su versión para {v}.', { n: plan.updates.length, v: mcVersion }) : ''}
+              title={fits === 1 ? t('1 mod funciona en {v}', { v: mcVersion }) : t('{n} mods funcionan en {v}', { n: fits, v: mcVersion })}
+              note={plan.updates.length === 1 ? t('1 pasa a su versión para {v}.', { v: mcVersion }) : plan.updates.length ? t('{n} pasan a su versión para {v}.', { n: plan.updates.length, v: mcVersion }) : ''}
               items={plan.updates}
               render={(m) => (
                 <>
@@ -121,7 +121,7 @@ export default function VersionChangeDialog({ instance, mcVersion, loader, loade
             <Group
               tone="warn"
               icon="alert"
-              title={t('{n} todavía no tienen versión para {v}', { n: plan.missing.length, v: mcVersion })}
+              title={plan.missing.length === 1 ? t('1 todavía no tiene versión para {v}', { v: mcVersion }) : t('{n} todavía no tienen versión para {v}', { n: plan.missing.length, v: mcVersion })}
               note={t('Se desactivan hasta que salga su versión.')}
               items={plan.missing}
               open
@@ -137,7 +137,7 @@ export default function VersionChangeDialog({ instance, mcVersion, loader, loade
             <Group
               tone="quiet"
               icon="help"
-              title={t('{n} no se pudieron revisar', { n: plan.unknown.length })}
+              title={plan.unknown.length === 1 ? t('1 no se pudo revisar') : t('{n} no se pudieron revisar', { n: plan.unknown.length })}
               note={offline ? t('Sin conexión con Modrinth o CurseForge: quedan como están.') : t('No están en Modrinth ni en CurseForge: quedan como están.')}
               items={plan.unknown}
               render={(m) => <b>{m.name}</b>}

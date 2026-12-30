@@ -39,7 +39,7 @@ function familyOf(mcVersion) {
   return 'modern';
 }
 
-// servers.dat's list: [{ ip, sig, item }] (item: the typed compound, written
+// servers.dat's list: [{ ip, address, sig, item }] (item: the typed compound, written
 // back as it was), or null when it isn't one: missing, empty (a full disk
 // leaves 0 bytes) or damaged. Not the same as a list with no servers: only
 // that one says that they were taken out.
@@ -54,11 +54,23 @@ function serverList(buf) {
   const list = root.value.servers;
   if (!list || list.t !== nbt.T.List) return null;
   if (list.v.et !== nbt.T.Compound) return list.v.items.length ? null : [];
-  return list.v.items.map((item) => {
-    const s = nbt.simplify(item);
-    const ip = String(s.ip || '').trim().toLowerCase();
-    const { icon, ...rest } = s;
-    return { ip, sig: JSON.stringify(rest), item };
+  return numbered(
+    list.v.items.map((item) => {
+      const s = nbt.simplify(item);
+      const { icon, ...rest } = s;
+      return { address: String(s.ip || '').trim().toLowerCase(), sig: JSON.stringify(rest), item };
+    }),
+  );
+}
+// Each server goes by its address (ip) in here; of several with the same one
+// (two names for a network), by its place among them too: "mc.x.com#2"
+function numbered(list) {
+  const seen = new Map();
+  return list.map((x) => {
+    const address = x.address ?? x.ip;
+    const n = (seen.get(address) || 0) + 1;
+    seen.set(address, n);
+    return { ...x, address, ip: n > 1 ? `${address}#${n}` : address };
   });
 }
 const serverBytes = (list) => nbt.serialize({ name: '', value: { servers: nbt.tag.list(nbt.T.Compound, list.map((x) => x.item)) } });
@@ -79,7 +91,7 @@ function mergeServers(shared, at, now) {
   }
   const have = new Set(out.map((x) => x.ip));
   for (const x of now) if (!(x.ip in at) && !have.has(x.ip)) out.push(x); // added
-  return out;
+  return numbered(out);
 }
 
 class SharedSettings {
@@ -148,20 +160,24 @@ class SharedSettings {
       const p = await this.profile(id);
       if (p.own) return null;
       const store = await this.load();
-      const joining = !store.profiles[id];
+      const folder = await fsp.realpath(p.gameDir).catch(() => p.gameDir);
+      const was = store.profiles[id];
+      // joining: it isn't in yet, or its folder is another one now (synced with
+      // another launcher, or no longer; Prism Launcher's profile of that name):
+      // what that one has or lacks isn't something the player changed
+      const joining = !was || Boolean(was.folder && was.folder !== folder);
       const optionsFile = path.join(p.gameDir, 'options.txt');
       const serversFile = path.join(p.gameDir, 'servers.dat');
-      const folder = await fsp.realpath(p.gameDir).catch(() => p.gameDir);
-      if (joining) await this.keepOwn(p, [optionsFile, serversFile]);
       // options
       const lines = await readOptions(optionsFile);
+      if (joining) await this.keepOwn(p, [optionsFile, serversFile]);
       const shared = (store.options[p.family] = store.options[p.family] || {});
       if (joining) {
         for (const [k, v] of lines) if (!KEEP.has(k) && !(k in shared)) shared[k] = v;
-      } else if (conf.options !== false && store.profiles[id].family === p.family) {
+      } else if (conf.options !== false && was.family === p.family) {
         // changed since its last game, outside it (Opciones del juego, Havi
         // Hub's keys, by hand): the newest choice, for all
-        const at = store.profiles[id].at || {};
+        const at = was.at || {};
         for (const [k, v] of lines) if (!KEEP.has(k) && at[k] !== v) shared[k] = v;
       }
       let changed = false;
@@ -180,17 +196,14 @@ class SharedSettings {
         const st = await fsp.lstat(serversFile).catch(() => null);
         const mine = serverList(await gamefs.readFile(p.gameDir, serversFile, { max: 16 * 1024 * 1024 }));
         const shared = await this.sharedServers();
-        // what this profile's list had after its last game; null: it isn't in yet,
-        // or its folder is another one now (synced with another launcher, or no
-        // longer): what that one lacks isn't something the player took out
-        const was = joining ? null : store.profiles[id];
-        const seen = was && (!was.folder || was.folder === folder) ? was.servers : null;
+        // what this profile's list had after its last game
+        const seen = joining ? null : was.servers;
         let list = shared || [];
         if (mine) {
           if (shared && seen) list = mergeServers(shared, seen, mine); // changed since, outside the game (Mis servidores)
           else {
             const have = new Set(list.map((x) => x.ip));
-            list = [...list, ...mine.filter((x) => !have.has(x.ip))];
+            list = numbered([...list, ...mine.filter((x) => !have.has(x.ip))]);
           }
         }
         // (nothing readable in either: nothing to write anywhere)
@@ -255,10 +268,15 @@ class SharedSettings {
   async keepOwn(p, files) {
     const dir = path.join(p.root, OWN_DIR);
     if (await exists(dir)) return;
+    const bufs = [];
     for (const file of files) {
       const buf = await gamefs.readFile(p.gameDir, file, { max: 16 * 1024 * 1024 });
-      if (buf !== null) await gamefs.writeFile(p.root, path.join(dir, path.basename(file)), buf);
+      // (options.txt gets written now: not without its copy. A servers.dat
+      // that can't be read is left as it is)
+      if (buf === null && path.basename(file) === 'options.txt' && (await gamefs.stillThere(p.gameDir, file))) throw new Error('options.txt could not be read');
+      bufs.push([file, buf]);
     }
+    for (const [file, buf] of bufs) if (buf !== null) await gamefs.writeFile(p.root, path.join(dir, path.basename(file)), buf);
     await gamefs.writeFile(p.root, path.join(dir, 'when.txt'), new Date().toISOString() + '\n');
   }
 

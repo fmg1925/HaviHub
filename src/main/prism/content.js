@@ -14,14 +14,17 @@ const zip = require('../util/zip');
 const gamefs = require('../util/gamefs');
 const { readList, editList, putAside } = require('../util/gamejson');
 const { toTrash } = require('../util/trash');
-const { hashFile } = require('../util/hash');
+const { hashFile, curseFingerprint } = require('../util/hash');
 const { putInPlace } = require('../util/http');
 const { fileUrl } = require('../urls');
-const { gameDirOf } = require('./instances');
+const { gameDirOf, readPack } = require('./instances');
+const { whatIs, jarsInFolder } = require('./whatis');
+const { loadersRunning } = require('../../shared/compat.js');
 const { IniFile } = require('../util/ini');
 const { globalDataPacks } = require('./launchsettings');
-const { isPlainFileName, resolveInside, UnsafePathError } = require('../util/safepath');
-const { UserError } = require('../../shared/usertext');
+const { isPlainFileName, resolveInside, safeRelPath, UnsafePathError } = require('../util/safepath');
+const { fileError } = require('../util/fileerror');
+const { UserError, tr } = require('../../shared/usertext');
 
 const KINDS = {
   mods: { dir: 'mods', index: '.index', exts: /\.(jar|litemod|zip)$/i, folders: false },
@@ -290,20 +293,35 @@ async function readFolderPackInfo(dir) {
   return info;
 }
 
-// Why a file can't be added as a mod, resource pack, shader or data pack (null: it can)
-async function notAddable(file, kind) {
+// What a file or folder to add is (whatis.js); an error with the reason when
+// it is nothing that goes in a profile
+const ADDABLE = /\.(jar|zip|litemod|mrpack)$/i;
+async function lookAt(file) {
   const name = path.basename(file);
   const st = await statSafe(file);
-  if (!st) return new UserError('No se encontró el archivo {name}', { name });
-  if (!st.isFile()) return new UserError('{name} es una carpeta: agrega el archivo .zip o .jar.', { name });
-  if (!KINDS[kind].exts.test(name.replace(/\.disabled$/i, ''))) return new UserError('{name} no sirve aquí: tiene que ser un archivo .zip o .jar.', { name });
-  try {
-    (await zip.openZip(file)).close();
-  } catch {
-    return new UserError('{name} está vacío o dañado. Descárgalo de nuevo.', { name });
+  if (!st) throw new UserError('No se encontró el archivo {name}', { name });
+  if (st.isDirectory()) {
+    const jars = await jarsInFolder(file);
+    if (jars.length) return { is: 'jars', jars, dir: true };
+    throw new UserError('{name} es una carpeta: agrega el archivo .zip o .jar.', { name });
   }
-  return null;
+  if (/\.(rar|7z|tar|gz|tgz)$/i.test(name)) throw new UserError('{name} está comprimido: descomprímelo y agrega lo que trae.', { name });
+  if (!st.isFile() || !ADDABLE.test(name.replace(/\.disabled$/i, ''))) throw new UserError('{name} no sirve aquí: tiene que ser un archivo .zip o .jar.', { name });
+  let what;
+  try {
+    what = await whatIs(file);
+  } catch (e) {
+    if (['EACCES', 'EPERM', 'EBUSY'].includes(e.code)) throw fileError(e, file, { reading: true });
+    throw new UserError('{name} está vacío o dañado. Descárgalo de nuevo.', { name });
+  }
+  if (what.is === 'nested') throw new UserError('{name} tiene el pack dentro de otra carpeta: descomprímelo y vuelve a comprimir solo lo de adentro.', { name });
+  return what;
 }
+
+// A profile that loads no mods: without a loader, nor anything else that could
+// be one (a component Havi Hub doesn't know)
+const GAME_PARTS = /^(net\.minecraft|org\.lwjgl3?|net\.fabricmc\.intermediary|org\.quiltmc\.hashed)$/;
+const isVanilla = (pack) => Boolean(pack.mcVersion) && !pack.loader && pack.components.every((c) => GAME_PARTS.test(c.uid));
 
 // Text from inside a mod, as text: some put a number, a list or an object there
 const textOr = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
@@ -351,6 +369,18 @@ class Content {
     return folder;
   }
 
+  // The folders where the person puts files by hand, there before the game
+  // makes them: opening a new profile's folder shows where they go
+  async makeFolders(id) {
+    const root = await this.instances.locate(id);
+    const kinds = isVanilla(await readPack(root)) ? ['resourcepacks', 'saves'] : ['mods', 'resourcepacks', 'shaderpacks', 'saves'];
+    for (const k of kinds) {
+      const dir = path.join(gameDirOf(root), k);
+      // (one that leads out of the profile, or can't be made: left alone)
+      await gamefs.ownDir(gameDirOf(root), dir).then(() => fsp.mkdir(dir, { recursive: true }), () => {}).catch(() => {});
+    }
+  }
+
   indexDirFor(folder, kind) {
     return KINDS[kind].index ? path.join(folder, KINDS[kind].index) : folder;
   }
@@ -373,21 +403,30 @@ class Content {
     const meta = await readMetadata(indexDir);
     const pinned = await readLocks(indexDir);
     const cache = await this.loadCache();
+    const game = gameDirOf(await this.instances.locate(id));
     const items = [];
     for (const ent of await readFolder(folder)) {
       if (ent.name.startsWith('.')) continue;
       if (ent.name.endsWith('.pw.toml') || ent.name.endsWith('.part')) continue;
       const full = path.join(folder, ent.name);
+      // a link (some file managers' "Crear enlace"): the game only sees where
+      // it leads if that is in its folder or in one the person allowed
+      const link = ent.isSymbolicLink() ? await gamefs.leadsTo(game, full) : null;
       const isDir = ent.isDirectory();
       if (isDir && !KINDS[kind].folders) continue;
       const enabled = !ent.name.toLowerCase().endsWith('.disabled');
       const baseName = enabled ? ent.name : ent.name.slice(0, -'.disabled'.length);
       if (!isDir && !KINDS[kind].exts.test(baseName)) continue;
-      const st = await statSafe(full);
-      if (!st || (!isDir && !st.isFile())) continue;
+      // why the game can't load it: 'link' (to: where the file is), 'gone' (a
+      // link to nothing), 'unreadable'
+      let problem = !link || link.seen ? '' : link.to ? 'link' : 'gone';
+      const st = problem ? await fsp.lstat(full).catch(() => null) : await statSafe(full);
+      if (!st || (!isDir && !problem && !st.isFile())) continue;
       const m = meta.get(baseName.toLowerCase()) || null;
       let info = {};
-      if (isDir) {
+      if (problem) {
+        // (nor is it read: where it leads is anywhere)
+      } else if (isDir) {
         info = await readFolderPackInfo(full);
         if (info.iconFile) info.icon = fileUrl(info.iconFile, st.mtimeMs);
       } else {
@@ -410,12 +449,13 @@ class Content {
               provides: raw.provides,
               icon,
             };
-          } catch {
+          } catch (e) {
             info = {};
+            if (e.code === 'EACCES' || e.code === 'EPERM') problem = 'unreadable';
           }
           // drop stale entries for this file
           for (const k of Object.keys(cache)) if (k.startsWith(full + '|')) delete cache[k];
-          cache[ck] = info;
+          if (!problem) cache[ck] = info;
           this.scheduleSave();
         }
       }
@@ -426,6 +466,7 @@ class Content {
         path: full,
         isDir,
         enabled,
+        ...(problem ? { problem, ...(problem === 'link' ? { to: link.to } : {}) } : {}),
         size: st.size,
         mtime: st.mtimeMs,
         name: textOr(m && m.name, 200) || textOr(info.name, 200) || baseName.replace(/\.(jar|zip|litemod)$/i, ''),
@@ -456,7 +497,8 @@ class Content {
       const { of } = folders.forKind(await folders.read(path.dirname(folder)), kind);
       for (const it of items) {
         it.key = deps.keyOf(it);
-        it.folder = of(it.key);
+        // (sorted by its file before its project was known: still there)
+        it.folder = of(it.key) || of(deps.fileKey(it));
       }
     }
     return { folder, items };
@@ -464,69 +506,189 @@ class Content {
 
   async setEnabled(id, kind, fileName, enabled, opts = {}) {
     const folder = await this.ownFolder(id, kind, opts);
-    const cur = await resolveInside(folder, fileName);
+    const cur = await resolveInside(folder, fileName, { link: true });
     const isDisabled = fileName.toLowerCase().endsWith('.disabled');
     if (Boolean(enabled) !== isDisabled) return;
-    const to = await resolveInside(folder, enabled ? fileName.slice(0, -'.disabled'.length) : `${fileName}.disabled`);
+    const to = await resolveInside(folder, enabled ? fileName.slice(0, -'.disabled'.length) : `${fileName}.disabled`, { link: true });
     // one with that name already: a rename would replace it
     const other = await fsp.lstat(to).catch(() => null);
     if (other) {
       const same = other.isFile() && (await hashFile(cur)) === (await hashFile(to));
       if (!same) throw new UserError('Ya hay otro archivo con ese nombre: {name}', { name: path.basename(to) });
-      return fsp.rm(cur, { force: true });
+      return fsp.rm(cur, { force: true }).catch((e) => Promise.reject(fileError(e, cur)));
     }
-    await fsp.rename(cur, to);
+    await gamefs.renameOver(cur, to).catch((e) => Promise.reject(fileError(e, cur)));
   }
 
   // opts.forever: without the trash (util/trash.js)
   async remove(id, kind, fileName, opts = {}, trashFn) {
     const folder = await this.ownFolder(id, kind, opts);
-    const full = await resolveInside(folder, fileName);
+    const full = await resolveInside(folder, fileName, { link: true });
     const baseName = fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName;
     const meta = await readMetadata(this.indexDirFor(folder, kind));
     const m = meta.get(baseName.toLowerCase());
-    await toTrash(full, trashFn, { forever: opts.forever === true });
+    // (a link goes by itself: the file it leads to is not the profile's)
+    const link = await fsp.lstat(full).then((st) => st.isSymbolicLink(), () => false);
+    await (link ? fsp.unlink(full) : toTrash(full, trashFn, { forever: opts.forever === true })).catch((e) => Promise.reject(fileError(e, full)));
+    // (the same name, turned on or off, may be there too: all this is about both)
+    if (await exists(path.join(folder, baseName === fileName ? `${baseName}.disabled` : baseName))) return;
     if (m && path.dirname(m.metaFile) === this.indexDirFor(folder, kind)) await fsp.rm(m.metaFile, { force: true });
     const indexDir = this.indexDirFor(folder, kind);
     if ((await readLocks(indexDir)).has(baseName.toLowerCase())) await editLocks(indexDir, (pinned) => pinned.delete(baseName.toLowerCase()));
   }
 
   // What the person chose or dropped on the profile can be anything (a folder,
-  // a program, a download cut half way): only whole files of this kind go in.
-  // The good ones are added even when others aren't; with none, it says why.
-  async addFiles(id, kind, files, opts = {}) {
+  // a program, a download cut half way, a resource pack on the list of mods):
+  // only whole files go in, each where the game looks for it. `kind`: the list
+  // they were given to (what a file goes in when it could be several), or null.
+  // opts.inside: the zips and folders of mods to take the mods out of.
+  // Gives back { added: [{ name, kind }], left, notes }
+  //   left: what wasn't added, { name, path, message, i18n, code }; code says
+  //     what else the page can offer: 'pack', 'world', 'jars' (count),
+  //     'datapack' (it goes in a world), 'vanilla' (kind)
+  //   notes: what was added and may not work, { code, name, … }: 'loader'
+  //     (loaders, mine: the profile's), 'twice' (other: the file that is that mod too), 'unsure' (kind)
+  async addFiles(id, kind, files, opts = {}, trashFn) {
+    const pack = await readPack(await this.instances.locate(id));
+    const out = { added: [], left: [], notes: [] };
+    const inside = new Set((opts.inside || []).map(String));
+    const leave = (file, e, more) => out.left.push({ name: path.basename(file), path: file, message: e.message, i18n: e.i18n, code: e.code || '', ...more });
+    const why = (code, { text, vars }) => new UserError(text, vars, { code });
+    const vanilla = () => why('vanilla', tr('Este perfil es vanilla: para usar mods, ponle Fabric, Forge, NeoForge o Quilt.'));
+    const one = async (file) => {
+      const name = path.basename(file);
+      const what = await lookAt(file);
+      if (what.is === 'pack') throw why('pack', tr('{name} es un modpack: se importa como un perfil nuevo.', { name }));
+      if (what.is === 'world') throw why('world', tr('{name} es un mundo.', { name }));
+      if (what.is === 'jars') {
+        if (isVanilla(pack)) return leave(file, vanilla(), { kind: 'mods' });
+        if (inside.has(file)) return this.takeOut(file, what, one, leave);
+        const e = why('jars', tr('{name} trae mods adentro.', { name }));
+        return leave(file, e, { count: what.jars.length });
+      }
+      const sure = what.is === 'content';
+      if (!sure && (!kind || kind === 'mods')) throw new UserError('{name} no es un mod, resource pack, shader ni data pack.', { name });
+      const to = !sure || what.kinds.includes(kind) ? kind : what.kinds[0];
+      if ((to === 'mods' || to === 'shaderpacks') && isVanilla(pack)) return leave(file, vanilla(), { kind: to });
+      if (to === 'datapacks' && kind !== 'datapacks' && !opts.world) throw why('datapack', tr('{name} es un data pack: va dentro de un mundo.', { name }));
+      // (a mod that the browser saved as .zip: these loaders only read .jar)
+      const own = to === 'mods' && what.loaders && what.loaders.some((l) => ['fabric', 'quilt', 'neoforge'].includes(l)) ? name.replace(/\.zip$/i, '.jar') : name;
+      await this.putFile(id, to, file, own, opts, trashFn);
+      out.added.push({ name: own, kind: to });
+      if (!sure) out.notes.push({ code: 'unsure', name: own, kind: to });
+      if (to === 'mods' && what.loaders && what.loaders.length && !(await this.runs(id, pack, what.loaders))) out.notes.push({ code: 'loader', name: own, loaders: what.loaders, mine: pack.loader.name });
+    };
+    // one that fails doesn't stop the others
+    for (const f of files) await one(String(f)).catch((e) => leave(String(f), fileError(e, String(f))));
+    await this.twice(id, out).catch(() => {});
+    return out;
+  }
+
+  // The mods inside a zip or a folder, each one as if it were added by itself
+  async takeOut(file, what, one, leave) {
+    const each = (list) => list.reduce((p, f) => p.then(() => one(f).catch((e) => leave(f, fileError(e, f)))), Promise.resolve());
+    if (what.dir) return each(what.jars.map((n) => path.join(file, ...n.split('/'))));
+    const tmp = path.join(this.cacheDir, `incoming-${crypto.randomBytes(6).toString('hex')}`);
+    try {
+      const want = new Set(what.jars);
+      await zip.extractPrefix(file, '', tmp, { accept: (rel) => want.has(safeRelPath(rel)) });
+      await each(what.jars.map((n) => path.join(tmp, ...n.split('/'))));
+    } finally {
+      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  async putFile(id, kind, file, name, opts, trashFn) {
     const folder = await this.ownFolder(id, kind, opts);
     await fsp.mkdir(folder, { recursive: true });
-    const added = [];
-    let problem = null;
-    for (const f of files) {
-      const name = path.basename(f);
-      const why = await notAddable(f, kind);
-      if (why) {
-        problem = problem || why;
-        continue;
-      }
-      const dest = await resolveInside(folder, name);
-      // the very file the profile has (dropped from its own folder): it is there already
-      const [from, to] = await Promise.all([fsp.realpath(f), fsp.realpath(dest).catch(() => null)]);
-      if (from === to) {
-        added.push(name);
-        continue;
-      }
-      // copied whole first: a full disk doesn't cost the one there was
-      const part = path.join(folder, `.${crypto.randomBytes(6).toString('hex')}.part`);
-      try {
-        await fsp.copyFile(f, part, fs.constants.COPYFILE_EXCL);
-        // (a link at that name is replaced, not followed)
-        await putInPlace(part, dest);
-      } catch (e) {
-        await fsp.rm(part, { force: true }).catch(() => {});
-        throw e;
-      }
-      added.push(name);
+    const dest = await resolveInside(folder, name, { link: true });
+    // the very file the profile has (dropped from its own folder): it is there
+    // already (unless what is there is only a link to it)
+    const linked = await fsp.lstat(dest).then((st) => st.isSymbolicLink(), () => false);
+    const [from, to] = await Promise.all([fsp.realpath(file), fsp.realpath(dest).catch(() => null)]);
+    if (from === to && !linked) return;
+    // copied whole first: a full disk doesn't cost the one there was
+    const part = path.join(folder, `.${crypto.randomBytes(6).toString('hex')}.part`);
+    try {
+      await fsp.copyFile(file, part, fs.constants.COPYFILE_EXCL);
+      // (a link at that name is replaced, not followed)
+      await putInPlace(part, dest);
+    } catch (e) {
+      await fsp.rm(part, { force: true }).catch(() => {});
+      throw fileError(e, dest);
     }
-    if (!added.length && problem) throw problem;
-    return added;
+    await this.forgetOther(folder, kind, name).catch((e) => console.error('metadata', e.message));
+    // the same one was there turned off: this one takes its place
+    const off = await resolveInside(folder, `${name}.disabled`).catch(() => null);
+    if (off && (await exists(off))) {
+      const same = (await hashFile(off)) === (await hashFile(dest));
+      await toTrash(off, same ? null : trashFn).catch((e) => console.error('turned off', e.message));
+    }
+  }
+
+  // A link the game can't follow: the file it leads to, copied in its place.
+  // to: where it led when the person said yes. A mod can leave a link to
+  // anything, so what comes in is only what this list is for: it is copied
+  // where no game can see it, looked at there, and then put in the profile.
+  async copyLinked(id, kind, fileName, to, opts = {}) {
+    const folder = await this.ownFolder(id, kind, opts);
+    const full = await resolveInside(folder, fileName, { link: true });
+    const st = await fsp.lstat(full).catch(() => null);
+    const now = st && st.isSymbolicLink() ? await fsp.realpath(full).catch(() => null) : null;
+    if (!now || now !== to || !(await fsp.stat(now)).isFile()) throw new UserError('Ese enlace cambió o ya no lleva a un archivo.');
+    const name = fileName.replace(/\.disabled$/i, '');
+    const tmp = path.join(this.cacheDir, `incoming-${crypto.randomBytes(6).toString('hex')}`);
+    try {
+      await fsp.mkdir(tmp, { recursive: true, mode: 0o700 });
+      const copy = path.join(tmp, name);
+      await fsp.copyFile(now, copy).catch((e) => Promise.reject(fileError(e, now, { reading: true })));
+      const what = await lookAt(copy);
+      if (what.is !== 'content' || !what.kinds.includes(kind) || (kind === 'mods' && !what.loaders.length && !what.code)) throw new UserError('{name} no es un mod, resource pack, shader ni data pack.', { name });
+      await this.putFile(id, kind, copy, fileName, opts);
+    } finally {
+      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  // The person put another file in the place of one that came from Modrinth or
+  // CurseForge: what was written down about that one is not about this one (it
+  // would be said to have changed by itself, maybe a virus: security.js). It
+  // is recognized again by its hash (platforms/adopt.js); a lock stays.
+  async forgetOther(folder, kind, name) {
+    const indexDir = this.indexDirFor(folder, kind);
+    const m = (await readMetadata(indexDir)).get(name.toLowerCase());
+    if (!m) return;
+    const format = String(m.download['hash-format'] || 'sha1').toLowerCase();
+    const file = path.join(folder, name);
+    const now = await (format === 'murmur2' ? curseFingerprint(file) : hashFile(file, format)).catch(() => null);
+    if (now !== null && String(now).toLowerCase() === String(m.download.hash).toLowerCase()) return;
+    if (m.lockUpdate) await editLocks(indexDir, (pinned) => (pinned.add(name.toLowerCase()), undefined));
+    await fsp.rm(m.metaFile, { force: true });
+  }
+
+  // Can this profile load a mod made for these loaders? (Sinytra Connector: Fabric's on Forge)
+  async runs(id, pack, loaders) {
+    if (!pack.loader) return true;
+    const mine = loadersRunning({ loader: pack.loader, mcVersion: pack.mcVersion });
+    if (loaders.some((l) => mine.includes(l))) return true;
+    if (!loaders.includes('fabric') || !['forge', 'neoforge'].includes(pack.loader.id)) return false;
+    return (await this.list(id, 'mods')).items.some((i) => i.enabled && /^connector(mod)?$/i.test(i.modId));
+  }
+
+  // Mods just added that the profile has in another file too: two copies of a
+  // mod stop the game
+  async twice(id, out) {
+    const names = new Set(out.added.filter((a) => a.kind === 'mods').map((a) => a.name));
+    if (!names.size) return;
+    const { items } = await this.list(id, 'mods');
+    const seen = new Set();
+    for (const it of items) {
+      if (!names.has(it.fileName) || !it.enabled || !it.modId || seen.has(it.modId)) continue;
+      const other = items.find((i) => i !== it && i.enabled && i.modId === it.modId);
+      if (!other) continue;
+      seen.add(it.modId);
+      out.notes.push({ code: 'twice', name: it.name, file: it.fileName, other: other.fileName });
+    }
   }
 
   // Lock a file so that update checks and "Actualizar todo" leave it as it is.
@@ -534,7 +696,7 @@ class Content {
   // Prism honors it); without, in .index/havihub-locked.json.
   async setLocked(id, kind, fileName, locked, opts = {}) {
     const folder = await this.ownFolder(id, kind, opts);
-    await resolveInside(folder, fileName); // a name inside the folder
+    await resolveInside(folder, fileName, { link: true }); // a name inside the folder
     const baseName = (fileName.toLowerCase().endsWith('.disabled') ? fileName.slice(0, -9) : fileName).toLowerCase();
     const indexDir = this.indexDirFor(folder, kind);
     const m = (await readMetadata(indexDir)).get(baseName);
@@ -561,4 +723,4 @@ class Content {
   }
 }
 
-module.exports = { Content, KINDS, readMetadata, writeMetadata, readLocks, readModInfo, textFromComponent };
+module.exports = { Content, isVanilla, KINDS, readMetadata, writeMetadata, readLocks, readModInfo, textFromComponent };

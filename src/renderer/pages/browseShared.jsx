@@ -14,7 +14,7 @@ import { checkModPerms } from '../lib/sandboxPerms.js';
 import { cacheGet, cachePut } from '../lib/pageCache.js';
 import { hiddenKeys, isHidden, projectKey } from '../../shared/hiddenProjects.js';
 import { favoriteKeys, isFavorite } from '../../shared/favorites.js';
-import { KEY_CODES, NO_SEARCH, nextSearch } from '../lib/search.js';
+import { KEY_CODES, NO_SEARCH, nextSearch, searchDown } from '../lib/search.js';
 import { installedNameKeys, projectNameKeys } from '../../shared/sameProject.js';
 import { loadersRun } from '../../shared/compat.js';
 
@@ -411,7 +411,27 @@ export function useProjectSearch({ type, source, query, sort, version, loader, c
   // what the person chose never to see again is left out of every page
   const { visible } = useHiddenProjects();
   const shown = useMemo(() => visible(results), [results, visible]);
-  return { results: shown, total, hasMore, loading, errors, failed, loadMore: () => run(true), key };
+  return { results: shown, total, hasMore, loading, errors, failed, down: searchDown(state, type === 'world' ? 'curseforge' : source), loadMore: () => run(true), retry: () => run(false), key };
+}
+
+// like useEffect, but not for what the page opens with
+export function useChanged(fn, deps) {
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return fn();
+    opened.current = true;
+    return undefined;
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps -- the ones it is given
+}
+
+// What a search page has on (its text, order and filters), kept in its place
+// of the history: opening a project and "Volver" finds it as it was left.
+// It is read back as the first value of each (route.kept)
+export function useKeptSearch(now) {
+  const { route, history, patchRoute } = useApp();
+  useChanged(() => {
+    if (route.page === 'browse') patchRoute({ kept: now });
+  }, [JSON.stringify(now), history.index]);
 }
 
 // The end of a list whose next page didn't come

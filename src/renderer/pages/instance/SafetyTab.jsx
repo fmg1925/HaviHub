@@ -148,7 +148,7 @@ function Activity({ instance }) {
             <IconButton icon="trash" title={t('Borrar lo anotado')} onClick={() => call('activity.clear', instance.id).then(load, app.showError)} />
           </div>
           {!run.recorded ? <p className="bench-note bench-warn">{t('Esa partida no se anotó: usaba una Java anterior a la 14 o se cerró muy pronto.')}</p> : null}
-          {run.dropped ? <p className="bench-note">{t('Hubo tanto movimiento que {n} cosas quedaron fuera.', { n: run.dropped })}</p> : null}
+          {run.dropped ? <p className="bench-note">{run.dropped === 1 ? t('Hubo tanto movimiento que 1 cosa quedó fuera.') : t('Hubo tanto movimiento que {n} cosas quedaron fuera.', { n: run.dropped })}</p> : null}
           {run.recorded && !items.length ? <p className="muted">{t('Nada raro: ningún mod tocó otras carpetas, se conectó ni abrió programas.')}</p> : null}
           {items.length ? (
             <table className="bench-table activity-table">

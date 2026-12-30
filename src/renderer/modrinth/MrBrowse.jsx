@@ -15,7 +15,7 @@ import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
 import { projectCategory } from '../lib/project-categories.js';
-import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar } from '../pages/browseShared.jsx';
+import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar, useChanged, useKeptSearch } from '../pages/browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -184,20 +184,21 @@ export default function MrBrowse() {
   const rules = instance ? searchFiltersFor(instance, type) : {};
   const profileLoader = instance && instance.loader ? instance.loader.id : '';
   const source = type === 'world' ? 'curseforge' : route.source || (config && config.discoverSource) || 'both';
-  const [query, setQuery] = useState(route.query || '');
+  const kept = route.kept || {};
+  const [query, setQuery] = useState(kept.query || route.query || '');
   const dq = useDebounced(query, 400);
   // the order can come with the way here (Discover's "Ver más")
-  const [sort, setSort] = useState(route.sort || 'relevance');
-  useEffect(() => {
+  const [sort, setSort] = useState(kept.sort || route.sort || 'relevance');
+  useChanged(() => {
     if (route.sort) setSort(route.sort);
   }, [route.sort, route.type]);
-  const [picks, setPicks] = useState({}); // per content type: { version, loader } chosen by the person
+  const [picks, setPicks] = useState(kept.picks || {}); // per content type: { version, loader } chosen by the person
   const pick = picks[type] || {};
   const setPick = (patch) => setPicks((all) => ({ ...all, [type]: { ...(all[type] || {}), ...patch } }));
   const setVersion = (v) => setPick({ version: v });
   const setLoader = (l) => setPick({ loader: l });
-  const [olderMaps, setOlderMaps] = useState(true);
-  const [categories, setCategories] = useState([]);
+  const [olderMaps, setOlderMaps] = useState(kept.olderMaps !== false);
+  const [categories, setCategories] = useState(kept.categories || []);
   const [catList, setCatList] = useState([]);
   const [gameVersions, setGameVersions] = useState([]);
   const hideInstalled = !app.config || app.config.hideInstalledContent !== false;
@@ -224,7 +225,8 @@ export default function MrBrowse() {
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
-  const [favOnly, setFavOnly] = useState(false);
+  const [favOnly, setFavOnly] = useState(Boolean(kept.favOnly));
+  useKeptSearch({ query: dq, sort, picks, olderMaps, categories, favOnly });
   const favs = useFavorites();
   const favCount = favs.list.filter((f) => f && f.type === type).length;
   const favResults = useFavoriteResults(favOnly, type, query);
@@ -243,16 +245,14 @@ export default function MrBrowse() {
   useEffect(() => {
     if (route.type !== type) app.patchRoute({ type });
   }, [route.type, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only the type matters
-  useEffect(() => {
-    setQuery(route.query || '');
-  }, [route.query]);
+  useChanged(() => setQuery(route.query || ''), [route.query]);
   useEffect(() => {
     call('platforms.gameVersions')
       .then((v) => setGameVersions(v.filter((x) => x.type === 'release').map((x) => x.version)))
       .catch(() => setGameVersions([]));
   }, []);
+  useChanged(() => setCategories([]), [type, source]);
   useEffect(() => {
-    setCategories([]);
     call('platforms.categories', source === 'curseforge' ? 'curseforge' : 'modrinth', type)
       .then(setCatList)
       .catch(() => setCatList([]));
@@ -364,6 +364,15 @@ export default function MrBrowse() {
           <span>{t('Clic derecho en un proyecto → "Agregar a favoritos" y lo tendrás aquí en todos tus perfiles.')}</span>
           <button className="mr-btn" onClick={() => setFavOnly(false)}>
             {t('Ver todo')}
+          </button>
+        </div>
+      ) : !results.length && search.down ? (
+        <div className="mr-empty">
+          <Icon name="alert" size={36} />
+          <strong>{t('No se pudo cargar ahora.')}</strong>
+          <button className="mr-btn" disabled={search.loading} onClick={search.retry}>
+            {search.loading ? <Spinner size={17} /> : <Icon name="refresh" size={17} />}
+            {t('Reintentar')}
           </button>
         </div>
       ) : !results.length ? (

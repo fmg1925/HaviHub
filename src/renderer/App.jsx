@@ -23,6 +23,7 @@ import Gallery from './pages/Gallery.jsx';
 import Settings from './pages/Settings.jsx';
 import Home from './pages/Home.jsx';
 import { Help } from './pages/Misc.jsx';
+import DataMissing from './pages/DataMissing.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import TooltipLayer from './components/Tooltip.jsx';
 import WelcomeGate from './components/Welcome.jsx';
@@ -34,6 +35,7 @@ import MrHome from './modrinth/MrHome.jsx';
 import MrInstance from './modrinth/MrInstance.jsx';
 import MrBrowse from './modrinth/MrBrowse.jsx';
 import PlayTogether from './components/PlayTogether.jsx';
+import DropFiles from './components/DropFiles.jsx';
 
 function Toasts() {
   const { toasts, dismissToast, holdToast } = useApp();
@@ -296,6 +298,15 @@ function Shell() {
   const app = useApp();
   const { route } = app;
   const layout = (app.config && app.config.layout) || 'curseforge';
+  if (app.appState && !app.appState.prism.ok)
+    return (
+      <>
+        <DataMissing />
+        <Toasts />
+        <CloseGuard />
+        <TooltipLayer />
+      </>
+    );
   const tree =
     layout === 'modrinth' ? (
       <>
@@ -307,6 +318,7 @@ function Shell() {
         <LaunchRequests />
         <PackRequests />
         <PlayTogether />
+        <DropFiles />
         <TooltipLayer />
         <ErrorBoundary resetKey="season" fallback={() => null}>
           <SeasonLayer />
@@ -326,6 +338,7 @@ function Shell() {
         <LaunchRequests />
         <PackRequests />
         <PlayTogether />
+        <DropFiles />
         <TooltipLayer />
         <ErrorBoundary resetKey="season" fallback={() => null}>
           <SeasonLayer />

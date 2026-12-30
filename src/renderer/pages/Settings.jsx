@@ -644,7 +644,7 @@ export default function Settings() {
                         if (!ok) return;
                         try {
                           const r = await call('instances.applyKeys');
-                          app.toast(t('Teclas aplicadas en {n} perfiles', { n: r.count }), { type: 'success' });
+                          app.toast(r.count === 1 ? t('Teclas aplicadas en 1 perfil') : t('Teclas aplicadas en {n} perfiles', { n: r.count }), { type: 'success' });
                         } catch (e) {
                           app.showError(e);
                         }
@@ -833,6 +833,10 @@ function SharedGameSettings({ app, config, cset }) {
     return on('sharedsettings:changed', load);
   }, [sgs.enabled]);
   const set = (patch) => cset({ sharedGameSettings: patch });
+  const shared = sum && {
+    o: sum.options === 1 ? t('1 ajuste') : t('{n} ajustes', { n: sum.options }),
+    s: sum.servers === 1 ? t('1 servidor') : t('{n} servidores', { n: sum.servers }),
+  };
   return (
     <Section title={t('Mismos ajustes en todos los perfiles')} desc={t('Lo que cambies en el juego (video, controles, sonido…) pasa a todos tus perfiles.')}>
       <Field label={t('Llevar los ajustes del juego a todos los perfiles')}>
@@ -847,7 +851,7 @@ function SharedGameSettings({ app, config, cset }) {
         </Field>
         {sgs.enabled && sum ? (
           <p className="muted shared-sum">
-            {sum.profiles > 1 ? t('{n} perfiles comparten {o} ajustes y {s} servidores.', { n: sum.profiles, o: sum.options, s: sum.servers }) : sum.profiles ? t('Listo: {o} ajustes y {s} servidores. Pasan a tus otros perfiles al abrirlos.', { o: sum.options, s: sum.servers }) : t('Empieza la próxima vez que juegues.')}
+            {sum.profiles > 1 ? t('{n} perfiles comparten {o} y {s}.', { n: sum.profiles, ...shared }) : sum.profiles ? t('Listo: {o} y {s}. Pasan a tus otros perfiles al abrirlos.', shared) : t('Empieza la próxima vez que juegues.')}
           </p>
         ) : null}
         <p className="muted">{t('Un perfil puede usar los suyos en Opciones del perfil → Opciones del juego.')}</p>
@@ -1036,7 +1040,7 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
         <span className="label">{t('Carpeta de datos de Havi Hub')}</span>
         <div className="row">
           <Input className="grow" value={appState.prism.dataDir || ''} readOnly />
-          <Button variant="outline" onClick={() => call('app.openDataDir')}>
+          <Button variant="outline" onClick={() => call('app.openDataDir').catch(app.showError)}>
             {t('Abrir')}
           </Button>
         </div>
@@ -1182,7 +1186,7 @@ function StoreSection({ app, config, cset }) {
   const dedupe = () =>
     run('dedupe', async () => {
       const r = await call('store.dedupe');
-      app.toast(r && r.savedBytes ? t('Listo: se liberaron {size} en {n} archivos repetidos.', { size: formatSize(r.savedBytes), n: r.linked }) : t('No había archivos repetidos entre tus perfiles.'), { type: 'success' });
+      app.toast(r && r.savedBytes ? r.linked === 1 ? t('Listo: se liberaron {size} en 1 archivo repetido.', { size: formatSize(r.savedBytes) }) : t('Listo: se liberaron {size} en {n} archivos repetidos.', { size: formatSize(r.savedBytes), n: r.linked }) : t('No había archivos repetidos entre tus perfiles.'), { type: 'success' });
     });
   const clear = () =>
     run('clear', async () => {
@@ -1804,10 +1808,14 @@ function AdvancedSection({ app, pget, pbool, pset }) {
             <Button
               variant="ghost"
               onClick={async () => {
-                await call('app.setDataDir', '');
-                await app.refreshState();
-                await app.refreshInstances();
-                await app.refreshAccounts();
+                try {
+                  await call('app.setDataDir', '');
+                  await app.refreshState();
+                  await app.refreshInstances();
+                  await app.refreshAccounts();
+                } catch (e) {
+                  app.showError(e);
+                }
               }}
             >
               {t('Usar la carpeta por defecto')}

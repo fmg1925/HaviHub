@@ -46,7 +46,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
     setBusy(true);
     try {
       const mods = plan.mods.filter((m) => m.found && !off.has(m.id)).map((m) => m.found);
-      app.toast(t('Creando el perfil e instalando {n} mods…', { n: mods.length }));
+      app.toast(mods.length === 1 ? t('Creando el perfil e instalando 1 mod…') : t('Creando el perfil e instalando {n} mods…', { n: mods.length }));
       const r = await call('servers.makeProfile', { ...plan, name, mods });
       await app.refreshInstances();
       onResolve(r);
@@ -132,7 +132,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
                         {m.found.versionNumber}
                         {!m.found.exact && m.version ? ` · ${t('el servidor usa {v}', { v: m.version })}` : ''}
                         {m.found.author ? ` · ${t('por {author}', { author: m.found.author })}` : ''}
-                        {m.found.downloads ? ` · ${t('{n} descargas', { n: formatCount(m.found.downloads) })}` : ''}
+                        {m.found.downloads ? ` · ${m.found.downloads === 1 ? t('1 descarga') : t('{n} descargas', { n: formatCount(m.found.downloads) })}` : ''}
                       </small>
                       {m.found.byTitle ? <small className="bench-warn">{t('Encontrado solo por su nombre ({id}): revisa que sea el correcto.', { id: m.id })}</small> : null}
                     </div>

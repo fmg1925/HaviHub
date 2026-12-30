@@ -131,11 +131,13 @@ class History {
   }
 
   // The profile as it is: { "rel": [sha1, size] }
-  async current(gameDir) {
+  // (unread: gets the ones that couldn't be read)
+  async current(gameDir, unread = []) {
     const files = {};
     for (const f of await this.walk(gameDir)) {
       const sha1 = await this.hashOf(gameDir, f).catch(() => null);
       if (sha1) files[f.rel] = [sha1, f.st.size];
+      else unread.push(f.rel);
     }
     return files;
   }
@@ -220,7 +222,10 @@ class History {
   // the same, for who has the turn already (serial)
   async snapshotNow(id, { reason = 'manual', label = '', force = false } = {}) {
     const inst = await this.locate(id);
-    const files = await this.current(inst.gameDir);
+    // what the point can't keep (the disk is full, a file is locked): noted in
+    // it, or going back would take the profile's own files for new ones
+    const unkept = [];
+    const files = await this.current(inst.gameDir, unkept);
     const game = await readGame(inst.root);
     const list = await this.points(id);
     const last = list[list.length - 1];
@@ -228,11 +233,13 @@ class History {
     const kept = {};
     for (const [rel, [sha1, size]] of Object.entries(files)) {
       if (await this.keep(inst.gameDir, path.join(inst.gameDir, ...rel.split('/')), sha1, size).catch(() => false)) kept[rel] = [sha1, size];
+      else unkept.push(rel);
     }
     // (always after the last one, also when the clock went back)
     const at = Math.max(Date.now(), last ? last.at + 1 : 0);
     const p = { version: 1, id: newId(new Date(at)), at, reason: REASONS.includes(reason) ? reason : 'manual', label: String(label || '').slice(0, 80), files: kept };
     if (game) p.game = game;
+    if (unkept.length) p.unkept = unkept;
     await writeFileAtomic(path.join(this.profileDir(id), `${p.id}.json`), JSON.stringify(p), { durable: true });
     await this.trim(id, p.id).catch(() => {});
     return { point: p, created: true };
@@ -284,7 +291,9 @@ class History {
     const p = await this.point(id, pointId);
     if (!p) return null;
     const inst = await this.locate(id);
-    return diff(await this.current(inst.gameDir), p.files, 200);
+    const now = await this.current(inst.gameDir);
+    for (const rel of Object.keys(now)) if (!p.files[rel] && wasThere(p, rel)) delete now[rel];
+    return diff(now, p.files, 200);
   }
 
   // The profile goes back to a point. What it is now is kept first (a point
@@ -312,7 +321,7 @@ class History {
       const safe = async (f) => Boolean(before.files[f.rel]) && (await this.hashOf(game, f).catch(() => null)) === before.files[f.rel][0];
       for (const f of now) {
         if (target.files[f.rel]) continue;
-        if (!(await safe(f))) {
+        if (wasThere(target, f.rel) || !(await safe(f))) {
           kept.push(f.rel);
           continue;
         }
@@ -495,6 +504,13 @@ function counts(files) {
     } else c.settings++;
   }
   return c;
+}
+
+// The profile had this file at that point, which couldn't keep it (turned on
+// or off since, it is the same one)
+function wasThere(point, rel) {
+  const base = rel.replace(/\.disabled$/i, '');
+  return Array.isArray(point.unkept) && (point.unkept.includes(base) || point.unkept.includes(`${base}.disabled`));
 }
 
 // From `a` to `b`: the content files added, removed and changed (by name,

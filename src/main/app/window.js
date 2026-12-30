@@ -111,11 +111,18 @@ function createWindow(resume = null) {
     applog.write('INFO', [`[window] responding again${frozenAt ? ` after ${Math.round((Date.now() - frozenAt) / 1000)} s` : ''}`]);
     frozenAt = 0;
   });
-  win.once('ready-to-show', () => {
-    if (resume && resume.maximized) state.win.maximize();
-    state.win.show();
-    if (resume) state.win.focus();
-  });
+  // shown once it is drawn; and if Electron doesn't say so (some graphics
+  // drivers), a moment after its page is there: never open and out of sight
+  let shown = false;
+  const reveal = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
+    if (resume && resume.maximized) win.maximize();
+    win.show();
+    if (resume) win.focus();
+  };
+  win.once('ready-to-show', reveal);
+  win.webContents.once('did-finish-load', () => setTimeout(reveal, 3000).unref());
   // "Close to the tray": the X hides the window instead of quitting
   win.on('close', (e) => {
     if (state.quitting) return;
