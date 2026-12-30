@@ -3194,5 +3194,9 @@ export default {
  "Agregar a este perfil": "Add to this profile",
  "Paquete agregado: elígelo en el juego, en Opciones → Paquetes de recursos.": "Pack added: choose it in the game, in Options → Resource Packs.",
  "La carpeta de mundos de este perfil es un enlace a otro lugar ({to}), y el juego aislado no lo ve. Agrégalo en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.": "This profile's worlds folder is a link to somewhere else ({to}), and the isolated game doesn't see it. Add it in Settings → Privacy → Other allowed folders, with read and write access.",
- "Ahora no": "Not now"
+ "Ahora no": "Not now",
+ "El sistema no dejó abrir el motor de juego ({code}). Revisa que el antivirus no lo esté bloqueando.": "Your system wouldn't open the game engine ({code}). Check that your antivirus isn't blocking it.",
+ "No queda espacio en el disco. Libera un poco y vuelve a intentarlo.": "There's no space left on the disk. Free some up and try again.",
+ "A la Java de {name} le faltaban archivos, así que la quité. Vuelve a darle a Jugar y se descarga otra vez.": "{name}'s Java had files missing, so I removed it. Press Play again and it will be downloaded again.",
+ "{name} ya está abierto.": "{name} is already open."
 };

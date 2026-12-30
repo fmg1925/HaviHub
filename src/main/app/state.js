@@ -8,6 +8,7 @@ module.exports = {
   services: null, // instances, content, platforms… (services.js)
   engine: null, // EngineManager: the private Prism Launcher build (engine.js)
   sharing: null, // profiles shared with Prism Launcher (sharing.js)
+  openGames: null, // the search for games left open by an earlier run, a promise (services.js)
   login: null, // a Microsoft sign-in going on through the engine
   tray: null, // the icon next to the clock while hidden (tray.js)
   quitting: false, // true once the user really quits (tray menu, update, etc.)

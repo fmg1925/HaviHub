@@ -61,9 +61,31 @@ function effectiveJavaPath(icfg, gcfg) {
 function effectiveJvmArgs(icfg, gcfg) {
   const own = on(icfg.get('OverrideJavaArgs', false));
   const text = String((own ? icfg.get('JvmArgs', '') : gcfg && gcfg.get('JvmArgs', '')) || '');
+  return { args: splitArgs(text), own };
+}
+
+// As the engine splits them (its Commandline.cpp): spaces between them, quotes
+// anywhere (-Dname="a b"), one that is never closed goes on to the end, and a
+// backslash only means something inside quotes (C:\folder is itself)
+function splitArgs(text) {
   const args = [];
-  for (const m of text.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) args.push(m[1] ?? m[2] ?? m[3]);
-  return { args, own };
+  let arg = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote && c === '\\') arg += text[++i] ?? '';
+    else if (quote) {
+      if (c === quote) quote = '';
+      else arg += c;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c !== ' ') arg += c;
+    else if (arg) {
+      args.push(arg);
+      arg = '';
+    }
+  }
+  if (arg) args.push(arg);
+  return args;
 }
 
 // The arguments a Java is tried with: only options that can't make it load
@@ -89,20 +111,62 @@ function triedArgs(args) {
   return out;
 }
 
-function runJava(java, argv) {
+// An argument that no Java takes, typed wrong: a word that is no option
+// ("Xmx4G", or one with the long dash of a web page), which Java takes for the
+// name of the program to run, or an amount of memory it can't read ("-Xmx 4G").
+// The first one, or null.
+const VALUE_NEXT = /^(-cp|-classpath|--class-path|-p|--module-path|--upgrade-module-path|-m|--module|-jar)$/;
+function wrongArg(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (TAKES_VALUE.test(a) || VALUE_NEXT.test(a)) i++;
+    else if (!/^(-.|[@$])/.test(a) || /^-X(mx|ms|mn|ss)(?!\d+[kmgt]?$)/i.test(a)) return a;
+  }
+  return null;
+}
+
+function execJava(java, argv, done) {
+  const env = { ...process.env };
+  for (const k of ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS']) delete env[k];
+  return execFile(java, argv, { timeout: 20000, env, windowsHide: true, maxBuffer: 256 * 1024 }, done);
+}
+const runJava = (java, argv) => new Promise((resolve) => execJava(java, argv, (err, stdout, stderr) => resolve(`${stderr || ''}\n${stdout || ''}`)));
+
+// The Java to ask something. On Windows profiles have javaw.exe, which says
+// what is wrong in a window, and waits there until it is closed; java.exe,
+// beside it, only writes it.
+async function askable(java) {
+  const plain = java.replace(/javaw\.exe$/i, 'java.exe');
+  return plain !== java && (await exists(plain)) ? plain : java;
+}
+
+// Whether a Java can't even say its version: files of it are missing or
+// damaged. (One that takes too long, or that the system doesn't let open, may be fine.)
+async function cantRun(java, { exec = execJava } = {}) {
+  const plain = await askable(java);
   return new Promise((resolve) => {
-    const env = { ...process.env };
-    for (const k of ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS']) delete env[k];
-    execFile(java, argv, { timeout: 20000, env, windowsHide: true, maxBuffer: 256 * 1024 }, (err, stdout, stderr) => resolve(`${stderr || ''}\n${stdout || ''}`));
+    const answer = (e) => resolve(Boolean(e && !e.killed && (typeof e.code === 'number' || e.signal || e.code === 'ENOEXEC' || e.code === 'EFTYPE')));
+    try {
+      exec(plain, ['-Xmx64m', '-version'], answer);
+    } catch (e) {
+      answer(e);
+    }
   });
 }
 
 // The option Java refuses, from what it printed (null: it didn't refuse one)
-function refusedOption(out) {
+const COLLECTOR = /^-XX:\+(Use\w*GC)$/;
+function refusedOption(out, args = []) {
+  // two garbage collectors: the first one goes, the last one typed stays
+  if (/Multiple garbage collectors selected|Conflicting collector combinations/.test(out)) {
+    const all = args.map((a) => COLLECTOR.exec(a)).filter(Boolean);
+    if (all.length > 1) return all[0][1];
+  }
   const m =
     /Unrecognized VM option '([^']+)'/.exec(out) ||
     /Unrecognized option: (\S+)/.exec(out) ||
     /Module (\S+) not found/.exec(out) ||
+    /Missing \+\/- setting for VM option '([^']+)'/.exec(out) ||
     /Improperly specified VM option '([^']+)'/.exec(out) ||
     /VM option '([^']+)' is (?:experimental|diagnostic) and must be enabled/.exec(out);
   return m ? m[1].replace(/^[+-]/, '').replace(/=.*$/, '') : null;
@@ -126,9 +190,11 @@ async function javaProblem(root, dataDir, { run = runJava } = {}) {
     if (accepted.length && have && !accepted.includes(have)) return { kind: 'incompatible', java, have, accepted };
   }
   const { args, own } = effectiveJvmArgs(icfg, gcfg);
+  const wrong = wrongArg(args);
+  if (wrong !== null) return { kind: 'vmOption', java, have: have || 0, option: wrong, own };
   const tried = triedArgs(args);
   if (!tried.length) return null;
-  const option = refusedOption(await run(java, [...tried, '-version']).catch(() => ''));
+  const option = refusedOption(await run(await askable(java), [...tried, '-version']).catch(() => ''), tried);
   return option ? { kind: 'vmOption', java, have: have || 0, option, own } : null;
 }
 
@@ -155,8 +221,8 @@ function withoutOption(args, option) {
   return out;
 }
 
-// The arguments as one line again (quoted where they have spaces)
-const joinArgs = (args) => args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ');
+// The arguments as one line again (quoted where they need it: see splitArgs)
+const joinArgs = (args) => args.map((a) => (/[\s"']/.test(a) ? `"${a.replace(/["\\]/g, '\\$&')}"` : a)).join(' ');
 
 // A profile that didn't start because Java refused an option of its Java
 // arguments: the option out of them, and again until Java takes them all
@@ -185,4 +251,4 @@ async function dropRefusedOptions(root, dataDir, { run = runJava, max = 5 } = {}
   return { removed, own };
 }
 
-module.exports = { acceptedJavaMajors, skipsJavaCheck, effectiveJavaPath, effectiveJvmArgs, triedArgs, javaProblem, withoutOption, dropRefusedOptions };
+module.exports = { acceptedJavaMajors, skipsJavaCheck, effectiveJavaPath, effectiveJvmArgs, triedArgs, splitArgs, joinArgs, javaProblem, cantRun, withoutOption, dropRefusedOptions };

@@ -177,3 +177,11 @@ test('the note above a log says what is missing, and only that', () => {
   assert.equal(missing("Mod ID: 'jei', Requested by: 'emi', Expected range: '[1,)', Actual version: '[MISSING]'"), 'jei (emi)');
   assert.equal(missing('Missing Mods:\n\tcreate : [0.5,)\n'), 'create');
 });
+
+test("doctor: out of memory is the game's own, not the video card's nor someone's words", () => {
+  const about = (text) => (diagnose(text, { mods, memoryMb: 4096, totalMemoryMb: 16384 }) || {}).kind;
+  assert.equal(about('[12:00:00] [Render thread/ERROR]: Out of memory\n[12:01:00] [Render thread/INFO]: Stopping!\n'), 'memory');
+  assert.equal(about('---- Minecraft Crash Report ----\njava.lang.OutOfMemoryError: Java heap space\n'), 'memory');
+  assert.notEqual(about('---- Minecraft Crash Report ----\norg.lwjgl.opengl.OpenGLException: Out of memory (1285)\n\tat x'), 'memory');
+  assert.notEqual(about('[12:00:00] [Render thread/INFO]: [CHAT] <x> Out of memory\n[12:00:01] [main/FATAL]: boom\n'), 'memory');
+});

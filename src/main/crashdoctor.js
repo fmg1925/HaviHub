@@ -18,6 +18,7 @@ const path = require('node:path');
 // (tr(…).text: the plain template, listed for translation by scripts/i18n/gen.mjs)
 const { tr } = require('../shared/usertext');
 const { refusedMods } = require('../shared/logdiag');
+const { outOfMemoryIn } = require('./gamestate');
 
 // well-known mod ids → the names people know them by
 const KNOWN = {
@@ -209,7 +210,9 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
     const mb = totalMemoryMb ? Math.max(1024, Math.min(memoryMb ? memoryMb / 2 : 4096, Math.floor((totalMemoryMb * 0.5) / 512) * 512)) : 2048;
     return { kind: 'tooMuchMemory', title: tr('Le diste más memoria de la que tu equipo puede dar').text, detail: tr('El perfil pide {have} GB. Con {gb} GB debería abrir.').text, vars: { have: gb(memoryMb || 0), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };
   }
-  if (/java\.lang\.OutOfMemoryError|There is insufficient memory for the Java Runtime|Out of memory/.test(text)) {
+  // ("Out of memory" alone, only when the game itself says it: the video card
+  // can run out of its own, and anyone can write it in the chat)
+  if (/java\.lang\.OutOfMemoryError|There is insufficient memory for the Java Runtime/.test(text) || outOfMemoryIn(text)) {
     const room = totalMemoryMb ? Math.floor((totalMemoryMb * 0.6) / 512) * 512 : 8192;
     const mb = Math.min(room, Math.max(4096, Math.ceil(((memoryMb || 2048) * 1.5) / 512) * 512));
     if (mb > (memoryMb || 0)) return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('El perfil tiene {have} GB y necesitó más.').text, vars: { have: gb(memoryMb || 2048), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };

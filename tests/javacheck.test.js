@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { acceptedJavaMajors, skipsJavaCheck, triedArgs, javaProblem, withoutOption, dropRefusedOptions } = require('../src/main/prism/javacheck');
+const { acceptedJavaMajors, skipsJavaCheck, triedArgs, javaProblem, cantRun, withoutOption, dropRefusedOptions, splitArgs, joinArgs } = require('../src/main/prism/javacheck');
 const { IniFile } = require('../src/main/util/ini');
 const { whyTextForTests: whyText } = require('../src/main/prism/gameconsole');
 
@@ -160,6 +160,43 @@ test('a profile that did not start for an option: the options out of its own arg
   write(path.join(data, 'prismlauncher.cfg'), '[General]\nIgnoreJavaCompatibility=false\n');
 });
 
+test('arguments typed wrong: which one, and the profile starts without it', async () => {
+  const java21 = jre('java-21c', '21.0.9');
+  // as Java 21 answers to what it is tried with
+  const run = async (java, argv) => {
+    if (argv.filter((a) => /^-XX:\+Use\w+GC$/.test(a)).length > 1) return 'Error occurred during initialization of VM\nMultiple garbage collectors selected\n';
+    if (argv.includes('-XX:UseG1GC')) return "Missing +/- setting for VM option 'UseG1GC'\nError: Could not create the Java Virtual Machine.\n";
+    return 'openjdk version "21"\n';
+  };
+  const cases = [
+    ['Xmx4G -Dx=1', ['Xmx4G'], '-Dx=1'],
+    ['-Dx=1 -Xmx 4G', ['-Xmx', '4G'], '-Dx=1'],
+    ['-Xmx=4G -Xss2x', ['-Xmx=4G', '-Xss2x'], ''],
+    ['- XX:+UseG1GC', ['-', 'XX:+UseG1GC'], ''],
+    ['—XX:+UseG1GC -Xmx4G', ['—XX:+UseG1GC'], '-Xmx4G'],
+    ['-XX:UseG1GC -Xmx4G', ['UseG1GC'], '-Xmx4G'],
+    ['-XX:+UseG1GC -Xmx4G -XX:+UseZGC', ['UseG1GC'], '-Xmx4G -XX:+UseZGC'],
+    // nothing wrong in these
+    ['-Xmx4G -Xms512m -Xss1M -Xmn100000 -Dname="a b" -cp x.jar @more.txt --add-modules jdk.incubator.vector', [], null],
+  ];
+  for (const [i, [args, removed, left]] of cases.entries()) {
+    const root = profile(`typed${i}`, { OverrideJavaLocation: 'true', JavaPath: java21, OverrideJavaArgs: 'true' }, [['net.minecraft', '9.9']]);
+    // (the profile's file as the engine writes it)
+    await IniFile.edit(path.join(root, 'instance.cfg'), (cfg) => cfg.set('JvmArgs', args));
+    const why = await javaProblem(root, data, { run });
+    assert.deepEqual(why && [why.kind, why.option, why.own], removed.length ? ['vmOption', removed[0], true] : null, args);
+    assert.deepEqual((await dropRefusedOptions(root, data, { run })).removed, removed, args);
+    assert.equal((await IniFile.load(path.join(root, 'instance.cfg'))).get('JvmArgs'), left ?? args);
+  }
+});
+
+test('the arguments are split as the engine splits them, and joined again the same', () => {
+  assert.deepEqual(splitArgs('-Dname="a b"  "-Dx=c d" -Dy=\'e f\' -Dz=C:\\g -Xmx4g "" "-open i'), ['-Dname=a b', '-Dx=c d', '-Dy=e f', '-Dz=C:\\g', '-Xmx4g', '-open i']);
+  for (const args of [['-Dname=a b', '-Xmx4g'], ['-Dp=C:\\x y\\z', '-Dq=C:\\x'], ['-Dq="it\'s"', "-Dr=it's one"]]) assert.deepEqual(splitArgs(joinArgs(args)), args);
+  // a Windows path with no spaces goes back as it was: the engine takes its backslashes as they are
+  assert.equal(joinArgs(splitArgs('-Djava.io.tmpdir=C:\\Temp\\mc -Xmx4g')), '-Djava.io.tmpdir=C:\\Temp\\mc -Xmx4g');
+});
+
 test('the console says the option was taken out', () => {
   const T = { whyVmOptionRemoved: 'Java {have} ({java}) refused {options}: taken out', whyUnknown: 'unknown' };
   assert.equal(whyText(T, { kind: 'vmOption', java: '/j', have: 17, option: 'A', own: false, removed: ['A', 'B'] }), 'Java 17 (/j) refused A, B: taken out');
@@ -194,4 +231,49 @@ test('the Javas beside JAVA_HOME are found, without going through the folders of
     else process.env.JAVA_HOME = before;
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+// javaw.exe says "Could not create the Java Virtual Machine" in a window, and
+// waits until it is closed
+test('Windows: the profile\'s javaw.exe is not the one asked, but the java.exe beside it', async () => {
+  const javaw = write(path.join(tmp, 'win', 'bin', 'javaw.exe'), '');
+  write(path.join(tmp, 'win', 'release'), 'JAVA_VERSION="21.0.9"\n');
+  const asked = [];
+  const run = async (java) => (asked.push(path.basename(java)), "Unrecognized VM option 'Nope'\n");
+  const root = profile('win', { OverrideJavaLocation: 'true', JavaPath: javaw, OverrideJavaArgs: 'true', JvmArgs: '-XX:+Nope' }, [['net.minecraft', '9.9']]);
+  // (a Java without it, for what it is)
+  assert.equal((await javaProblem(root, data, { run })).java, javaw);
+  write(path.join(tmp, 'win', 'bin', 'java.exe'), '');
+  assert.equal((await javaProblem(root, data, { run })).java, javaw);
+  await cantRun(javaw, { exec: (java, argv, done) => (asked.push(path.basename(java)), done(null)) });
+  assert.deepEqual(asked, ['javaw.exe', 'java.exe', 'java.exe']);
+});
+
+test('a Java that lost files is told from one that is only slow, or that is not let open', async () => {
+  const says = (e, thrown) => cantRun(java17, { exec: (java, argv, done) => { if (thrown) throw e; done(e); } });
+  assert.equal(await says(null), false);
+  assert.equal(await says({ code: 127 }), true); // libjli.so is gone
+  assert.equal(await says({ code: 0xc0000135 }), true); // a DLL is, on Windows
+  assert.equal(await says({ code: null, signal: 'SIGBUS' }), true);
+  assert.equal(await says({ code: 'EFTYPE' }, true), true);
+  assert.equal(await says({ code: null, signal: 'SIGTERM', killed: true }), false);
+  assert.equal(await says({ code: 'EACCES' }), false);
+});
+
+test("Havi Hub's own Java with files missing goes away, and the next start installs it", async () => {
+  const { JavaInstaller } = require('../src/main/javainstall');
+  const own = path.join(tmp, 'own-java');
+  const java = write(path.join(own, 'temurin-91', 'bin', bin), '');
+  write(path.join(own, 'temurin-91', 'release'), 'JAVA_VERSION="91.0.1"\n');
+  const j = new JavaInstaller({ dir: own, tasks: null });
+  const ensure = async () => j.ensureFor(await IniFile.load(path.join(tmp, 'own.cfg')), '1.16.5', { accepted: [91] });
+  j.install = async () => 'downloaded';
+  assert.equal((await ensure()).java, java);
+  // one that runs, or that isn't Havi Hub's, stays
+  assert.equal(await j.removeBroken(java, { broken: async () => false }), false);
+  assert.equal(await j.removeBroken(java17, { broken: async () => true }), false);
+  assert.ok(fs.existsSync(java) && fs.existsSync(java17));
+  assert.equal(await j.removeBroken(java, { broken: async () => true }), true);
+  assert.deepEqual(fs.readdirSync(own), []);
+  assert.equal((await ensure()).java, 'downloaded');
 });

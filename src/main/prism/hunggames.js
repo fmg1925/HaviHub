@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const gamefs = require('../util/gamefs');
-const { sysExe } = require('../util/winsys');
+const { sysExe, powershell } = require('../util/winsys');
 const { quitIn } = require('../gamestate');
 
 // how long after its last log line a quit game may take to end
@@ -92,23 +92,25 @@ function linuxCpu(pid) {
 }
 
 // ------------------------------------------------------------ Windows
-function windowsQuery() {
-  const ps =
-    "Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='javaw.exe'\" | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToString('o'), ($_.KernelModeTime + $_.UserModeTime), $_.CommandLine }";
-  return new Promise((resolve) => {
-    execFile(sysExe('powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => resolve(err ? '' : String(out)));
-  });
-}
+const WINDOWS_JAVAS =
+  "Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='javaw.exe'\" | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToString('o'), ($_.KernelModeTime + $_.UserModeTime), $_.CommandLine }";
+const windowsQuery = async (run) => (await powershell(WINDOWS_JAVAS, { run })) || '';
 
-async function windowsGames(instancesDir) {
+async function windowsGames(instancesDir, { run } = {}) {
   const out = [];
-  for (const line of (await windowsQuery()).split(/\r?\n/)) {
+  for (const line of (await windowsQuery(run)).split(/\r?\n/)) {
     const m = /^(\d+)\|([^|]*)\|(\d*)\|(.*)$/.exec(line.trim());
     if (!m) continue;
     const id = profileOf(m[4], instancesDir, path.win32);
     if (id) out.push({ pid: Number(m[1]), id, started: Date.parse(m[2]) || 0 });
   }
   return out;
+}
+
+// Whether an engine is open on a data folder (null: Windows didn't say)
+async function windowsEngineOn(dataDir, { run } = {}) {
+  const out = await powershell("Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--launch%'\" | ForEach-Object { $_.CommandLine }", { run });
+  return out === null ? null : out.split(/\r?\n/).some((l) => l.toLowerCase().includes(path.win32.resolve(dataDir).toLowerCase()));
 }
 
 async function windowsCpu(pid) {
@@ -199,4 +201,4 @@ async function openGames({ instancesDir, gameDir, sys = system } = {}) {
 // every game's Java in a profiles' folder: [{ id, pid, started }]
 const gamesIn = (instancesDir) => system.games(instancesDir);
 
-module.exports = { closeHungGames, openGames, gamesIn, profileOf, quitAt, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames } };
+module.exports = { closeHungGames, openGames, gamesIn, profileOf, quitAt, windowsEngineOn, GRACE_WATCH, GRACE_PLAY, forTests: { quitAt, linuxGames, windowsGames } };

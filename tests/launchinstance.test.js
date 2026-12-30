@@ -30,3 +30,17 @@ test('a game that is open keeps its own record when "Jugar" is pressed again', a
   assert.deepEqual(await launchInstance('p'), { already: true });
   assert.deepEqual(done, []);
 });
+
+test('a shortcut that opens Havi Hub with its game open already: the game is found first', async () => {
+  const done = [];
+  let open = false;
+  state.openGames = new Promise((r) => setTimeout(r, 50)).then(() => (open = true));
+  state.services = {
+    instances: { get: async () => null, getSettings: async () => ({}) },
+    accounts: { list: async () => [{ name: 'Ana', active: true }] },
+    launcher: { isRunning: () => open, launch: async () => (done.push('launch'), {}) },
+  };
+  assert.deepEqual(await launchInstance('p'), { already: true });
+  assert.deepEqual(done, []);
+  state.openGames = null;
+});

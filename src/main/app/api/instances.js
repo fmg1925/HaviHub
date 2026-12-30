@@ -36,6 +36,8 @@ const { resolveRelInside, safeRelPath } = require('../../util/safepath');
 // Starting a profile: its account, then the engine. extraEnv: variables for
 // the game, only from Havi Hub's own code (a benchmark, app/bench.js)
 async function launchInstance(id, opts = {}, { extraEnv } = {}) {
+  // (the games open from before are still being looked for just after opening)
+  await state.openGames;
   // the packs put in every profile, for one made after them (prism/sharedpacks.js)
   if (state.ctx && state.ctx.dataDir) {
     const inst = await need('instances').get(id).catch(() => null);

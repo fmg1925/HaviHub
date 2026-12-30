@@ -37,6 +37,23 @@ test('a crash report from an earlier game does not count', async () => {
   assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 0), { kind: 'closed' });
 });
 
+test('an error the game got over, and the player closed it later: not a crash', async () => {
+  const stopped = `${PLAYING}[12:06:00] [Render thread/INFO]: Stopping!\n`;
+  const at = (dir, secs) => fs.utimesSync(path.join(dir, 'crash-reports', 'crash-1-client.txt'), new Date(Date.now() - secs * 1000), new Date(Date.now() - secs * 1000));
+  const files = (log) => ({ 'crash-reports/crash-1-client.txt': '---- Minecraft Crash Report ----', 'logs/latest.log': log });
+  const dir = game('went-on', files(stopped));
+  at(dir, 50);
+  for (const code of [0, null]) assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), code), { kind: 'closed' });
+  const crash = { kind: 'crash', file: 'crash-reports/crash-1-client.txt' };
+  // it ended with an error, or it says nothing of having been closed, or the report came at the end
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 1), crash);
+  const calm = game('went-on-calm', files(PLAYING));
+  at(calm, 50);
+  assert.deepEqual(await launcherFor(calm).howItEnded('x', started(), 0), crash);
+  at(dir, 0);
+  assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 0), crash);
+});
+
 test("Java's own crash file (hs_err_pid) is a crash", async () => {
   const dir = game('jvm', { 'hs_err_pid4242.log': '# A fatal error has been detected by the Java Runtime Environment', 'logs/latest.log': PLAYING });
   assert.deepEqual(await launcherFor(dir).howItEnded('x', started(), 1), { kind: 'crash', file: 'hs_err_pid4242.log' });
@@ -154,8 +171,36 @@ test('a game left open by an earlier run: playing until it ends', async () => {
   assert.deepStrictEqual([said.at(-1).running, said.at(-1).crashed], [false, false]);
 });
 
-// ---------------------------------------------------------------- stopping
 const engineOf = (exe = path.join(tmp, 'no-such-engine')) => ({ ensure: async () => exe });
+
+// Node says that a program is missing in an event, but throws for one that
+// Windows refuses to run (damaged, or blocked by the antivirus or a policy);
+// an argument with a zero in it makes it throw on every system
+test('an engine the system refuses to run: said, and the profile can be started again', async () => {
+  const said = [];
+  let idle = 0;
+  const l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(p), { engine: engineOf(), engineIdle: () => idle++ });
+  for (let i = 1; i < 3; i++) {
+    await assert.rejects(l.launch('a\0b'), /no dejó abrir el motor/);
+    assert.equal(l.isRunning('a\0b'), false);
+    assert.equal(l.anyEngineRunning(), false);
+    assert.equal(said.at(-1).running, false);
+    assert.match(said.at(-1).error.text, /antivirus/);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(idle, i);
+  }
+});
+
+test('an engine that is not there: said too', async () => {
+  const said = [];
+  const l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(p), { engine: engineOf() });
+  await l.launch('x');
+  for (let i = 0; i < 50 && l.isRunning('x'); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(l.isRunning('x'), false);
+  assert.equal(said.at(-1).error.vars.code, 'ENOENT');
+});
+
+// ---------------------------------------------------------------- stopping
 
 test('stopped while it is being prepared: no engine starts, and it is no error', async () => {
   for (const at of ['closeHung', 'ensureJava', 'beforeStart', 'beforeEngine']) {
@@ -186,6 +231,43 @@ test('stopped while it is being prepared: no engine starts, and it is no error',
   }
 });
 
+test('stopped while Java or the engine downloads: over at once, not when the download ends', async () => {
+  const never = () => new Promise(() => {});
+  for (const at of ['engine', 'java']) {
+    const said = [];
+    let prepared = false;
+    let wanted;
+    const l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(p), {
+      engine: at === 'engine' ? { ensure: never } : engineOf(),
+      // (it changes the profile: that is let finish)
+      prepare: () => new Promise((r) => setTimeout(r, 150)).then(() => (prepared = true)),
+      ensureJava: (id, o) => ((wanted = o.wanted), never()),
+    });
+    const start = l.launch('x');
+    await new Promise((r) => setTimeout(r, 30));
+    if (at === 'java') assert.equal(wanted(), true);
+    l.stop('x');
+    await assert.rejects(Promise.race([start, new Promise((r) => setTimeout(r, 5000))]), { code: 'CANCELLED' }, at);
+    assert.equal(l.isRunning('x'), false);
+    assert.deepEqual([said.at(-1).running, said.at(-1).error], [false, undefined]);
+    if (at === 'java') assert.deepEqual([prepared, wanted()], [true, false]);
+  }
+});
+
+test('its Java download cancelled in Descargas: no error', async () => {
+  const said = [];
+  const l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(p), { engine: engineOf(), ensureJava: async () => Promise.reject(Object.assign(new Error('Cancelado'), { code: 'CANCELLED' })) });
+  await assert.rejects(l.launch('x'), { code: 'CANCELLED' });
+  assert.deepEqual([said.at(-1).running, said.at(-1).error], [false, undefined]);
+});
+
+test('with the disk full, it is said in plain words', async () => {
+  const said = [];
+  const l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(p), { engine: engineOf(), prepare: async () => Promise.reject(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })) });
+  await assert.rejects(l.launch('x'), /No queda espacio en el disco/);
+  assert.match(said.at(-1).error.text, /No queda espacio en el disco/);
+});
+
 test('two games in one engine: stopping one leaves the other open', async () => {
   const { spawn } = require('node:child_process');
   const { EventEmitter } = require('node:events');
@@ -211,6 +293,24 @@ test('two games in one engine: stopping one leaves the other open', async () => 
   child.emit('exit', 0);
   await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(l.runningIds(), ['B']);
+});
+
+test('a start that a slow computer takes long to hand over goes on in the open engine', async () => {
+  const { EventEmitter } = require('node:events');
+  const child = () => Object.assign(new EventEmitter(), { pid: 0, exitCode: null });
+  const l = new Launcher(() => null, () => {}, { gameDir: async () => null });
+  const engine = child();
+  const own = child();
+  l.running.set('A', { child: engine, startedAt: Date.now() - 60000, preparing: false });
+  const b = { child: own, startedAt: Date.now() - 9000, stopped: false, preparing: true, adopted: false };
+  l.running.set('B', b);
+  l.follow('B', b);
+  own.exitCode = 0;
+  own.emit('exit', 0);
+  assert.equal(l.isRunning('B'), true);
+  engine.exitCode = 0;
+  engine.emit('exit', 0);
+  assert.equal(l.isRunning('B'), false);
 });
 
 test('two games in one engine and no way to tell which is which: nothing is closed', async () => {

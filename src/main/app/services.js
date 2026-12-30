@@ -16,7 +16,7 @@ const { Logs, Screenshots } = require('../prism/logs');
 const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
-const { closeHungGames, openGames, gamesIn, quitAt, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
+const { closeHungGames, openGames, gamesIn, quitAt, windowsEngineOn, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { acceptedJavaMajors, effectiveJavaPath, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const applog = require('../applog');
@@ -28,7 +28,6 @@ const { Meta } = require('../platforms/meta');
 const { repairImportedEnv } = require('../prism/envrepair');
 const { IniFile, qtBool } = require('../util/ini');
 const enginewatch = require('../prism/enginewatch');
-const { sysExe } = require('../util/winsys');
 const { JavaInstaller } = require('../javainstall');
 const { SyncManager } = require('../sync');
 const { EngineManager, prepareData, engineLanguage, HAVIHUB_MSA_CLIENT_ID } = require('../engine');
@@ -247,7 +246,7 @@ async function initPrism() {
             },
             where: { get: (id) => state.services.gamestate.get(id), set: (id, w) => state.services.gamestate.set(id, w) },
           }),
-          ensureJava: async (id) => {
+          ensureJava: async (id, { wanted } = {}) => {
             // (its Minecraft, which says the Java, may come back with it)
             await need('modpacks').beforeStart(id);
             if (config.get().autoJava === false) return null;
@@ -257,7 +256,7 @@ async function initPrism() {
             const dataDir = state.ctx && state.ctx.dataDir;
             const globalCfg = dataDir ? await IniFile.load(path.join(dataDir, 'prismlauncher.cfg')) : null;
             const accepted = await acceptedJavaMajors(inst.root, dataDir);
-            return javaInstaller.ensureFor(instCfg, inst.mcVersion, { accepted, skipCheck: skipsJavaCheck(instCfg, globalCfg) });
+            return javaInstaller.ensureFor(instCfg, inst.mcVersion, { accepted, skipCheck: skipsJavaCheck(instCfg, globalCfg), wanted });
           },
           // a start that ended before the game ran: why, when it can be told
           // Forge's install step outside the sandbox, when it is to be done (app/sandbox.js)
@@ -275,6 +274,9 @@ async function initPrism() {
               if (fixed.removed.length) return { ...java, removed: fixed.removed, own: fixed.own };
             }
             if (java) return java;
+            // its Java, when it is one Havi Hub downloaded and lost files: the next start downloads it again
+            const own = config.get().autoJava === false ? '' : effectiveJavaPath(await IniFile.load(path.join(root, 'instance.cfg')), dataDir ? await state.ctx.loadCfg() : null);
+            if (own && (await javaInstaller.removeBroken(own))) return { kind: 'missing', java: own, again: true };
             // a sandboxed Forge game's first start, when the engine had only
             // just downloaded Forge (Windows: the helper can't do the step
             // before the game): done now, for the next start
@@ -388,8 +390,9 @@ async function initPrism() {
   startSessionRenewal();
   startHungWatch();
   sealAccounts();
-  adoptGames()
-    .catch((e) => console.error('open games', e.message))
+  // (a profile started right away waits for it: it may be open, api/instances.js)
+  state.openGames = adoptGames().catch((e) => console.error('open games', e.message));
+  state.openGames
     // what a test left changed when Havi Hub closed in the middle of it (once
     // it is known whether its game is still open)
     .then(() => require('./bench').recover({ launcher: services.launcher, instances }))
@@ -442,14 +445,8 @@ async function engineOpenOn(dataDir) {
     }
     return false;
   }
-  if (process.platform === 'win32') {
-    const { execFile } = require('node:child_process');
-    const ps = "Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--launch%'\" | ForEach-Object { $_.CommandLine }";
-    const out = await new Promise((resolve) => execFile(sysExe('powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (err, o) => resolve(err ? null : String(o))));
-    // (unknown: as if one were open)
-    if (out === null) return true;
-    return out.split(/\r?\n/).some((l) => l.toLowerCase().includes(want.toLowerCase()));
-  }
+  // (not known: as if one were open)
+  if (process.platform === 'win32') return (await windowsEngineOn(want)) !== false;
   return false;
 }
 
@@ -505,12 +502,29 @@ let adopted = false;
 async function adoptGames() {
   if (adopted || !state.ctx) return;
   adopted = true;
+  if (!(await adoptOpen())) adoptLater(90);
+}
+// An engine of that earlier run can still be downloading: its game opens
+// later, and is looked for meanwhile (half an hour at most)
+function adoptLater(tries) {
+  const look = async () => {
+    // (a game started from here has that engine, and is followed already)
+    if (!state.ctx || need('launcher').anyEngineRunning() || !(await engineOpenOn(state.ctx.dataDir))) return;
+    if (!(await adoptOpen()) && tries > 1) adoptLater(tries - 1);
+  };
+  setTimeout(() => look().catch((e) => console.error('open games', e.message)), 20 * 1000).unref();
+}
+async function adoptOpen() {
+  let n = 0;
   const { instanceDirs } = await state.ctx.dirs();
   for (const dir of instanceDirs) {
     for (const g of await openGames({ instancesDir: dir, gameDir: (id) => gameDirOf(path.join(dir, id)) })) {
-      if (await need('launcher').adopt(g.id, { pid: g.pid, startedAt: g.started })) applog.write('INFO', [`[game] already open: ${g.id} (pid ${g.pid})`]);
+      if (!(await need('launcher').adopt(g.id, { pid: g.pid, startedAt: g.started }))) continue;
+      n++;
+      applog.write('INFO', [`[game] already open: ${g.id} (pid ${g.pid})`]);
     }
   }
+  return n;
 }
 
 // every half minute (on Windows, where looking costs more, only while a

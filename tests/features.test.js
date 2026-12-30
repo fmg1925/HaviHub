@@ -97,6 +97,10 @@ test('a profile moved to a newer Minecraft gets the Java it needs, unless the pe
     // a Java the engine accepts stays
     cfg = await profile(mine21);
     assert.equal(await installer.ensureFor(cfg, '1.21.4', { accepted: [21, 25] }), null);
+    // a start stopped during its download leaves the profile as it was
+    cfg = await profile(epsilon);
+    assert.equal(await installer.ensureFor(cfg, '26.3', { wanted: () => false }), null);
+    assert.equal(cfg.get('JavaPath'), epsilon);
   } finally {
     await fsp.rm(tmp, { recursive: true, force: true });
   }

@@ -41,7 +41,7 @@ const sleep = require('./app/sleep');
 const { registerProtocol } = require('./app/protocol');
 const { registerIpc } = require('./app/ipc');
 const { api } = require('./app/api');
-const { launchFromArgs } = require('./app/launch-args');
+const { launchFromArgs, secondArgs } = require('./app/launch-args');
 const { openPack, openPackFromArgs } = require('./app/open-pack');
 const secondLaunch = require('./app/second-launch');
 const settingsNotice = require('./app/settings-notice');
@@ -64,7 +64,7 @@ curseforgeKey.install();
 registerIpc(api);
 guardGuestPages();
 
-if (!app.requestSingleInstanceLock()) {
+if (!app.requestSingleInstanceLock({ argv: process.argv })) {
   app.quit();
 } else {
   // Linux: the profiles, the engine, Java and the cache out of ~/.config (only
@@ -82,7 +82,8 @@ if (!app.requestSingleInstanceLock()) {
     tick = Date.now();
     if (late > 2000) applog.write('WARN', [`[main] busy for ${(late / 1000).toFixed(1)} s`]);
   }, 1000).unref();
-  app.on('second-instance', (event, argv) => {
+  app.on('second-instance', (event, seen, cwd, data) => {
+    const argv = secondArgs(seen, data);
     if (launchFromArgs(argv) || openPackFromArgs(argv) || require('./app/discord-presence').openedByDiscord(argv)) return;
     // opened again with nothing to do: ask whether to keep this one or start a new one
     secondLaunch.handleSecondLaunch().catch((e) => {

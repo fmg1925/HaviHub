@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { closeHungGames, profileOf } = require('../src/main/prism/hunggames');
+const { closeHungGames, profileOf, gamesIn, windowsEngineOn, forTests } = require('../src/main/prism/hunggames');
 
 test("a game's profile, from its Java's command line", () => {
   const lin = '/home/ana/.config/havihub/launcher/instances';
@@ -82,4 +82,41 @@ test("a log that is a link isn't followed", { skip: process.platform === 'win32'
   fs.rmSync(path.join(root, 'logs', 'latest.log'));
   fs.writeFileSync(path.join(root, 'logs', 'latest.log'), '[Render thread/INFO]: Stopping!\n');
   assert.equal(typeof (await quitAt(root, 0)), 'number');
+});
+
+// Windows PowerShell, as it answers there: in the console's code page (850 in
+// Spanish), unless the script asks for UTF-8 before anything else
+const cp850 = (s) => Buffer.from([...s].map((c) => ({ é: 0x82, ñ: 0xa4 })[c] ?? (c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 63)));
+const powershell = (text) => (exe, args, opts, done) => {
+  assert.match(exe, /\\powershell\.exe$/);
+  done(null, String(/^try \{ \[Console\]::OutputEncoding = New-Object Text\.UTF8Encoding/.test(args.at(-1)) ? Buffer.from(text) : cp850(text)));
+};
+
+test('Windows, with accents in the person\'s name and in the profile\'s: its open game and its engine are found', async () => {
+  const dir = 'C:\\Users\\José\\AppData\\Roaming\\havihub\\launcher';
+  const run = powershell(`4242|2026-12-20T10:00:00.0000000Z|1200|"C:\\java\\bin\\javaw.exe" -Xmx4G "-Djava.library.path=${dir}\\instances\\Año nuevo\\natives" -cp x.jar\r\n`);
+  assert.deepEqual(await forTests.windowsGames(`${dir}\\instances`, { run }), [{ pid: 4242, id: 'Año nuevo', started: Date.parse('2026-12-20T10:00:00Z') }]);
+  const engine = `"C:\\x\\prismlauncher.exe" --dir ${dir} --launch "Año nuevo"\r\n`;
+  assert.equal(await windowsEngineOn(dir, { run: powershell(engine) }), true);
+  assert.equal(await windowsEngineOn('D:\\otra', { run: powershell(engine) }), false);
+  assert.equal(await windowsEngineOn(dir, { run: (exe, args, opts, done) => done(new Error('blocked')) }), null);
+});
+
+// the real thing, on each system: a program called java with those arguments
+test("a game open in a folder with accents is found among the system's programs", { skip: !['win32', 'linux'].includes(process.platform) }, async (t) => {
+  const { spawn } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hunggames-ñ-'));
+  const java = path.join(root, process.platform === 'win32' ? 'java.exe' : 'java');
+  if (process.platform === 'win32') fs.copyFileSync(process.execPath, java);
+  else fs.symlinkSync(process.execPath, java);
+  const instances = path.join(root, 'José', 'instances');
+  const child = spawn(java, ['-e', 'setInterval(() => {}, 1e6)', '--', `-Djava.library.path=${path.join(instances, 'Año nuevo', 'natives')}`], { stdio: 'ignore' });
+  t.after(async () => {
+    const over = new Promise((r) => child.once('exit', r));
+    child.kill('SIGKILL');
+    await over;
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual((await gamesIn(instances)).map((g) => [g.id, g.pid]), [['Año nuevo', child.pid]]);
 });

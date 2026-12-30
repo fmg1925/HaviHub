@@ -47,6 +47,8 @@ export function AppProvider({ children }) {
   const latest = useRef({ instances: [], accounts: null });
   const [tasks, setTasks] = useState([]);
   const [running, setRunning] = useState(new Set());
+  latest.current.running = running;
+  const launchingNow = useRef(new Set()); // asked for here, until the main process has it under way
   const [launching, setLaunching] = useState(new Set());
   const [engineStatus, setEngineStatus] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -380,7 +382,8 @@ export function AppProvider({ children }) {
           else n.delete(id);
           return n;
         });
-        if (error) toast(t('No se pudo iniciar el juego: {e}', { e: tm(error) }), { type: 'error', duration: 10000 });
+        // (one asked for just now is told by its own call, launch())
+        if (error && !launchingNow.current.has(id)) toast(t('No se pudo iniciar el juego: {e}', { e: tm(error) }), { type: 'error', duration: 10000 });
         if (!isRunning) refreshInstances();
         if (crashed) window.dispatchEvent(new CustomEvent('havihub:crashed', { detail: { id, crash, failed, why } }));
       }),
@@ -408,10 +411,11 @@ export function AppProvider({ children }) {
     };
   }, [back, forward]);
 
-  const launchingNow = useRef(new Set());
   const launch = useCallback(
     async (id, opts = {}) => {
       if (launchingNow.current.has(id) || launching.has(id)) return; // a double click starts it once
+      const alreadyOpen = () => toast(t('{name} ya está abierto.', { name: (latest.current.instances.find((i) => i.id === id) || { name: id }).name }), { type: 'info' });
+      if (latest.current.running.has(id)) return void alreadyOpen();
       // nobody signed in yet: that first, and then straight into the game
       const signIn = async (props) => {
         // loaded here: the dialog itself uses this store
@@ -471,8 +475,10 @@ export function AppProvider({ children }) {
       try {
         const r = await call('instances.launch', id, opts);
         // from here the main process says how it goes (nothing, when that game was open already)
-        if (r && r.already) notStarting();
-        else launchingNow.current.delete(id);
+        if (r && r.already) {
+          notStarting();
+          alreadyOpen();
+        } else launchingNow.current.delete(id);
       } catch (e) {
         notStarting();
         if (e.code === 'NO_ENGINE') {
@@ -523,6 +529,8 @@ export function AppProvider({ children }) {
         const text =
           why && why.kind === 'incompatible'
             ? t('{name} no se pudo iniciar: necesita Java {list} y usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
+            : why && why.kind === 'missing' && why.again
+              ? t('A la Java de {name} le faltaban archivos, así que la quité. Vuelve a darle a Jugar y se descarga otra vez.', { name })
             : why && why.kind === 'missing'
               ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
               : why && why.kind === 'forgeFiles'

@@ -336,7 +336,7 @@ Si algo se está descargando, importando o instalando, igual te pregunta antes d
    - **Sigue abierto**.
    - **Se minimiza**: vuelve solo a la pantalla cuando cierras el juego. En Hyprland, Sway, niri y otros escritorios en mosaico, que no minimizan ventanas, Havi Hub se esconde en la bandeja en su lugar.
    - **Se esconde en la bandeja hasta que cierres el juego**: queda junto al reloj, sin aparecer en Alt+Tab ni en la barra de tareas, y vuelve solo cuando cierras el juego. Si lo necesitas antes, haz clic en su ícono junto al reloj (en Windows, si no lo ves, abre la flechita **^**).
-   - **Se cierra**.
+   - **Se cierra** (si algo se está descargando o instalando, cuando termine).
    En Linux, Havi Hub se aparta cuando el juego ya está abierto. Hasta entonces, lo que se descarga para abrirlo sale en **Descargas** (la flechita de arriba a la derecha), y ahí lo puedes cancelar.
 3. Tras **un minuto** escondido en la bandeja, Havi Hub guarda su ventana y **le deja esa memoria al juego** (unos 130 MB menos). Al volver tarda un segundo y abre en la misma página. Las descargas y el juego siguen igual. Para apagarlo: **Ajustes → Launcher → Comportamiento → Al cerrar la ventana → "Liberar memoria mientras está en la bandeja"**.
 

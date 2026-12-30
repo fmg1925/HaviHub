@@ -24,12 +24,25 @@ function onRunning(payload) {
   if (payload.preparing === false) go(payload.id).catch((e) => console.error('away', e.message));
 }
 
+// Closing with something being downloaded or installed, or with another profile
+// still starting, would leave it half done: it closes after that. (No question,
+// as on closing it by hand: it would jump in front of the game.) A game that
+// ended meanwhile leaves Havi Hub open.
+const AGAIN_MS = 3000;
+function quitWhenFree(id) {
+  const { launcher, tasks } = state.services || {};
+  if (launcher && !launcher.isRunning(id)) return;
+  const starting = launcher && (launcher.starting.size || [...launcher.running.values()].some((r) => r.hidden && r.preparing));
+  if (starting || (tasks && tasks.running().length)) setTimeout(() => quitWhenFree(id), AGAIN_MS).unref();
+  else app.quit();
+}
+
 async function go(id) {
   const w = waiting.get(id);
   if (!waiting.delete(id)) return;
   const c = state.config.get();
   if (c.closeOnLaunch) {
-    if (w.mayQuit) setTimeout(() => app.quit(), 1500);
+    if (w.mayQuit) setTimeout(() => quitWhenFree(id), 1500);
     return;
   }
   // where the desktop can't minimize the window would stay, frozen: the tray does

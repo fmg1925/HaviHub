@@ -43,10 +43,11 @@ function emit(channel, payloadIn) {
   if (channel === 'instance:running' && mcAssets && !mcAssets.lastKey) mcAssets.recheck().catch(() => {});
   // a benchmark run: how its game ended (a crash is a result too)
   if (channel === 'instance:running' && payload && payload.running === false) require('./bench').onGameEnded(payload);
-  // the engine: a game that got going, or one that never did (engine.js)
+  // the engine: a game that got going, or one that never did (engine.js). Not
+  // when it is known why: the Java, or its arguments, is not the engine's fault
   if (channel === 'instance:running' && payload && state.engine) {
     if (payload.running && payload.preparing === false) state.engine.gameStarted().catch(() => {});
-    else if (payload.running === false && payload.failed) state.engine.gameFailed().catch((e) => console.error('engine game check', e));
+    else if (payload.running === false && payload.failed && !payload.why) state.engine.gameFailed().catch((e) => console.error('engine game check', e));
   }
   // what the player changed in that game, for the other profiles (sharedsettings.js)
   if (channel === 'instance:running' && payload && payload.running === false && payload.id && state.services && state.services.sharedsettings) {

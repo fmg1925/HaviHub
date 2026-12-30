@@ -61,6 +61,25 @@ test('it downloads: it is left alone, and what it brings is told', linux, async 
   assert.ok(Math.max(...s.bytes) > 2e6, String(s.bytes));
 });
 
+test('a download longer than any limit is still a start, and its failure is told', linux, async () => {
+  for (const hidden of [true, false]) {
+    const s = stage("let i = 0; setInterval(() => { fs.writeFileSync(dir + '/f', Buffer.alloc(200000)); if (++i > 60) process.exit(1); }, 50)", 'setTimeout(() => process.exit(1), 3000)', { hideEngine: async () => hidden, watching: { every: 100, waiting: 700, forwarded: 700, over: 300, noLog: 500, again: 100 } });
+    await s.l.launch('a');
+    assert.ok(await ended(s, 'a'));
+    await wait(100);
+    assert.ok(!s.said.some((x) => x.running && x.preparing === false), 'never said to be open');
+    assert.equal(s.said.at(-1).failed, true);
+  }
+});
+
+test('a very old Minecraft, that writes no log: open once its Java is there', linux, async () => {
+  const s = stage('', 'setInterval(() => {}, 1e6)', { hideEngine: async () => false, gamePid: async () => 4242, watching: { noLog: 500, again: 100 } });
+  await s.l.launch('a');
+  assert.ok(await until(() => s.said.at(-1).preparing === false));
+  s.l.stop('a');
+  assert.ok(await ended(s, 'a'));
+});
+
 test('stopped while it asks: over, and nothing opens', linux, async () => {
   const s = stage('stay()', 'stay()');
   await s.l.launch('a');
@@ -101,6 +120,74 @@ test('a second game waits for an answer in the engine of the first: said, and th
   assert.equal(s.l.isRunning('a'), true);
   s.l.stop('a');
   assert.ok(await ended(s, 'a'));
+});
+
+// an engine as the real one: the second start goes to the first, which opens
+// each game's "Java" (here sleep, for as many seconds as `secs` says) and ends
+// with the last of them
+const SHARED = (secs) => `const id = process.argv[process.argv.indexOf('--launch') + 1], secs = ${JSON.stringify(secs)}, reg = dir + '/engine.pid';
+let open = false; try { process.kill(+fs.readFileSync(reg, 'utf8'), 0); open = true; } catch {}
+if (open) { fs.appendFileSync(dir + '/jobs', id + '\\n'); process.exit(0); }
+fs.writeFileSync(reg, String(process.pid));
+let games = 0, seen = 0;
+const go = (i) => { games++; const c = require('node:child_process').spawn('sleep', [String(secs[i])]); fs.writeFileSync(dir + '/java-' + i, String(c.pid)); c.on('exit', () => { if (!--games) process.exit(0); }); };
+go(id);
+setInterval(() => { const j = fs.existsSync(dir + '/jobs') ? fs.readFileSync(dir + '/jobs', 'utf8').split('\\n').filter(Boolean) : []; for (; seen < j.length; seen++) go(j[seen]); }, 50);`;
+function shared(secs) {
+  const crashed = path.join(tmp, `crashed${n}`);
+  fs.mkdirSync(crashed);
+  const s = stage(SHARED(secs), 'process.exit(9)', {
+    gamePid: async (id) => Number(fs.existsSync(path.join(s.dir, `java-${id}`)) && fs.readFileSync(path.join(s.dir, `java-${id}`), 'utf8')),
+    gameDir: async (id) => (id === 'crashed' ? crashed : null),
+    watching: { every: 100, waiting: 5000, forwarded: 5000, over: 700, find: 100, poll: 100 },
+  });
+  const crash = () => {
+    fs.mkdirSync(path.join(crashed, 'crash-reports'));
+    fs.writeFileSync(path.join(crashed, 'crash-reports', 'crash-1-client.txt'), '---- Minecraft Crash Report ----');
+  };
+  return Object.assign(s, { crash, last: (id) => s.said.filter((x) => x.id === id).at(-1) });
+}
+
+test('two games in one engine: each is over when it closes, and its crash is told', linux, async () => {
+  for (const [first, second] of [['other', 'crashed'], ['crashed', 'other']]) {
+    const s = shared({ crashed: 1.5, other: 5 });
+    await s.l.launch(first);
+    s.l.heard(first);
+    await wait(300);
+    await s.l.launch(second);
+    await wait(400);
+    s.l.heard(second);
+    assert.equal(s.l.isRunning('crashed'), true);
+    s.crash();
+    assert.ok(await until(() => !s.l.isRunning('crashed'), 3000), `${first} first`);
+    await wait(100);
+    assert.deepEqual(s.last('crashed').crash, { file: 'crash-reports/crash-1-client.txt' });
+    assert.equal(s.l.isRunning('other'), true);
+    assert.equal(s.l.anyEngineRunning(), true);
+    assert.ok(await ended(s, 'other'));
+    await wait(100);
+    assert.equal(s.last('other').crashed, false);
+  }
+});
+
+test('a game started in the engine of one left open before: it goes on when that one closes', linux, async () => {
+  for (const find of [100, 60000]) {
+    const { spawn } = require('node:child_process');
+    const a = spawn('sleep', ['1']);
+    const b = spawn('sleep', ['3']);
+    let looks = 0;
+    // (its Java is not there yet the first time it is looked for)
+    const s = stage('process.exit(0)', 'process.exit(0)', { hideEngine: async () => false, gamePid: async () => (looks++ ? b.pid : 0), watching: { every: 100, waiting: 700, forwarded: 700, over: 700, find, poll: 100 } });
+    await s.l.adopt('a', { pid: a.pid, startedAt: Date.now() - 60000 });
+    await s.l.launch('b');
+    assert.ok(await ended(s, 'a'));
+    await wait(700);
+    assert.equal(b.exitCode, null);
+    assert.equal(s.l.isRunning('b'), true);
+    assert.equal(s.l.anyEngineRunning(), true);
+    assert.ok(await ended(s, 'b'));
+    assert.notEqual(b.exitCode, null);
+  }
 });
 
 test('a hidden engine left waiting by an earlier Havi Hub is closed before a new start', linux, async () => {

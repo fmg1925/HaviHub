@@ -13,6 +13,7 @@ const { exists, listDir } = require('./util/fsx');
 const { IniFile, qtBool } = require('./util/ini');
 const { UserError, tr } = require('../shared/usertext');
 const { findJavas, majorOf, majorAt } = require('./java');
+const { cantRun } = require('./prism/javacheck');
 
 const API = 'https://api.adoptium.net/v3';
 
@@ -168,6 +169,24 @@ class JavaInstaller {
     return p;
   }
 
+  // One of Havi Hub's own Javas that lost files (a cleaner, the antivirus) and
+  // can't run: taken out, so the next start downloads it again. Whether it was.
+  async removeBroken(java, { broken = cantRun } = {}) {
+    const m = /^temurin-(\d+)[\\/]/.exec(path.relative(this.dir, java || ''));
+    if (!m || !(await exists(java)) || !(await broken(java))) return false;
+    const home = this.homeFor(m[1]);
+    const out = `${home}.broken`;
+    try {
+      await fsp.rm(out, { recursive: true, force: true });
+      await fsp.rename(home, out); // (not while something of it is open, on Windows)
+    } catch {
+      return false;
+    }
+    await fsp.rm(out, { recursive: true, force: true }).catch(() => {});
+    if (this.found) this.found.delete(Number(m[1]));
+    return true;
+  }
+
   // Whether a Java was set up by Havi Hub or by the engine (its downloads of
   // Mojang's runtimes), not picked by the person
   async managed(javaExe) {
@@ -192,7 +211,7 @@ class JavaInstaller {
   // person's Java stays, the check is skipped from now on) or { major, java,
   // replaced }, replaced being { java, major } when a Java the person chose
   // had to go.
-  async ensureFor(cfg, mcVersion, { accepted = [], skipCheck = false } = {}) {
+  async ensureFor(cfg, mcVersion, { accepted = [], skipCheck = false, wanted = () => true } = {}) {
     const needed = requiredJavaMajor(mcVersion);
     if (!needed) return null;
     const allowed = skipCheck ? [] : accepted.filter((m) => Number.isInteger(m) && m > 0);
@@ -223,6 +242,8 @@ class JavaInstaller {
         return here;
       });
     }
+    // (stopped during the download: that profile may be another by now, or gone)
+    if (!wanted()) return null;
     const current = cfg.get('JavaPath', '');
     if (current !== java) {
       await setOn(cfg, { OverrideJavaLocation: true, JavaPath: java, AutomaticJava: false });
