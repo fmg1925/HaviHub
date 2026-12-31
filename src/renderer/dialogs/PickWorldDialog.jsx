@@ -24,7 +24,6 @@ export default function PickWorldDialog({ worlds, name, onResolve }) {
         </>
       }
     >
-      <p className="muted">{t('Un data pack va dentro de un mundo.')}</p>
       <Select value={world} onChange={setWorld} options={worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder }))} />
     </Modal>
   );

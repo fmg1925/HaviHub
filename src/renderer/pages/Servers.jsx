@@ -708,7 +708,7 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
         icon="trash"
         title={t('Quitar')}
         onClick={async () => {
-          const ok = await app.confirm({ title: t('Quitar servidor'), message: t('¿Quitar "{name}" de la lista de {inst}?', { name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
+          const ok = await app.confirm({ title: t('Quitar servidor'), message: t('{name} saldrá de la lista de {inst}.', { name, inst: s.instance.name }), confirmLabel: t('Quitar'), danger: true });
           if (ok) {
             await call('servers.remove', s.instanceId, s.index, { name: s.name, ip: s.ip }).catch(app.showError);
             load();

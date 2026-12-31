@@ -779,3 +779,58 @@ test('the Windows policy says which pages a game without web pages may open', ()
   assert.deepEqual(policy({ netGames: ['a'] }), sb.MOJANG_DOMAINS.map((d) => `link\t${d}`));
   assert.deepEqual(policy({}), []);
 });
+
+test('a mod\'s "save as" on Linux: what the game asks can\'t run anything nor go anywhere else', { skip: process.platform !== 'linux' }, (t) => {
+  const { execFileSync } = require('node:child_process');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-dialog-'));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+  const saves = path.join(work, 'user data', 'sandbox', 'saves');
+  const home = path.join(work, 'home');
+  const mc = path.join(work, 'data', 'instances', 'P', 'minecraft');
+  for (const d of [saves, home, path.join(work, 'bin'), path.join(work, 'ipc', 'answers'), path.join(work, 'given'), path.join(mc, 'exports')]) fs.mkdirSync(d, { recursive: true });
+  // zenity's place: says what it was asked, and chooses the name it was given in Escritorio
+  fs.writeFileSync(path.join(work, 'bin', 'zenity'), `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >>'${work}/asked'; case "$a" in --filename=*) f=\${a#--filename=} ;; esac; done\n[ -s '${work}/pick' ] && cat '${work}/pick' || printf '%s\\n' "${home}/\${f##*/}"\n`, { mode: 0o755 });
+  const script = sb.linuxScript({ bwrap: 'bwrap', args: [], shims: '/s', front: '', savesDir: saves, netMode: 'all', session: {} });
+  const part = script.slice(script.indexOf("# (the desktop's own dialog"), script.indexOf('open_for_game() {'));
+  const ask = (request, pick = '') => {
+    fs.writeFileSync(path.join(work, 'pick'), pick);
+    fs.rmSync(path.join(work, 'asked'), { force: true });
+    for (const n of fs.readdirSync(path.join(work, 'ipc', 'answers'))) fs.rmSync(path.join(work, 'ipc', 'answers', n));
+    for (const n of fs.readdirSync(saves)) fs.rmSync(path.join(saves, n));
+    execFileSync('sh', ['-c', `ipc='${work}/ipc'; mreal='${mc}'; ireal='${path.dirname(mc)}'; INST_MC_DIR='${mc}'; INST_ID=P; handed='${work}/given'\n${part}\ndialog_for_game "$REQUEST"`], { env: { PATH: `${work}/bin:/usr/bin:/bin`, HOME: home, REQUEST: request }, cwd: work });
+    const [n] = fs.readdirSync(path.join(work, 'ipc', 'answers'));
+    return { answer: n ? fs.readFileSync(path.join(work, 'ipc', 'answers', n), 'utf8').trim() : null, asked: fs.existsSync(path.join(work, 'asked')), notes: fs.readdirSync(saves).filter((x) => x.endsWith('.txt') && x !== 'last.txt').map((x) => fs.readFileSync(path.join(saves, x), 'utf8').trim().split('\n')) };
+  };
+  const id = '0123456789abcdef';
+  assert.deepEqual(ask(`save:${id} /x/clip.mp4`).notes, [['P', 'clip.mp4', path.join(home, 'clip.mp4')]]);
+  // names that a shell, a program or a folder could take for something else
+  for (const [name, as] of [
+    ['$(touch pwned).mp4', '$(touch pwned).mp4'],
+    ['`touch pwned`.mp4', '`touch pwned`.mp4'],
+    ["a'; touch pwned; '.mp4", "a'; touch pwned; '.mp4"],
+    ['--help.mp4', 'help.mp4'],
+    ['../../../etc/x.mp4', 'x.mp4'],
+    ['.. ..mp4', 'mp4'],
+    ['a|b&c>d.mp4', 'a|b&c>d.mp4'],
+  ]) {
+    const r = ask(`save:${id} ${name}`);
+    if (as === 'mp4') continue;
+    assert.deepEqual([r.answer, r.notes[0] && r.notes[0][2]], [`name ${as}`, path.join(home, as)], name);
+  }
+  assert.ok(!fs.existsSync(path.join(work, 'pwned')) && !fs.existsSync(path.join(mc, 'pwned')));
+  // programs, and requests that aren't one: no dialog at all
+  for (const bad of [`save:${id} virus.exe`, `save:${id} x.desktop`, `save:${id} x.sh`, `save:${id} x.jar`, `save:${id} sin-final`, 'save:../../x a.mp4', 'save:0123 a.mp4', `save:${id.toUpperCase()} a.mp4`, `save:${id} a\u0007.mp4`]) {
+    const r = ask(bad);
+    assert.ok(!r.asked && !r.notes.length && (r.answer === null || r.answer === 'none'), bad);
+  }
+  // to open: a kind that isn't given, the accounts, a link
+  const put = (p, s = 'x') => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, s), p);
+  const accounts = put(path.join(work, 'data', 'accounts.json'));
+  const config = put(path.join(work, 'user data', 'config.json'));
+  const key = put(path.join(home, 'id_rsa'));
+  const pic = put(path.join(home, 'casa ñ $(x).png'), 'picture');
+  fs.symlinkSync(key, path.join(home, 'link.png'));
+  for (const p of [accounts, config, key, path.join(home, 'link.png'), path.join(home, 'nope.png'), home]) assert.equal(ask(`pick:${id} /`, `${p}\n`).answer, 'no', p);
+  assert.equal(ask(`pick:${id} /`, `${pic}\n`).answer, `given ${id}/casa ñ $(x).png`);
+  assert.equal(fs.readFileSync(path.join(work, 'given', id, 'casa ñ $(x).png'), 'utf8'), 'picture');
+});

@@ -58,7 +58,8 @@ async function chosen(savesDir, id) {
     const note = path.join(savesDir, n);
     const [profile, name, to, own = ''] = (await fsp.readFile(note, 'utf8').catch(() => '')).split(/\r?\n/);
     if (profile !== id) continue;
-    if (name && path.basename(name) === name && to && path.isAbsolute(to)) out.push({ note, name, to, own, at: ((await fsp.stat(note).catch(() => null)) || {}).mtimeMs || 0 });
+    const named = (n) => n && path.basename(n) === n;
+    if ((named(name) || (!name && named(own))) && to && path.isAbsolute(to)) out.push({ note, name, to, own, at: ((await fsp.stat(note).catch(() => null)) || {}).mtimeMs || 0 });
     else await fsp.rm(note, { force: true });
   }
   return out;
@@ -69,17 +70,22 @@ const choiceOf = (choices, name, by = 'name') => choices.find((c) => c[by] && c[
 // The finished files of a profile's game since `since`: [{ file, name, key, choice }]
 async function finished(game, { since, now = Date.now(), still = STILL, choices = [] }) {
   const out = [];
-  for (const [dir, kinds] of FOLDERS) {
+  // the ones the mod saves with its own name, wherever in its folder
+  const loose = choices.filter((c) => !c.name);
+  const own = loose.length ? (await fsp.readdir(game, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => [e.name, FILES, loose]) : [];
+  if (loose.length) own.unshift(['', FILES, loose]);
+  for (const [dir, kinds, only] of [...own, ...FOLDERS]) {
     const at = path.join(game, dir);
-    const own = await fsp.lstat(at).catch(() => null);
-    if (!own || !own.isDirectory()) continue; // (nor a link to another folder)
+    const real = await fsp.lstat(at).catch(() => null);
+    if (!real || !real.isDirectory()) continue; // (nor a link to another folder)
     const names = (await fsp.readdir(at).catch(() => [])).filter((n) => kinds.test(n)).slice(0, MAX);
     for (const n of names) {
       const file = path.join(at, n);
       const st = await fsp.lstat(file).catch(() => null);
       // (in "exports", by the name given; in the game folder itself, one written
       // after the dialog with the name the mod had)
-      const choice = dir === 'exports' ? choiceOf(choices, n) : dir === '' && st ? choiceOf(choices.filter((c) => st.mtimeMs >= c.at - 2000), n, 'own') : undefined;
+      const choice = !only && dir === 'exports' ? choiceOf(choices, n) : (only || dir === '') && st ? choiceOf((only || choices).filter((c) => st.mtimeMs >= c.at - 2000), n, 'own') : undefined;
+      if (only && !choice) continue;
       const quiet = choice ? Math.min(still, SOON) : still;
       if (!st || !st.isFile() || !st.size || st.nlink > 1 || (!choice && st.mtimeMs < since) || (quiet && now - st.mtimeMs < quiet)) continue;
       out.push({ file, name: n, size: st.size, key: `${file}|${st.size}|${st.mtimeMs}`, choice });
@@ -190,8 +196,10 @@ class Exports {
   async end() {
     clearInterval(this.timer);
     const saved = await this.look(0);
-    // what is where the person chose is not kept twice
+    // what is where the person chose is not kept twice (one the mod saved in a
+    // folder of its own stays there too)
     for (const [at, { key, to }] of this.placed) {
+      if (path.dirname(at) !== 'exports') continue;
       const file = path.join(this.game, at);
       const dir = await gamefs.holdDir(this.game, path.dirname(file), { follow: false });
       if (!dir) continue;

@@ -237,7 +237,7 @@ export function AccountMenuContent({ onClose }) {
         onClick={async () => {
           onClose();
           if (!activeAccount) return;
-          const ok = await confirm({ title: t('Cerrar sesión'), message: t('¿Quitar la cuenta {name}? Para usarla otra vez tendrás que iniciar sesión.', { name: shownName(activeAccount, config) }), confirmLabel: t('Cerrar sesión'), danger: true });
+          const ok = await confirm({ title: t('Cerrar sesión'), message: t('Para volver a usar {name} tendrás que iniciar sesión.', { name: shownName(activeAccount, config) }), confirmLabel: t('Cerrar sesión'), danger: true });
           if (!ok) return;
           try {
             await call('accounts.remove', activeAccount.id);

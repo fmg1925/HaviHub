@@ -47,6 +47,8 @@ const handlers = {
   'space.clean': async (kinds) => {
     const list = (Array.isArray(kinds) ? kinds : []).filter((k) => ['logs', 'javas', 'versions'].includes(k));
     if (need('launcher').anyEngineRunning()) throw new UserError('Cierra el juego antes');
+    // (a profile being made may be downloading one of those right now)
+    if (need('tasks').running().length) throw new UserError('Espera a que terminen las tareas en curso.');
     // (what was played is read from them first, for "Tu año en Minecraft")
     if (list.includes('logs')) await need('playlog').all(await playedProfiles()).catch((e) => console.error('play log', e.message));
     return clean(list, await unusedOpts(), trash);

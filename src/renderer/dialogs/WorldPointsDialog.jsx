@@ -110,7 +110,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   };
 
   const remove = async (p) => {
-    const ok = await app.confirm({ title: t('Eliminar punto'), message: t('¿Eliminar el punto del {when}? Se moverá a la papelera.', { when: formatDateTime(p.at) }), confirmLabel: t('Eliminar'), danger: true });
+    const ok = await app.confirm({ title: t('Eliminar punto'), message: t('El del {when} se moverá a la papelera.', { when: formatDateTime(p.at) }), confirmLabel: t('Eliminar'), danger: true });
     if (ok) await run(p.id, () => toTrash(app, (opts) => call('worlds.removePoint', instance.id, world.folder, p.id, opts)));
   };
 

@@ -1519,8 +1519,9 @@ static BOOL CALLBACK findBox(HWND h, LPARAM lp) {
   return FALSE;
 }
 
-// The kind the dialog is for, by its list of types ("MP4 (*.mp4)"): a name can
-// come without its ending, for whoever has Explorer hide them (as Windows does)
+// The kind the dialog is for, by its list of types ("MP4 (*.mp4)", or only "MP4
+// video"): a name comes without its ending for whoever has Explorer hide them,
+// as Windows does unless told otherwise
 static BOOL CALLBACK findKind(HWND h, LPARAM lp) {
   Ask *a = (Ask *)lp;
   wchar_t text[MAX_PATH] = L"";
@@ -1529,14 +1530,19 @@ static BOOL CALLBACK findKind(HWND h, LPARAM lp) {
   if (wcscmp(text, L"ComboBox") || !SendMessageTimeoutW(h, WM_GETTEXT, MAX_PATH - 1, (LPARAM)text, SMTO_ABORTIFHUNG, 1000, &n)) return TRUE;
   text[MAX_PATH - 1] = 0;
   const wchar_t *p = wcsstr(text, L"*.");
-  if (!p) return TRUE;
-  wchar_t name[MAX_PATH + 2] = L"x";
-  size_t len = wcscspn(p + 1, L";,) ");
-  wcsncat(name, p + 1, len);
-  int k = kindOf(name);
-  if (k < 0) return TRUE;
-  a->kind = k;
-  return FALSE;
+  for (p = p ? p + 2 : text; *p;) {
+    size_t len = 0;
+    while (iswalnum(p[len])) len++;
+    wchar_t name[MAX_PATH + 2] = L"x.";
+    wcsncat(name, p, len);
+    int k = len ? kindOf(name) : -1;
+    if (k >= 0) {
+      a->kind = k;
+      return FALSE;
+    }
+    p += len ? len : 1;
+  }
+  return TRUE;
 }
 
 // The name written in the game's dialog as if it were typed: one that is only
@@ -1689,19 +1695,23 @@ static BOOL noteSave(wchar_t *to, size_t cap, int kind, wchar_t *forGame, size_t
       to[cap - 1] = 0;
       if (!isThere(to)) break;
     }
-  } else if (kind < 0 && kindOf(to) == -1) return FALSE;
+  }
   const wchar_t *leaf = wcsrchr(to, L'\\');
   if (!leaf || !leaf[1]) return FALSE;
   leaf++;
   const wchar_t *dot = wcsrchr(leaf, L'.');
   int base = (int)(dot ? (size_t)(dot - leaf) : wcslen(leaf));
+  // (a name without its ending, for a dialog that doesn't say its kind either:
+  // the mod saves with the name it had thought of, which has it, and Havi Hub
+  // finds it by that one)
+  if (kind < 0) forGame[0] = 0;
   wchar_t dir[MAX_PATH * 4];
   _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls\\exports", g_mcDir);
   dir[MAX_PATH * 4 - 1] = 0;
   for (wchar_t *c = dir; *c; c++)
     if (*c == L'/') *c = L'\\';
-  CreateDirectoryW(dir, NULL);
-  for (int i = 1;; i++) {
+  if (kind >= 0) CreateDirectoryW(dir, NULL);
+  for (int i = 1; kind >= 0; i++) {
     if (i == 1) _snwprintf(forGame, gameCap - 1, L"%ls\\%ls", dir, leaf);
     else _snwprintf(forGame, gameCap - 1, L"%ls\\%.*ls (%d)%ls", dir, base, leaf, i, dot ? dot : L"");
     forGame[gameCap - 1] = 0;
@@ -1715,39 +1725,60 @@ static BOOL noteSave(wchar_t *to, size_t cap, int kind, wchar_t *forGame, size_t
   _snwprintf(tmp, MAX_PATH * 4 + 31, L"%ls\\%ls.tmp", g_savesDir, id);
   note[MAX_PATH * 4 + 31] = tmp[MAX_PATH * 4 + 31] = 0;
   // (and the name the mod had thought of, in case it goes by that one)
-  wchar_t *lines[4] = {(wchar_t *)g_instId, wcsrchr(forGame, L'\\') + 1, to, g_ask.name};
+  wchar_t *lines[4] = {(wchar_t *)g_instId, forGame[0] ? wcsrchr(forGame, L'\\') + 1 : L"", to, g_ask.name};
   return g_instId && writeLines(tmp, lines, 4) && MoveFileExW(tmp, note, MOVEFILE_REPLACE_EXISTING);
 }
 
 // What the game gets of the file the person opened: its own path if it is in
 // the profile, or a copy it can only read
 static BOOL giveFile(const wchar_t *from, wchar_t *forGame, size_t cap) {
-  wchar_t real[MAX_PATH * 4];
-  if (!realPath(from, real, MAX_PATH * 4)) return FALSE;
-  if (insideDir(real, g_mcDir)) {
-    _snwprintf(forGame, cap - 1, L"%ls", from);
-    forGame[cap - 1] = 0;
-    return TRUE;
+  wchar_t real[MAX_PATH * 4], dir[MAX_PATH * 4], realDir[MAX_PATH * 4], id[17], to[MAX_PATH * 4 + 32];
+  // opened once, with nobody else writing in it nor moving it: what is checked
+  // is what is copied (in a folder the game may write to, it could change it)
+  HANDLE src = CreateFileW(from, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+  if (src == INVALID_HANDLE_VALUE) src = CreateFileW(from, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+  if (src == INVALID_HANDLE_VALUE) return FALSE;
+  BOOL ok = FALSE;
+  if (GetFileType(src) != FILE_TYPE_DISK) goto end;
+  if (!handlePath(src, real, MAX_PATH * 4)) {
+    // (a folder of another computer: its path as it is)
+    if (from[0] != L'\\' || from[1] != L'\\') goto end;
+    _snwprintf(real, MAX_PATH * 4 - 1, L"%ls", from);
+    real[MAX_PATH * 4 - 1] = 0;
+  } else {
+    if (insideDir(real, g_mcDir)) {
+      _snwprintf(forGame, cap - 1, L"%ls", from);
+      forGame[cap - 1] = 0;
+      ok = TRUE;
+      goto end;
+    }
+    // (a link in the profile that leads out of it: the person saw the link's
+    // name, and the game may have made it)
+    _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls", from);
+    dir[MAX_PATH * 4 - 1] = 0;
+    wchar_t *slash = wcsrchr(dir, L'\\');
+    if (!slash) goto end;
+    slash[slash == dir + 2 ? 1 : 0] = 0;  // ("C:\" keeps its bar)
+    if (insideDir(from, g_mcDir) || !realPath(dir, realDir, MAX_PATH * 4) || insideDir(realDir, g_mcDir)) goto end;
+    if (inFolder(real, g_ownDir) || inFolder(real, g_dataDir)) goto end;
   }
-  // (a link in the profile that leads out of it: the person saw the link's
-  // name, and the game may have made it)
-  wchar_t dir[MAX_PATH * 4];
-  _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls", from);
-  dir[MAX_PATH * 4 - 1] = 0;
-  wchar_t *slash = wcsrchr(dir, L'\\');
-  if (!slash) return FALSE;
-  *slash = 0;
-  wchar_t realDir[MAX_PATH * 4];
-  if (insideDir(from, g_mcDir) || !realPath(dir, realDir, MAX_PATH * 4) || insideDir(realDir, g_mcDir)) return FALSE;
-  if (kindOf(real) < 0 || inFolder(real, g_ownDir) || inFolder(real, g_dataDir) || !g_givenDir[0]) return FALSE;
-  wchar_t id[17], to[MAX_PATH * 4 + 32];
-  if (!newId(id)) return FALSE;
+  if (kindOf(real) < 0 || !g_givenDir[0] || !newId(id)) goto end;
   _snwprintf(to, MAX_PATH * 4 + 31, L"%ls\\%ls", g_givenDir, id);
   to[MAX_PATH * 4 + 31] = 0;
-  if (!CreateDirectoryW(to, NULL)) return FALSE;
+  if (!CreateDirectoryW(to, NULL)) goto end;
   _snwprintf(forGame, cap - 1, L"%ls\\%ls", to, wcsrchr(real, L'\\') + 1);
   forGame[cap - 1] = 0;
-  return CopyFileW(real, forGame, TRUE);
+  HANDLE dst = CreateFileW(forGame, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (dst == INVALID_HANDLE_VALUE) goto end;
+  static char buf[1 << 20];
+  DWORD got = 0, put = 0;
+  ok = TRUE;
+  while (ok && (ok = ReadFile(src, buf, sizeof(buf), &got, NULL)) && got) ok = WriteFile(dst, buf, got, &put, NULL) && put == got && !g_gameDone;
+  CloseHandle(dst);
+  if (!ok) DeleteFileW(forGame);
+end:
+  CloseHandle(src);
+  return ok;
 }
 
 static BOOL closed(int ms) {
@@ -1775,7 +1806,7 @@ static DWORD WINAPI askWhere(LPVOID unused) {
     if (chose) chose = a->save ? noteSave(to, MAX_PATH * 4, a->kind, forGame, MAX_PATH * 4 + 64, note) : giveFile(to, forGame, MAX_PATH * 4 + 64);
     AllowSetForegroundWindow(g_gamePid);
     if (chose) {
-      chose = writeName(forGame);
+      chose = !forGame[0] || writeName(forGame);
       if (chose) PostMessageW(a->theirs, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), (LPARAM)GetDlgItem(a->theirs, IDOK));
       done = chose && closed(3000);
     } else {

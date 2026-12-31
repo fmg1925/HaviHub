@@ -558,7 +558,7 @@ export default function Settings() {
               {/* Havikun's channels: loading them is on by default; turned off, they
                   stay on the Home page and load only when one is opened. Hidden, they
                   leave the Home page, and nothing connects to them */}
-              <Section title={t('Redes de Havikun en Inicio')} desc={t('En Inicio ves los últimos videos de Havikun, si está en vivo y sus links. Así lo apoyas gratis.')}>
+              <Section title={t('Redes de Havikun en Inicio')} desc={t('Sus últimos videos, si está en vivo y sus links. Así lo apoyas gratis.')}>
                 <Field label={t('Ocultarlas de Inicio')} hint={t('No se muestran ni se conectan a nada. El botón de Ko-fi sigue en Ayuda.')}>
                   <Toggle checked={Boolean(config.privacy.socialHidden)} onChange={(v) => cset({ privacy: { socialHidden: v } })} />
                 </Field>
@@ -620,7 +620,7 @@ export default function Settings() {
                   <Field label={t('Pantalla completa')}>
                     <Toggle checked={igd.fullscreen || igd.forceFullscreen} disabled={igd.forceFullscreen} onChange={(v) => setIgd({ fullscreen: v })} />
                   </Field>
-                  <Field label={t('Siempre en pantalla completa')} hint={t('El juego siempre abre en pantalla completa. Útil en Hyprland, Sway y otros escritorios en mosaico.')}>
+                  <Field label={t('Siempre en pantalla completa')} hint={t('Útil en Hyprland, Sway y otros escritorios en mosaico.')}>
                     <Toggle checked={Boolean(igd.forceFullscreen)} onChange={(v) => setIgd(v ? { forceFullscreen: true, fullscreen: true } : { forceFullscreen: false })} />
                   </Field>
                   <Field label={t('Movimiento de cámara al caminar')}>
@@ -681,7 +681,7 @@ export default function Settings() {
                       variant="secondary"
                       icon="update"
                       onClick={async () => {
-                        const ok = await app.confirm({ title: t('Aplicar las teclas a todos los perfiles'), message: t('Tus teclas personalizadas pasan a todos tus perfiles. Cierra el juego antes.'), confirmLabel: t('Aplicar') });
+                        const ok = await app.confirm({ title: t('Aplicar las teclas a todos los perfiles'), message: t('Cierra el juego antes.'), confirmLabel: t('Aplicar') });
                         if (!ok) return;
                         try {
                           const r = await call('instances.applyKeys');
@@ -746,7 +746,7 @@ export default function Settings() {
           {section === 'java' ? (
             <>
               <h1>{t('Java y memoria')}</h1>
-              <Section title={t('Memoria asignada')} desc={t('Para todos los perfiles. Cada uno puede tener la suya en sus opciones.')}>
+              <Section title={t('Memoria asignada')} desc={t('Cada perfil puede tener la suya en sus opciones.')}>
                 <MemoryFields
                   max={Number(pget('MaxMemAlloc', 4096))}
                   min={Number(pget('MinMemAlloc', 512))}
@@ -818,7 +818,7 @@ export default function Settings() {
                 <span className="label">{t('Después de cerrar')}</span>
                 <CommitInput mono label={t('Después de cerrar')} value={pget('PostExitCommand')} onCommit={(v) => pset('PostExitCommand', v)} />
               </Section>
-              <Section title={t('Variables de entorno')} desc={t('Van a todos los perfiles. Cada uno puede tener las suyas en sus opciones.')}>
+              <Section title={t('Variables de entorno')} desc={t('Cada perfil puede tener las suyas en sus opciones.')}>
                 <EnvVarsEditor lazy value={pget('Env', '{}')} onChange={(text) => pset('Env', text)} />
                 <EnvOverrides />
               </Section>
@@ -1216,14 +1216,14 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
         <Field label={t('Buscar actualizaciones al abrir un perfil')}>
           <Toggle checked={config.checkUpdatesOnOpen} onChange={(v) => cset({ checkUpdatesOnOpen: v })} />
         </Field>
-        <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Al actualizar, primero ves la versión nueva y sus cambios. Apagado, se actualiza directo.')}>
+        <Field label={t('Revisar los cambios antes de actualizar')} hint={t('Apagado, se actualiza directo.')}>
           <Toggle checked={config.reviewUpdates !== false} onChange={(v) => cset({ reviewUpdates: v })} />
         </Field>
-        <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Guarda las 3 últimas copias de tus mundos en la carpeta backups del perfil.')}>
+        <Field label={t('Hacer una copia de los mundos antes de actualizar')} hint={t('Las 3 últimas quedan en la carpeta backups del perfil.')}>
           <Toggle checked={Boolean(config.backupWorldsBeforeUpdate)} onChange={(v) => cset({ backupWorldsBeforeUpdate: v })} />
         </Field>
       </Section>
-      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Algunos mods solo se pueden bajar desde su página. Se buscan en Modrinth o se abre tu navegador.')}>
+      <Section title={t('Mods que CurseForge no deja descargar')} desc={t('Se buscan en Modrinth, o se abre su página en tu navegador.')}>
         <Field label={t('Usar Modrinth cuando un mod de CurseForge no permite descargas')}>
           <Toggle checked={pbool('FallbackMRBlockedMods', true)} onChange={(v) => pset('FallbackMRBlockedMods', v)} />
         </Field>
@@ -1271,7 +1271,7 @@ function DownloadsSection({ config, cset }) {
       <Field label={t('Escrituras simultáneas')} hint={t('Bájalo si tu disco es lento.')}>
         <Slider value={d.writes} min={1} max={16} onChange={(v) => setD({ ...d, writes: v })} onCommit={(v) => commit({ writes: v })} />
       </Field>
-      <Field label={t('Reintentar una descarga detenida tras')} hint={t('Si una descarga se queda parada este tiempo, empieza de nuevo.')}>
+      <Field label={t('Reintentar una descarga detenida tras')}>
         <Slider value={d.stallSeconds} min={10} max={120} step={5} format={(v) => t('{n} s', { n: v })} onChange={(v) => setD({ ...d, stallSeconds: v })} onCommit={(v) => commit({ stallSeconds: v })} />
       </Field>
     </Section>
@@ -1942,10 +1942,10 @@ function SandboxSection({ app, config, cset }) {
               options={['all', ...(platform === 'linux' || platform === 'win32' || netMode === 'games' ? ['games'] : []), 'none'].map((v) => ({ value: v, label: NET_LABEL[v]() }))}
             />
           </Field>
-          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('El juego no puede acaparar tu PC: usa como mucho su memoria de Java y la mitad más, más 2 GB, y deja libre un núcleo del procesador.')}>
+          <Field label={t('Limitar la memoria, los procesos y el procesador del juego')} hint={t('Usa como mucho su memoria de Java y la mitad más, más 2 GB, y deja libre un núcleo del procesador.')}>
             <Toggle checked={sb.limits !== false} onChange={(v) => set({ limits: v })} />
           </Field>
-          <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, texturas o schematics desde ahí.')}>
+          <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Para instalar mapas, texturas o schematics desde ahí.')}>
             <Toggle checked={sb.downloads === true} onChange={(v) => set({ downloads: v })} />
           </Field>
           <Field label={t('Exportar e importar archivos con los mods')} hint={t('Al guardar o abrir algo en Flashback, Replay Mod y otros sale el cuadro de tu sistema, con todas tus carpetas. El mod solo recibe el archivo que eliges. Si no pregunta dónde, va a Vídeos/Havi Hub.')}>
@@ -1997,7 +1997,7 @@ function DiscordSection({ app, config, cset }) {
   useEffect(() => setId(d.appId || ''), [d.appId]);
   const set = (patch) => cset({ discord: { ...d, ...patch } });
   return (
-    <Section title={t('Discord Rich Presence')} desc={t('Tu perfil de Discord muestra a qué juegas. Necesita la app de Discord abierta.')}>
+    <Section title={t('Discord Rich Presence')} desc={t('Necesita la app de Discord abierta.')}>
       <Field label={t('Mostrar en Discord lo que juegas')}>
         <Toggle checked={d.enabled} onChange={(v) => set({ enabled: v })} />
       </Field>
@@ -2225,7 +2225,7 @@ function AccountsSection({ app }) {
                 title={t('Quitar cuenta')}
                 aria-label={t('Quitar cuenta')}
                 onClick={async () => {
-                  const ok = await app.confirm({ title: t('Quitar cuenta'), message: t('¿Quitar {name} de Havi Hub?', { name: shownName(a, app.config) }), confirmLabel: t('Quitar'), danger: true });
+                  const ok = await app.confirm({ title: t('Quitar cuenta'), message: t('Para volver a usar {name} tendrás que iniciar sesión.', { name: shownName(a, app.config) }), confirmLabel: t('Quitar'), danger: true });
                   if (ok) call('accounts.remove', a.id).then(app.refreshAccounts).catch(app.showError);
                 }}
               />

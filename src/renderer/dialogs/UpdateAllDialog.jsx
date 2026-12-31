@@ -62,6 +62,8 @@ export default function UpdateAllDialog({ onResolve }) {
       const at = (n) => setProgress({ name: r.inst.name, done: before + n, total: mods });
       at(0);
       try {
+        // (opened since it was looked at: left as it is)
+        if ((await call('instances.running')).includes(r.inst.id)) throw new Error(t('El perfil está abierto: cierra el juego antes.'));
         await call('history.beforeUpdate', r.inst.id);
         const one = await runUpdates({ instance: r.inst, kind: 'mods', entries: r.entries, backup: Boolean(app.config && app.config.backupWorldsBeforeUpdate), onProgress: (p) => at(Math.max(0, p.done)) });
         for (const k of Object.keys(out)) out[k].push(...one[k].map((x) => (typeof x.title === 'string' ? { ...x, title: `${r.inst.name} · ${x.title}` } : x)));

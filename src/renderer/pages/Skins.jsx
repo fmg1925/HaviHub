@@ -914,7 +914,7 @@ export default function Skins() {
             onClick={async () => {
               const s = cardMenu.data;
               cardMenu.close();
-              const ok = await app.confirm({ title: t('Eliminar skin'), message: t('¿Eliminar "{name}"? Se moverá a la papelera.', { name: shownSkinName(s.name, app.accounts, app.config) }), confirmLabel: t('Eliminar'), danger: true });
+              const ok = await app.confirm({ title: t('Eliminar skin'), message: t('Se moverá a la papelera: {name}', { name: shownSkinName(s.name, app.accounts, app.config) }), confirmLabel: t('Eliminar'), danger: true });
               if (ok) {
                 const gone = await toTrash(app, (opts) => call('skins.remove', s.name, opts)).catch(app.showError);
                 if (gone && selected === s.name) setSelected(null);

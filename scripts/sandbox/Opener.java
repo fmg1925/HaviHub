@@ -4,11 +4,13 @@
 // game's log, how long to stay open (seconds), then each address. "read:<file>":
 // not to be opened but read, again and again until it can be, or it ends.
 // "save:<name>": a "save as" as Flashback asks for it, and a file written there.
+// "savemp4:<name>": the same, for a dialog that says the kind.
 // "pick:<folder>": an "open" that begins there, and what the file says.
 // "select:<file>": shown in its folder, with Windows' explorer.
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import org.lwjgl.sdl.SDLDialog;
+import org.lwjgl.sdl.SDL_DialogFileFilter;
 import org.lwjgl.sdl.SDLError;
 import org.lwjgl.sdl.SDLMisc;
 import org.lwjgl.system.MemoryUtil;
@@ -19,10 +21,15 @@ public class Opener {
     try (Writer log = new OutputStreamWriter(new FileOutputStream(args[0], true), StandardCharsets.UTF_8)) {
       for (int i = 2; i < args.length; i++) {
         if (args[i].startsWith("read:")) continue;
-        if (args[i].startsWith("save:")) {
-          String name = args[i].substring(5);
+        if (args[i].startsWith("save:") || args[i].startsWith("savemp4:")) {
+          String name = args[i].substring(args[i].indexOf(':') + 1);
+          SDL_DialogFileFilter.Buffer kinds = null;
+          if (args[i].startsWith("savemp4:")) {
+            kinds = SDL_DialogFileFilter.calloc(1);
+            kinds.get(0).name(MemoryUtil.memUTF8("MP4")).pattern(MemoryUtil.memUTF8("mp4"));
+          }
           java.util.concurrent.CompletableFuture<String> said = new java.util.concurrent.CompletableFuture<>();
-          SDLDialog.SDL_ShowSaveFileDialog((data, list, filter) -> said.complete(list == 0 ? "error " + SDLError.SDL_GetError() : MemoryUtil.memGetAddress(list) == 0 ? "cancelled" : MemoryUtil.memUTF8(MemoryUtil.memGetAddress(list))), 0L, 0L, null, new File(name).getAbsolutePath());
+          SDLDialog.SDL_ShowSaveFileDialog((data, list, filter) -> said.complete(list == 0 ? "error " + SDLError.SDL_GetError() : MemoryUtil.memGetAddress(list) == 0 ? "cancelled" : MemoryUtil.memUTF8(MemoryUtil.memGetAddress(list))), 0L, 0L, kinds, new File(name).getAbsolutePath());
           String to;
           try {
             to = said.get(20, java.util.concurrent.TimeUnit.SECONDS);
@@ -32,7 +39,7 @@ public class Opener {
           } catch (Exception e) {
             to = "nothing: " + e;
           }
-          System.out.println("save=" + to);
+          System.out.println(args[i].substring(0, args[i].indexOf(':')) + "=" + to);
           continue;
         }
         if (args[i].startsWith("pick:")) {

@@ -62,7 +62,7 @@ export default function ModReviewSection({ profileId = null }) {
     });
   const dismiss = (m, n) => act(`d:${m.key}:${n ? n.id : ''}`, () => call('modreview.setStatus', m.key, n ? n.id : null, 'dismissed'));
   const remove = async (m, n) => {
-    const ok = await app.confirm({ title: t('Borrar tu aviso'), message: t('Se borra el aviso que escribiste sobre {mod}. No se puede deshacer.', { mod: m.name }), confirmLabel: t('Borrar'), danger: true });
+    const ok = await app.confirm({ title: t('Borrar tu aviso'), message: t('Es el de {mod}, y no se puede deshacer.', { mod: m.name }), confirmLabel: t('Borrar'), danger: true });
     if (ok) act(`r:${m.key}:${n.id}`, () => call('modreview.remove', m.key, n.id));
   };
   const clearAll = async () => {

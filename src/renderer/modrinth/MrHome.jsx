@@ -170,7 +170,7 @@ function Group({ name, label, list, collapsed, onToggle, onContext, canEdit, onR
                 label={t('Eliminar grupo')}
                 onClick={async () => {
                   menu.close();
-                  const ok = await app.confirm({ title: t('Eliminar grupo'), message: t('Los perfiles de {group} quedan sin grupo; no se borra ninguno.', { group: name }), confirmLabel: t('Eliminar grupo'), danger: true });
+                  const ok = await app.confirm({ title: t('Eliminar grupo'), message: t('Los perfiles de "{g}" no se eliminan: quedan sin grupo.', { g: name }), confirmLabel: t('Eliminar grupo'), danger: true });
                   if (ok) call('instances.deleteGroup', name).catch(app.showError);
                 }}
               />

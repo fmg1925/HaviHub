@@ -151,6 +151,9 @@ test('what the person chose a place for goes there, and is not kept twice', asyn
   put(game, 'suyo.webm', 'its own name', 0);
   note(9, 'P', 'viejo 2.webm', path.join(desk, 'nunca.webm'), 'antes');
   put(game, 'antes.webm', 'before', 2 * 3600 * 1000);
+  // a dialog that said neither the ending nor the kind: found by the mod's own name, in its folder
+  note('a', 'P', '', path.join(desk, 'castillo'), 'torre');
+  put(game, 'schematics/torre.schem', 'castle', 0);
   const folder = path.join(tmp, 'out p');
   const said = [];
   const x = new Exports({ game, folder, id: 'P', savesDir, since: since(), every: 1e6, onSaved: (l) => said.push(...l) });
@@ -164,9 +167,11 @@ test('what the person chose a place for goes there, and is not kept twice', asyn
   put(game, 'exports/boss.mp4', 'boss, longer', 4000);
   await x.end();
   assert.equal(read(path.join(desk, 'jefe final.mp4')), 'boss, longer');
-  assert.equal(said.length, 7);
+  assert.equal(said.length, 8);
   assert.equal(read(path.join(desk, 'mío.webm')), 'its own name');
-  assert.ok(!fs.existsSync(path.join(game, 'suyo.webm')) && fs.existsSync(path.join(game, 'antes.webm')));
+  assert.ok(fs.existsSync(path.join(game, 'suyo.webm')) && fs.existsSync(path.join(game, 'antes.webm')));
+  assert.equal(read(path.join(desk, 'castillo.schem')), 'castle');
+  assert.ok(fs.existsSync(path.join(game, 'schematics', 'torre.schem')));
   assert.deepEqual(fs.readdirSync(path.join(game, 'exports')).sort(), ['lost.mp4', 'other.mp4', 'own.mp4']);
   assert.deepEqual(fs.readdirSync(savesDir), [`${'6'.repeat(16)}.txt`]);
 });

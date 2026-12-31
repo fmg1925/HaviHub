@@ -247,7 +247,10 @@ async function openingAndArrivals() {
   if (!win) expect(fs.statSync(path.join(work, 'cache', 'games', 'Mi perfil')).isDirectory(), "the profile's ~/.cache is its own, and kept");
   expect(o.res.read4 === 'read', `a resource pack moved in while it is open can be read (${o.res.read4})`);
   expect(o.res.read5 === 'read', `and a folder moved in, with what is in it (${o.res.read5})`);
-  if (win) await saving(main.cp);
+  if (win) {
+    await saving(main.cp);
+    await saving(main.cp, 'savemp4');
+  }
   else {
     // (someone who chooses a name in Descargas)
     const bin = path.join(work, 'chooses');
@@ -256,6 +259,7 @@ async function openingAndArrivals() {
     const was = process.env.PATH;
     process.env.PATH = `${bin}:${was}`;
     await saving(main.cp);
+    await saving(main.cp, 'savemp4');
     process.env.PATH = was;
     await choosing(main.cp);
   }
@@ -265,25 +269,28 @@ async function openingAndArrivals() {
 // Linux: the sandbox answers it, with the profile's exports folder. Windows:
 // its real dialog, where a person presses Save. Either way what is saved is in
 // the profile, for Havi Hub to take out (src/main/app/exports.js)
-async function saving(cp) {
+async function saving(cp, ask = 'save') {
   const press = win ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS_SAVE, 'utf16le').toString('base64')], { stdio: ['ignore', 'pipe', 'inherit'] }) : null;
   let pressed = '';
   if (press) press.stdout.on('data', (d) => (pressed += d));
-  const r = await run({ network: true, downloadsOn: false, main: { cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '3', 'save:mi vídeo.mp4'] } });
+  const r = await run({ network: true, downloadsOn: false, main: { cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '3', `${ask}:mi vídeo.mp4`] } });
   if (press) press.kill();
   // (looked for on the disk: Java writes its name here in the system's own letters)
   const at = [mc, path.join(mc, 'exports')].flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).map((n) => path.join(d, n)) : []));
   const to = at.find((f) => path.basename(f) === 'mi vídeo.mp4') || '';
   if (win) console.log(`(the dialog:\n${pressed.trim()})`);
   if (r.code !== 7) console.log(`--- stdout\n${r.out}\n--- stderr\n${r.err}`);
-  expect(Boolean(to) && fs.readFileSync(to, 'utf8') === 'video', `a mod's "save as" ends in the profile (${r.res.save})`);
+  expect(Boolean(to) && fs.readFileSync(to, 'utf8') === 'video', `a mod's "save as" ends in the profile (${ask}: ${r.res[ask]})`);
   // (the desktop, which the game can't see: Windows asked for a permission)
   if (win) expect(/goes on without looking at/.test(r.err) || !/\[Continue\]/.test(pressed), 'and nobody is asked for a permission for it');
   // the computer's own dialog, from outside, and where the person said
   const saves = path.join(userData, 'sandbox', 'saves');
-  const notes = (fs.existsSync(saves) ? fs.readdirSync(saves) : []).filter((n) => /^[0-9a-f]{16}\.txt$/.test(n)).map((n) => fs.readFileSync(path.join(saves, n), 'utf8').trim().split(/\r?\n/));
-  expect(notes.length === 1 && notes[0][0] === me.id && /^mi vídeo(\.mp4)?$/.test(notes[0][1]) && path.isAbsolute(notes[0][2]) && !notes[0][2].startsWith(mc), `it is the computer's own dialog, and the place chosen is noted (${notes.map((n) => n.join(' | '))})`);
-  expect(path.dirname(to) === path.join(mc, 'exports'), `and the mod saves with the name it was given (${to})`);
+  const notes = (fs.existsSync(saves) ? fs.readdirSync(saves) : []).filter((n) => /^[0-9a-f]{16}\.txt$/.test(n)).map((n) => fs.readFileSync(path.join(saves, n), 'utf8').split(/\r?\n/));
+  expect(notes.length === 1 && notes[0][0] === me.id && (notes[0][1] || notes[0][3]) && ['mi vídeo.mp4', ''].includes(notes[0][1]) && path.isAbsolute(notes[0][2]) && !notes[0][2].startsWith(mc), `it is the computer's own dialog, and the place chosen is noted (${notes.map((n) => n.join(' | '))})`);
+  // (Windows hides the endings: this dialog says no kind, so the mod keeps its own name)
+  if (ask === 'savemp4') expect(Boolean(notes[0]) && notes[0][1] === 'mi vídeo.mp4' && notes[0][2].endsWith('.mp4'), 'its ending is known by the kind the dialog is for');
+  if (notes[0] && notes[0][1]) expect(path.dirname(to) === path.join(mc, 'exports'), `and the mod saves with the name it was given (${to})`);
+  for (const f of at) if (path.basename(f) === 'mi vídeo.mp4') fs.rmSync(f);
   for (const n of fs.existsSync(saves) ? fs.readdirSync(saves) : []) if (n.endsWith('.txt')) fs.rmSync(path.join(saves, n));
 }
 // Linux: a program in the place of zenity, outside, says what the person chose

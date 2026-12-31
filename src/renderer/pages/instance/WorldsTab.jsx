@@ -154,7 +154,7 @@ export default function WorldsTab({ instance, worlds, reload }) {
             onClick={async () => {
               const w = menu.data;
               menu.close();
-              const ok = await app.confirm({ title: t('Eliminar mundo'), message: t('¿Eliminar "{name}"? Se moverá a la papelera.', { name: w.levelName }), confirmLabel: t('Eliminar'), danger: true });
+              const ok = await app.confirm({ title: t('Eliminar mundo'), message: t('Se moverá a la papelera: {name}', { name: w.levelName }), confirmLabel: t('Eliminar'), danger: true });
               if (ok) act('del', () => toTrash(app, (opts) => call('worlds.remove', instance.id, w.folder, { ...opts, path: w.path })));
             }}
           />

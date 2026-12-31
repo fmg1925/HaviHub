@@ -830,8 +830,12 @@ dialog_for_game() {
       inside "$from" "$mreal" && ok=""
       inside "$from" "$INST_MC_DIR" && ok=""
       inside "$(readlink -f -- "\${from%/*}/")" "$mreal" && ok=""
+      [ -L "$from" ] && ok=""
       for d in ${shq(px.dirname(px.dirname(savesDir)))} "\${ireal%/*/*}"; do inside "$r" "$(readlink -f -- "$d")" && ok=""; done
-      if [ -n "$ok" ] && mkdir -p -- "$handed/$id" && cp -- "$r" "$handed/$id/\${r##*/}"; then answer "given $id/\${r##*/}"; else answer no; fi
+      # (opened once, and copied from what was opened: in a folder the game may
+      # write to, it could put a link in its place after the check)
+      if [ -n "$ok" ] && exec 7<"$r" && [ "$(readlink -- /proc/self/fd/7)" = "$r" ] && [ "$(stat -L -c %F -- /proc/self/fd/7)" = "regular file" ] && mkdir -p -- "$handed/$id" && cat <&7 >"$handed/$id/\${r##*/}"; then answer "given $id/\${r##*/}"; else answer no; fi
+      exec 7<&-
     fi
   fi
   rmdir "$ipc/asking" 2>/dev/null
