@@ -71,7 +71,8 @@ public class W {
   public static IntPtr Find(uint pid) { IntPtr r = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h) && Cls(h) == "#32770" && GetDlgItem(h, 1) != IntPtr.Zero) { r = h; return false; } return true; }, IntPtr.Zero); return r; }
   public static string Texts(IntPtr w) { var o = new List<string>(); EnumChildWindows(w, (h, l) => { if (IsWindowVisible(h) && (Cls(h) == "Static" || Cls(h) == "Button")) { var t = Txt(h).Trim(); if (t != "") o.Add(t.Replace((char)13, (char)32).Replace((char)10, (char)32)); } return true; }, IntPtr.Zero); return String.Join(" | ", o); }
   public static bool Can(IntPtr w, int id) { var b = GetDlgItem(w, id); return b != IntPtr.Zero && IsWindowVisible(b) && IsWindowEnabled(b); }
-  public static void Click(IntPtr w, int id) { PostMessage(GetDlgItem(w, id), 0xF5, IntPtr.Zero, IntPtr.Zero); }
+  // (told to the wizard as its button does: a click on a button counts only in the window in front)
+  public static void Click(IntPtr w, int id) { PostMessage(w, 0x111, (IntPtr)id, GetDlgItem(w, id)); }
   public static void Uncheck(IntPtr w) { EnumChildWindows(w, (h, l) => { if (Cls(h) == "Button" && IsWindowVisible(h) && SendMessage(h, 0xF0, IntPtr.Zero, null) == (IntPtr)1) SendMessage(h, 0xF1, IntPtr.Zero, null); return true; }, IntPtr.Zero); }
 }
 "@
@@ -81,18 +82,29 @@ for ($i = 0; $i -lt 120 -and $w -eq [IntPtr]::Zero; $i++) { Start-Sleep -Millise
 if ($w -eq [IntPtr]::Zero) { 'no window'; exit 1 }
 Start-Sleep 1
 function Say($n) { if ($p.HasExited) { "$n CLOSED"; exit 1 }; "$n " + [W]::Texts($w) }
+# one step: pressed when it can be, and over when the page is another one
+function Step($id, $n) {
+  for ($i = 0; $i -lt 40 -and -not [W]::Can($w, $id); $i++) { Start-Sleep -Milliseconds 250 }
+  $was = [W]::Texts($w)
+  [W]::Click($w, $id)
+  for ($i = 0; $i -lt 40 -and -not $p.HasExited -and [W]::Texts($w) -eq $was; $i++) { Start-Sleep -Milliseconds 250 }
+  Start-Sleep -Milliseconds 400
+  if ($n) { Say $n }
+}
 Say 'page'
-foreach ($i in 1..4) { [W]::Click($w, 1); Start-Sleep -Milliseconds 900; Say 'page' }
-foreach ($i in 1..4) { [W]::Click($w, 3); Start-Sleep -Milliseconds 900; Say 'back' }
-foreach ($i in 1..5) { [W]::Click($w, 1); Start-Sleep -Milliseconds 900 }
-for ($i = 0; $i -lt 180 -and -not [W]::Can($w, 1); $i++) { Start-Sleep -Milliseconds 500 }
+foreach ($i in 1..4) { Step 1 'page' }
+foreach ($i in 1..4) { Step 3 'back' }
+foreach ($i in 1..4) { Step 1 '' }
+Step 1 'installing'
+# (installed: it can only go on, not back)
+for ($i = 0; $i -lt 360 -and -not $p.HasExited -and (-not [W]::Can($w, 1) -or [W]::Can($w, 3)); $i++) { Start-Sleep -Milliseconds 500 }
 Start-Sleep 1
 Say 'end'
 [W]::Uncheck($w)
 [W]::Click($w, 1)
 if ($p.WaitForExit(20000)) { "code $($p.ExitCode)" } else { 'still open'; $p.Kill() }
 `;
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, HH_SETUP: file }, encoding: 'utf8', timeout: 240000 });
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, HH_SETUP: file }, encoding: 'utf8', timeout: 330000 });
   const lines = String(r.stdout || '').split(/\r?\n/).filter(Boolean);
   console.log(lines.map((l) => `     ${l.slice(0, 300)}`).join('\n') + (r.stderr ? `\n${r.stderr.slice(0, 1500)}` : ''));
   return { pages: lines.filter((l) => l.startsWith('page ')).map((l) => l.slice(5)), back: lines.filter((l) => l.startsWith('back ')).map((l) => l.slice(5)), end: lines.at(-1) };
