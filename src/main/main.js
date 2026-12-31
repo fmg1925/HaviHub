@@ -14,10 +14,37 @@
 //   protocol.js       havihub:// (the page's files, pictures, previews)
 //   ipc.js + api/     what the page can ask for, by area
 //   second-launch.js Havi Hub opened again while open: this one to the front; starting it again after an update
+//   owner.js, desk.js  who works on the data, and what a terminal may ask the window for
+//   accounts-helper.js  opened by the terminal for the encrypted accounts
+//   light.js          "havihub cli": the terminal instead of the window (src/cli)
 //   …and smaller ones: repair, server pings, the game's assets, shortcut
 //   launches, the Linux menu, CurseForge's site and the social networks' windows.
-const { app, BrowserWindow, session, shell, nativeImage } = require('electron');
+// (opened by dist/cli.js, in Node mode: src/cli/boot.js)
+if (globalThis.havihubTerminal) {
+  require('../cli/main');
+  return;
+}
+
+const { app, dialog, BrowserWindow, session, shell, nativeImage, safeStorage } = require('electron');
 const path = require('node:path');
+
+// "havihub cli": not this program but the terminal's, before the rest is loaded
+const light = require('./app/light');
+const cli = light.cliArgs(process.argv, { dev: Boolean(process.defaultApp) });
+if (cli) {
+  if (process.platform === 'linux') light.switchToLight(cli, { script: path.join(__dirname, 'cli.js') });
+  const es = /^es/i.test(app.getLocale() || Intl.DateTimeFormat().resolvedOptions().locale);
+  dialog.showErrorBox('Havi Hub', es ? 'La terminal solo está disponible en Linux por ahora.' : 'The terminal is only available on Linux for now.');
+  process.exit(1);
+}
+// opened by the terminal for a moment, for the encrypted accounts: nothing else
+const accountsHelper = require('./app/accounts-helper');
+const forAccounts = accountsHelper.wanted(process.argv);
+if (forAccounts) {
+  accountsHelper.run(forAccounts, { app, safeStorage });
+  return;
+}
+
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 
@@ -47,6 +74,7 @@ const { openPack, openPackFromArgs } = require('./app/open-pack');
 const secondLaunch = require('./app/second-launch');
 const update = require('./app/update');
 const settingsNotice = require('./app/settings-notice');
+const { serve, takeOver } = require('./app/desk');
 const { syncLinuxMenu } = require('./app/linux-menu');
 const { socialAutoload, guardGuestPages } = require('./app/social-windows');
 const { guardSession, guardFiles } = require('./app/web-guard');
@@ -72,13 +100,6 @@ guardGuestPages();
 if (!app.requestSingleInstanceLock({ argv: process.argv })) {
   app.quit();
 } else {
-  // Linux: the profiles, the engine, Java and the cache out of ~/.config (only
-  // the copy that stays open moves them, before anything reads them)
-  env.settleFolders();
-  // Havi Hub's own log (only the copy that stays open writes it)
-  applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
-  for (const m of env.xdg.moved) applog.write('INFO', [`[folders] ${m.from} -> ${m.to}`]);
-  for (const k of env.xdg.kept) applog.write('WARN', [`[folders] left in ${k} (in use, on another disk, or already moved)`]);
   // The main process stalls (downloads, the window and the tray all wait on
   // it): how long, in the log, to tell such a hang from a frozen page (window.js)
   let tick = Date.now();
@@ -101,6 +122,14 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     else app.whenReady().then(() => setTimeout(() => openPack(file), 0));
   });
   app.whenReady().then(async () => {
+    if (process.platform === 'linux') await takePlace();
+    // Linux: the profiles, the engine, Java and the cache out of ~/.config (only
+    // the copy that stays open moves them, before anything reads them)
+    env.settleFolders();
+    // Havi Hub's own log (only the copy that stays open writes it)
+    applog.install(path.join(app.getPath('userData'), 'logs'), { version: env.BUILD_COMMIT ? `${env.APP_VERSION} (${env.BUILD_COMMIT})` : env.APP_VERSION });
+    for (const m of env.xdg.moved) applog.write('INFO', [`[folders] ${m.from} -> ${m.to}`]);
+    for (const k of env.xdg.kept) applog.write('WARN', [`[folders] left in ${k} (in use, on another disk, or already moved)`]);
     state.config = new AppConfig(app.getPath('userData'));
     const { config } = state;
     try {
@@ -121,6 +150,7 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     guardFiles(session.defaultSession, () => (state.win && !state.win.isDestroyed() ? state.win.webContents.id : undefined));
     registerProtocol();
     await initPrism().catch((e) => console.error('initPrism', e));
+    coreReady();
     // the games' questions about sites (the sandbox's proxy, app/firewall.js),
     // and what an earlier run left of a profile passed over the network
     if (process.platform === 'linux' || process.platform === 'win32') require('./app/firewall').start().catch((e) => console.error('firewall', e.message));
@@ -196,6 +226,27 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     if (sleep.isAsleep() || BrowserWindow.getAllWindows().length) return; // put away in the tray, not closed
     app.quit();
   });
+}
+
+// Linux: a terminal ("havihub cli", src/cli) may be working on the same data:
+// the window takes its place, once it has ended what it was doing, and answers
+// from then on what the terminals ask for. The place is free again when this
+// process ends. A folder that can't be written is no reason not to open.
+let coreReady = () => {};
+async function takePlace() {
+  const dir = app.getPath('userData');
+  const over = new AbortController();
+  const es = /^es/i.test(systemLocale());
+  try {
+    await fsp.mkdir(dir, { recursive: true });
+    await takeOver(dir, { onWait: () => settingsNotice.showWaiting(es, over.signal, () => app.exit(0)).catch((e) => console.error('waiting for the terminal', e.message)) });
+    const ready = new Promise((r) => (coreReady = r));
+    await serve({ dir, ready, subscribe: events.subscribe, call: (method, ...args) => api[method](...args) });
+  } catch (e) {
+    console.error('terminal', e.message);
+  } finally {
+    over.abort();
+  }
 }
 
 module.exports = { api, readMetadata };

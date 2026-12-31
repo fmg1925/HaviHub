@@ -336,6 +336,20 @@ static void checkEnvironment(void) {
   expect(!_wcsicmp(v, sys) && !GetEnvironmentVariableW(L"DOTNET_STARTUP_HOOKS", v, MAX_PATH), "what is opened for a game goes by the person's own variables");
 }
 
+// the question over a mod's "save as": only the one about a folder of the person's
+static void checkDialogs(void) {
+  PWSTR p = NULL;
+  SHFILEINFOW fi;
+  ZeroMemory(&fi, sizeof(fi));
+  SHGetKnownFolderPath(&HH_DESKTOP, KF_FLAG_DONT_VERIFY, NULL, &p);
+  const wchar_t *leaf = p ? wcsrchr(p, L'\\') : NULL;
+  expect(leaf && ownFolderName(leaf + 1), "the desktop is known by its name");
+  // (Wine: only if the folder is there)
+  if (SHGetFileInfoW(p, 0, &fi, sizeof(fi), SHGFI_DISPLAYNAME)) expect(ownFolderName(fi.szDisplayName), "and by the one Windows shows");
+  expect(!ownFolderName(L"Confirm Save As") && !ownFolderName(L"Confirmar Guardar como") && !ownFolderName(L"minecraft") && !ownFolderName(L""), "any other question is the person's to answer");
+  CoTaskMemFree(p);
+}
+
 static void checkPointer(void) {
   Pointer p;
   ZeroMemory(&p, sizeof(p));
@@ -354,6 +368,7 @@ int main(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
   checkBusy();
   checkEnvironment();
+  checkDialogs();
   checkPointer();
   checkLog("[12:00:00] [IO-Worker-1/WARN]: Failed to open uri file:///C:/a%20b/resourcepacks/: Couldn't open given URL.", "file:///C:/a%20b/resourcepacks/", "a folder the game could not open is read from its log");
   checkLog("[27Dec2026 12:00:00.123] [IO-Worker-1/WARN] [com.mojang.blaze3d.Blaze3D/]: Failed to open uri https://a.b/c?d=e:f: x", "https://a.b/c?d=e:f", "also as Forge writes it");

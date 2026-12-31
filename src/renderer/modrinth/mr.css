@@ -399,6 +399,19 @@ button.mr-crumb:hover {
 /* the shared pages (project, servers, skins, screenshots, help) inside the panel */
 html[data-layout='modrinth'] .mr-viewport > .page {
   padding: 1.5rem;
+  /* (the panel is what scrolls, and already keeps room for its scrollbar) */
+  scrollbar-gutter: auto;
+}
+/* the pill tabs of a page and the line under them: as far as the line is from
+   what comes next, never on it */
+html[data-layout='modrinth'] .discover-top,
+html[data-layout='modrinth'] .browse-top {
+  padding-bottom: 18px;
+}
+html[data-layout='modrinth'] .discover-top .pills,
+html[data-layout='modrinth'] .discover-top .wtp-link,
+html[data-layout='modrinth'] .browse-top .pills {
+  margin-bottom: 0;
 }
 
 /* the help page with the Modrinth layout's rounder corners */

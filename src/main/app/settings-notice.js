@@ -49,4 +49,19 @@ async function showRecovered(recovered) {
   await (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
 }
 
-module.exports = { showUnreadable, showRecovered, unreadableText, recoveredText };
+// The window waits for a terminal that is in the middle of something (desk.js
+// takeOver): said, with a way to leave it. over: aborted when the wait ends
+async function showWaiting(es, over, quit) {
+  await dialog.showMessageBox({
+    type: 'info',
+    title: 'Havi Hub',
+    message: es ? 'La terminal está terminando algo…' : 'The terminal is finishing something…',
+    detail: es ? 'Havi Hub se abre en cuanto acabe.' : 'Havi Hub opens as soon as it is done.',
+    buttons: [es ? 'Salir' : 'Quit'],
+    noLink: true,
+    signal: over,
+  });
+  if (!over.aborted) quit();
+}
+
+module.exports = { showWaiting, showUnreadable, showRecovered, unreadableText, recoveredText };

@@ -65,11 +65,21 @@
 #include <shellapi.h>
 #include <objbase.h>
 #include <userenv.h>
+#include <shlobj.h>
 #include <wchar.h>
 #include <wctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+// (the person's folders, said here: they come in no library of MinGW's)
+static const KNOWNFOLDERID HH_DESKTOP = {0xB4BFCC3A, 0xDB2C, 0x424C, {0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41}};
+static const KNOWNFOLDERID HH_DOCUMENTS = {0xFDD39AD0, 0x238F, 0x46AF, {0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7}};
+static const KNOWNFOLDERID HH_DOWNLOADS = {0x374DE290, 0x123F, 0x4565, {0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B}};
+static const KNOWNFOLDERID HH_PICTURES = {0x33E28130, 0x4E1E, 0x4676, {0x83, 0x5A, 0x98, 0x39, 0x5C, 0x3B, 0xC3, 0xBB}};
+static const KNOWNFOLDERID HH_VIDEOS = {0x18989B1D, 0x99B5, 0x455B, {0x84, 0x1C, 0xAB, 0x7C, 0x74, 0xE4, 0xDD, 0xFC}};
+static const KNOWNFOLDERID HH_MUSIC = {0x4BD8D571, 0x6D19, 0x48D3, {0xBE, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0E, 0x43}};
+static const KNOWNFOLDERID HH_PROFILE = {0x5E6C858F, 0x0E22, 0x4760, {0x9A, 0xFE, 0xEA, 0x33, 0x17, 0xB6, 0x71, 0x73}};
 
 #define MAX_PATHS 64
 // profiles in each list of the policy: all of them have to fit (with a policy
@@ -1036,6 +1046,72 @@ static DWORD WINAPI keepPointer(LPVOID unused) {
   }
   if (clipped) ClipCursor(NULL);
   if (timer) CloseHandle(timer);
+  return 0;
+}
+
+// ---------------------------------------------------------------- "save as"
+// A mod's "save as" (Flashback, Axiom…) is Windows' own dialog, and works in
+// the sandbox: it saves in the game's folder. But it begins by looking at the
+// person's desktop, which the game can't see, and Windows puts a question over
+// it: "Desktop: you don't have permission to access this folder. [Continue]
+// [Cancel]". Continue asks for an administrator, for nothing. So that one, and
+// no other, is answered with Cancel, and the dialog goes on where the mod said.
+#define JUST_OPENED 5000  // ms: later, it is a folder the person chose
+
+// the name Windows shows for one of the person's folders, in their language
+static BOOL ownFolderName(const wchar_t *title) {
+  const KNOWNFOLDERID *ids[] = {&HH_DESKTOP, &HH_DOCUMENTS, &HH_DOWNLOADS, &HH_PICTURES, &HH_VIDEOS, &HH_MUSIC, &HH_PROFILE};
+  for (size_t i = 0; *title && i < sizeof(ids) / sizeof(ids[0]); i++) {
+    PWSTR p = NULL;
+    SHFILEINFOW fi;
+    ZeroMemory(&fi, sizeof(fi));
+    BOOL same = FALSE;
+    if (SUCCEEDED(SHGetKnownFolderPath(ids[i], KF_FLAG_DONT_VERIFY, NULL, &p))) {
+      // (the name on the disk, or the one it is shown with: Escritorio)
+      const wchar_t *leaf = wcsrchr(p, L'\\');
+      same = (leaf && !_wcsicmp(leaf + 1, title)) || (SHGetFileInfoW(p, 0, &fi, sizeof(fi), SHGFI_DISPLAYNAME) && !_wcsicmp(fi.szDisplayName, title));
+    }
+    if (p) CoTaskMemFree(p);
+    if (same) return TRUE;
+  }
+  return FALSE;
+}
+
+typedef struct {
+  HWND file, over;
+} Dialogs;
+static BOOL CALLBACK findDialogs(HWND h, LPARAM lp) {
+  Dialogs *d = (Dialogs *)lp;
+  DWORD pid = 0;
+  wchar_t cls[16] = L"";
+  GetWindowThreadProcessId(h, &pid);
+  if (pid != g_gamePid || !IsWindowVisible(h) || !GetClassNameW(h, cls, 16) || wcscmp(cls, L"#32770")) return TRUE;
+  if (FindWindowExW(h, NULL, L"DUIViewWndClassName", NULL)) d->file = h;
+  else if (GetWindow(h, GW_OWNER)) d->over = h;
+  return TRUE;
+}
+
+static DWORD WINAPI watchDialogs(LPVOID unused) {
+  (void)unused;
+  HWND file = NULL, told = NULL;
+  ULONGLONG since = 0;
+  CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+  while (!g_gameDone) {
+    Dialogs d = {NULL, NULL};
+    EnumWindows(findDialogs, (LPARAM)&d);
+    if (d.file != file) {
+      file = d.file;
+      since = GetTickCount64();
+    }
+    wchar_t title[MAX_PATH] = L"";
+    if (file && d.over && d.over != told && GetWindow(d.over, GW_OWNER) == file && GetTickCount64() - since < JUST_OPENED && GetWindowTextW(d.over, title, MAX_PATH) && ownFolderName(title)) {
+      PostMessageW(d.over, WM_USER + 102 /* TDM_CLICK_BUTTON */, IDCANCEL, 0);
+      told = d.over;
+      say(L"Havi Hub: a mod's \"save as\" goes on without looking at %ls.", title);
+    }
+    Sleep(file ? 50 : 200);
+  }
+  CoUninitialize();
   return 0;
 }
 
@@ -2334,7 +2410,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   BOOL watching = isolate && realPath(g_mcDir, g_mcReal, MAX_PATH * 4);
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
-  HANDLE keeper = NULL, logWatch = NULL, arrivals = NULL, programs = NULL;
+  HANDLE keeper = NULL, logWatch = NULL, arrivals = NULL, programs = NULL, dialogs = NULL;
   if (isolate) {
     g_gamePid = pi.dwProcessId;
     g_port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
@@ -2345,14 +2421,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     }
     sweepViews();
     keeper = CreateThread(NULL, 0, keepPointer, NULL, 0, NULL);
+    dialogs = CreateThread(NULL, 0, watchDialogs, NULL, 0, NULL);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
   }
   if (g_port) openUntilEnd(pi.hProcess);
   else WaitForSingleObject(pi.hProcess, INFINITE);
   InterlockedExchange(&g_gameDone, 1);
   if (relayThread) CloseHandle(relayThread);
-  HANDLE own[] = {keeper, logWatch, arrivals, programs};
-  for (int i = 0; i < 4; i++) {
+  HANDLE own[] = {keeper, logWatch, arrivals, programs, dialogs};
+  for (int i = 0; i < 5; i++) {
     if (!own[i]) continue;
     WaitForSingleObject(own[i], 1000);
     CloseHandle(own[i]);

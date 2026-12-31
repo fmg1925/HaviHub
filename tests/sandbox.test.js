@@ -58,7 +58,7 @@ test("the person's own wrapper command stays theirs: added after the sandbox, sh
 });
 
 test('the settings: on by default, network and Downloads on, and only absolute folders', () => {
-  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, networkMode: 'all', netProfile: {}, limits: true, downloads: false, folders: [], off: [], allow: {} });
+  assert.deepEqual(sb.settingsOf({}), { enabled: true, network: true, networkMode: 'all', netProfile: {}, limits: true, downloads: false, exports: true, folders: [], off: [], allow: {} });
   // the network: everything, servers and LAN without web pages, or nothing
   // (a setting from before the modes: on or off)
   assert.equal(sb.settingsOf({ sandbox: { network: false } }).networkMode, 'none');
@@ -166,7 +166,9 @@ test("the Linux sandbox never gets the person's keys, browsers or Steam account,
 test("links and folders the game asks to open go through the wrapper, outside the sandbox", () => {
   const script = sb.linuxScript({ bwrap: 'bwrap', args: [], shims: '/u/sandbox/bin', open: ['/home/a/Downloads'] });
   // the game's xdg-open is the shim, and the pipe is the only way out
-  assert.match(script, /--ro-bind "\$shims" \/run\/havihub\/bin --bind "\$ipc\/open" \/run\/havihub\/ipc\/open --setenv PATH "\/run\/havihub\/bin:/);
+  assert.match(script, /--bind "\$ipc\/open" \/run\/havihub\/ipc\/open/);
+  // (and the "save as" of the mods, also where there is no xdg-open)
+  assert.match(script, /--ro-bind "\$shims" \/run\/havihub\/bin --setenv PATH "\/run\/havihub\/bin:/);
   // only web pages, the folders it may use and pictures or text in its game folder
   assert.match(script, /http:\/\/\*\|https:\/\/\*\)/);
   assert.match(script, /for d in "\$mreal" "\$ireal" '\/home\/a\/Downloads'; do/);

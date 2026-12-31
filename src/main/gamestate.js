@@ -101,6 +101,10 @@ function refusedIn(text) {
   return false;
 }
 
+// The game has its window from here on (its libraries say so just before
+// it): 1.14 and later, and the ones before
+const showsWindow = (list) => list.some((l) => /^(?:Backend library|LWJGL Version): /.test(said(String(l).slice(0, 2000))));
+
 const portOk = (p) => Number.isInteger(p) && p > 0 && p < 65536;
 
 class GameState {
@@ -175,4 +179,4 @@ class GameState {
   }
 }
 
-module.exports = { GameState, said, quitIn, outOfMemoryIn, refusedIn };
+module.exports = { GameState, said, quitIn, outOfMemoryIn, refusedIn, showsWindow };

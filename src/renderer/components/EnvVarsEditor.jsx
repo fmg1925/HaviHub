@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Input } from './ui.jsx';
 import Icon from './Icon.jsx';
 import { t } from '../lib/i18n.js';
-import { parseEnv, serializeEnv, validEnvName, MAX_VARS, MAX_NAME, MAX_VALUE } from '../../shared/envvars.js';
+import { envProblem } from '../lib/envrows.js';
+import { parseEnv, serializeEnv, MAX_VARS, MAX_NAME, MAX_VALUE } from '../../shared/envvars.js';
 
 // `lazy`: tell about a change when the field is left (settings saved as they are typed would save half-written names)
 export default function EnvVarsEditor({ value, onChange, disabled = false, lazy = false }) {
@@ -29,19 +30,11 @@ export default function EnvVarsEditor({ value, onChange, disabled = false, lazy 
     setRows(next);
     if (now) emit(next);
   };
-  const names = rows.map((r) => r.name.trim());
-  const problem = (r, i) => {
-    const n = r.name.trim();
-    if (!n) return r.value ? t('Falta el nombre') : '';
-    if (!validEnvName(n)) return t('El nombre no puede llevar espacios ni "="');
-    if (names.indexOf(n) !== i) return t('Nombre repetido: vale la última');
-    return '';
-  };
   return (
     <div className={`env-vars ${disabled ? 'disabled' : ''}`}>
       {rows.length === 0 ? <p className="muted small env-empty">{t('Ejemplo: __NV_PRIME_RENDER_OFFLOAD = 1 usa la gráfica NVIDIA en un portátil con Linux.')}</p> : null}
       {rows.map((r, i) => {
-        const bad = problem(r, i);
+        const bad = envProblem(rows, i);
         return (
           <div className="env-row" key={i}>
             <Input

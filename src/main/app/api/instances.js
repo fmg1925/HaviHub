@@ -70,8 +70,9 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   // a profile whose games are recorded (what its mods read, write and
   // connect to: activity.js) starts with the agent that records them
   let recording = null;
-  // (already open: its game's record goes on, activity.js has one for each profile)
-  if (need('launcher').isRunning(id)) return { already: true };
+  // (already open: its game's record goes on, activity.js has one for each
+  // profile. One that is closing is waited for)
+  if (!(await need('launcher').ready(id))) return { already: true };
   if (!extraEnv && state.services.activity) {
     recording = await state.services.activity.prepare(id, require('../../bench').toolOptions).catch((e) => {
       console.error('activity', e.message);

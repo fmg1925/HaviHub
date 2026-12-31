@@ -1751,6 +1751,9 @@ function SandboxSection({ app, config, cset }) {
           <Field label={t('Permitir leer la carpeta Descargas')} hint={t('Solo lectura: para instalar mapas, texturas o schematics desde ahí.')}>
             <Toggle checked={sb.downloads === true} onChange={(v) => set({ downloads: v })} />
           </Field>
+          <Field label={t('Guardar en Vídeos lo que exportan los mods')} hint={t('Flashback, Replay Mod y otros guardan dentro del perfil, sin más permisos, y Havi Hub copia el archivo terminado a Vídeos/Havi Hub.')}>
+            <Toggle checked={sb.exports !== false} onChange={(v) => set({ exports: v })} />
+          </Field>
           <span className="label">{t('Otras carpetas permitidas')}</span>
           {folders.length ? (
             <div className="sandbox-folders">

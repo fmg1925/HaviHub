@@ -52,6 +52,22 @@ const onlyWoff2 = {
   },
 };
 
+// The terminal's English, inside main.js: only what can be said there, not the
+// whole interface's
+const terminalTexts = {
+  name: 'terminal-texts',
+  setup(b) {
+    b.onLoad({ filter: /i18n-en\.js$/ }, async ({ path: file }) => {
+      let code = '';
+      for (const d of ['src/main', 'src/shared', 'src/cli'])
+        for (const f of fs.readdirSync(path.join(root, d), { recursive: true })) if (/\.js$/.test(f)) code += fs.readFileSync(path.join(root, d, f), 'utf8');
+      const all = JSON.parse(/\{[\s\S]*\}/.exec(fs.readFileSync(file, 'utf8'))[0]);
+      const said = Object.entries(all).filter(([k]) => code.includes(k.replace(/'/g, "\\'")) || code.includes(k));
+      return { contents: `export default ${JSON.stringify(Object.fromEntries(said))}`, loader: 'js' };
+    });
+  },
+};
+
 const builds = [
   {
     ...common,
@@ -61,7 +77,17 @@ const builds = [
     format: 'cjs',
     target: 'node22',
     external: ['electron'],
+    plugins: [terminalTexts],
     define: { ...common.define, __CF_BUILD_KEY__: JSON.stringify(cfKey), __DISCORD_APP_ID__: JSON.stringify(discordId) },
+  },
+  {
+    // Havi Hub in the terminal: main.js again, in Node mode (src/cli/boot.js)
+    ...common,
+    entryPoints: [path.join(root, 'src/cli/boot.js')],
+    outfile: path.join(dist, 'cli.js'),
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
   },
   {
     ...common,

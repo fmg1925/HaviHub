@@ -152,11 +152,39 @@ async function hostRest(url, stop) {
   restUntil.delete(host);
 }
 
-async function request(url, { method = 'GET', headers = {}, body, json, timeout = 30000, retries = 2, signal, redirect } = {}) {
+// CurseForge's first file server (edge.forgecdn.net) says 404 to a request for
+// part of a file; the one it sends to, which has the file, does send parts.
+// So where a file really is gets asked for without a range, and is kept a while
+// (a zip read by parts asks many times)
+const PLACE_FOR = 10 * 60 * 1000;
+const places = new Map(); // url → { at, until }
+async function placeOf(url, { headers, signal }) {
+  let at = url;
+  for (let hop = 0; hop < 8; hop++) {
+    const res = await fetchNoRedirect(at, { method: 'HEAD', headers: { ...headers, ...(extraHeaders(at) || {}) }, signal });
+    if (res.body) res.body.cancel().catch(() => {});
+    const to = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+    if (!to) break;
+    const next = new URL(to, at);
+    if (next.protocol !== 'https:') return url;
+    at = next.toString();
+  }
+  return at;
+}
+function knownPlace(url) {
+  const p = places.get(url);
+  if (p && p.until > Date.now()) return p.at;
+  places.delete(url);
+  return url;
+}
+
+async function request(asked, { method = 'GET', headers = {}, body, json, timeout = 30000, retries = 2, signal, redirect } = {}) {
   // requests made by a task stop when the task is cancelled
   const stop = signal || currentSignal();
   if (stop && stop.aborted) throw cancelledError();
   const h = { 'User-Agent': USER_AGENT, ...headers };
+  const part = method === 'GET' && !redirect && Boolean(h.Range);
+  let url = part ? knownPlace(asked) : asked;
   let payload = body;
   if (json !== undefined) {
     payload = JSON.stringify(json);
@@ -184,6 +212,20 @@ async function request(url, { method = 'GET', headers = {}, body, json, timeout 
           if (!to) break;
           if (hop >= 8) throw new HttpError(res.status, url, 'too many redirects');
           at = new URL(to, at).toString();
+        }
+      }
+      if (part && res.status === 404 && url === asked) {
+        const { Range: _range, 'If-Range': _ifRange, ...plain } = h;
+        const at = await placeOf(url, { headers: plain, signal: ctrl.signal });
+        if (at !== url) {
+          if (res.body) res.body.cancel().catch(() => {});
+          while (places.size >= 50) places.delete(places.keys().next().value);
+          places.set(asked, { at, until: Date.now() + PLACE_FOR });
+          url = at;
+          attempt--; // (not a failure: the same, asked where it is)
+          clearTimeout(timer);
+          if (stop) stop.removeEventListener('abort', onStop);
+          continue;
         }
       }
       clearTimeout(timer);

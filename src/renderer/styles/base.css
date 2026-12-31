@@ -157,7 +157,8 @@ img {
   /* room for the scrollbar is kept even when nothing scrolls, so switching to a
      shorter list doesn't shift the whole page sideways */
   scrollbar-gutter: stable;
-  padding: 18px 36px 32px;
+  /* (26 + the scrollbar's 10: everything ends where the line of .top-tabs does) */
+  padding: 18px 26px 32px 36px;
 }
 .page.no-pad {
   padding: 0;

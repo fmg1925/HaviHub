@@ -33,6 +33,7 @@ The project is organized as follows:
 
 - `src/main`: the Electron main process (engine management, profiles, downloads, CurseForge and Modrinth clients).
   - `src/main/main.js` only says in which order the app starts; the window, the tray, the `havihub://` protocol and the services live in `src/main/app`, and each area of the API the interface calls (`app.*`, `instances.*`, `content.*`…) in its own file in `src/main/app/api`.
+- `src/cli`: Havi Hub in the terminal (`havihub cli`, Linux). It runs the same `src/main` code with a stand-in for Electron (`src/cli/electron.js`), in Node mode and without a browser; `src/main/app/owner.js` and `desk.js` keep the window and the terminals from working on the same files at once.
 - `src/renderer`: the interface, written in React.
 - `src/shared`: code used by both.
 - `tests`: unit tests, run with Node's built-in test runner.

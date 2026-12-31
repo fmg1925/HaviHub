@@ -8,6 +8,7 @@
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { killTree } = require('../engine');
 const { quitIn, outOfMemoryIn, refusedIn } = require('../gamestate');
@@ -16,7 +17,7 @@ const stopgame = require('./stopgame');
 const { UserError, textOf, tr } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, restoring, hideEngine, onDownload, watching, onTimes, whyWaits, engineDir, stopping, cover, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, openGame, hasQuit, closing, restoring, hideEngine, onDownload, watching, onTimes, whyWaits, engineDir, stopping, cover, console: gameConsole } = {}) {
     this.onTimes = onTimes || (() => {});
     // why a hidden engine waits for an answer (services.js): { offline: name } to
     // open the game without internet, { error, signIn } to say it, or null
@@ -31,6 +32,13 @@ class Launcher {
     this.watching = { sample: enginewatch.sample, every: 1000, waiting: 8000, forwarded: 20000, over: 20000, noLog: 4 * 60 * 1000, again: 60 * 1000, find: process.platform === 'win32' ? 15000 : 3000, poll: 1500, ...watching };
     // the process (Java) of a profile's open game, or 0 (hunggames.js)
     this.gamePid = gamePid || (async () => 0);
+    // a profile's game among the computer's processes, started by whoever it
+    // was: { pid, started, quit }, null (none) or undefined (can't tell)
+    this.openGame = openGame || (async () => undefined);
+    // the player quit the profile's game started at that moment (its log says so)
+    this.hasQuit = hasQuit || (async () => false);
+    // (how often a game that is closing is looked at, and for how long)
+    this.closing = { every: 250, limit: 90000, ...closing };
     // the accounts the engine reads, out of their encryption before it
     // starts, and back in once no engine is open (accountvault.js)
     this.beforeEngine = beforeEngine || (async () => {});
@@ -62,6 +70,8 @@ class Launcher {
     this.using = new Set(); // being started, with the engine already chosen
     this.unwanted = new Set(); // being started, and stopped meanwhile
     this.letGo = new Map(); // instanceId -> ends the wait for its downloads (stop)
+    this.waiting = new Set(); // to be started, once their last game has closed
+    this.ending = new Set(); // ended, and how is being looked at (it is told after that)
   }
 
   // an engine is open, or about to be opened: its files can't be changed. (A
@@ -77,6 +87,77 @@ class Launcher {
 
   anyEngineRunning() {
     return this.engineOpen() || this.starting.size > 0;
+  }
+
+  // The games the player quit that haven't ended yet: they are closing, or got
+  // stuck. For a terminal that is leaving (src/cli/core.js)
+  async quitting() {
+    const out = [];
+    for (const [id, entry] of [...this.running]) {
+      if (!(await this.hasQuit(id, entry.startedAt).catch(() => false))) continue;
+      // in an engine that goes on with another game, only its Java tells
+      const shared = [...this.running.values()].some((o) => o !== entry && o.child === entry.child);
+      if (shared && (await this.openGame(id).catch(() => undefined)) === null) continue;
+      if (this.running.get(id) === entry) out.push(id);
+    }
+    return [...new Set([...out, ...this.ending])];
+  }
+
+  // Before a start: whether the profile has no game open. One Havi Hub didn't
+  // know of is followed from here on; one the player quit, that hasn't closed
+  // yet, is waited for. (Its engine would take the new start and open nothing.)
+  async ready(id) {
+    if (this.starting.has(id) || this.waiting.has(id)) return false;
+    this.waiting.add(id);
+    // ("Detener" meanwhile)
+    const wanted = () => {
+      if (!this.waiting.has(id)) throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
+    };
+    try {
+      const entry = this.running.get(id);
+      let there;
+      if (entry) {
+        if (!entry.stopped && !(await this.hasQuit(id, entry.startedAt).catch(() => false))) return false;
+        there = async () => {
+          if (this.running.get(id) !== entry) return false;
+          // in an engine that goes on with another game, only its Java tells
+          if (![...this.running.values()].some((o) => o !== entry && o.child === entry.child)) return true;
+          if ((await this.openGame(id).catch(() => undefined)) !== null) return true;
+          if (this.running.get(id) !== entry) return false;
+          this.running.delete(id);
+          this.emit('instance:running', { id, running: false, code: 0, startedAt: entry.startedAt, endedAt: Date.now() });
+          this.closeConsole(id, { kind: 'closed', code: 0 });
+          return false;
+        };
+      } else {
+        const g = await this.openGame(id).catch(() => undefined);
+        wanted();
+        if (!g) return true;
+        if (!g.quit) {
+          await this.adopt(id, { pid: g.pid, startedAt: g.started });
+          return false;
+        }
+        there = async () => alive(g.pid);
+      }
+      const { every, limit } = this.closing;
+      const since = Date.now();
+      let looked = since;
+      this.step(id, 'closing');
+      while (await there()) {
+        wanted();
+        if (Date.now() - since > limit) throw new UserError('La partida anterior todavía se está cerrando. Espera un momento y vuelve a intentarlo.');
+        // (one that got stuck is closed)
+        if (Date.now() - looked > 5000) {
+          await this.closeHung().catch(() => {});
+          looked = Date.now();
+        }
+        await new Promise((r) => setTimeout(r, every));
+      }
+      wanted();
+      return !this.isRunning(id);
+    } finally {
+      this.waiting.delete(id);
+    }
   }
 
   // extraEnv: variables for this start's engine and game (a benchmark's agent,
@@ -244,6 +325,7 @@ class Launcher {
     this.running.set(id, entry);
     // "Starting…" until the game itself writes its log
     this.emit('instance:running', { id, running: true, preparing: true, startedAt });
+    this.step(id, 'engine');
     this.watchGameStart(id, entry);
     this.follow(id, entry);
     if (hidden) this.watchHidden(id, entry);
@@ -275,6 +357,7 @@ class Launcher {
         if (entry.preparing) {
           this.onDownload(id, now.written - first.written);
           // (a very old Minecraft writes no log to tell by)
+          if (java === at) this.step(id, 'java');
           if (java && at - java > 20000) this.heard(id);
           if (at - since >= w.waiting) {
             await this.answer(id, entry);
@@ -481,9 +564,11 @@ class Launcher {
   // A game that ended by itself, or was stopped: how, said once
   over(id, entry, code, { forwarded = false } = {}) {
     this.running.delete(id);
+    this.ending.add(id);
     this.idle();
     const { startedAt } = entry;
     const done = (end) => {
+      this.ending.delete(id);
       this.closeConsole(id, { ...end, code });
       const why = end.why ? { kind: end.why.kind, have: end.why.have || 0, accepted: end.why.accepted || [], option: end.why.option || '', own: Boolean(end.why.own), removed: end.why.removed || [], again: Boolean(end.why.again) } : null;
       this.emit('instance:running', { id, running: false, code, forwarded, crashed: end.kind === 'crash' || end.kind === 'failed', crash: end.kind === 'crash' ? { file: end.file } : null, failed: end.kind === 'failed', why, startedAt, endedAt: Date.now() });
@@ -493,6 +578,21 @@ class Launcher {
       this.howItEnded(id, entry, code)
         .then(async (end) => (end.kind === 'failed' ? { ...end, why: await this.whyFailed(id).catch(() => null) } : end))
         .then(done, () => done({ kind: 'closed' }));
+  }
+
+  // the game shows its window (its log says so)
+  shown(id) {
+    const entry = this.running.get(id);
+    if (!entry || entry.shown) return;
+    entry.shown = true;
+    this.step(id, 'window');
+  }
+
+  // how far a start has got: 'closing' (the last game hasn't closed yet),
+  // 'engine' (it signs in and brings what is missing), 'java', 'window'. For
+  // who shows it (src/cli/play.js)
+  step(id, step) {
+    this.emit('instance:step', { id, step });
   }
 
   // how a game goes on, until it ends
@@ -635,6 +735,7 @@ class Launcher {
   }
 
   stop(id) {
+    if (this.waiting.delete(id)) return true; // (it closes by itself: only the start is given up)
     if (this.starting.has(id)) {
       this.unwanted.add(id);
       if (this.letGo.has(id)) this.letGo.get(id)();
@@ -698,11 +799,22 @@ function javaChild(pid, every) {
   return child;
 }
 
+// Linux: it is over, and only waits for who started it to collect it
+function ended(pid) {
+  if (process.platform !== 'linux') return false;
+  try {
+    const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return s[s.lastIndexOf(')') + 2] === 'Z'; // (its name, before, may have anything in it)
+  } catch {
+    return false;
+  }
+}
+
 // a process still there (one of another user, or isolated, can't be signalled but is)
 function alive(pid) {
   try {
     process.kill(pid, 0);
-    return true;
+    return !ended(pid);
   } catch (e) {
     return e.code === 'EPERM';
   }

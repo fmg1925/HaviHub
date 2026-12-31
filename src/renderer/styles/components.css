@@ -1541,6 +1541,10 @@ img.brand-logo {
   padding: 0 8px 1px;
   pointer-events: none;
 }
+/* (up to the end of the line it stands on) */
+.top-tabs .season-corner {
+  padding-right: 0;
+}
 .season-corner.halloween .sc-moon {
   align-self: flex-start;
   margin: 2px 14px 0 0;

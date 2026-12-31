@@ -247,7 +247,69 @@ async function openingAndArrivals() {
   if (!win) expect(fs.statSync(path.join(work, 'cache', 'games', 'Mi perfil')).isDirectory(), "the profile's ~/.cache is its own, and kept");
   expect(o.res.read4 === 'read', `a resource pack moved in while it is open can be read (${o.res.read4})`);
   expect(o.res.read5 === 'read', `and a folder moved in, with what is in it (${o.res.read5})`);
+  await saving(main.cp);
 }
+
+// What a mod exports: "save as", as Flashback asks for it (SDL's own dialog).
+// Linux: the sandbox answers it, with the profile's exports folder. Windows:
+// its real dialog, where a person presses Save. Either way what is saved is in
+// the profile, for Havi Hub to take out (src/main/app/exports.js)
+async function saving(cp) {
+  const press = win ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS_SAVE, 'utf16le').toString('base64')], { stdio: ['ignore', 'pipe', 'inherit'] }) : null;
+  let pressed = '';
+  if (press) press.stdout.on('data', (d) => (pressed += d));
+  const r = await run({ network: true, downloadsOn: false, main: { cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '3', 'save:mi vídeo.mp4'] } });
+  if (press) press.kill();
+  // (looked for on the disk: Java writes its name here in the system's own letters)
+  const at = [mc, path.join(mc, 'exports')].flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).map((n) => path.join(d, n)) : []));
+  const to = at.find((f) => path.basename(f) === 'mi vídeo.mp4') || '';
+  if (win) console.log(`(the dialog:\n${pressed.trim()})`);
+  if (r.code !== 7) console.log(`--- stdout\n${r.out}\n--- stderr\n${r.err}`);
+  expect(Boolean(to) && fs.readFileSync(to, 'utf8') === 'video', `a mod's "save as" ends in the profile (${r.res.save})`);
+  // (the desktop, which the game can't see: Windows asked for a permission)
+  if (win) expect(/goes on without looking at/.test(r.err) || !/\[Continue\]/.test(pressed), 'and nobody is asked for a permission for it');
+}
+// (what each window says, and Save pressed once the dialog itself is there and
+// nothing is over it)
+const PRESS_SAVE = `
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public class P {
+  delegate bool F(IntPtr h, IntPtr l);
+  [DllImport("user32")] static extern bool EnumWindows(F f, IntPtr l);
+  [DllImport("user32")] static extern bool EnumChildWindows(IntPtr p, F f, IntPtr l);
+  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h, uint c);
+  [DllImport("user32")] static extern IntPtr GetDlgItem(IntPtr h, int i);
+  [DllImport("user32")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder s);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  static string Cls(IntPtr h) { var c = new StringBuilder(100); GetClassName(h, c, 100); return c.ToString(); }
+  static string Txt(IntPtr h) { var c = new StringBuilder(400); SendMessage(h, 13, (IntPtr)400, c); return c.ToString().Replace((char)13, (char)32).Replace((char)10, (char)32); }
+  public static string Look(bool press) {
+    var o = new StringBuilder();
+    EnumWindows((h, l) => {
+      if (Cls(h) != "#32770" || !IsWindowVisible(h)) return true;
+      IntPtr own = GetWindow(h, 4);
+      int n = 0; var kids = new StringBuilder(); bool file = false;
+      EnumChildWindows(h, (k, x) => {
+        string c = Cls(k);
+        if (c == "DUIViewWndClassName") file = true;
+        if ((c == "Static" || c == "Button") && IsWindowVisible(k) && n++ < 9) kids.Append(c + GetDlgCtrlID(k) + "[" + Txt(k) + "] ");
+        return true;
+      }, IntPtr.Zero);
+      o.Append(" {" + h + " '" + Txt(h) + "' of " + own + " " + Cls(own) + (file ? " FILES" : "") + (IsWindowEnabled(h) ? "" : " behind") + ": " + kids + "}");
+      if (press && file && IsWindowEnabled(h)) { o.Append(" SAVE"); PostMessage(GetDlgItem(h, 1), 0xF5, IntPtr.Zero, IntPtr.Zero); }
+      return true;
+    }, IntPtr.Zero);
+    return o.ToString();
+  }
+}
+'@
+$was = ''
+for ($i = 0; $i -lt 80; $i++) { Start-Sleep -Milliseconds 250; $s = [P]::Look($i % 12 -eq 11); if ($s -ne $was) { "$i$s"; $was = $s } }`;
 
 function probeFiles() {
   return {

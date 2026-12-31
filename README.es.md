@@ -117,6 +117,7 @@ Se ponen solos en su fecha, en los dos diseños.
 
 ## Detalles técnicos
 
+- **Terminal.** En Linux, `havihub cli` lista los perfiles, actualiza los mods y abre el juego sin ventanas, y completa los comandos y los nombres de los perfiles.
 - **Aislamiento.** Usa [bubblewrap](https://github.com/containers/bubblewrap) en Linux y un AppContainer en Windows. El micrófono, la cámara y el USB se permiten por perfil, y la red puede ser completa, solo servidores y LAN o ninguna. Sus límites están en la [guía de uso](LEEME.md).
 - **Revisión de mods.** Compara cada archivo con el hash con el que se instaló y busca señales de malware en los mods que ni CurseForge ni Modrinth conocen.
 - **Avisos.** Mods y servidores pueden llevar etiquetas escritas a mano (telemetría, anuncios, pagar para ganar, estafas), cada una con su fuente.

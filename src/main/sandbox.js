@@ -91,7 +91,7 @@ function withSandbox(userCmd, prefix) {
 }
 
 // ------------------------------------------------------------ settings
-const DEFAULTS = { enabled: true, network: true, networkMode: 'all', limits: true, downloads: false, folders: [], off: [] };
+const DEFAULTS = { enabled: true, network: true, networkMode: 'all', limits: true, downloads: false, exports: true, folders: [], off: [] };
 // The game's network: everything ('all'), servers and LAN but no web pages
 // ('games', Linux: see GUARD_PY), or nothing ('none')
 const NET_MODES = ['all', 'games', 'none'];
@@ -110,7 +110,7 @@ function settingsOf(config) {
   // a profile's own network, instead of the general one (Opciones del perfil)
   const netProfile = {};
   for (const [id, m] of Object.entries(s.netProfile && typeof s.netProfile === 'object' ? s.netProfile : {})) if (id && NET_MODES.includes(m)) netProfile[id] = m;
-  return { ...DEFAULTS, ...s, enabled, networkMode, network: networkMode !== 'none', netProfile, limits: s.limits !== false, downloads: s.downloads === true, folders, off, allow };
+  return { ...DEFAULTS, ...s, enabled, networkMode, network: networkMode !== 'none', netProfile, limits: s.limits !== false, downloads: s.downloads === true, exports: s.exports !== false, folders, off, allow };
 }
 
 // The network a profile's game gets: its own, or the general one
@@ -1065,7 +1065,10 @@ if [ -n "$ipc" ]; then
     rm -rf -- "$ipc"
   ) </dev/null >/dev/null 2>&1 &
   # in the sandbox, only the pipe (not the folder it is in)
-  set -- --ro-bind "$shims" /run/havihub/bin --bind "$ipc/open" /run/havihub/ipc/open --setenv PATH "/run/havihub/bin:$gamepath" "$@"
+  set -- --bind "$ipc/open" /run/havihub/ipc/open "$@"
+fi
+if [ -n "$shims" ] && [ -d "$shims" ]; then
+  set -- --ro-bind "$shims" /run/havihub/bin --setenv PATH "/run/havihub/bin:$gamepath" "$@"
 else
   set -- --setenv PATH "$gamepath" "$@"
 fi
@@ -1681,6 +1684,62 @@ done
 exit 1
 `;
 
+// "Save as…" in a mod (SDL's and tinyfd's dialogs, through zenity or kdialog):
+// in the sandbox the home folder is an empty one, gone with the game, and what
+// was saved there with it. So it always saves in the profile's own exports
+// folder, and Havi Hub takes it from there to the person's Videos
+// (app/exports.js). To open a file, the system's own dialog, if there is one
+const SAVE_SHIM = `#!/bin/sh
+# Havi Hub: what a mod saves goes to the profile's "exports" folder
+tool=\${0##*/}
+out="\${INST_MC_DIR:-$PWD}/exports"
+save=""
+folder=""
+name=""
+case "$tool" in
+  zenity)
+    [ "$1" = --version ] && echo 4.0.1 && exit 0
+    was=""
+    for a in "$@"; do
+      case "$a" in
+        --save) save=1 ;;
+        --directory) folder=1 ;;
+        --filename=*) name=\${a#--filename=} ;;
+        *) [ "$was" = --filename ] && name=$a ;;
+      esac
+      was=$a
+    done
+    ;;
+  kdialog)
+    [ "$1" = --version ] && echo "kdialog 24.0" && exit 0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --getsavefilename) save=1; name=\${2:-} ;;
+        --getexistingdirectory) folder=1 ;;
+      esac
+      shift
+    done
+    ;;
+esac
+if [ -n "$folder" ]; then
+  mkdir -p "$out" && printf '%s\\n' "$out"
+  exit $?
+fi
+if [ -n "$save" ]; then
+  name=\${name##*/}
+  [ -n "$name" ] || name=export
+  case "$name" in *.*) base=\${name%.*}; ext=.\${name##*.} ;; *) base=$name; ext="" ;; esac
+  mkdir -p "$out" || exit 1
+  to="$out/$base$ext"
+  n=2
+  while [ -e "$to" ]; do to="$out/$base ($n)$ext"; n=$((n + 1)); done
+  printf '%s\\n' "$to"
+  exit 0
+fi
+for p in "/usr/bin/$tool" "/usr/local/bin/$tool"; do [ -x "$p" ] && exec "$p" "$@"; done
+exit 1
+`;
+
 // bwrap on PATH (or next to the usual places), or ''
 function findBwrap(env = process.env) {
   const dirs = String(env.PATH || '')
@@ -1779,6 +1838,7 @@ async function writeSandbox({ dir, cacheDir = '', platform = process.platform, h
     const shims = path.join(dir, 'bin');
     await fsp.mkdir(shims, { recursive: true });
     await writeIfChanged(path.join(shims, 'xdg-open'), OPEN_SHIM, 0o755);
+    for (const n of ['zenity', 'kdialog']) await writeIfChanged(path.join(shims, n), SAVE_SHIM, 0o755);
     const open = [...paths.ro, ...paths.rw].filter((p) => !(assetsDir && (p === path.dirname(assetsDir) || isInside(p, path.dirname(assetsDir)) || isInside(assetsDir, p))) || settings.folders.some((f) => f.path === p));
     const extra = Object.keys(grants).length ? grantArgs() : {};
     // the system call filter (seccomp.js), and what keeps the game off web pages
@@ -1871,6 +1931,7 @@ module.exports = {
   PROXY_PY,
   SECRET_AWK,
   AGENT_AWK,
+  SAVE_SHIM,
   hiddenHardware,
   hiddenHardwareByKind,
   controllers,

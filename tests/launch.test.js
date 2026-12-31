@@ -174,6 +174,22 @@ test('a game left open by an earlier run: playing until it ends', async () => {
   assert.deepStrictEqual([said.at(-1).running, said.at(-1).crashed], [false, false]);
 });
 
+// (the terminal that started it gave its place to the window by becoming
+// another program, src/main/app/light.js: its children end with nobody to
+// collect them, and stay listed)
+test('a game that ended and nobody collected is over', { skip: process.platform !== 'linux' && 'only Linux keeps them so' }, async (t) => {
+  const { spawn } = require('node:child_process');
+  const parent = spawn('sh', ['-c', 'sleep 0.2 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => parent.kill('SIGKILL'));
+  const pid = Number(await new Promise((r) => parent.stdout.once('data', (d) => r(String(d)))));
+  const l = new Launcher(() => null, () => {}, { gameDir: async () => null });
+  await l.adopt('pack', { pid, startedAt: Date.now() });
+  for (let i = 0; i < 40 && l.isRunning('pack'); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), /\) Z /);
+  assert.strictEqual(l.isRunning('pack'), false);
+});
+
+// ---------------------------------------------------------------- stopping
 const engineOf = (exe = path.join(tmp, 'no-such-engine')) => ({ ensure: async () => exe });
 
 // Node says that a program is missing in an event, but throws for one that
@@ -360,4 +376,122 @@ test('a game does not start while one of its worlds goes back to a point', async
   assert.equal(l.isRunning('A'), false);
   restoring = false;
   await assert.rejects(l.launch('A'), /reached/);
+});
+
+// ---------------------------------------------- playing one that hasn't closed
+// (its engine would take the start and open nothing, without a word)
+const sleeper = (t) => {
+  const { spawn } = require('node:child_process');
+  const p = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  t.after(() => p.kill('SIGKILL'));
+  return p;
+};
+const after = (ms) => new Promise((r) => setTimeout(r, ms));
+function closingStage(opts = {}) {
+  const said = [];
+  const l = new Launcher(() => ({ dataDir: tmp }), (channel, p) => said.push(channel === 'instance:step' ? p.step : p.running), { gameDir: async () => null, closing: { every: 20, limit: 3000 }, ...opts });
+  return { l, said };
+}
+
+test('open, and not known yet: it is taken as open, not started again', async (t) => {
+  const java = sleeper(t);
+  const { l, said } = closingStage({ openGame: async () => ({ pid: java.pid, started: Date.now() - 5000, quit: false }) });
+  assert.equal(await l.ready('x'), false);
+  assert.deepEqual(l.runningIds(), ['x']);
+  assert.deepEqual(said, [true]);
+});
+
+test('closing, from an earlier run: waited for, then it can start', async (t) => {
+  const java = sleeper(t);
+  const { l, said } = closingStage({ openGame: async () => ({ pid: java.pid, started: Date.now() - 5000, quit: true }) });
+  let ready = null;
+  const p = l.ready('x').then((r) => (ready = r));
+  await after(150);
+  assert.equal(ready, null);
+  assert.deepEqual(said, ['closing']);
+  assert.equal(await l.ready('x'), false, 'asked twice, it starts once');
+  java.kill('SIGKILL');
+  await p;
+  assert.equal(ready, true);
+  assert.deepEqual(l.runningIds(), []);
+});
+
+test('closing, started here: waited for; one being played is just open', async () => {
+  const { EventEmitter } = require('node:events');
+  let quit = false;
+  const { l, said } = closingStage({ hasQuit: async () => quit });
+  const child = Object.assign(new EventEmitter(), { pid: 0, exitCode: null });
+  const entry = { child, startedAt: Date.now() - 60000, stopped: false, preparing: false };
+  l.running.set('x', entry);
+  l.follow('x', entry);
+  assert.equal(await l.ready('x'), false);
+  assert.deepEqual(said, []);
+  quit = true;
+  const p = l.ready('x');
+  await after(100);
+  child.exitCode = 0;
+  child.emit('exit', 0);
+  assert.equal(await p, true);
+  assert.deepEqual(said, ['closing', false]);
+});
+
+test('closed, in an engine that goes on with another game: over, without waiting for that one', async () => {
+  const { l, said } = closingStage({ hasQuit: async (id) => id === 'x', openGame: async () => null });
+  const child = { pid: 0, exitCode: null };
+  for (const id of ['x', 'y']) l.running.set(id, { child, startedAt: Date.now() - 60000, stopped: false, preparing: false });
+  assert.equal(await l.ready('x'), true);
+  assert.deepEqual(l.runningIds(), ['y']);
+  assert.equal(said.at(-1), false);
+});
+
+test('given up while it closes, or it never closes: nothing starts, and it is said', async (t) => {
+  const java = sleeper(t);
+  const openGame = async () => ({ pid: java.pid, started: Date.now() - 5000, quit: true });
+  const { l } = closingStage({ openGame });
+  const p = l.ready('x');
+  await after(60);
+  assert.equal(l.stop('x'), true);
+  await assert.rejects(p, (e) => e.code === 'CANCELLED');
+  // (or before it is known whether there was one)
+  const early = closingStage({ openGame: async () => (early.l.stop('x'), null) });
+  await assert.rejects(early.l.ready('x'), (e) => e.code === 'CANCELLED');
+  const slow = closingStage({ openGame, closing: { every: 20, limit: 100 } });
+  await assert.rejects(slow.l.ready('x'), /todavía se está cerrando/);
+  assert.equal(slow.l.stop('x'), false);
+});
+
+// ---------------------------------------------- quit, and not ended yet
+// (what a terminal that is leaving waits for: src/cli/core.js)
+test('the games the player quit that have not ended: until what is told of their end is told', async () => {
+  const { EventEmitter } = require('node:events');
+  const quit = new Set();
+  const java = new Set(['a', 'b']);
+  let tell;
+  const { l, said } = closingStage({
+    hasQuit: async (id) => quit.has(id),
+    openGame: async (id) => (java.has(id) ? { pid: 1, quit: quit.has(id) } : null),
+    gameDir: () => new Promise((r) => (tell = () => r(null))),
+  });
+  const child = Object.assign(new EventEmitter(), { pid: 0, exitCode: null });
+  const entry = () => ({ child, startedAt: Date.now() - 60000, stopped: false, preparing: false });
+  l.running.set('a', entry());
+  l.follow('a', l.running.get('a'));
+  assert.deepEqual(await l.quitting(), [], 'being played');
+  quit.add('a');
+  assert.deepEqual(await l.quitting(), ['a']);
+  // in an engine that goes on with another game, only its Java tells
+  l.running.set('b', entry());
+  assert.deepEqual(await l.quitting(), ['a']);
+  java.delete('a');
+  assert.deepEqual(await l.quitting(), []);
+  l.running.delete('b');
+  // its engine ended, and how it ended is being looked at
+  child.exitCode = 0;
+  child.emit('exit', 0);
+  assert.deepEqual(l.runningIds(), []);
+  assert.deepEqual(await l.quitting(), ['a']);
+  tell();
+  await after(20);
+  assert.deepEqual(said, [false]);
+  assert.deepEqual(await l.quitting(), []);
 });

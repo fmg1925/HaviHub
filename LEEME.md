@@ -206,6 +206,8 @@ Con el aislamiento, el juego tampoco puede:
 
 Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo que podría hacer un mod malicioso: robar tus cuentas y contraseñas, vaciar billeteras de criptomonedas, cifrar tus archivos o instalar programas que se abren solos. Lo mejor es dejarlo activado y, si hace falta, quitarlo solo al perfil que lo necesita.
 
+> **Vídeos y otras exportaciones** (Flashback, Replay Mod, Axiom…): no hace falta dar ningún permiso ni quitar el aislamiento. El mod guarda dentro del perfil y, cuando el archivo está terminado, Havi Hub lo copia a **Vídeos/Havi Hub/(nombre del perfil)** y te avisa. Vale para vídeos, imágenes, sonidos, schematics, modelos, datos y `.zip`; nunca para programas. Si eliges otra carpeta en el «Guardar como» del mod y dice que no pudo moverlo, el vídeo aparece igual en Vídeos/Havi Hub. En Windows ya no sale el aviso de permisos sobre el Escritorio al abrir ese cuadro: no hace falta, y Havi Hub lo cierra. Se apaga en **Ajustes → Privacidad → Guardar en Vídeos lo que exportan los mods**.
+>
 > **Linux**: hace falta **bubblewrap**. El paquete `.deb` lo instala solo; con el AppImage, instálalo con el gestor de tu distribución: `sudo apt install bubblewrap` (Ubuntu, Debian, Mint, Pop!_OS), `sudo pacman -S bubblewrap` (Arch, CachyOS, Manjaro, EndeavourOS, SteamOS), `sudo dnf install bubblewrap` (Fedora, Nobara; en Bazzite y otros atómicos ya viene) o `sudo zypper install bubblewrap` (openSUSE). Si falta, Havi Hub te dice el comando de tu sistema. Si tu sistema no permite los espacios de nombres de usuario (algunos Debian o Ubuntu con AppArmor estricto), Havi Hub lo avisa al abrir el juego. En esos mismos sistemas, el AppImage se abre sin la protección de Chromium para las páginas que se ven dentro de Havi Hub (videos y redes), y lo dice en Ajustes → Privacidad; con el `.deb` no pasa. Lo que el aislamiento de Linux no alcanza a cerrar:
 > - **Pantalla (X11 y Xwayland)**: Minecraft necesita la pantalla, y con X11 un programa con acceso a ella puede ver lo que escribes en otras ventanas y también escribir en ellas (por ejemplo, en una terminal abierta). En Wayland, Minecraft suele usar Xwayland, así que lo mismo vale para las demás apps que corren con Xwayland. Si te preocupa, no dejes terminales abiertas mientras juegas con mods que no conoces.
 > - **Wayland**: en escritorios que lo permiten (como Hyprland: los que tienen *security-context-v1*), el juego se conecta como programa aislado: no puede leer el portapapeles en segundo plano, capturar la pantalla ni escribir en otras ventanas. Si tu escritorio no lo permite, la consola del juego lo avisa. Hace falta Python 3 (viene en casi todas las distribuciones).
@@ -343,6 +345,31 @@ Antes de guardarlo se tapan las contraseñas, tokens, claves, nombres de cuenta,
 3. Al abrirlo se abre **Havi Hub** (no Prism Launcher) y **el perfil empieza a jugar solo**. Si Havi Hub ya estaba abierto, usa esa misma ventana.
 
 > En algunos escritorios de Linux, la primera vez que abres el acceso directo del escritorio te pregunta si confías en él: elige **Confiar y ejecutar** (o **Permitir ejecutar**).
+
+### Desde la terminal, sin abrir ventanas (Linux)
+
+`havihub cli` abre Havi Hub dentro de la terminal, con los mismos perfiles, cuentas y ajustes. Con la AppImage: `./HaviHub-<versión>-linux-x86_64.AppImage cli`.
+
+Escribe `/` para ver los comandos y sigue escribiendo para filtrar la lista. **Tab** completa, **Enter** ejecuta y **Esc** cierra la lista. La barra es opcional: `play` hace lo mismo que `/play`.
+
+| Comando | Qué hace |
+|---|---|
+| `/profile [perfil]` | Elige un perfil y lo recuerda. Sin nombre, sale la lista para elegirlo con ↑ ↓ y Enter |
+| `/mods [perfil]` | Sus mods, y las versiones nuevas que ya se conocen |
+| `/updatemods [perfil]` | Guarda un punto en el historial y actualiza sus mods, menos los bloqueados |
+| `/play [perfil]` | Abre el juego y te dice en qué va. Sin nombre, el último que jugaste o elegiste |
+| `/stop [perfil]` | Cierra el juego, preguntando antes |
+| `/logs [perfil]` | La consola del juego en vivo. **Esc** vuelve |
+| `/help` y `/exit` | La lista de comandos, y salir |
+
+- Sin nombre, el perfil es el que elegiste antes. Un nombre a medias no abre nada: te dice cuáles se parecen. Si dos perfiles se llaman igual, escribe la carpeta del que quieres con una barra al final (`/play pvp-1/`).
+- **Ctrl+C** detiene lo que esté en marcha. Sin nada en marcha, dos veces seguidas sale.
+- Da los mismos avisos que la ventana antes de jugar: mods que cambiaron, que parecen malware o que piden un permiso.
+- Puedes abrir la ventana a la vez: la terminal sigue funcionando a través de ella.
+
+También sirve en una sola orden, por ejemplo en un script: `havihub cli updatemods "Mi perfil"`. `havihub cli play "Mi perfil"` espera a que cierres el juego; con `--no-wait` termina en cuanto abre. Al terminar da `0` si salió bien, `1` si falló, `2` si la orden está mal escrita y `3` si había que contestar algo y no había quién.
+
+Lo que todavía se hace en la ventana: iniciar sesión, crear perfiles y bajar los mods que CurseForge solo deja descargar desde su página (la terminal te da el enlace). Si usas un proxy, la terminal solo reconoce el de las variables `HTTPS_PROXY` y `HTTP_PROXY`, no el de los ajustes del escritorio.
 
 ### Eliminar un perfil
 

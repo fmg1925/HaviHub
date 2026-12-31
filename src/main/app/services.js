@@ -17,6 +17,7 @@ const { Accounts } = require('../prism/accounts');
 const { Skins } = require('../prism/skins');
 const { Launcher } = require('../prism/launch');
 const { closeHungGames, openGames, gamesIn, quitAt, windowsEngineOn, GRACE_WATCH, GRACE_PLAY } = require('../prism/hunggames');
+const { showsWindow } = require('../gamestate');
 const { GameConsole, consoleFile } = require('../prism/gameconsole');
 const { acceptedJavaMajors, effectiveJavaPath, skipsJavaCheck, javaProblem, dropRefusedOptions } = require('../prism/javacheck');
 const applog = require('../applog');
@@ -212,6 +213,14 @@ async function initPrism() {
             const g = (await gamesIn(path.dirname(root))).filter((x) => x.id === path.basename(root));
             return g.length === 1 ? g[0].pid : 0;
           },
+          // (Linux: on Windows each look starts a PowerShell, too slow for every start)
+          openGame: async (id) => {
+            if (process.platform !== 'linux') return undefined;
+            const root = await need('instances').locate(id);
+            const g = (await gamesIn(path.dirname(root))).find((x) => x.id === path.basename(root));
+            return g ? { ...g, quit: (await quitAt(gameDirOf(root), g.started - 2000)) !== null } : null;
+          },
+          hasQuit: async (id, started) => (await quitAt(gameDirOf(await need('instances').locate(id)), started)) !== null,
           engine: state.engine,
           restoring: (id) => Boolean(state.services && state.services.worldpoints && state.services.worldpoints.restoring(id)),
           prepare: async (exe, id) => {
@@ -258,7 +267,10 @@ async function initPrism() {
             sandboxed: async () => Boolean(lastWrapper),
             onGameLines: (id, lines) => {
               if (!state.services) return;
-              if (state.services.launcher) state.services.launcher.heard(id);
+              if (state.services.launcher) {
+                state.services.launcher.heard(id);
+                if (showsWindow(lines)) state.services.launcher.shown(id);
+              }
               if (state.services.gamestate) state.services.gamestate.lines(id, lines);
               if (lastWrapper) require('./gamedrops').onLines(id, lines).catch((e) => console.error('dropped on the game', e.message));
             },

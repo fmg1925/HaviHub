@@ -117,6 +117,7 @@ They turn on by themselves on their dates, in both layouts.
 
 ## Technical details
 
+- **Terminal.** On Linux, `havihub cli` lists profiles, updates mods and opens the game without a window, with completion for commands and profile names.
 - **Sandbox.** It uses [bubblewrap](https://github.com/containers/bubblewrap) on Linux and an AppContainer on Windows. The microphone, camera and USB are allowed per profile, and the network can be full, servers and LAN only or none. Its limits are in the [user guide](LEEME.md).
 - **Mod checks.** Each file is compared with the hash it was installed with, and mods that neither CurseForge nor Modrinth know are searched for signs of malware.
 - **Notes.** Mods and servers can carry hand-written labels (telemetry, ads, pay to win, scams), each with its source.

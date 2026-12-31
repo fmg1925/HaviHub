@@ -849,8 +849,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 24px -36px -32px;
-  padding: 14px 36px;
+  margin: 24px -26px -32px -36px;
+  padding: 14px 26px 14px 36px;
   background: var(--surface2);
   box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
   font-size: 18px;
@@ -3479,7 +3479,7 @@
 }
 .browse-layout {
   display: grid;
-  grid-template-columns: 270px 1fr;
+  grid-template-columns: 270px minmax(0, 1fr);
   gap: 26px;
   align-items: start;
 }
@@ -6947,7 +6947,11 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
     white-space: nowrap;
   }
   .page {
-    padding: 14px 16px 24px;
+    padding: 14px 6px 24px 16px;
+  }
+  .select-bar {
+    margin: 24px -6px -24px -16px;
+    padding: 14px 6px 14px 16px;
   }
   .toolbar {
     flex-wrap: wrap;

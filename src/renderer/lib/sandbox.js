@@ -3,6 +3,7 @@
 // mod could do then.
 import { t } from './i18n.js';
 import { platform } from './api.js';
+import { permTexts, permRisk } from '../../shared/playtexts.js';
 
 // on unless the person turned it off past the warning (as src/main/sandbox.js settingsOf)
 export function sandboxOn(sb) {
@@ -42,97 +43,26 @@ export function confirmSandboxOff(app, name) {
 // given to one profile at a time, past a warning of its own risks.
 export const PERM_ORDER = ['mic', 'camera', 'usb', 'disks', 'screen', 'identity'];
 
+// (their names and risks: shared with the terminal)
+const PERM_LOOK = {
+  mic: { icon: 'mic', desc: () => t('Para chats de voz. Simple Voice Chat y Plasmo Voice ya lo tienen.') },
+  camera: { icon: 'camera', desc: () => t('Para mods que muestran tu cámara en el juego. Ningún mod la necesita para jugar.') },
+  usb: { icon: 'usb', desc: () => t('Para mods que controlan luces RGB, mandos especiales, Arduino u otros aparatos USB.') },
+  disks: { icon: 'drive', desc: () => t('Para licencias o anticheats que leen el número de serie de tus discos. No da acceso a tus archivos.') },
+  screen: { icon: 'monitor', desc: () => t('Para mods que capturan la pantalla o usan el portapapeles fuera del juego. Copiar y pegar en el juego funciona sin esto.') },
+  identity: { icon: 'id', desc: () => t('Para mods que piden la identidad del equipo (algunas licencias o anticheats).') },
+};
 export function permInfo(perm) {
-  const all = {
-    mic: {
-      icon: 'mic',
-      label: t('Micrófono'),
-      desc: t('Para chats de voz. Simple Voice Chat y Plasmo Voice ya lo tienen.'),
-      title: t('¿Permitir el micrófono en este perfil?'),
-      risks: [
-        t('Escuchar y grabar lo que se dice cerca de tu PC, también con el juego minimizado.'),
-        t('Enviar esas grabaciones por internet sin que lo notes.'),
-        t('Captar conversaciones privadas, direcciones o contraseñas dichas en voz alta.'),
-        t('Grabar lo que dices en tus llamadas (Discord, WhatsApp, Teams).'),
-      ],
-    },
-    camera: {
-      icon: 'camera',
-      label: t('Cámara web'),
-      desc: t('Para mods que muestran tu cámara en el juego. Ningún mod la necesita para jugar.'),
-      title: t('¿Permitir la cámara en este perfil?'),
-      risks: [
-        t('Encender tu cámara y grabarte sin avisarte, a veces sin que se prenda la luz.'),
-        t('Enviar esas imágenes a internet: pueden usarse para extorsionarte o acosarte.'),
-        t('Ver tu cara, tu casa y quién está contigo.'),
-        t('Saber la marca, el modelo y el número de serie de tu cámara.'),
-      ],
-    },
-    usb: {
-      icon: 'usb',
-      label: t('Dispositivos USB'),
-      desc: t('Para mods que controlan luces RGB, mandos especiales, Arduino u otros aparatos USB.'),
-      title: t('¿Permitir los dispositivos USB en este perfil?'),
-      risks: [
-        t('Controlar lo que tengas conectado: teclados, mandos, teléfonos, memorias, llaves de seguridad o billeteras físicas.'),
-        t('Cambiar su configuración o firmware, o registrar lo que escribes.'),
-        t('Ver el nombre, el fabricante y el número de serie de cada dispositivo que conectes.'),
-      ],
-    },
-    disks: {
-      icon: 'drive',
-      label: t('Discos'),
-      desc: t('Para licencias o anticheats que leen el número de serie de tus discos. No da acceso a tus archivos.'),
-      title: t('¿Permitir ver los discos en este perfil?'),
-      risks: [
-        t('Ver el modelo y número de serie de tus discos y memorias USB.'),
-        t('Rastrearte aunque cambies de cuenta, o banearte "por hardware".'),
-        t('Saber qué particiones tienes, también las cifradas.'),
-        t('Tus archivos siguen protegidos.'),
-      ],
-    },
-    screen: {
-      icon: 'monitor',
-      label: t('Pantalla y portapapeles'),
-      desc: t('Para mods que capturan la pantalla o usan el portapapeles fuera del juego. Copiar y pegar en el juego funciona sin esto.'),
-      title: t('¿Permitir la pantalla y el portapapeles en este perfil?'),
-      risks: [
-        t('Leer lo que copias aunque no estés en el juego: contraseñas, códigos de verificación.'),
-        t('Cambiar lo que copiaste, como la dirección de una billetera por la suya.'),
-        t('Capturar la pantalla completa y tus otras ventanas: el banco, tus chats, tu correo.'),
-        t('Escribir en otras ventanas como si fueras tú.'),
-      ],
-    },
-    identity: {
-      icon: 'id',
-      label: t('Identidad del equipo'),
-      desc: t('Para mods que piden la identidad del equipo (algunas licencias o anticheats).'),
-      title: t('¿Permitir la identidad del equipo en este perfil?'),
-      risks: [
-        t('Ver el modelo y número de serie de tu PC y tu dirección MAC.'),
-        t('Leer el ID de tu equipo, tu nombre de usuario y los demás usuarios del sistema.'),
-        t('Identificar tu PC para seguirte entre cuentas y servidores, o banearte "por hardware".'),
-      ],
-    },
-  };
-  return all[perm] || { icon: 'shield', label: perm, desc: '', title: perm, risks: [] };
+  const look = PERM_LOOK[perm];
+  return { ...permTexts(t, perm), icon: look ? look.icon : 'shield', desc: look ? look.desc() : '' };
 }
 
 // Asks before giving a profile one of them: what a malicious mod could do
 // with it. mods: the names of the mods that asked for it (if any)
-export function confirmPermOn(app, perm, { name, mods = [] } = {}) {
-  const info = permInfo(perm);
-  const lines = [
-    mods.length ? t('Lo usa: {mods}.', { mods: mods.join(', ') }) : null,
-    mods.length ? '' : null,
-    t('Podrán usarlo todos los mods de "{name}". Uno malicioso podría:', { name }),
-    '',
-    ...info.risks.map((r) => `• ${r}`),
-    '',
-    t('Permítelo solo si confías en todos los mods de este perfil. Se quita en Opciones del perfil → Sandbox.'),
-  ].filter((x) => x !== null);
+export function confirmPermOn(app, perm, about) {
+  const { title, lines } = permRisk(t, perm, about);
   return app.confirm({
-    title: info.title,
+    title,
     message: lines.join('\n'),
     confirmLabel: t('Permitir de todas formas'),
     cancelLabel: t('Mantenerlo bloqueado'),

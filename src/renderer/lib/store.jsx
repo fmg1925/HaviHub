@@ -1,4 +1,5 @@
 // Global app state and actions (React context).
+import { failedText } from '../../shared/playtexts.js';
 import { toastClocks, toastMs } from './toasts.js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { call, on, saved } from './api.js';
@@ -424,6 +425,8 @@ export function AppProvider({ children }) {
           showError(e);
         }
       }),
+      // what a mod exported, saved out of the sandbox (src/main/app/exports.js)
+      on('exports:saved', (x) => toast(x.files.length === 1 ? t('{file} está en {folder}.', { file: x.files[0], folder: x.folder }) : t('{n} archivos exportados están en {folder}.', { n: x.files.length, folder: x.folder }), { type: 'success', duration: 15000, action: { label: t('Abrir carpeta'), onClick: () => call('app.openPath', x.folder).catch(showError) } })),
       on('toast', (x) => toast(x.vars ? t(x.message, Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v]))) : x.message, { type: x.type || 'info', duration: x.vars ? 12000 : undefined })),
       on('instance:running', ({ id, running: isRunning, preparing, crashed, crash, failed, why, error, signIn }) => {
         setLaunching((prev) => {
@@ -585,23 +588,7 @@ export function AppProvider({ children }) {
           });
       } else if (failed) {
         // the engine's Java check said no (it says so only in its own console, kept closed)
-        const text =
-          why && why.kind === 'incompatible'
-            ? t('{name} no se pudo iniciar: necesita Java {list} y usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have })
-            : why && why.kind === 'missing' && why.again
-              ? t('A la Java de {name} le faltaban archivos, así que la quité. Vuelve a darle a Jugar y se descarga otra vez.', { name })
-            : why && why.kind === 'missing'
-              ? t('{name} no se pudo iniciar: la Java elegida ya no está.', { name })
-              : why && why.kind === 'forgeFiles'
-                ? t('Forge tuvo que preparar {name} la primera vez. Ya está: vuelve a darle a Jugar.', { name })
-              : why && why.kind === 'vmOption' && why.removed && why.removed.length
-                ? t('Java {have} no acepta {options}, así que lo quité de los argumentos de {name}. Vuelve a darle a Jugar.', { name, have: why.have, options: why.removed.join(', ') })
-                : why && why.kind === 'vmOption'
-                ? why.own
-                  ? t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos de Java del perfil.', { name, have: why.have, option: why.option })
-                  : t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos en Ajustes → Java y memoria.', { name, have: why.have, option: why.option })
-                : t('{name} no se pudo iniciar.', { name });
-        toast(text, { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
+        toast(failedText(t, name, why), { type: 'error', duration: 12000, action: { label: t('Ver consola'), onClick: () => navigate({ page: 'instance', id, tab: 'console' }) } });
       }
     };
     window.addEventListener('havihub:crashed', onCrash);
