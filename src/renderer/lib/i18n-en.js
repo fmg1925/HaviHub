@@ -3582,5 +3582,7 @@ export default {
  "1 vídeo": "1 video",
  "{n} vídeos": "{n} videos",
  "{a} y {b}": "{a} and {b}",
- "{a} de {n}": "{a} of {n}"
+ "{a} de {n}": "{a} of {n}",
+ "Exportar e importar archivos con los mods": "Export and import files with mods",
+ "Al guardar o abrir algo en Flashback, Replay Mod y otros sale el cuadro de tu sistema, con todas tus carpetas. El mod solo recibe el archivo que eliges. Si no pregunta dónde, va a Vídeos/Havi Hub.": "When you save or open something in Flashback, Replay Mod and others, your system’s own dialog comes up, with all your folders. The mod only gets the file you choose. If it doesn’t ask where, it goes to Videos/Havi Hub."
 };

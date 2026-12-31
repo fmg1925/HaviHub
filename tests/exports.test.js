@@ -123,3 +123,49 @@ test('from a game that opens to its end: only one in the sandbox, and told where
   state.config = null;
   state.services = null;
 });
+
+test('what the person chose a place for goes there, and is not kept twice', async () => {
+  const game = path.join(tmp, 'p', 'minecraft');
+  const savesDir = path.join(tmp, 'p', 'saves');
+  const desk = path.join(tmp, 'p', 'Escritorio');
+  for (const d of [savesDir, desk]) fs.mkdirSync(d, { recursive: true });
+  const note = (n, ...lines) => fs.writeFileSync(path.join(savesDir, `${String(n).repeat(16)}.txt`), `${lines.join('\r\n')}\r\n`);
+  put(desk, 'viejo.mp4', 'the old one');
+  put(desk, 'casa.schem', 'someone else’s');
+  put(desk, 'viejo.mp4.part', 'a download of theirs');
+  put(game, 'exports/boss.mp4', 'boss', 4000); // (soon: the person is waiting)
+  put(game, 'exports/viejo.mp4', 'the new one', 2 * 3600 * 1000);
+  put(game, 'exports/casa.schem', 'house');
+  put(game, 'exports/lost.mp4', 'lost');
+  put(game, 'exports/own.mp4', 'own');
+  put(game, 'exports/other.mp4', 'other');
+  note(1, 'P', 'boss.mp4', path.join(desk, 'jefe final.mp4'));
+  note(2, 'P', 'viejo.mp4', path.join(desk, 'viejo.mp4')); // the dialog asked whether to write over it
+  note(3, 'P', 'casa', path.join(desk, 'casa')); // the dialog didn't say its ending
+  note(4, 'P', 'lost.mp4', path.join(tmp, 'p', 'usb', 'lost.mp4')); // a place that isn't there any more
+  note(5, 'P', 'own.mp4', path.join(game, 'exports', 'own.mp4')); // the very folder
+  note(6, 'Q', 'other.mp4', path.join(desk, 'other.mp4')); // another profile's
+  note(7, 'P', '../options.txt', path.join(desk, 'x.txt'));
+  const folder = path.join(tmp, 'out p');
+  const said = [];
+  const x = new Exports({ game, folder, id: 'P', savesDir, since: since(), every: 1e6, onSaved: (l) => said.push(...l) });
+  await x.look();
+  const read = (f) => fs.readFileSync(f, 'utf8');
+  assert.deepEqual(['jefe final.mp4', 'viejo.mp4', 'casa.schem', 'casa (2).schem', 'viejo.mp4.part'].map((n) => read(path.join(desk, n))), ['boss', 'the new one', 'someone else’s', 'house', 'a download of theirs']);
+  assert.deepEqual(fs.readdirSync(folder).sort(), ['lost.mp4', 'other.mp4']);
+  assert.equal(said.length, 6);
+  // the mod saves again in the same place: there too, without another notice
+  put(game, 'exports/boss.mp4', 'boss, longer', 4000);
+  await x.end();
+  assert.equal(read(path.join(desk, 'jefe final.mp4')), 'boss, longer');
+  assert.equal(said.length, 6);
+  assert.deepEqual(fs.readdirSync(path.join(game, 'exports')).sort(), ['lost.mp4', 'other.mp4', 'own.mp4']);
+  assert.deepEqual(fs.readdirSync(savesDir), [`${'6'.repeat(16)}.txt`]);
+});
+
+test('the kinds of files are the same in Havi Hub and in the Windows helper', () => {
+  const { KINDS } = require('../src/shared/exportkinds');
+  const c = fs.readFileSync(path.join(__dirname, '..', 'build', 'helper', 'havihub-sandbox.c'), 'utf8');
+  const list = /SAFE_KINDS\[\] = \{([^}]*)\}/.exec(c)[1];
+  assert.deepEqual([...list.matchAll(/L"([a-z0-9]+)"/g)].map((m) => m[1]), KINDS);
+});

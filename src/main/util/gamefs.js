@@ -413,4 +413,4 @@ async function renameOver(from, to) {
   }
 }
 
-module.exports = { configure, ownDir, hold, holding, copyTree, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };
+module.exports = { configure, ownDir, hold, holding, holdDir, copyTree, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };

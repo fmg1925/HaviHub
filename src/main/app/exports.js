@@ -3,22 +3,29 @@
 // and that stays so: a mod that saves "in Videos" can't. So Havi Hub, from
 // outside, copies what it finished to <Videos>/Havi Hub/<profile>, and says it.
 //
+// When the mod asks where to save, the part of the sandbox that is outside
+// shows the computer's own dialog, with all of the person's folders, and notes
+// what they chose (<sandbox>/saves: build/helper/havihub-sandbox.c askWhere,
+// ../sandbox.js DIALOG_SH). The game is told a name in its "exports" folder, and
+// what it writes there is taken to the place the person chose.
+//
 // Flashback keeps in replay_export_temp the video it could not move to where
 // the person said, and deletes that folder the next time the game opens.
 //
 // Nothing of this goes by what the game says: only plain files (never a link)
 // of kinds that no program runs, from these folders of the profile, to a
-// folder that is always the same.
+// folder that is always the same or to the place the person chose themselves.
 const { app } = require('electron');
+const crypto = require('node:crypto');
 const path = require('node:path');
-const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { settingsOf } = require('../sandbox');
+const gamefs = require('../util/gamefs');
+const { isInside } = require('../util/fsx');
 const { gameDirOf } = require('../prism/instances');
+const { MEDIA, FILES } = require('../../shared/exportkinds');
 const state = require('./state');
 
-const MEDIA = /\.(mp4|mkv|webm|mov|avi|gif|png|apng|webp|jpe?g|exr|ogg|opus|mp3|wav|flac|aac)$/i;
-const FILES = /\.(mp4|mkv|webm|mov|avi|gif|png|apng|webp|jpe?g|exr|ogg|opus|mp3|wav|flac|aac|schem|schematic|litematic|bp|nbt|obj|mtl|stl|glb|gltf|csv|txt|json|mcpr|zip)$/i;
 // (exports: where the "save as" of the sandbox answers, ../sandbox.js SAVE_SHIM)
 const FOLDERS = [
   ['', MEDIA],
@@ -28,6 +35,7 @@ const FOLDERS = [
 ];
 const EVERY = 5000; // ms between looks
 const STILL = 12000; // a file that hasn't changed for this long is finished
+const SOON = 3000; // and one the person is waiting for (if it does change later, it is taken again)
 const MAX = 200; // files looked at in each folder
 
 // a folder's or a file's name that every system takes
@@ -39,8 +47,26 @@ const nameFor = (s, or) =>
     .trim()
     .replace(/^\.+|[. ]+$/g, '') || or;
 
-// The finished files of a profile's game since `since`: [{ file, name, key }]
-async function finished(game, { since, now = Date.now(), still = STILL }) {
+// What the person chose for this profile's files: [{ note, name, to }]. name: the
+// one the game was given (without its ending, when the dialog didn't say it)
+async function chosen(savesDir, id) {
+  const out = [];
+  if (!savesDir) return out;
+  for (const n of await fsp.readdir(savesDir).catch(() => [])) {
+    if (!/^[0-9a-f]{16}\.txt$/.test(n)) continue;
+    const note = path.join(savesDir, n);
+    const [profile, name, to] = (await fsp.readFile(note, 'utf8').catch(() => '')).split(/\r?\n/);
+    if (profile !== id) continue;
+    if (name && path.basename(name) === name && to && path.isAbsolute(to)) out.push({ note, name, to });
+    else await fsp.rm(note, { force: true });
+  }
+  return out;
+}
+const without = (name) => name.replace(FILES, '');
+const choiceOf = (choices, name) => choices.find((c) => c.name === name) || choices.find((c) => !FILES.test(c.name) && c.name === without(name));
+
+// The finished files of a profile's game since `since`: [{ file, name, key, choice }]
+async function finished(game, { since, now = Date.now(), still = STILL, choices = [] }) {
   const out = [];
   for (const [dir, kinds] of FOLDERS) {
     const at = path.join(game, dir);
@@ -49,29 +75,37 @@ async function finished(game, { since, now = Date.now(), still = STILL }) {
     const names = (await fsp.readdir(at).catch(() => [])).filter((n) => kinds.test(n)).slice(0, MAX);
     for (const n of names) {
       const file = path.join(at, n);
+      const choice = dir === 'exports' ? choiceOf(choices, n) : undefined;
+      const quiet = choice ? Math.min(still, SOON) : still;
       const st = await fsp.lstat(file).catch(() => null);
-      if (!st || !st.isFile() || !st.size || st.nlink > 1 || st.mtimeMs < since || (still && now - st.mtimeMs < still)) continue;
-      out.push({ file, name: n, size: st.size, key: `${file}|${st.size}|${st.mtimeMs}` });
+      if (!st || !st.isFile() || !st.size || st.nlink > 1 || (!choice && st.mtimeMs < since) || (quiet && now - st.mtimeMs < quiet)) continue;
+      out.push({ file, name: n, size: st.size, key: `${file}|${st.size}|${st.mtimeMs}`, choice });
     }
   }
   return out;
 }
 
-// The file itself, never what a link put in its place leads to
-async function copyOut(from, to) {
-  const src = await fsp.open(from, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-  const part = `${to}.part`;
+// The file itself, in the game folder, never what a link put in its place (or
+// in its folder's) leads to
+async function copyOut(game, from, to) {
+  const src = await gamefs.openRead(game, from);
+  if (!src) throw new Error(`not a file of the game: ${from}`);
+  // (a name of its own: the person may have a "….part" of theirs there)
+  const part = `${to}.${crypto.randomBytes(4).toString('hex')}.part`;
   try {
-    if (!(await src.stat()).isFile()) throw new Error('not a file');
-    await fsp.rm(part, { force: true });
-    await fsp.writeFile(part, src.createReadStream({ autoClose: false }), { flag: 'wx' });
+    await fsp.writeFile(part, src.fh.createReadStream({ autoClose: false }), { flag: 'wx' });
     await fsp.rename(part, to);
   } catch (e) {
     await fsp.rm(part, { force: true }).catch(() => {});
     throw e;
   } finally {
-    await src.close().catch(() => {});
+    await src.fh.close().catch(() => {});
   }
+}
+
+async function sameFile(a, b) {
+  const [x, y] = await Promise.all([a, b].map((p) => fsp.stat(p, { bigint: true }).catch(() => null)));
+  return Boolean(x && y && x.ino === y.ino && x.dev === y.dev);
 }
 
 async function free(dir, name) {
@@ -83,11 +117,27 @@ async function free(dir, name) {
   }
 }
 
+// Where a file the person chose a place for goes, or '' (its folder isn't there
+// any more). One of that name is written over: the dialog asked them; not when
+// its ending had to be put after what they wrote
+async function placeOf(game, choice, name) {
+  const dir = path.dirname(choice.to);
+  const st = await fsp.stat(dir).catch(() => null);
+  if (!st || !st.isDirectory()) return '';
+  // (in the profile, a link of the game's could lead somewhere else)
+  if (isInside(dir, game) && !(await gamefs.safeDir(game, dir))) return '';
+  const ext = path.extname(name);
+  if (path.extname(choice.to).toLowerCase() !== ext.toLowerCase()) return free(dir, `${path.basename(choice.to)}${ext}`);
+  const there = await fsp.lstat(choice.to).catch(() => null);
+  return there && !there.isFile() ? free(dir, path.basename(choice.to)) : choice.to;
+}
+
 // One game's exports, from when it opens until it ends
 class Exports {
-  constructor({ game, folder, since = Date.now(), onSaved = () => {}, every = EVERY, still = STILL }) {
-    Object.assign(this, { game, folder, since, onSaved, still });
+  constructor({ game, folder, id = '', savesDir = '', since = Date.now(), onSaved = () => {}, every = EVERY, still = STILL }) {
+    Object.assign(this, { game, folder, id, savesDir, since, onSaved, still });
     this.done = new Set();
+    this.placed = new Map(); // what went where the person said: name → { key, to }
     this.busy = null;
     this.timer = setInterval(() => this.look().catch((e) => console.error('exports', e.message)), every);
     if (this.timer.unref) this.timer.unref();
@@ -101,22 +151,57 @@ class Exports {
 
   async take(still) {
     const saved = [];
-    for (const f of await finished(this.game, { since: this.since, still })) {
+    const choices = await chosen(this.savesDir, this.id);
+    for (const f of await finished(this.game, { since: this.since, still, choices })) {
       if (this.done.has(f.key)) continue;
       this.done.add(f.key);
+      const before = this.placed.get(f.name);
+      let to = before ? before.to : f.choice ? await placeOf(this.game, f.choice, f.name) : '';
+      if (to && (await sameFile(to, f.file))) {
+        if (!before) saved.push(to); // (they chose the very folder it is in)
+        continue;
+      }
+      if (to) {
+        try {
+          await copyOut(this.game, f.file, to);
+          this.placed.set(f.name, { key: f.key, to });
+          if (!before) saved.push(to);
+          continue;
+        } catch (e) {
+          // (a place that can't be written to: in Videos, as the others)
+          console.error('exports', e.message);
+          to = '';
+        }
+      }
       await fsp.mkdir(this.folder, { recursive: true });
-      const to = await free(this.folder, f.name);
-      await copyOut(f.file, to);
+      to = await free(this.folder, f.name);
+      await copyOut(this.game, f.file, to);
       saved.push(to);
     }
-    if (saved.length) this.onSaved(saved);
+    if (saved.length) await this.onSaved(saved);
     return saved;
   }
 
   // the game ended: nobody writes any more, so whatever is there is finished
-  end() {
+  async end() {
     clearInterval(this.timer);
-    return this.look(0);
+    const saved = await this.look(0);
+    // what is where the person chose is not kept twice
+    const dir = this.placed.size ? await gamefs.holdDir(this.game, path.join(this.game, 'exports'), { follow: false }) : null;
+    if (dir) {
+      try {
+        for (const [name, { key, to }] of this.placed) {
+          const st = await fsp.lstat(dir.at(name)).catch(() => null);
+          const there = await fsp.stat(to).catch(() => null);
+          const same = st && st.isFile() && key === `${path.join(this.game, 'exports', name)}|${st.size}|${st.mtimeMs}`;
+          if (same && there && there.size === st.size) await fsp.rm(dir.at(name), { force: true }).catch(() => {});
+        }
+      } finally {
+        await dir.close();
+      }
+    }
+    for (const c of await chosen(this.savesDir, this.id)) await fsp.rm(c.note, { force: true }).catch(() => {});
+    return saved;
   }
 }
 
@@ -153,11 +238,14 @@ async function start({ id, startedAt }, emit) {
     new Exports({
       game: gameDirOf(root),
       folder,
+      id,
+      savesDir: path.join(app.getPath('userData'), 'sandbox', 'saves'),
       since: (startedAt || Date.now()) - 2000,
       onSaved: async (files) => {
         // (noted first: the gallery looks again when it is told)
         if (state.services.videos) await state.services.videos.add(id, files).catch(failed);
-        emit('exports:saved', { id, folder, files: files.map((f) => path.basename(f)) });
+        // (each folder with its own: the person may have chosen another one)
+        for (const dir of new Set(files.map((f) => path.dirname(f)))) emit('exports:saved', { id, folder: dir, files: files.filter((f) => path.dirname(f) === dir).map((f) => path.basename(f)) });
       },
     }),
   );

@@ -4,6 +4,7 @@
 // game's log, how long to stay open (seconds), then each address. "read:<file>":
 // not to be opened but read, again and again until it can be, or it ends.
 // "save:<name>": a "save as" as Flashback asks for it, and a file written there.
+// "pick:<folder>": an "open" that begins there, and what the file says.
 // "select:<file>": shown in its folder, with Windows' explorer.
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,27 @@ public class Opener {
             to = "nothing: " + e;
           }
           System.out.println("save=" + to);
+          continue;
+        }
+        if (args[i].startsWith("pick:")) {
+          java.util.concurrent.CompletableFuture<String> said = new java.util.concurrent.CompletableFuture<>();
+          SDLDialog.SDL_ShowOpenFileDialog((data, list, filter) -> said.complete(list == 0 ? "error " + SDLError.SDL_GetError() : MemoryUtil.memGetAddress(list) == 0 ? "cancelled" : MemoryUtil.memUTF8(MemoryUtil.memGetAddress(list))), 0L, 0L, null, args[i].substring(5), false);
+          String what;
+          try {
+            String from = said.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            what = from;
+            if (new File(from).isAbsolute()) {
+              what = new String(java.nio.file.Files.readAllBytes(new File(from).toPath()), StandardCharsets.UTF_8);
+              try (FileOutputStream f = new FileOutputStream(from, true)) {
+                f.write('!');
+                what += " (and it could write in it)";
+              } catch (IOException e) {
+              }
+            }
+          } catch (Exception e) {
+            what = "nothing: " + e;
+          }
+          System.out.println("pick" + i + "=" + what);
           continue;
         }
         if (args[i].startsWith("select:")) {

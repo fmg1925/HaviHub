@@ -155,6 +155,8 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     // the games' questions about sites (the sandbox's proxy, app/firewall.js),
     // and what an earlier run left of a profile passed over the network
     if (process.platform === 'linux' || process.platform === 'win32') require('./app/firewall').start().catch((e) => console.error('firewall', e.message));
+    // a mod's "save as" on Linux, with the desktop's own dialog
+    require('./app/gamedialogs').start().catch((e) => console.error('game dialogs', e.message));
     require('./app/lan').cleanup().catch(() => {});
     // and the profiles that were half made when Havi Hub closed (prism/unfinished.js)
     if (state.ctx) require('./prism/unfinished').clean(state.ctx).then((n) => n && events.emit('instances:changed', {})).catch((e) => console.error('unfinished profiles', e.message));

@@ -21,7 +21,7 @@ const ALSO = {
   'Variables de entorno': 'nvidia env',
   'Usar GPU dedicada': 'nvidia tarjeta gráfica fps',
   'Teclas': 'controles atajos keybinds shortcuts hotkeys',
-  'Guardar en Vídeos lo que exportan los mods': 'flashback replay exportar video',
+  'Exportar e importar archivos con los mods': 'flashback replay guardar video videos',
   'Discord Rich Presence': 'actividad estado',
   'Campo de visión (FOV)': 'fov vision',
   'Argumentos adicionales por defecto': 'jvm java',

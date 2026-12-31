@@ -39,6 +39,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const seccomp = require('./seccomp');
 const { FRONT_HELPER, FRONT_PY } = require('./infront');
+const { VIDEO, PICTURE, SOUND, DATA, KINDS } = require('../shared/exportkinds');
 
 const SANDBOX_NAME = 'havihub-sandbox';
 // the AppContainer every sandboxed game runs in (Windows)
@@ -703,6 +704,140 @@ else
 fi
 `;
 
+// "Save as" and "Open" of a mod, with the desktop's own dialog and all of the
+// person's folders, shown from outside the sandbox. The game asks through the
+// pipe ("save:<id> <name>", "pick:<id> <folder>", SAVE_SHIM) and reads the answer
+// in a folder it can't write to. It never learns what else is there: of a file
+// to save, it is told a name in its own "exports" folder, and Havi Hub takes it
+// to the place chosen (app/exports.js); of one to open, it gets a copy.
+// Only the kinds of shared/exportkinds.js. One dialog at a time.
+const globs = (list) => list.flatMap((k) => [`*.${k}`, `*.${k.toUpperCase()}`]);
+//
+// Havi Hub shows it, as its own (app/gamedialogs.js): the program below asks it
+// and waits, for the helper to put in front of the game the window that comes.
+// With Havi Hub closed (it says so by not answering: 3), zenity or kdialog.
+const HUB_ASK = `a="$1/$2"
+i=0
+while [ ! -e "$a.on" ]; do
+  [ "$i" -lt 25 ] || { rm -f -- "$a.req"; exit 3; }
+  sleep 0.1
+  i=$((i + 1))
+done
+p=$(cat -- "$a.on")
+while [ ! -e "$a.ans" ]; do
+  kill -0 "$p" 2>/dev/null || { rm -f -- "$a.on"; exit 1; }
+  sleep 0.1
+done
+cat -- "$a.ans"
+rm -f -- "$a.on" "$a.ans"`;
+const DIALOG_SH = (savesDir) => `hub_dialog() {
+  asks=${shq(px.join(savesDir, 'ask'))}
+  [ -d "$asks" ] || return 3
+  printf '%s\\n%s\\n%s\\n%s\\n' "$1" "$2" "$3" "$4" >"$asks/$id.tmp" && mv -f -- "$asks/$id.tmp" "$asks/$id.req" || return 3
+  dialog sh -c ${shq(HUB_ASK)} havihub "$asks" "$id"
+}
+dialog_for_game() {
+  kind=\${1%%:*}
+  rest=\${1#*:}
+  id=\${rest%% *}
+  name=\${rest#* }
+  case "$id" in *[!0-9a-f]*) return ;; ????????????????) ;; *) return ;; esac
+  answer() { printf '%s\\n' "$1" >"$ipc/answers/$id.tmp" && mv -f -- "$ipc/answers/$id.tmp" "$ipc/answers/$id"; }
+  tool=""
+  case "\${XDG_CURRENT_DESKTOP:-}" in *KDE*) order="kdialog zenity" ;; *) order="zenity kdialog" ;; esac
+  for t in $order; do command -v "$t" >/dev/null 2>&1 && tool=$t && break; done
+  case "$1" in *[[:cntrl:]]*) answer none; return ;; esac
+  if [ "\${#name}" -gt 1000 ] || ! mkdir "$ipc/asking" 2>/dev/null; then answer none; return; fi
+  opened=1
+  if [ "$kind" = save ]; then
+    name=\${name##*/}
+    while :; do case "$name" in .*|-*|' '*) name=\${name#?} ;; *) break ;; esac; done
+    ext=$(printf '%s' "\${name##*.}" | tr 'A-Z' 'a-z')
+    place=DOWNLOAD
+    case "$ext" in
+      ${VIDEO.join('|')}) place=VIDEOS ;;
+      ${PICTURE.join('|')}) place=PICTURES ;;
+      ${SOUND.join('|')}) place=MUSIC ;;
+      ${DATA.join('|')}) ;;
+      *) rmdir "$ipc/asking"; answer none; return ;;
+    esac
+    [ "\${#name}" -le 120 ] || name="export.$ext"
+    dir=$(cat -- ${shq(savesDir)}/last.txt 2>/dev/null)
+    [ -d "$dir" ] || dir=$(xdg-user-dir "$place" 2>/dev/null)
+    [ -d "$dir" ] || dir=$HOME
+    answer wait
+    to=$(hub_dialog save "$dir" "$name" "$ext")
+    if [ $? -ne 3 ]; then
+      :
+    elif [ "$tool" = zenity ]; then
+      to=$(dialog zenity --file-selection --save --confirm-overwrite --filename="$dir/$name" --file-filter="*.$ext")
+    elif [ -n "$tool" ]; then
+      to=$(dialog kdialog --getsavefilename "$dir/$name" "*.$ext")
+    else
+      rmdir "$ipc/asking"; answer none; return
+    fi
+    case "$to" in /*) ;; *) to="" ;; esac
+    case "$to" in *[[:cntrl:]]*) to="" ;; esac
+    if [ -n "$to" ]; then
+      e=$(printf '%s' "\${to##*.}" | tr 'A-Z' 'a-z')
+      # (one that is there already, with the ending the person left out: they
+      # were not asked about it, so another name)
+      if [ "$e" != "$ext" ]; then
+        b=$to; n=2; to="$b.$ext"
+        while [ -e "$to" ]; do to="$b ($n).$ext"; n=$((n + 1)); done
+      fi
+      leaf=\${to##*/}
+      base=\${leaf%.*}
+      as=$leaf
+      n=2
+      while [ -e "$mreal/exports/$as" ] || [ -L "$mreal/exports/$as" ]; do as="$base ($n).$ext"; n=$((n + 1)); done
+      if printf '%s\\n%s\\n%s\\n' "$INST_ID" "$as" "$to" >${shq(savesDir)}/$id.tmp && mv -f -- ${shq(savesDir)}/$id.tmp ${shq(savesDir)}/$id.txt; then
+        printf '%s\\n' "\${to%/*}" >${shq(savesDir)}/last.txt
+        answer "name $as"
+      else
+        answer none
+      fi
+    else
+      answer no
+    fi
+  else
+    dir=$(readlink -f -- "$name" 2>/dev/null)
+    [ -d "$dir" ] || dir=\${dir%/*}
+    { [ -d "$dir" ] && inside "$dir" "$mreal"; } || dir=$mreal
+    answer wait
+    from=$(hub_dialog open "$dir" "" "")
+    if [ $? -ne 3 ]; then
+      :
+    elif [ "$tool" = zenity ]; then
+      from=$(dialog zenity --file-selection --filename="$dir/" --file-filter=${shq(globs(KINDS).join(' '))})
+    elif [ -n "$tool" ]; then
+      from=$(dialog kdialog --getopenfilename "$dir" ${shq(globs(KINDS).join(' '))})
+    else
+      rmdir "$ipc/asking"; answer none; return
+    fi
+    r=$(readlink -f -- "$from" 2>/dev/null)
+    case "$r" in *[[:cntrl:]]*) r="" ;; esac
+    ext=$(printf '%s' "\${r##*.}" | tr 'A-Z' 'a-z')
+    if [ -z "$r" ] || [ ! -f "$r" ]; then
+      answer no
+    elif inside "$r" "$mreal"; then
+      answer "path $r"
+    else
+      # Havi Hub's own folders, and the launcher's (the accounts), are never
+      # given; nor what a link in the profile leads to (the person saw the
+      # link's name, and the game may have made it)
+      case "$ext" in ${KINDS.join('|')}) ok=1 ;; *) ok="" ;; esac
+      inside "$from" "$mreal" && ok=""
+      inside "$from" "$INST_MC_DIR" && ok=""
+      inside "$(readlink -f -- "\${from%/*}/")" "$mreal" && ok=""
+      for d in ${shq(px.dirname(px.dirname(savesDir)))} "\${ireal%/*/*}"; do inside "$r" "$(readlink -f -- "$d")" && ok=""; done
+      if [ -n "$ok" ] && mkdir -p -- "$handed/$id" && cp -- "$r" "$handed/$id/\${r##*/}"; then answer "given $id/\${r##*/}"; else answer no; fi
+    fi
+  fi
+  rmdir "$ipc/asking" 2>/dev/null
+}
+`;
+
 // ~/.cache of its own for each profile, kept between starts (the rest of the
 // game's home folder is new every time): the graphics drivers keep there the
 // shaders they compile, which takes long and makes the game stutter. Nothing
@@ -730,7 +865,7 @@ fi
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
 // performance meter, the only Java agent allowed; cacheDir: where each
 // profile's ~/.cache is kept (home: the person's home folder).
-function linuxScript({ bwrap = 'bwrap', args, cacheDir = '', home = '', off = [], shims = '', open = [], mic = [], wayland = '', front = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
+function linuxScript({ bwrap = 'bwrap', args, cacheDir = '', home = '', off = [], shims = '', open = [], mic = [], wayland = '', front = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', savesDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -854,11 +989,19 @@ show() {
     xdg-open "$2" >/dev/null 2>&1 &
   fi
 }
-inside() {
+${savesDir ? `# (the desktop's own dialog, in front of the game: says what was chosen)
+dialog() {
+  if [ -f "$front" ] && command -v python3 >/dev/null 2>&1; then
+    python3 -I -S "$front" dialog "$@" 2>/dev/null
+  else
+    "$@" 2>/dev/null
+  fi
+}
+` : ''}inside() {
   case "$1/" in "$2"/*) return 0 ;; esac
   return 1
 }
-${openSh(anyGames, netDir)}open_for_game() {
+${openSh(anyGames, netDir)}${savesDir ? DIALOG_SH(savesDir) : ''}open_for_game() {
   u=$1
   case "$u" in
     *[[:cntrl:]]*) return ;;
@@ -1051,7 +1194,12 @@ if [ -n "$shims" ] && [ -d "$shims" ] && command -v xdg-open >/dev/null 2>&1; th
   ipc=$(mktemp -d "\${XDG_RUNTIME_DIR:-/tmp}/havihub-open.XXXXXX" 2>/dev/null) && mkfifo -m 600 "$ipc/open" 2>/dev/null || ipc=""
 fi
 if [ -n "$ipc" ]; then
-  # this script keeps the pipe open while the game runs: when both end, the
+${savesDir ? `  # (the files the person opens in the game: on the disk, some are big)
+  handed=${shq(savesDir)}/given.$$
+  rm -rf -- "$handed"
+  find ${shq(savesDir)} -maxdepth 1 -name 'given.*' -mmin +1440 -exec rm -rf -- {} + 2>/dev/null
+  mkdir -p -m 700 -- ${shq(savesDir)} && mkdir -m 700 -- "$ipc/answers" "$handed" 2>/dev/null
+` : ''}  # this script keeps the pipe open while the game runs: when both end, the
   # reader gets to its end and cleans up
   exec 9<>"$ipc/open"
   (
@@ -1070,14 +1218,23 @@ if [ -n "$ipc" ]; then
       fi
       [ "$tokens" -gt 0 ] || continue
       opened=""
-      open_for_game "$uri"
+${savesDir ? `      case "$uri" in
+        save:*|pick:*)
+          # (the person may take their time: links and folders still open)
+          tokens=$((tokens - 1))
+          dialog_for_game "$uri" &
+          continue ;;
+      esac
+` : ''}      open_for_game "$uri"
       [ -n "$opened" ] && tokens=$((tokens - 1))
     done <"$ipc/open"
-    rm -rf -- "$ipc"
+    rm -rf -- "$ipc"${savesDir ? ' "$handed"' : ''}
   ) </dev/null >/dev/null 2>&1 &
   # in the sandbox, only the pipe (not the folder it is in)
   set -- --bind "$ipc/open" /run/havihub/ipc/open "$@"
-fi
+${savesDir ? `  # and the answers to a "save as", which it can only read
+  [ -d "$ipc/answers" ] && [ -d "$handed" ] && set -- --ro-bind "$ipc/answers" /run/havihub/answers --ro-bind "$handed" /run/havihub/given "$@"
+` : ''}fi
 if [ -n "$shims" ] && [ -d "$shims" ]; then
   set -- --ro-bind "$shims" /run/havihub/bin --setenv PATH "/run/havihub/bin:$gamepath" "$@"
 else
@@ -1695,17 +1852,19 @@ done
 exit 1
 `;
 
-// "Save as…" in a mod (SDL's and tinyfd's dialogs, through zenity or kdialog):
-// in the sandbox the home folder is an empty one, gone with the game, and what
-// was saved there with it. So it always saves in the profile's own exports
-// folder, and Havi Hub takes it from there to the person's Videos
-// (app/exports.js). To open a file, the system's own dialog, if there is one
+// "Save as…" and "Open…" in a mod (SDL's and tinyfd's dialogs, through zenity or
+// kdialog): the desktop's own dialog, shown from outside (DIALOG_SH). Without it
+// (no program for it there, or turned off): in the sandbox the home folder is an
+// empty one, gone with the game, and what was saved there with it, so it saves
+// in the profile's own exports folder, and Havi Hub takes it from there to the
+// person's Videos (app/exports.js)
 const SAVE_SHIM = `#!/bin/sh
 # Havi Hub: what a mod saves goes to the profile's "exports" folder
 tool=\${0##*/}
 out="\${INST_MC_DIR:-$PWD}/exports"
 save=""
 folder=""
+pick=""
 name=""
 case "$tool" in
   zenity)
@@ -1715,6 +1874,7 @@ case "$tool" in
       case "$a" in
         --save) save=1 ;;
         --directory) folder=1 ;;
+        --file-selection) pick=1 ;;
         --filename=*) name=\${a#--filename=} ;;
         *) [ "$was" = --filename ] && name=$a ;;
       esac
@@ -1727,11 +1887,34 @@ case "$tool" in
       case "$1" in
         --getsavefilename) save=1; name=\${2:-} ;;
         --getexistingdirectory) folder=1 ;;
+        --getopenfilename) pick=1; name=\${2:-} ;;
       esac
       shift
     done
     ;;
 esac
+ask() {
+  [ -p /run/havihub/ipc/open ] && [ -d /run/havihub/answers ] || return 1
+  case "$2" in *[[:cntrl:]]*) return 1 ;; esac
+  id=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \\n')
+  at=/run/havihub/answers/$id
+  printf '%s\\n' "$1:$id $2" >/run/havihub/ipc/open
+  i=0
+  while [ ! -s "$at" ]; do
+    [ "$i" -lt 50 ] || return 1
+    sleep 0.1
+    i=$((i + 1))
+  done
+  while :; do
+    IFS= read -r said <"$at" || return 1
+    case "$said" in
+      wait) sleep 0.2 ;;
+      no) exit 1 ;;
+      none) return 1 ;;
+      *) return 0 ;;
+    esac
+  done
+}
 if [ -n "$folder" ]; then
   mkdir -p "$out" && printf '%s\\n' "$out"
   exit $?
@@ -1739,6 +1922,9 @@ fi
 if [ -n "$save" ]; then
   name=\${name##*/}
   [ -n "$name" ] || name=export
+  if ask save "$name"; then
+    case "$said" in 'name '*) mkdir -p "$out" && printf '%s\\n' "$out/\${said#name }"; exit $? ;; esac
+  fi
   case "$name" in *.*) base=\${name%.*}; ext=.\${name##*.} ;; *) base=$name; ext="" ;; esac
   mkdir -p "$out" || exit 1
   to="$out/$base$ext"
@@ -1746,6 +1932,12 @@ if [ -n "$save" ]; then
   while [ -e "$to" ]; do to="$out/$base ($n)$ext"; n=$((n + 1)); done
   printf '%s\\n' "$to"
   exit 0
+fi
+if [ -n "$pick" ] && ask pick "$name"; then
+  case "$said" in
+    'path '*) printf '%s\\n' "\${said#path }"; exit 0 ;;
+    'given '*) printf '%s\\n' "/run/havihub/given/\${said#given }"; exit 0 ;;
+  esac
 fi
 for p in "/usr/bin/$tool" "/usr/local/bin/$tool"; do [ -x "$p" ] && exec "$p" "$@"; done
 exit 1
@@ -1812,7 +2004,7 @@ function checkLinux({ bwrap = findBwrap() } = {}) {
 // netOn / netGames / netOff: the profiles with a network of their own,
 // different from the general one; proxies: profile id → the port of Havi
 // Hub's proxy for a game without web pages (gamesproxy.js)
-function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = [], camera = [], netOn = [], netGames = [], netOff = [], proxies = {}, limits = false, name = APPCONTAINER }) {
+function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = [], camera = [], netOn = [], netGames = [], netOff = [], proxies = {}, limits = false, dialogs = false, name = APPCONTAINER }) {
   const mode = netMode || (network === false ? 'none' : 'all');
   const lines = [`name\t${name}`, `net\t${mode === 'none' ? 0 : mode === 'games' ? 2 : 1}`];
   for (const id of netOn) lines.push(`neton\t${id}`);
@@ -1822,6 +2014,7 @@ function windowsPolicy({ ro, rw, network, netMode, assetsDir, off = [], mic = []
   // (the pages a game without web pages may still open in the browser: openLink)
   if (mode === 'games' || netGames.length) for (const d of MOJANG_DOMAINS) lines.push(`link\t${d}`);
   if (limits) lines.push('limits\t1');
+  if (dialogs) lines.push('dialogs\t1');
   for (const p of ro) lines.push(`ro\t${p}`);
   if (assetsDir) lines.push(`rw\t${path.join(assetsDir, 'skins')}`);
   for (const p of rw) lines.push(`rw\t${p}`);
@@ -1889,6 +2082,7 @@ async function writeSandbox({ dir, cacheDir = '', platform = process.platform, h
         limits: settings.limits,
         benchDir,
         netDir,
+        savesDir: settings.exports === false ? '' : path.join(dir, 'saves'),
         forgeDir,
         profiles,
         cacheDir,
@@ -1908,7 +2102,7 @@ async function writeSandbox({ dir, cacheDir = '', platform = process.platform, h
     const netOn = Object.keys(own).filter((id) => own[id] === 'all').sort();
     const netGames = Object.keys(own).filter((id) => own[id] === 'games').sort();
     const netOff = Object.keys(own).filter((id) => own[id] === 'none').sort();
-    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, netMode: settings.networkMode, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netGames, netOff, proxies, limits: settings.limits }));
+    await writeIfChanged(policy, windowsPolicy({ ro: paths.ro, rw: paths.rw, netMode: settings.networkMode, assetsDir, off: settings.off, mic: given('mic'), camera: given('camera'), netOn, netGames, netOff, proxies, limits: settings.limits, dialogs: settings.exports !== false }));
     return wrapperPrefix({ launcher: helperExe, policy, platform });
   }
   return '';

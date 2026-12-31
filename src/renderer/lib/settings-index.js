@@ -122,7 +122,7 @@ export default [
  ["privacy", "Aislamiento del juego", "Red", ""],
  ["privacy", "Aislamiento del juego", "Limitar la memoria, los procesos y el procesador del juego", "El juego no puede acaparar tu PC: usa como mucho su memoria de Java y la mitad más, más 2 GB, y deja libre un núcleo del procesador."],
  ["privacy", "Aislamiento del juego", "Permitir leer la carpeta Descargas", "Solo lectura: para instalar mapas, texturas o schematics desde ahí."],
- ["privacy", "Aislamiento del juego", "Guardar en Vídeos lo que exportan los mods", "Flashback, Replay Mod y otros guardan dentro del perfil, sin más permisos, y Havi Hub copia el archivo terminado a Vídeos/Havi Hub."],
+ ["privacy", "Aislamiento del juego", "Exportar e importar archivos con los mods", "Al guardar o abrir algo en Flashback, Replay Mod y otros sale el cuadro de tu sistema, con todas tus carpetas. El mod solo recibe el archivo que eliges. Si no pregunta dónde, va a Vídeos/Havi Hub."],
  ["privacy", "Aislamiento del juego", "Otras carpetas permitidas", ""],
  ["privacy", "", "Discord Rich Presence", "Tu perfil de Discord muestra a qué juegas. Necesita la app de Discord abierta."],
  ["privacy", "Discord Rich Presence", "Mostrar en Discord lo que juegas", ""],

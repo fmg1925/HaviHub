@@ -11,6 +11,7 @@
 //   mic <profile id> (a profile given the microphone: by the person, or a
 //                     verified voice chat mod)
 //   cam <profile id> (a profile the person gave the camera)
+//   dialogs 1 (a mod's "save as" and "open" shown from outside, askWhere)
 //   net 2 (servers and LAN, no web pages), netgames <profile id> (a profile
 //   with that network of its own), proxy <port> <profile id> (Havi Hub's
 //   proxy to Mojang and Microsoft for that profile, src/main/gamesproxy.js):
@@ -205,6 +206,7 @@ static void limitJob(HANDLE job, JOBOBJECT_EXTENDED_LIMIT_INFORMATION *lim, int 
 }
 
 // ---------------------------------------------------------------- policy
+static BOOL g_dialogs;  // a mod's "save as" and "open" are Windows' own, from outside (askWhere)
 static BOOL readPolicy(const wchar_t *file) {
   HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
   if (h == INVALID_HANDLE_VALUE) return FALSE;
@@ -248,6 +250,7 @@ static BOOL readPolicy(const wchar_t *file) {
       }
       else if (!wcscmp(line, L"link") && g_linkCount < MAX_PATHS) g_links[g_linkCount++] = dupw(v, wcslen(v));
       else if (!wcscmp(line, L"limits")) g_limits = (*v == L'1');
+      else if (!wcscmp(line, L"dialogs")) g_dialogs = (*v == L'1');
       else if (!wcscmp(line, L"ro")) addGrant(v, FALSE);
       else if (!wcscmp(line, L"rw")) addGrant(v, TRUE);
       else if (!wcscmp(line, L"off") && g_offCount < MAX_OFF) g_off[g_offCount++] = dupw(v, wcslen(v));
@@ -1081,12 +1084,14 @@ static BOOL ownFolderName(const wchar_t *title) {
 typedef struct {
   HWND file, over;
 } Dialogs;
+static volatile HWND g_inPlaceOf;  // the game's dialog in whose place ours is (hidden)
+static BOOL askOutside(HWND file);
 static BOOL CALLBACK findDialogs(HWND h, LPARAM lp) {
   Dialogs *d = (Dialogs *)lp;
   DWORD pid = 0;
   wchar_t cls[16] = L"";
   GetWindowThreadProcessId(h, &pid);
-  if (pid != g_gamePid || !IsWindowVisible(h) || !GetClassNameW(h, cls, 16) || wcscmp(cls, L"#32770")) return TRUE;
+  if (pid != g_gamePid || !(IsWindowVisible(h) || h == g_inPlaceOf) || !GetClassNameW(h, cls, 16) || wcscmp(cls, L"#32770")) return TRUE;
   if (FindWindowExW(h, NULL, L"DUIViewWndClassName", NULL)) d->file = h;
   else if (GetWindow(h, GW_OWNER)) d->over = h;
   return TRUE;
@@ -1094,7 +1099,7 @@ static BOOL CALLBACK findDialogs(HWND h, LPARAM lp) {
 
 static DWORD WINAPI watchDialogs(LPVOID unused) {
   (void)unused;
-  HWND file = NULL, told = NULL;
+  HWND file = NULL, told = NULL, handed = NULL;
   ULONGLONG since = 0;
   CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
   while (!g_gameDone) {
@@ -1103,14 +1108,17 @@ static DWORD WINAPI watchDialogs(LPVOID unused) {
     if (d.file != file) {
       file = d.file;
       since = GetTickCount64();
+      handed = NULL;
     }
+    // (its boxes are there a moment after it: looked for again for a while)
+    if (file && g_dialogs && handed != file && !g_inPlaceOf && GetTickCount64() - since < JUST_OPENED && askOutside(file)) handed = file;
     wchar_t title[MAX_PATH] = L"";
     if (file && d.over && d.over != told && GetWindow(d.over, GW_OWNER) == file && GetTickCount64() - since < JUST_OPENED && GetWindowTextW(d.over, title, MAX_PATH) && ownFolderName(title)) {
       PostMessageW(d.over, WM_USER + 102 /* TDM_CLICK_BUTTON */, IDCANCEL, 0);
       told = d.over;
       say(L"Havi Hub: a mod's \"save as\" goes on without looking at %ls.", title);
     }
-    Sleep(file ? 50 : 200);
+    Sleep(file ? 50 : 100);
   }
   CoUninitialize();
   return 0;
@@ -1444,6 +1452,405 @@ static void openInFront(const wchar_t *verb, const wchar_t *what, const wchar_t 
   else free(f);
 }
 
+// ---------------------------------------------------------------- "save as", from outside
+// The dialog a mod opens to save or open a file is Windows' own, but drawn by
+// the game, inside the sandbox: it has none of the person's folders (Desktop,
+// Downloads, what they pinned). So this program shows that dialog itself, with
+// everything in it, and answers the game's (hidden meanwhile) with a name the
+// game may use. The game never learns what else is there:
+//  - to save, a name in the profile's "exports" folder. Where the person said is
+//    noted (saves\<id>.txt: the profile, that name and the place), and Havi Hub
+//    takes the finished file there (src/main/app/exports.js);
+//  - to open, a copy of the file they chose, in a folder that this game may read
+//    and not write (or the file itself, if it is one of the profile's).
+// Only kinds of files that no program runs, and never what is Havi Hub's or the
+// launcher's (the accounts). When something isn't as expected, the game's own
+// dialog is shown, as before.
+#define DEFINE_HH_GUID(n, a, b, c, d0, d1, d2, d3, d4, d5, d6, d7) static const GUID n = {a, b, c, {d0, d1, d2, d3, d4, d5, d6, d7}}
+DEFINE_HH_GUID(HH_CLSID_SaveDialog, 0xC0B4E2F3, 0xBA21, 0x4773, 0x8D, 0xBA, 0x33, 0x5E, 0xC9, 0x46, 0xEB, 0x8B);
+DEFINE_HH_GUID(HH_CLSID_OpenDialog, 0xDC1C5A9C, 0xE88A, 0x4DDE, 0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7);
+DEFINE_HH_GUID(HH_IID_FileDialog, 0x42F85136, 0xDB7E, 0x439C, 0x85, 0xF1, 0xE4, 0x07, 0x5D, 0x13, 0x5F, 0xC8);
+DEFINE_HH_GUID(HH_IID_OleWindow, 0x00000114, 0x0000, 0x0000, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);
+DEFINE_HH_GUID(HH_IID_ShellItem, 0x43826D1E, 0xE718, 0x42EE, 0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE);
+// (ours, for Windows to remember the last folder of each)
+DEFINE_HH_GUID(HH_SAVES_IN, 0x6d1c1b7e, 0x3a52, 0x4d0e, 0x9b, 0x1f, 0x48, 0x41, 0x56, 0x49, 0x48, 0x01);
+DEFINE_HH_GUID(HH_OPENS_IN, 0x6d1c1b7e, 0x3a52, 0x4d0e, 0x9b, 0x1f, 0x48, 0x41, 0x56, 0x49, 0x48, 0x02);
+
+// (src/shared/exportkinds.js)
+static const wchar_t *SAFE_KINDS[] = {L"mp4", L"mkv", L"webm", L"mov", L"avi", L"gif", L"png", L"apng", L"webp", L"jpg", L"jpeg", L"exr", L"ogg", L"opus", L"mp3", L"wav", L"flac", L"aac", L"schem", L"schematic", L"litematic", L"bp", L"nbt", L"obj", L"mtl", L"stl", L"glb", L"gltf", L"csv", L"txt", L"json", L"mcpr", L"zip"};
+#define KIND_COUNT (int)(sizeof(SAFE_KINDS) / sizeof(SAFE_KINDS[0]))
+#define KIND_VIDEO 5     // the first are videos,
+#define KIND_PICTURE 12  // then pictures,
+#define KIND_SOUND 18    // sounds, and the rest
+
+static const wchar_t *g_instId;
+static wchar_t g_savesDir[MAX_PATH * 4], g_givenDir[MAX_PATH * 4], g_ownDir[MAX_PATH * 4], g_dataDir[MAX_PATH * 4];
+
+// which kind a name is, by its ending; -1: none of them; -2: it has no ending
+static int kindOf(const wchar_t *name) {
+  const wchar_t *slash = wcsrchr(name, L'\\');
+  const wchar_t *dot = wcsrchr(slash ? slash : name, L'.');
+  if (!dot || !dot[1]) return -2;
+  for (int i = 0; i < KIND_COUNT; i++)
+    if (!_wcsicmp(dot + 1, SAFE_KINDS[i])) return i;
+  return -1;
+}
+
+typedef struct {
+  HWND theirs, box, owner;  // the game's dialog, where its name is written, its window
+  BOOL save;
+  wchar_t name[MAX_PATH];
+  int kind;
+  IFileDialog *d;
+  HWND ours;
+  ULONGLONG since;
+} Ask;
+static Ask g_ask;
+
+// The box with the name: 1001 in a "save as", 1148 in an "open" (1152, a
+// folder, is left to the game's own dialog)
+static BOOL CALLBACK findBox(HWND h, LPARAM lp) {
+  Ask *a = (Ask *)lp;
+  int id = GetDlgCtrlID(h);
+  wchar_t cls[8] = L"";
+  if ((id != 1001 && id != 1148) || !GetClassNameW(h, cls, 8) || wcscmp(cls, L"Edit")) return TRUE;
+  a->box = h;
+  a->save = id == 1001;
+  return FALSE;
+}
+
+static BOOL inFolder(const wchar_t *p, const wchar_t *dir) {
+  return dir[0] && insideDir(p, dir);
+}
+
+static void showTheirs(void) {
+  if (!IsWindow(g_ask.theirs)) return;
+  ShowWindowAsync(g_ask.theirs, SW_SHOW);
+  bringUp(g_ask.theirs);
+}
+
+// ours in front of the game, and gone if the game's goes (or the game itself)
+static VOID CALLBACK tendOurs(HWND w, UINT m, UINT_PTR id, DWORD t) {
+  (void)w, (void)m, (void)id, (void)t;
+  Ask *a = &g_ask;
+  if (!a->d) return;
+  if (!IsWindow(a->theirs) || g_gameDone) {
+    a->d->lpVtbl->Close(a->d, HRESULT_FROM_WIN32(ERROR_CANCELLED));
+    return;
+  }
+  if (!a->ours) {
+    IOleWindow *o = NULL;
+    if (SUCCEEDED(a->d->lpVtbl->QueryInterface(a->d, &HH_IID_OleWindow, (void **)&o)) && o) {
+      if (FAILED(o->lpVtbl->GetWindow(o, &a->ours))) a->ours = NULL;
+      o->lpVtbl->Release(o);
+    }
+  }
+  // (only over the game: someone who went to another window is left alone)
+  HWND now = GetForegroundWindow();
+  DWORD pid = 0;
+  if (now) GetWindowThreadProcessId(now, &pid);
+  if (a->ours && IsWindowVisible(a->ours) && now != a->ours && (!now || pid == g_gamePid) && GetTickCount64() - a->since < FRONT_MS) bringUp(a->ours);
+}
+
+static void beginsIn(IFileDialog *d, const wchar_t *dir, BOOL always) {
+  IShellItem *i = NULL;
+  if (SUCCEEDED(SHCreateItemFromParsingName(dir, NULL, &HH_IID_ShellItem, (void **)&i)) && i) {
+    if (always) d->lpVtbl->SetFolder(d, i);
+    else d->lpVtbl->SetDefaultFolder(d, i);
+    i->lpVtbl->Release(i);
+  }
+}
+
+// Windows' own dialog → what the person chose, or FALSE. *failed: it could not
+// be shown
+static BOOL chosenPath(Ask *a, wchar_t *out, size_t cap, BOOL *failed) {
+  IFileDialog *d = NULL;
+  *failed = TRUE;
+  if (FAILED(CoCreateInstance(a->save ? &HH_CLSID_SaveDialog : &HH_CLSID_OpenDialog, NULL, CLSCTX_INPROC_SERVER, &HH_IID_FileDialog, (void **)&d)) || !d) return FALSE;
+  FILEOPENDIALOGOPTIONS o = 0;
+  d->lpVtbl->GetOptions(d, &o);
+  o |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT;
+  o |= a->save ? FOS_OVERWRITEPROMPT | FOS_NOREADONLYRETURN : FOS_FILEMUSTEXIST;
+  d->lpVtbl->SetOptions(d, o);
+  d->lpVtbl->SetClientGuid(d, a->save ? &HH_SAVES_IN : &HH_OPENS_IN);
+  wchar_t spec[KIND_COUNT * 14] = L"";
+  COMDLG_FILTERSPEC f = {L"", spec};
+  if (a->save) {
+    const KNOWNFOLDERID *place = a->kind < 0 ? &HH_DOWNLOADS : a->kind < KIND_VIDEO ? &HH_VIDEOS : a->kind < KIND_PICTURE ? &HH_PICTURES : a->kind < KIND_SOUND ? &HH_MUSIC : &HH_DOWNLOADS;
+    PWSTR p = NULL;
+    if (SUCCEEDED(SHGetKnownFolderPath(place, 0, NULL, &p)) && p) beginsIn(d, p, FALSE);
+    if (p) CoTaskMemFree(p);
+    if (a->kind >= 0) {
+      _snwprintf(spec, KIND_COUNT * 14 - 1, L"*.%ls", SAFE_KINDS[a->kind]);
+      f.pszName = spec;
+      d->lpVtbl->SetFileTypes(d, 1, &f);
+      d->lpVtbl->SetDefaultExtension(d, SAFE_KINDS[a->kind]);
+    }
+    d->lpVtbl->SetFileName(d, a->name);
+  } else {
+    for (int i = 0; i < KIND_COUNT; i++) {
+      wcscat(spec, i ? L";*." : L"*.");
+      wcscat(spec, SAFE_KINDS[i]);
+    }
+    f.pszName = L"Minecraft";
+    d->lpVtbl->SetFileTypes(d, 1, &f);
+    beginsIn(d, g_mcDir, FALSE);
+  }
+  a->ours = NULL;
+  a->since = GetTickCount64();
+  a->d = d;
+  UINT_PTR timer = SetTimer(NULL, 0, 80, tendOurs);
+  HRESULT hr = d->lpVtbl->Show(d, NULL);
+  if (timer) KillTimer(NULL, timer);
+  a->d = NULL;
+  BOOL ok = FALSE;
+  *failed = FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_CANCELLED);
+  if (SUCCEEDED(hr)) {
+    IShellItem *i = NULL;
+    PWSTR p = NULL;
+    if (SUCCEEDED(d->lpVtbl->GetResult(d, &i)) && i && SUCCEEDED(i->lpVtbl->GetDisplayName(i, SIGDN_FILESYSPATH, &p)) && p && wcslen(p) < cap) {
+      wcscpy(out, p);
+      ok = TRUE;
+    }
+    if (p) CoTaskMemFree(p);
+    if (i) i->lpVtbl->Release(i);
+  }
+  d->lpVtbl->Release(d);
+  return ok;
+}
+
+static BOOL newId(wchar_t *out) {
+  GUID g;
+  if (FAILED(CoCreateGuid(&g))) return FALSE;
+  _snwprintf(out, 17, L"%08lx%04x%04x", g.Data1, g.Data2, g.Data3);
+  out[16] = 0;
+  return TRUE;
+}
+
+static BOOL isThere(const wchar_t *p) { return GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
+
+// The name for the game (in "exports", one that isn't taken) of what is saved
+// in `to`, noted for Havi Hub
+static BOOL noteSave(wchar_t *to, size_t cap, int kind, wchar_t *forGame, size_t gameCap, wchar_t *note) {
+  // (what the game writes is of the kind it said)
+  if (kind >= 0 && kindOf(to) != kind) {
+    size_t n = wcslen(to);
+    wchar_t was[MAX_PATH * 4];
+    _snwprintf(was, MAX_PATH * 4 - 1, L"%ls", to);
+    was[MAX_PATH * 4 - 1] = 0;
+    if (n + 24 >= cap) return FALSE;
+    // (they weren't asked about one with that ending: never over it)
+    for (int i = 1; i < 1000; i++) {
+      if (i == 1) _snwprintf(to, cap - 1, L"%ls.%ls", was, SAFE_KINDS[kind]);
+      else _snwprintf(to, cap - 1, L"%ls (%d).%ls", was, i, SAFE_KINDS[kind]);
+      to[cap - 1] = 0;
+      if (!isThere(to)) break;
+    }
+  } else if (kind < 0 && kindOf(to) == -1) return FALSE;
+  const wchar_t *leaf = wcsrchr(to, L'\\');
+  if (!leaf || !leaf[1]) return FALSE;
+  leaf++;
+  const wchar_t *dot = wcsrchr(leaf, L'.');
+  int base = (int)(dot ? (size_t)(dot - leaf) : wcslen(leaf));
+  wchar_t dir[MAX_PATH * 4];
+  _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls\\exports", g_mcDir);
+  dir[MAX_PATH * 4 - 1] = 0;
+  for (wchar_t *c = dir; *c; c++)
+    if (*c == L'/') *c = L'\\';
+  CreateDirectoryW(dir, NULL);
+  for (int i = 1;; i++) {
+    if (i == 1) _snwprintf(forGame, gameCap - 1, L"%ls\\%ls", dir, leaf);
+    else _snwprintf(forGame, gameCap - 1, L"%ls\\%.*ls (%d)%ls", dir, base, leaf, i, dot ? dot : L"");
+    forGame[gameCap - 1] = 0;
+    if (!isThere(forGame)) break;
+    if (i == 1000) return FALSE;
+  }
+  wchar_t id[17], tmp[MAX_PATH * 4 + 32];
+  if (!newId(id)) return FALSE;
+  CreateDirectoryW(g_savesDir, NULL);
+  _snwprintf(note, MAX_PATH * 4 + 31, L"%ls\\%ls.txt", g_savesDir, id);
+  _snwprintf(tmp, MAX_PATH * 4 + 31, L"%ls\\%ls.tmp", g_savesDir, id);
+  note[MAX_PATH * 4 + 31] = tmp[MAX_PATH * 4 + 31] = 0;
+  wchar_t *lines[3] = {(wchar_t *)g_instId, wcsrchr(forGame, L'\\') + 1, to};
+  return g_instId && writeLines(tmp, lines, 3) && MoveFileExW(tmp, note, MOVEFILE_REPLACE_EXISTING);
+}
+
+// What the game gets of the file the person opened: its own path if it is in
+// the profile, or a copy it can only read
+static BOOL giveFile(const wchar_t *from, wchar_t *forGame, size_t cap) {
+  wchar_t real[MAX_PATH * 4];
+  if (!realPath(from, real, MAX_PATH * 4)) return FALSE;
+  if (insideDir(real, g_mcDir)) {
+    _snwprintf(forGame, cap - 1, L"%ls", from);
+    forGame[cap - 1] = 0;
+    return TRUE;
+  }
+  // (a link in the profile that leads out of it: the person saw the link's
+  // name, and the game may have made it)
+  wchar_t dir[MAX_PATH * 4];
+  _snwprintf(dir, MAX_PATH * 4 - 1, L"%ls", from);
+  dir[MAX_PATH * 4 - 1] = 0;
+  wchar_t *slash = wcsrchr(dir, L'\\');
+  if (!slash) return FALSE;
+  *slash = 0;
+  wchar_t realDir[MAX_PATH * 4];
+  if (insideDir(from, g_mcDir) || !realPath(dir, realDir, MAX_PATH * 4) || insideDir(realDir, g_mcDir)) return FALSE;
+  if (kindOf(real) < 0 || inFolder(real, g_ownDir) || inFolder(real, g_dataDir) || !g_givenDir[0]) return FALSE;
+  wchar_t id[17], to[MAX_PATH * 4 + 32];
+  if (!newId(id)) return FALSE;
+  _snwprintf(to, MAX_PATH * 4 + 31, L"%ls\\%ls", g_givenDir, id);
+  to[MAX_PATH * 4 + 31] = 0;
+  if (!CreateDirectoryW(to, NULL)) return FALSE;
+  _snwprintf(forGame, cap - 1, L"%ls\\%ls", to, wcsrchr(real, L'\\') + 1);
+  forGame[cap - 1] = 0;
+  return CopyFileW(real, forGame, TRUE);
+}
+
+static BOOL closed(int ms) {
+  for (int t = 0; t < ms; t += 50) {
+    if (!IsWindow(g_ask.theirs)) return TRUE;
+    Sleep(50);
+  }
+  return !IsWindow(g_ask.theirs);
+}
+
+static DWORD WINAPI askWhere(LPVOID unused) {
+  (void)unused;
+  Ask *a = &g_ask;
+  // (sharp on every screen, as the programs of today)
+  HMODULE u = GetModuleHandleW(L"user32.dll");
+  SetThreadDpiFn setDpi = u ? (SetThreadDpiFn)(void *)GetProcAddress(u, "SetThreadDpiAwarenessContext") : NULL;
+  if (setDpi) setDpi((void *)(INT_PTR)-4);
+  CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+  static wchar_t to[MAX_PATH * 4], forGame[MAX_PATH * 4 + 64], note[MAX_PATH * 4 + 32];
+  BOOL failed = FALSE, done = FALSE;
+  note[0] = 0;
+  takeTheRight();
+  BOOL chose = chosenPath(a, to, MAX_PATH * 4, &failed);
+  if (IsWindow(a->theirs) && !failed) {
+    if (chose) chose = a->save ? noteSave(to, MAX_PATH * 4, a->kind, forGame, MAX_PATH * 4 + 64, note) : giveFile(to, forGame, MAX_PATH * 4 + 64);
+    DWORD_PTR r = 0;
+    AllowSetForegroundWindow(g_gamePid);
+    if (chose) {
+      chose = SendMessageTimeoutW(a->box, WM_SETTEXT, 0, (LPARAM)forGame, SMTO_ABORTIFHUNG, 3000, &r) != 0;
+      if (chose) PostMessageW(a->theirs, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), (LPARAM)GetDlgItem(a->theirs, IDOK));
+      done = chose && closed(3000);
+    } else {
+      PostMessageW(a->theirs, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), (LPARAM)GetDlgItem(a->theirs, IDCANCEL));
+      done = closed(3000);
+    }
+  }
+  if (done) {
+    say(chose ? (a->save ? L"Havi Hub: a mod saves where the person chose." : L"Havi Hub: a mod got the file the person chose.") : L"Havi Hub: a mod's file dialog was cancelled.");
+    if (a->owner && IsWindow(a->owner) && IsWindowVisible(a->owner)) bringUp(a->owner);
+  } else {
+    if (note[0]) DeleteFileW(note);
+    if (IsWindow(a->theirs)) say(L"Havi Hub: a mod's own file dialog is shown.");
+    showTheirs();
+  }
+  g_inPlaceOf = NULL;
+  CoUninitialize();
+  return 0;
+}
+
+// (watchDialogs) → whether this dialog of the game's has been seen to: ours is
+// shown in its place, or it is one that is left as it is
+static BOOL askOutside(HWND file) {
+  Ask *a = &g_ask;
+  ZeroMemory(a, sizeof(*a));
+  a->theirs = file;
+  a->owner = GetWindow(file, GW_OWNER);
+  EnumChildWindows(file, findBox, (LPARAM)a);
+  if (!a->box || !GetDlgItem(file, IDOK)) return FALSE;
+  DWORD_PTR n = 0;
+  if (!SendMessageTimeoutW(a->box, WM_GETTEXT, MAX_PATH - 1, (LPARAM)a->name, SMTO_ABORTIFHUNG, 1000, &n)) return FALSE;
+  a->name[MAX_PATH - 1] = 0;
+  if (a->save) {
+    // the name alone, one that a file can have
+    wchar_t *leaf = a->name;
+    for (wchar_t *c = a->name; *c; c++) {
+      if (*c == L'\\' || *c == L'/' || *c == L':') leaf = c + 1;
+      else if (*c < 32 || wcschr(L"<>\"|?*", *c)) *c = L'_';
+    }
+    memmove(a->name, leaf, (wcslen(leaf) + 1) * sizeof(wchar_t));
+    if (wcslen(a->name) > 160) return TRUE;
+    // (Explorer may hide the endings: then the game's dialog puts its own)
+    a->kind = kindOf(a->name);
+    if (a->kind == -1) return TRUE;
+  }
+  g_inPlaceOf = file;
+  ShowWindowAsync(file, SW_HIDE);
+  HANDLE t = CreateThread(NULL, 0, askWhere, NULL, 0, NULL);
+  if (t) CloseHandle(t);
+  else {
+    showTheirs();
+    g_inPlaceOf = NULL;
+  }
+  return TRUE;
+}
+
+// Where the files the person opens are put for this game: read-only, and empty
+// at each start
+static void emptyGiven(void) {
+  wchar_t find[MAX_PATH * 4 + 8];
+  _snwprintf(find, MAX_PATH * 4 + 7, L"%ls\\*", g_givenDir);
+  find[MAX_PATH * 4 + 7] = 0;
+  WIN32_FIND_DATAW fd;
+  HANDLE f = FindFirstFileW(find, &fd);
+  if (f == INVALID_HANDLE_VALUE) return;
+  do {
+    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || wcslen(fd.cFileName) != 16) continue;
+    wchar_t dir[MAX_PATH * 4 + 32], in[MAX_PATH * 5 + 40];
+    _snwprintf(dir, MAX_PATH * 4 + 31, L"%ls\\%ls", g_givenDir, fd.cFileName);
+    dir[MAX_PATH * 4 + 31] = 0;
+    _snwprintf(in, MAX_PATH * 5 + 39, L"%ls\\*", dir);
+    in[MAX_PATH * 5 + 39] = 0;
+    WIN32_FIND_DATAW fi;
+    HANDLE g = FindFirstFileW(in, &fi);
+    if (g != INVALID_HANDLE_VALUE) {
+      do {
+        if (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        _snwprintf(in, MAX_PATH * 5 + 39, L"%ls\\%ls", dir, fi.cFileName);
+        in[MAX_PATH * 5 + 39] = 0;
+        SetFileAttributesW(in, FILE_ATTRIBUTE_NORMAL);
+        DeleteFileW(in);
+      } while (FindNextFileW(g, &fi));
+      FindClose(g);
+    }
+    RemoveDirectoryW(dir);
+  } while (FindNextFileW(f, &fd));
+  FindClose(f);
+}
+
+static void readyDialogs(const wchar_t *policy, const wchar_t *name, const wchar_t *instDir, PSID sid, PSID shared) {
+  if (!g_dialogs) return;
+  besidePolicy(policy, L"saves", g_savesDir, MAX_PATH * 4);
+  CreateDirectoryW(g_savesDir, NULL);
+  // Havi Hub's folder (the policy is in <it>\sandbox) and the launcher's (the
+  // profile is in <it>\instances\<profile>)
+  besidePolicy(policy, L"", g_ownDir, MAX_PATH * 4);
+  _snwprintf(g_dataDir, MAX_PATH * 4 - 1, L"%ls", instDir);
+  g_dataDir[MAX_PATH * 4 - 1] = 0;
+  wchar_t *dirs[2] = {g_ownDir, g_dataDir};
+  for (int k = 0; k < 2; k++) {
+    for (wchar_t *c = dirs[k]; *c; c++)
+      if (*c == L'/') *c = L'\\';
+    for (int i = 0; i < 2; i++) {
+      wchar_t *slash = wcsrchr(dirs[k], L'\\');
+      if (slash) *slash = 0;
+    }
+  }
+  besidePolicy(policy, L"given", g_givenDir, MAX_PATH * 4);
+  CreateDirectoryW(g_givenDir, NULL);
+  size_t n = wcslen(g_givenDir);
+  _snwprintf(g_givenDir + n, MAX_PATH * 4 - n - 1, L"\\%ls", name);
+  g_givenDir[MAX_PATH * 4 - 1] = 0;
+  CreateDirectoryW(g_givenDir, NULL);
+  emptyGiven();
+  if (grant(g_givenDir, sid, FALSE)) listParents(g_givenDir, shared);
+  else g_givenDir[0] = 0;
+}
+
 // A few at once, then one every 3 seconds: a mod can't flood the desktop
 // with windows (what is refused doesn't count)
 static int g_openTokens = 5;
@@ -1469,7 +1876,6 @@ static BOOL mayOpenNow(void) {
 // Any other is asked through Havi Hub, as the game's own connections are
 // (src/main/app/firewall.js). The same as on Linux (src/main/sandbox.js openSh).
 static wchar_t g_netDir[MAX_PATH * 4];  // the policy's folder: net
-static const wchar_t *g_instId;
 
 // the site and the port of an address: a plain name with a dot, or nothing
 static BOOL siteOf(const wchar_t *url, char *host, size_t cap, int *port) {
@@ -2384,6 +2790,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
     if (!writeLines(g_checkedFile, g_checked, g_checkedCount)) say(L"Havi Hub sandbox: could not write %ls", g_checkedFile);
     // and the names on the way to each of them
     listParents(mcDir, shared);
+    readyDialogs(policy, name, instDir, sid, shared);
     if (javaExe) listParents(home, shared);
     for (int i = 0; i < g_grantCount; i++) listParents(g_grants[i].path, shared);
     // its own folder (temporary files, app data), and the names on the way to
@@ -2574,6 +2981,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   if (g_port) openUntilEnd(pi.hProcess);
   else WaitForSingleObject(pi.hProcess, INFINITE);
   InterlockedExchange(&g_gameDone, 1);
+  if (g_givenDir[0]) emptyGiven();
   if (relayThread) CloseHandle(relayThread);
   HANDLE own[] = {keeper, logWatch, arrivals, programs, dialogs};
   for (int i = 0; i < 5; i++) {

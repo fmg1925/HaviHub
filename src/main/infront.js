@@ -13,6 +13,9 @@ const FRONT_PY = String.raw`# Havi Hub: opens a folder, a picture or a web page 
 # sandbox's wrapper) and leaves it in front of the game that asked for it.
 # Written by Havi Hub; changes made here are lost.
 #   python3 -I -S havihub-front.py folder|file|link <what>
+#   python3 -I -S havihub-front.py dialog <program> <arguments...>
+# The second runs the desktop's own "save as" (sandbox.js DIALOG_SH), says what
+# it says and ends as it does.
 # Only Python's standard library, and the desktop's own programs. It looks for a
 # few seconds, and only while the window that was in front (the game) still is:
 # someone who went to another window is left alone.
@@ -33,18 +36,31 @@ def run(*args, timeout=3):
         return None
 
 opened = False
+shown = None
 
 def opens(extra=None):
-    global opened
+    global opened, shown
     if opened:
         return
     opened = True
     env = dict(os.environ)
     env.update(extra or {})
+    if KIND == 'dialog':
+        try:
+            shown = subprocess.Popen(sys.argv[2:], env=env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+        return
     try:
         subprocess.Popen(['xdg-open', WHAT], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
+
+def looking():
+    # (a dialog that was answered needs no more looking)
+    end = time.monotonic() + LOOK_FOR
+    while time.monotonic() < end and not (shown and shown.poll() is not None):
+        time.sleep(0.1)
 
 def looks_right(w):
     # one that was there before: the folder's, or (a page opened in a tab) the browser's
@@ -295,7 +311,7 @@ def kwin():
         if call('/Scripting/Script' + number, 'org.kde.kwin.Script.run') is None and call('/' + number, 'org.kde.kwin.Script.run') is None:
             return False
         opens()
-        time.sleep(LOOK_FOR)
+        looking()
         return True
     finally:
         call('/Scripting', 'org.kde.kwin.Scripting.unloadScript', 'string:' + name)
@@ -308,6 +324,8 @@ def watch(desk):
     start = time.monotonic()
     while time.monotonic() - start < LOOK_FOR:
         time.sleep(0.15)
+        if shown and shown.poll() is not None:
+            return
         now = desk.active()
         # (nothing, on Wayland: X11 sees no more than its own windows)
         if now != was and (now or os.environ.get('WAYLAND_DISPLAY')):
@@ -346,6 +364,8 @@ def main():
     opens()  # (if it wasn't)
 
 main()
+if KIND == 'dialog':
+    sys.exit(shown.wait() if shown else 1)
 `;
 
 module.exports = { FRONT_HELPER, FRONT_PY };

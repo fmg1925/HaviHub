@@ -247,7 +247,18 @@ async function openingAndArrivals() {
   if (!win) expect(fs.statSync(path.join(work, 'cache', 'games', 'Mi perfil')).isDirectory(), "the profile's ~/.cache is its own, and kept");
   expect(o.res.read4 === 'read', `a resource pack moved in while it is open can be read (${o.res.read4})`);
   expect(o.res.read5 === 'read', `and a folder moved in, with what is in it (${o.res.read5})`);
-  await saving(main.cp);
+  if (win) await saving(main.cp);
+  else {
+    // (someone who chooses a name in Descargas)
+    const bin = path.join(work, 'chooses');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'zenity'), `#!/bin/sh\necho '${path.join(downloads, 'mi vídeo.mp4')}'\n`, { mode: 0o755 });
+    const was = process.env.PATH;
+    process.env.PATH = `${bin}:${was}`;
+    await saving(main.cp);
+    process.env.PATH = was;
+    await choosing(main.cp);
+  }
 }
 
 // What a mod exports: "save as", as Flashback asks for it (SDL's own dialog).
@@ -268,6 +279,48 @@ async function saving(cp) {
   expect(Boolean(to) && fs.readFileSync(to, 'utf8') === 'video', `a mod's "save as" ends in the profile (${r.res.save})`);
   // (the desktop, which the game can't see: Windows asked for a permission)
   if (win) expect(/goes on without looking at/.test(r.err) || !/\[Continue\]/.test(pressed), 'and nobody is asked for a permission for it');
+  // the computer's own dialog, from outside, and where the person said
+  const saves = path.join(userData, 'sandbox', 'saves');
+  const notes = (fs.existsSync(saves) ? fs.readdirSync(saves) : []).filter((n) => /^[0-9a-f]{16}\.txt$/.test(n)).map((n) => fs.readFileSync(path.join(saves, n), 'utf8').trim().split(/\r?\n/));
+  expect(notes.length === 1 && notes[0][0] === me.id && notes[0][1] === 'mi vídeo.mp4' && path.isAbsolute(notes[0][2]) && !notes[0][2].startsWith(mc), `it is the computer's own dialog, and the place chosen is noted (${notes.map((n) => n.join(' | '))})`);
+  for (const n of fs.existsSync(saves) ? fs.readdirSync(saves) : []) if (n.endsWith('.txt')) fs.rmSync(path.join(saves, n));
+}
+// Linux: a program in the place of zenity, outside, says what the person chose
+async function choosing(cp) {
+  const bin = path.join(work, 'desktop');
+  fs.mkdirSync(bin, { recursive: true });
+  const picture = path.join(secrets, 'foto.png');
+  fs.writeFileSync(picture, 'the picture');
+  const listed = path.join(work, 'asked.txt');
+  const say = path.join(work, 'say.txt');
+  fs.writeFileSync(path.join(bin, 'zenity'), `#!/bin/sh\nprintf '%s\\n' "$*" >>'${listed}'\nhead -n 1 '${say}'\nsed -i 1d '${say}'\n`, { mode: 0o755 });
+  const link = path.join(mc, 'casa.png');
+  fs.symlinkSync(path.join(secrets, 'secret.png'), link);
+  fs.writeFileSync(path.join(secrets, 'secret.png'), 'the secret');
+  fs.writeFileSync(path.join(mc, 'suya.png'), 'its own');
+  const was = process.env.PATH;
+  process.env.PATH = `${bin}:${was}`;
+  try {
+    // cancelled; one of the person's; one of the game's; a link of the game's;
+    // a kind that isn't given; Havi Hub's own
+    fs.writeFileSync(say, ['', picture, path.join(mc, 'suya.png'), link, path.join(secrets, 'id_ed25519'), path.join(userData, 'config.json')].join('\n'));
+    const r = await run({ network: true, downloadsOn: false, main: { cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '2', 'save:nada.mp4', `pick:${mc}`, `pick:${mc}`, `pick:${mc}`, `pick:${mc}`, `pick:${mc}`] } });
+    // (SDL says nothing, or no file, for one that was cancelled)
+    const got = [r.res.save, ...[3, 4, 5, 6, 7].map((n) => r.res[`pick${n}`])].map((x) => (x === '' ? 'cancelled' : x));
+    expect(got[0] === 'cancelled', `cancelled there, cancelled here (${got[0]})`);
+    expect(got[1] === 'the picture', `a file the person opens is given, to read only (${got[1]})`);
+    expect(String(got[2]).startsWith('its own'), `one of the profile is opened as it is (${got[2]})`);
+    expect(got[3] === 'cancelled', `not what a link in the profile leads to (${got[3]})`);
+    expect(got[4] === 'cancelled' && got[5] === 'cancelled', `nor a key, nor what is Havi Hub's (${got[4]}, ${got[5]})`);
+    const given = () => fs.readdirSync(path.join(userData, 'sandbox', 'saves')).filter((n) => n.startsWith('given.'));
+    for (let i = 0; i < 30 && given().length; i++) await new Promise((done) => setTimeout(done, 100));
+    const left = given();
+    expect(left.length === 0, `and nothing of it stays when the game ends (${left})`);
+    if (r.code !== 7) console.log(`--- stdout\n${r.out}\n--- stderr\n${r.err}\n--- asked\n${fs.existsSync(listed) ? fs.readFileSync(listed, 'utf8') : ''}`);
+  } finally {
+    process.env.PATH = was;
+    fs.rmSync(link, { force: true });
+  }
 }
 // (what each window says, and Save pressed once the dialog itself is there and
 // nothing is over it)
