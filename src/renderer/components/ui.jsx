@@ -238,13 +238,21 @@ export function SearchInput({ value, onChange, placeholder, autoFocus, onEnter, 
 }
 
 // Custom select (native select popups look out of place in a dark UI)
-export function Select({ value, options, onChange, placeholder, className = '', disabled, icon, maxHeight = 320, renderOption, label }) {
+export function Select({ value, options, onChange, placeholder, className = '', disabled, icon, maxHeight = 320, renderOption, label, search = '' }) {
+  // search: the text of a box to look for one of them (o.find: what it is found by)
+  const [typed, setTyped] = useState('');
   const name = useFieldName(label);
   const id = useId();
   const anchor = useRef(null);
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   const shown = current ? current.label : placeholder || t('Elegir…');
+  const plain = (x) => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = plain(typed).split(/\s+/).filter(Boolean);
+  const listed = search && words.length ? options.filter((o) => words.every((w) => plain(o.find || o.label).includes(w))) : options;
+  useEffect(() => {
+    if (!open) setTyped('');
+  }, [open]);
   return (
     <>
       <button
@@ -264,7 +272,13 @@ export function Select({ value, options, onChange, placeholder, className = '', 
         <Icon name="chevronDown" size={18} className="select-chevron" />
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} matchWidth className="menu select-menu" maxHeight={maxHeight}>
-        {options.map((o) =>
+        {search ? (
+          <div className="select-search">
+            <SearchInput value={typed} onChange={setTyped} placeholder={search} autoFocus />
+          </div>
+        ) : null}
+        {search && !listed.length ? <div className="menu-header">{t('Sin resultados')}</div> : null}
+        {listed.map((o) =>
           o.header ? (
             <div key={`h-${o.label}`} className="menu-header">
               {o.label}

@@ -4,10 +4,12 @@
 const { protocol, nativeImage } = require('electron');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
+const { Readable } = require('node:stream');
 const { pathFromUrl } = require('../urls');
 const { Thumbs } = require('../thumbs');
 const { exists, isInside } = require('../util/fsx');
-const { readPlain } = require('../util/gamefs');
+const { readPlain, openPlain } = require('../util/gamefs');
+const { rangeOf, TYPES } = require('../videos');
 const { sizeOf } = require('../util/image');
 const state = require('./state');
 const env = require('./env');
@@ -62,6 +64,26 @@ async function mayShow(file) {
   return false;
 }
 
+// A video a mod exported, by its number in the list (../videos.js), in parts as
+// the player asks for them: one of them can take gigabytes
+async function video(key, range) {
+  const videos = state.services && state.services.videos;
+  const file = videos && /^[0-9a-f]{20}$/.test(key) ? await videos.fileOf(key) : '';
+  const opened = file ? await openPlain(file) : null;
+  if (!opened) return new Response('not found', { status: 404 });
+  const { fh, st } = opened;
+  const part = rangeOf(range, st.size);
+  const headers = { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  if (part === 'bad' || !st.size) {
+    await fh.close();
+    return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${st.size}` } });
+  }
+  const [from, to] = part || [0, st.size - 1];
+  headers['Content-Length'] = String(to - from + 1);
+  if (part) headers['Content-Range'] = `bytes ${from}-${to}/${st.size}`;
+  return new Response(Readable.toWeb(fh.createReadStream({ start: from, end: to })), { status: part ? 206 : 200, headers });
+}
+
 function registerProtocol() {
   setTimeout(() => previews().prune().catch((e) => console.error('previews', e.message)), 2 * 60 * 1000).unref();
   const IMAGE_SIZES = new Set([128, 640, 1024]);
@@ -97,7 +119,8 @@ function registerProtocol() {
       } catch {
         return new Response('not found', { status: 404 });
       }
-    } else return new Response('not found', { status: 404 });
+    } else if (url.host === 'video') return video(url.pathname.slice(1), request.headers.get('range'));
+    else return new Response('not found', { status: 404 });
     try {
       // (its own files are inside the app's package, which only readFile opens)
       const data = url.host === 'app' ? await fsp.readFile(file) : await readPlain(file, MAX_FILE);

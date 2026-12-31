@@ -4510,12 +4510,56 @@ body.col-resizing * {
 }
 .settings-nav h2 {
   font-size: 22px;
-  padding: 0 20px 26px;
+  padding: 0 20px 16px;
 }
 .settings-group {
   color: var(--text-muted);
   font-size: 19px;
   padding: 18px 20px 12px;
+}
+.settings-search {
+  flex: none;
+  margin: 0 0 12px;
+}
+.settings-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-results p {
+  margin: 4px 0;
+}
+.settings-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.settings-result:hover,
+.settings-result:focus-visible {
+  background: var(--hover);
+}
+.settings-result strong {
+  font-weight: 500;
+  line-height: 1.3;
+}
+.found-setting {
+  border-radius: 6px;
+  animation: found-setting 2.2s ease;
+}
+@keyframes found-setting {
+  0%,
+  60% {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 8px var(--accent-soft);
+  }
 }
 .settings-item {
   display: flex;
@@ -6503,7 +6547,12 @@ span.season-preset-state:not(.btn) {
   flex-direction: column;
   border: 1px solid var(--border);
   border-radius: 8px;
-  overflow: hidden;
+}
+.season-row:first-child {
+  border-radius: 7px 7px 0 0;
+}
+.season-row:last-child {
+  border-radius: 0 0 7px 7px;
 }
 .season-row {
   display: grid;
@@ -6519,9 +6568,83 @@ span.season-preset-state:not(.btn) {
 .season-row.current {
   box-shadow: inset 3px 0 0 var(--accent);
 }
-.season-row > .mc-art,
-.season-row > .pixels {
+/* its picture, which hides something (SeasonSecret) */
+.season-secret {
+  position: relative;
   justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: inherit;
+}
+.season-secret > span {
+  display: block;
+  transition: transform 0.2s;
+}
+.season-secret:not(.still):hover > span {
+  transform: rotate(-4deg) scale(1.04);
+}
+.season-secret:not(.still) .poked {
+  animation: secret-poke 0.35s ease;
+}
+.season-secret:not(.still) .burst {
+  animation: secret-burst 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.season-secret > i {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: var(--s);
+  height: var(--s);
+  background: var(--c);
+  pointer-events: none;
+  animation: secret-spark 0.8s cubic-bezier(0.1, 0.7, 0.4, 1) forwards;
+}
+.season-found {
+  animation: secret-found 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+html[data-reduce-motion='1'] .season-found {
+  animation: none;
+}
+@keyframes secret-poke {
+  30% {
+    transform: scale(1.12, 0.86) rotate(6deg);
+  }
+  65% {
+    transform: scale(0.94, 1.08) rotate(-5deg);
+  }
+}
+@keyframes secret-burst {
+  25% {
+    transform: scale(0.7);
+  }
+  55% {
+    transform: scale(1.35) rotate(10deg);
+  }
+}
+@keyframes secret-spark {
+  from {
+    transform: translate(-50%, -50%);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 10px)) scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes secret-found {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
 }
 .season-text {
   display: flex;
@@ -6585,6 +6708,120 @@ span.season-preset-state:not(.btn) {
 }
 .srv-row {
   cursor: default;
+}
+.srv-row[role='link'],
+.server-row.opens {
+  cursor: pointer;
+}
+.server-row.opens:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* a server's page */
+.server-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sheet-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.sheet-icon {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.sheet-icon.placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--surface2);
+  color: var(--text2);
+}
+.sheet-about {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sheet-about p {
+  margin: 0;
+  line-height: 1.45;
+}
+.sheet-motd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.sheet-address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+}
+.sheet-address:hover {
+  border-color: var(--accent);
+}
+.sheet-address code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 15px;
+}
+.sheet-address span {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text2);
+}
+.sheet-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 18px;
+}
+.sheet-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sheet-fact strong {
+  overflow-wrap: anywhere;
+}
+.sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* something still being tried out */
+.exp-tag {
+  margin-left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(240, 163, 59, 0.16);
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+/* the box to search in a long list */
+.select-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px;
+  background: inherit;
 }
 .srv-title {
   font-weight: 700;
@@ -8728,4 +8965,285 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
   gap: 8px;
   align-items: flex-start;
   margin: 14px 0 0;
+}
+
+/* ---------------------------------------------- videos next to the screenshots */
+.gallery-shot video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.gallery-video-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  transition: background 0.15s;
+}
+.gallery-shot:hover .gallery-video-mark {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.gallery-video-name {
+  position: absolute;
+  inset: 14px 14px auto;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox-video {
+  width: calc(100vw - 200px);
+  height: calc(100% - 40px);
+}
+.lightbox-noplay {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  color: #fff;
+}
+
+/* ------------------------------------------- the mods of every profile, updated */
+.ua-progress {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ua-note {
+  margin: 0 0 12px;
+}
+.ua-list {
+  display: grid;
+  gap: 4px;
+}
+.ua-row {
+  border-radius: 8px;
+  background: var(--surface2);
+}
+.ua-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+}
+.ua-gap {
+  width: 20px;
+  flex: none;
+}
+.ua-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.ua-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ua-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.ua-count:hover {
+  background: var(--accent-soft);
+}
+.ua-mods {
+  margin: 0;
+  padding: 0 14px 10px 44px;
+  list-style: none;
+}
+.ua-mods li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 3px 0;
+}
+.ua-mods li > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- the disk's room */
+.space-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.space-row {
+  display: grid;
+  grid-template-columns: minmax(0, 180px) minmax(0, 1fr) 84px;
+  align-items: center;
+  gap: 12px;
+}
+.space-row .link-btn {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-row > :last-child {
+  text-align: right;
+}
+.space-bar {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.space-bar i {
+  flex: 0 1 0;
+  min-width: 0;
+}
+.space-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
+}
+.space-key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+.sp-worlds {
+  background: #4c9f70;
+}
+.sp-content {
+  background: var(--accent);
+}
+.sp-media {
+  background: #4a8fd6;
+}
+.sp-logs {
+  background: #b58ad6;
+}
+.sp-other {
+  background: #8b8f98;
+}
+
+/* ------------------------------------------------------- a year of Minecraft */
+.year {
+  display: grid;
+  gap: 18px;
+}
+.year-hero {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.year-number {
+  color: var(--accent);
+  font-size: 72px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.year-unit {
+  font-size: 18px;
+  font-weight: 700;
+}
+.year-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.year-card {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface2);
+}
+.year-card.wide {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.year-card.wide > span {
+  display: grid;
+  min-width: 0;
+}
+.year-card strong,
+.year-card small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.year-card.wide strong {
+  font-size: 20px;
+}
+.year-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  height: 130px;
+}
+.year-months > span {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+  min-height: 0;
+  text-align: center;
+}
+.year-months i {
+  border-radius: 4px 4px 0 0;
+  background: var(--accent-soft);
+}
+.year-months i.top {
+  background: var(--accent);
+}
+.year-moment {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+}
+.year-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.year-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 70px;
+  align-items: center;
+  gap: 12px;
+}
+.year-list li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.year-list i {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.year-list small {
+  text-align: right;
+}
+@media (max-width: 900px) {
+  .year-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

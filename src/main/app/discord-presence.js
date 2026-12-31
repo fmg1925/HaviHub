@@ -133,8 +133,10 @@ function tellAsk(name) {
   try {
     const { Notification } = require('electron');
     if (!Notification.isSupported()) return;
-    const es = tray.uiSpanish();
-    const n = new Notification({ title: es ? `${name || 'Alguien'} quiere unirse a tu partida` : `${name || 'Someone'} wants to join your game`, body: es ? 'Haz clic para responder.' : 'Click to answer.' });
+    const n = new Notification({
+      title: tray.words({ es: `${name || 'Alguien'} quiere unirse a tu partida`, en: `${name || 'Someone'} wants to join your game`, pt: `${name || 'Alguém'} quer entrar no seu jogo` }),
+      body: tray.words({ es: 'Haz clic para responder.', en: 'Click to answer.', pt: 'Clique para responder.' }),
+    });
     n.on('click', tray.showWindow);
     n.show();
   } catch {

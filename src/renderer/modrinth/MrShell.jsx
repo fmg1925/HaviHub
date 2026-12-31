@@ -9,6 +9,8 @@ import { useDialogFocus } from '../lib/focus.js';
 import Icon from '../components/Icon.jsx';
 import { Progress, Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuSeparator, useMenu } from '../components/Menu.jsx';
+import UpdateAllDialog from '../dialogs/UpdateAllDialog.jsx';
+import YearDialog from '../dialogs/YearDialog.jsx';
 import { Logo, AccountAvatar, AccountMenuContent, DownloadsPanel } from '../components/Shell.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
@@ -132,6 +134,8 @@ function TitleBar() {
         <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu mr-pop">
           <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir').catch(app.showError))} />
           <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), app.navigate({ page: 'settings', section: 'minecraft' }))} />
+          <MenuItem icon="download" label={t('Actualizar los mods de todos…')} onClick={() => (more.close(), app.openDialog(UpdateAllDialog, {}))} />
+          <MenuItem icon="sparkle" label={t('Tu año en Minecraft')} onClick={() => (more.close(), app.openDialog(YearDialog, {}))} />
           <MenuSeparator />
           <MenuItem icon="help" label={t('Ayuda')} onClick={() => (more.close(), app.navigate({ page: 'help' }))} />
         </Popover>

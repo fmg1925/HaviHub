@@ -29,7 +29,10 @@ function onLines(id, lines, { platform = process.platform } = {}) {
   if (platform !== 'win32' || said.has(id) || !lines.some((l) => REFUSED.test(l))) return false;
   said.add(id);
   emit('toast', { message: tr('La pantalla completa «exclusiva» no funciona con el juego aislado. Desactívala en Opciones → Gráficos y pulsa F11: se ve igual.').text, vars: {}, type: 'warning', duration: 15000 });
-  headsUp((es) => (es ? { title: 'Minecraft no pudo pasar a pantalla completa', body: 'Desactiva «Pantalla completa exclusiva» en Opciones → Gráficos y pulsa F11.' } : { title: "Minecraft couldn't go full screen", body: 'Turn off "Exclusive Fullscreen" in Options → Video Settings and press F11.' }));
+  headsUp((say) => ({
+    title: say({ es: 'Minecraft no pudo pasar a pantalla completa', en: "Minecraft couldn't go full screen", pt: 'O Minecraft não conseguiu entrar em tela cheia' }),
+    body: say({ es: 'Desactiva «Pantalla completa exclusiva» en Opciones → Gráficos y pulsa F11.', en: 'Turn off "Exclusive Fullscreen" in Options → Video Settings and press F11.', pt: 'Desative "Tela cheia exclusiva" em Opções → Vídeo e aperte F11.' }),
+  }));
   return true;
 }
 function onRunning(payload) {

@@ -38,8 +38,10 @@ export async function frontTest({ helper = path.join(root, 'build', 'helper', 'h
   await Promise.all([g, w].map((c) => new Promise((r) => c.once('exit', r))));
   const seen = out.trim().split(/\r?\n/).map((l) => l.split('\t'));
   console.log(`---- in front, in order\n${out}---- the sandbox\n${err}`);
+  // (the game in front twice: from the start, and again before the second folder)
   const gameAt = seen.findIndex(([, cls]) => cls === 'FrontGame');
-  const after = (name) => gameAt >= 0 && seen.slice(gameAt + 1).some(([, cls, title]) => cls === 'CabinetWClass' && String(title).includes(name));
+  const again = seen.findIndex(([at, cls]) => cls === 'FrontGame' && Number(at) > 9000);
+  const shows = (from, to, name) => from >= 0 && seen.slice(from + 1, to).some(([, cls, title]) => cls === 'CabinetWClass' && String(title).includes(name));
   try {
     execFileSync('taskkill', ['/f', '/fi', 'WINDOWTITLE eq resourcepacks*'], { stdio: 'ignore' });
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
@@ -48,8 +50,9 @@ export async function frontTest({ helper = path.join(root, 'build', 'helper', 'h
   }
   return [
     { ok: gameAt >= 0, what: 'the game is in front, in full screen' },
-    { ok: after('resourcepacks'), what: 'the folder it asks to open comes in front of it' },
-    { ok: after('screenshots'), what: 'and one that was already open behind it' },
+    { ok: shows(gameAt, again < 0 ? undefined : again, 'resourcepacks'), what: 'the folder it asks to open comes in front of it' },
+    { ok: again >= 0, what: 'the person goes back to the game' },
+    { ok: shows(again, undefined, 'screenshots'), what: 'and one that was already open behind it' },
   ];
 }
 

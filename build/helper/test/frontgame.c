@@ -3,7 +3,9 @@
 //   frontgame.exe --game <seconds> <address>...   (in the sandbox)
 //   frontgame.exe --watch <seconds>               (outside: moves the mouse, as
 //                                                  whoever plays, and says each
-//                                                  window that comes to the front)
+//                                                  window that comes to the front
+//                                                  and its title when it changes;
+//                                                  half way, goes back to the game)
 #define WIN32_LEAN_AND_MEAN
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
@@ -60,6 +62,8 @@ static int game(int seconds, int count, wchar_t **uris) {
 static int watch(int seconds) {
   setvbuf(stdout, NULL, _IONBF, 0);
   HWND last = NULL;
+  wchar_t lastTitle[256] = L"";
+  BOOL back = FALSE;
   ULONGLONG t0 = GetTickCount64();
   for (int i = 0; GetTickCount64() - t0 < (ULONGLONG)seconds * 1000; i++) {
     INPUT in;
@@ -68,12 +72,21 @@ static int watch(int seconds) {
     in.mi.dwFlags = MOUSEEVENTF_MOVE;
     in.mi.dx = i % 2 ? 3 : -3;
     SendInput(1, &in, sizeof(in));
+    // the person goes back to the game, before it asks for the second folder
+    if (!back && GetTickCount64() - t0 > 10000) {
+      back = TRUE;
+      HWND g = FindWindowW(L"FrontGame", NULL);
+      if (g) SetForegroundWindow(g);
+    }
     HWND fg = GetForegroundWindow();
-    if (fg && fg != last) {
-      wchar_t cls[128] = L"", title[256] = L"";
+    // (Explorer's window is called "File Explorer" until it has read the folder)
+    wchar_t title[256] = L"";
+    if (fg) GetWindowTextW(fg, title, 256);
+    if (fg && (fg != last || wcscmp(title, lastTitle))) {
+      wchar_t cls[128] = L"";
       char u[1200];
+      wcscpy(lastTitle, title);
       GetClassNameW(fg, cls, 128);
-      GetWindowTextW(fg, title, 256);
       wchar_t line[400];
       _snwprintf(line, 399, L"%llu\t%ls\t%ls\n", GetTickCount64() - t0, cls, title);
       line[399] = 0;

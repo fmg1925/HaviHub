@@ -160,9 +160,9 @@ async function onRequest(name) {
   pending.set(req, entry);
   await remember(profile, { host, port, at: entry.at, decision: 'asked' }).catch(() => {});
   emit('sandbox:netAsk', { req, profile, name: inst.name, host, port, at: entry.at });
-  headsUp((es) => ({
-    title: es ? `${inst.name} quiere conectarse a ${host}` : `${inst.name} wants to connect to ${host}`,
-    body: es ? 'Abre Havi Hub para permitirlo o bloquearlo. Si no respondes en un minuto, se bloquea.' : "Open Havi Hub to allow or block it. If you don't answer within a minute, it's blocked.",
+  headsUp((say) => ({
+    title: say({ es: `${inst.name} quiere conectarse a ${host}`, en: `${inst.name} wants to connect to ${host}`, pt: `${inst.name} quer se conectar a ${host}` }),
+    body: say({ es: 'Haz clic para permitirlo o bloquearlo. Si no respondes en un minuto, se bloquea.', en: "Click to allow or block it. If you don't answer within a minute, it's blocked.", pt: 'Clique para permitir ou bloquear. Se você não responder em um minuto, será bloqueado.' }),
   }));
   // the proxy waits a minute: then the question is gone
   setTimeout(() => {

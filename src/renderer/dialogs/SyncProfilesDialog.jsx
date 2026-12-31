@@ -194,7 +194,12 @@ export default function SyncProfilesDialog({ onResolve }) {
 
   return (
     <Modal
-      title={t('Sincronizar perfiles')}
+      title={
+        <>
+          {t('Sincronizar perfiles')}
+          <span className="exp-tag">{t('EXPERIMENTAL')}</span>
+        </>
+      }
       icon="link"
       onClose={() => onResolve(null)}
       width={760}
@@ -205,6 +210,7 @@ export default function SyncProfilesDialog({ onResolve }) {
       }
     >
       <p className="sync-intro">{t('Un perfil sincronizado tiene los mismos mundos, mods y ajustes en todos tus launchers.')}</p>
+      <p className="sync-intro muted">{t('Todavía está a prueba: guarda antes una copia de los mundos que te importen.')}</p>
       {open.length ? (
         <div className="banner warn">
           <Icon name="alert" size={20} />

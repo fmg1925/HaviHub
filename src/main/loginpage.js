@@ -8,13 +8,14 @@ const { LOGIN_PAGE_PORT } = require('./engine-brand');
 const TEXT = {
   es: { title: 'Listo · Havi Hub', heading: 'Cuenta conectada', body: 'Ya puedes cerrar esta pestaña y volver a Havi Hub.' },
   en: { title: 'Done · Havi Hub', heading: 'Account connected', body: 'You can close this tab and go back to Havi Hub.' },
+  pt: { title: 'Pronto · Havi Hub', heading: 'Conta conectada', body: 'Você já pode fechar esta aba e voltar ao Havi Hub.' },
 };
 
 function page(lang, iconPng) {
   const t = TEXT[lang] || TEXT.es;
   const icon = iconPng ? `<img src="data:image/png;base64,${iconPng.toString('base64')}" alt="" width="96" height="96">` : '';
   return `<!doctype html>
-<html lang="${lang === 'en' ? 'en' : 'es'}">
+<html lang="${TEXT[lang] ? lang : 'es'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,7 +40,7 @@ ${icon}
 </html>`;
 }
 
-// language: () => 'es' | 'en'; iconPng: Buffer | null
+// language: () => 'es' | 'en' | 'pt'; iconPng: Buffer | null
 function startLoginPage({ language, iconPng }) {
   const server = http.createServer((req, res) => {
     const url = String(req.url || '').split('?')[0];

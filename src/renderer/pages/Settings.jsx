@@ -3,7 +3,7 @@
 // plus the Prism Launcher options that the reference app doesn't have.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, Toggle, Slider, CommitSlider, Select, Input, TextArea, Field, ColorInput, Pills, Progress, NamedBy } from '../components/ui.jsx';
+import { Button, Toggle, Slider, CommitSlider, Select, Input, SearchInput, TextArea, Field, ColorInput, Pills, Progress, NamedBy } from '../components/ui.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import SyncProfilesDialog from '../dialogs/SyncProfilesDialog.jsx';
 import AddAccountDialog from '../dialogs/AddAccountDialog.jsx';
@@ -25,6 +25,8 @@ import { AccountAvatar, OfflineAccountButton } from '../components/Shell.jsx';
 import { playFireworks, triggerScare, SeasonIcon } from '../components/Seasonal.jsx';
 import { LayoutChoice } from '../components/LayoutPicker.jsx';
 import { sandboxOn, confirmSandboxOff, NET_HINTS, NET_LABEL, globalNetMode } from '../lib/sandbox.js';
+import { gameLanguages } from '../lib/mclang.js';
+import { searchSettings } from '../lib/settingsSearch.js';
 import { seasonYear, SEASON_THEMES, SEASON_THEMES_MODRINTH } from '../../shared/seasons.js';
 import { now } from '../lib/clock.js';
 import { SafeImg } from '../lib/images.jsx';
@@ -244,11 +246,16 @@ function EnvOverrides() {
   );
 }
 
-function Section({ title, children, desc }) {
+function Section({ title, tag, children, desc }) {
   const id = useId();
   return (
     <section className="set-section">
-      {title ? <h3 id={id}>{title}</h3> : null}
+      {title ? (
+        <h3 id={id}>
+          {title}
+          {tag ? <span className="exp-tag">{tag}</span> : null}
+        </h3>
+      ) : null}
       {desc ? <p className="muted set-desc">{desc}</p> : null}
       {title ? <NamedBy id={id}>{children}</NamedBy> : children}
     </section>
@@ -344,6 +351,25 @@ function LaunchBehavior({ config, cset, canMinimize = true }) {
   );
 }
 
+// A setting of the page just opened: scrolled to and lit. One that isn't there
+// now (it depends on another): what it is under
+async function showSetting(content, { name, title }) {
+  const find = (text) => [...content.current.querySelectorAll('h1, h3, h4, .field-label > span, .label, .season-text strong')].find((el) => el.textContent.trim() === text || (el.tagName === 'H3' && el.firstChild && el.firstChild.textContent === text));
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    if (!content.current) return;
+    const el = find(name) || (i > 10 && title && find(title));
+    if (!el) continue;
+    const box = el.closest('.field, .season-sub, .season-row') || el;
+    box.scrollIntoView({ block: 'center' });
+    box.classList.remove('found-setting');
+    void box.offsetWidth; // (again from the start)
+    box.classList.add('found-setting');
+    setTimeout(() => box.classList.remove('found-setting'), 2200);
+    return;
+  }
+}
+
 export default function Settings() {
   const app = useApp();
   const { route, config, appState } = app;
@@ -383,6 +409,15 @@ export default function Settings() {
   const igd = (config && config.inGameDefaults) || {};
   const setIgd = (patch) => cset({ inGameDefaults: patch });
 
+  // the search box: the setting chosen is shown on its page, lit for a moment
+  const [looking, setLooking] = useState('');
+  const pageName = (id) => (NAV.find((n) => n.id === id) || { label: () => '' }).label();
+  const results = looking.trim() ? searchSettings(looking, { pages: NAV.filter((n) => n.id).map((n) => [n.id, n.label()]), platform }) : null;
+  const goTo = (r) => {
+    app.patchRoute({ section: r.section });
+    showSetting(contentRef, r);
+  };
+  const gameLangs = useMemo(() => gameLanguages(), [app.langVersion]); // eslint-disable-line react-hooks/exhaustive-deps -- their names are in Havi Hub's language
   const maxMem = Math.max(2048, Math.floor(((appState && appState.totalMemoryMb) || 8192) / 256) * 256);
 
   const close = () => {
@@ -394,7 +429,19 @@ export default function Settings() {
     <div className="settings">
       <nav className="settings-nav">
         <h2>{t('Ajustes')}</h2>
-        {NAV.map((n, i) =>
+        <SearchInput className="settings-search" value={looking} onChange={setLooking} placeholder={t('Buscar un ajuste…')} onEnter={() => results[0] && goTo(results[0])} />
+        {results ? (
+          <div className="settings-results" role="list">
+            {results.length ? null : <p className="muted small">{t('Ningún ajuste se llama así.')}</p>}
+            {results.map((r) => (
+              <button key={`${r.section} ${r.name}`} role="listitem" className="settings-result" onClick={() => goTo(r)}>
+                <strong>{r.name}</strong>
+                <small className="muted">{[pageName(r.section), r.title].filter((x) => x && x !== r.name).join(' › ')}</small>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {results ? null : NAV.map((n, i) =>
           n.group ? (
             <div key={`g${i}`} className="settings-group">
               {n.group()}
@@ -489,15 +536,9 @@ export default function Settings() {
                 <Select
                   value={igd.lang || ''}
                   onChange={(v) => setIgd({ lang: v })}
-                  options={[
-                    { value: '', label: t('El que elija Minecraft') },
-                    { value: 'es_cl', label: 'Español (Chile)' },
-                    { value: 'es_es', label: 'Español (España)' },
-                    { value: 'es_mx', label: 'Español (México)' },
-                    { value: 'es_ar', label: 'Español (Argentina)' },
-                    { value: 'en_us', label: 'English (US)' },
-                    { value: 'pt_br', label: 'Português (Brasil)' },
-                  ]}
+                  options={gameLangs}
+                  search={t('Buscar un idioma…')}
+                  maxHeight={400}
                 />
               </Section>
             </>
@@ -1127,7 +1168,7 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
           </Button>
         </div>
       </Section>
-      <Section title={t('Sincronizar perfiles')} desc={t('Los mismos mundos, mods y ajustes en Havi Hub, Prism Launcher, CurseForge y Modrinth. Cada launcher conserva sus cuentas.')}>
+      <Section title={t('Sincronizar perfiles')} tag={t('EXPERIMENTAL')} desc={t('Los mismos mundos, mods y ajustes en Havi Hub, Prism Launcher, CurseForge y Modrinth. Cada launcher conserva sus cuentas.')}>
         <SyncSummary app={app} />
       </Section>
       <Section title={t('Comportamiento')}>
@@ -1194,6 +1235,7 @@ function DownloadsPage({ app, config, cset, pget, pbool, pset }) {
         </Field>
       </Section>
       <StoreSection app={app} config={config} cset={cset} />
+      <SpaceSection app={app} />
     </>
   );
 }
@@ -1237,6 +1279,102 @@ function DownloadsSection({ config, cset }) {
 }
 
 // Mods, resource packs and shaders kept once for every profile (main/contentStore.js)
+// What takes room, profile by profile (main/space.js), and what can go
+const SPACE_KINDS = () => ({ worlds: t('Mundos'), content: t('Mods y paquetes'), media: t('Capturas y vídeos'), logs: t('Registros'), other: t('Lo demás') });
+function SpaceSection({ app }) {
+  const [rows, setRows] = useState(null); // null: not asked for yet
+  const [waste, setWaste] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const look = async () => {
+    setBusy(true);
+    setRows([]);
+    try {
+      setWaste(await call('space.unused'));
+      for (const i of app.instances) {
+        if (!alive.current) return;
+        const s = await call('space.profile', i.id).catch(() => null);
+        if (s && alive.current) setRows((r) => [...r, { inst: i, ...s }].sort((a, b) => b.total - a.total));
+      }
+    } catch (e) {
+      app.showError(e);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+  const kinds = SPACE_KINDS();
+  const offers = waste
+    ? [
+        ['logs', t('Registros de hace más de dos semanas'), waste.logs.count === 1 ? t('1 archivo') : t('{n} archivos', { n: waste.logs.count })],
+        ['javas', t('Javas que ningún perfil usa'), waste.javas.names.join(', ')],
+        ['versions', t('Versiones del juego que ningún perfil usa'), waste.versions.names.join(', ')],
+      ].filter(([k]) => waste[k].size > 0)
+    : [];
+  const clean = async (kind, name) => {
+    const back = kind !== 'logs';
+    if (!(await app.confirm({ title: t('Liberar {size}', { size: formatSize(waste[kind].size) }), message: back ? t('{what}. Si algún perfil los necesita después, se descargan solos.', { what: name }) : t('{what}. Van a la papelera.', { what: name }), confirmLabel: t('Eliminar'), danger: true }))) return;
+    try {
+      const freed = await call('space.clean', [kind]);
+      app.toast(back ? t('Se liberaron {size}.', { size: formatSize(freed) }) : t('En la papelera: {size}. Vacíala para liberarlo.', { size: formatSize(freed) }), { type: 'success' });
+      look();
+    } catch (e) {
+      app.showError(e);
+    }
+  };
+  const top = rows && rows.length ? rows[0].total || 1 : 1;
+  return (
+    <Section title={t('Espacio en disco')} desc={t('Qué ocupa cada perfil y qué se puede quitar sin perder nada tuyo.')}>
+      {rows === null ? (
+        <div className="row">
+          <Button variant="secondary" icon="search" onClick={look}>
+            {t('Calcular')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          {offers.map(([k, name, what]) => (
+            <Field key={k} label={name} hint={what}>
+              <Button variant="secondary" icon="trash" onClick={() => clean(k, name)}>
+                {t('Liberar {size}', { size: formatSize(waste[k].size) })}
+              </Button>
+            </Field>
+          ))}
+          <div className="space-list" aria-busy={busy}>
+            {rows.map((r) => (
+              <div key={r.inst.id} className="space-row" data-tip={Object.entries(kinds).filter(([k]) => r[k]).map(([k, l]) => `${l}: ${formatSize(r[k])}`).join(' · ')}>
+                <button type="button" className="link-btn plain" onClick={() => app.navigate({ page: 'instance', id: r.inst.id })}>
+                  {r.inst.name}
+                </button>
+                <span className="space-bar" style={{ width: `${Math.max(1, (r.total / top) * 100)}%` }}>
+                  {Object.keys(kinds).map((k) => (r[k] ? <i key={k} className={`sp-${k}`} style={{ flexGrow: r[k] }} /> : null))}
+                </span>
+                <span className="muted">{formatSize(r.total)}</span>
+              </div>
+            ))}
+            {busy ? <p className="muted small">{t('Calculando…')}</p> : null}
+          </div>
+          {rows.length ? (
+            <div className="space-key muted small">
+              {Object.entries(kinds).map(([k, l]) => (
+                <span key={k}>
+                  <i className={`sp-${k}`} />
+                  {l}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+    </Section>
+  );
+}
+
 const CACHE_LIMITS = [0, 512, 1024, 2048, 5120, 10240];
 function StoreSection({ app, config, cset }) {
   const c = { enabled: true, cacheLimitMB: 2048, ...(config.contentStore || {}) };
@@ -1572,19 +1710,56 @@ function ThemeSection({ app, config, cset }) {
   );
 }
 
-// Seasonal themes: on by themselves during their week; each can be turned
-// off or previewed here.
+// What each season brings is a surprise: nothing here says it nor offers to see
+// it. Whoever pokes its picture finds out: each click shakes it and throws a few
+// more sparks of its colours, and the fifth brings its preview out (kept until
+// Havi Hub closes).
+const secretsFound = new Set();
+const POKES = 5;
+const SPARKS = { halloween: ['#ff8a1a', '#a77bff', '#ffd23a'], christmas: ['#ffffff', '#46c46e', '#ff5a5f'], newyear: ['#f5c542', '#7aa8ff', '#ff5d73', '#4fd18b'] };
+function SeasonSecret({ season, name, still, found, onFound }) {
+  const [pokes, setPokes] = useState(0);
+  const poke = () => {
+    if (found) return setPokes((n) => n + 1);
+    if (pokes + 1 >= POKES) onFound();
+    setPokes(pokes + 1);
+    return undefined;
+  };
+  // (left alone for a while, it forgets)
+  useEffect(() => {
+    if (!pokes || found) return undefined;
+    const id = setTimeout(() => setPokes(0), 4000);
+    return () => clearTimeout(id);
+  }, [pokes, found]);
+  const count = still || !pokes ? 0 : pokes === POKES ? 34 : 4 + pokes * 3;
+  return (
+    <button type="button" className={`season-secret ${still ? 'still' : ''}`} aria-label={name} onClick={poke}>
+      <span key={pokes} className={pokes ? (pokes === POKES ? 'burst' : 'poked') : ''}>
+        <SeasonIcon season={season} size={44} />
+      </span>
+      {Array.from({ length: count }, (_, i) => {
+        const angle = (i / count) * Math.PI * 2 + pokes;
+        const far = (pokes === POKES ? 46 : 22) + ((i * 37) % 30);
+        return <i key={`${pokes}-${i}`} style={{ '--x': `${Math.round(Math.cos(angle) * far)}px`, '--y': `${Math.round(Math.sin(angle) * far)}px`, '--c': SPARKS[season][i % SPARKS[season].length], '--s': `${3 + ((i * 7) % 4)}px` }} />;
+      })}
+    </button>
+  );
+}
+
+// Seasonal themes: on by themselves during their week; each can be turned off
+// here.
 function SeasonsSection({ app, config, cset }) {
   const ref = useRef(null);
   const lessMotion = useLessMotion(config);
+  const [found, setFound] = useState(secretsFound);
   const seasons = config.seasons || {};
   useEffect(() => {
     if (app.route.focus === 'seasons' && ref.current) ref.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [app.route.focus]);
   const rows = [
-    { id: 'halloween', name: t('Halloween'), when: t('Del 25 de octubre al 1 de noviembre, con calabazas y murciélagos') },
-    { id: 'christmas', name: t('Navidad'), when: t('Del 1 al 26 de diciembre, con luces y nieve') },
-    { id: 'newyear', name: t('Año Nuevo'), when: t('Del 27 de diciembre al 2 de enero, con fuegos artificiales a medianoche') },
+    { id: 'halloween', name: t('Halloween'), when: t('Del 25 de octubre al 1 de noviembre') },
+    { id: 'christmas', name: t('Navidad'), when: t('Del 1 al 26 de diciembre') },
+    { id: 'newyear', name: t('Año Nuevo'), when: t('Del 27 de diciembre al 2 de enero') },
   ];
   const set = (patch) => cset({ seasons: patch });
   return (
@@ -1595,22 +1770,27 @@ function SeasonsSection({ app, config, cset }) {
             const on = seasons[r.id] !== false;
             return (
               <div key={r.id} className={`season-row ${app.season === r.id ? 'current' : ''}`}>
-                <SeasonIcon season={r.id} size={44} />
+                <SeasonSecret season={r.id} name={r.name} still={lessMotion} found={found.has(r.id)} onFound={() => setFound(new Set(secretsFound.add(r.id)))} />
                 <div className="season-text">
                   <strong>{r.name}</strong>
                   <span className="muted">{r.when}</span>
                 </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="eye"
-                  onClick={() => {
-                    app.setSeasonPreview(r.id);
-                    if (r.id === 'newyear') setTimeout(() => playFireworks(16000), 300);
-                  }}
-                >
-                  {t('Vista previa')}
-                </Button>
+                {found.has(r.id) ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="eye"
+                    className="season-found"
+                    onClick={() => {
+                      app.setSeasonPreview(r.id);
+                      if (r.id === 'newyear') setTimeout(() => playFireworks(16000), 300);
+                    }}
+                  >
+                    {t('Vista previa')}
+                  </Button>
+                ) : (
+                  <span />
+                )}
                 <Toggle label={r.name} checked={on} title={on ? t('Apagar') : t('Encender')} onChange={(v) => set({ [r.id]: v })} />
                 {r.id === 'halloween' ? (
                   <div className="season-sub">
@@ -1619,9 +1799,13 @@ function SeasonsSection({ app, config, cset }) {
                       <span className="muted">{t('Muy de vez en cuando aparece algo. Solo en Halloween y nunca con “Reducir animaciones”.')}</span>
                       <span className="muted">{t('Es una figura de golpe, con un sonido fuerte y la imagen parpadeando: apágalos si tienes epilepsia fotosensible, problemas del corazón o ansiedad.')}</span>
                     </div>
-                    <Button size="sm" variant="secondary" disabled={lessMotion} onClick={triggerScare}>
-                      {t('Probar')}
-                    </Button>
+                    {found.has(r.id) ? (
+                      <Button size="sm" variant="secondary" className="season-found" disabled={lessMotion} onClick={triggerScare}>
+                        {t('Probar')}
+                      </Button>
+                    ) : (
+                      <span />
+                    )}
                     <Toggle label={t('Sustos ocultos')} checked={seasons.scares !== false} disabled={!on} onChange={(v) => set({ scares: v })} />
                   </div>
                 ) : null}
@@ -1645,8 +1829,7 @@ function SeasonsSection({ app, config, cset }) {
             <div className="season-row season-general">
               <SeasonOpacity
                 title={t('Opacidad del fondo de abajo')}
-                desc={t('Las calabazas de Halloween, los pinos de Navidad y el pueblo de Año Nuevo.')}
-                value={config.seasonBackdropOpacity}
+                  value={config.seasonBackdropOpacity}
                 usual={40}
                 cssVar="--backdrop-opacity"
                 none={t('Sin fondo')}

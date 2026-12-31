@@ -40,6 +40,9 @@ const { openDataDir } = require('../datadir');
 const { Sharing } = require('../sharing');
 const { resolvePalette } = require('../../shared/themes.js');
 const { UserError, tr } = require('../../shared/usertext');
+const { mainLanguage } = require('../../shared/language');
+const { Videos } = require('../videos');
+const { PlayLog } = require('../playlog');
 const { tooWide } = require('../urls');
 const state = require('./state');
 const env = require('./env');
@@ -197,6 +200,8 @@ async function initPrism() {
     worldpoints: new WorldPoints(instances, async () => (state.ctx ? state.ctx.dataDir : null), { isRunning: gameOpen }),
     logs: new Logs(instances, events.emit, async (id) => consoleFile(consolesDir(), id)),
     screenshots: new Screenshots(instances),
+    videos: new Videos({ dir: app.getPath('userData'), folder: () => require('./exports').baseFolder() }),
+    playlog: state.services && state.services.playlog ? state.services.playlog : new PlayLog({ dir: app.getPath('userData') }),
     accounts: new Accounts(state.ctx, { msaClientId: msaClientIdNow, engineOpen: () => Boolean(state.services && state.services.launcher && state.services.launcher.anyEngineRunning()) }),
     skins: new Skins(state.ctx),
     launcher: state.services && state.services.launcher ? state.services.launcher : new Launcher(() => state.ctx, events.emit, {
@@ -263,10 +268,7 @@ async function initPrism() {
             instances: { locate: (id) => need('instances').locate(id), get: (id) => need('instances').get(id) },
             dataDir: () => state.ctx && state.ctx.dataDir,
             about: () => ({ app: env.APP_VERSION, engine: state.engine ? state.engine.status().version : '' }),
-            language: () => {
-              const l = config.get().language;
-              return String(l && l !== 'auto' ? l : systemLocale() || '').startsWith('en') ? 'en' : 'es';
-            },
+            language: () => mainLanguage(config.get().language, systemLocale()),
             sandboxed: async () => Boolean(lastWrapper),
             onGameLines: (id, lines) => {
               if (!state.services) return;

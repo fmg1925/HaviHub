@@ -138,6 +138,53 @@ const TEXT = {
     whyUnknown:
       'The launcher stopped before starting Java and did not say why. The game never ran, so the latest.log in the Logs tab is from an earlier game. To see the reason, turn on "Open the console when the game starts" in Settings → Game console and start it again.',
   },
+  pt: {
+    engine: 'motor',
+    system: 'Sistema',
+    free: 'livre',
+    profile: 'Perfil',
+    folder: 'Pasta do jogo',
+    java: 'Java',
+    javaAuto: 'o que esta versão do Minecraft pede (escolhido pelo Havi Hub)',
+    memory: 'Memória',
+    min: 'mín.',
+    max: 'máx.',
+    args: 'Argumentos do Java',
+    none: 'nenhum',
+    server: 'Entrar no servidor',
+    world: 'Abrir o mundo',
+    offline: 'Sem conexão, como',
+    mods: 'Mods',
+    resourcepacks: 'Pacotes de recursos',
+    shaderpacks: 'Shaders',
+    disabled: 'desativados',
+    sandbox: 'Jogo isolado (sandbox)',
+    yes: 'sim',
+    no: 'não',
+    starting: 'Iniciando o jogo…',
+    closed: 'O jogo fechou (código {code}).',
+    stopped: 'O jogo foi parado pelo Havi Hub.',
+    crashed: 'O jogo fechou por causa de um erro. Detalhes em: {file}',
+    failed: 'O jogo não chegou a iniciar.',
+    shortened: 'Faltam linhas aqui: o console guarda no máximo {max} MB, então as do meio foram removidas.',
+    javaOld: 'O Java escolhido ({java}, Java {have}) é antigo demais para esta versão: será usado o Java {now}, instalado pelo Havi Hub.',
+    forgeDone: 'O Forge preparou os arquivos dele (a primeira vez desta versão) fora do isolamento, sem os mods.',
+    forgeFailed: 'O Forge não conseguiu preparar os arquivos dele fora do isolamento; talvez o jogo não inicie:',
+    whyVmOptionRemoved: 'O Java {have} ({java}) não aceita {options} nos argumentos do Java. O Havi Hub tirou isso dos argumentos do Java deste perfil (Opções do perfil → Java e memória): inicie o jogo de novo.',
+    whyForgeFiles: 'O Forge precisava preparar os arquivos dele na primeira vez, e dentro do isolamento não consegue (a pasta de bibliotecas é só de leitura). O Havi Hub já preparou tudo: inicie o jogo de novo.',
+    javaKept: 'Será usado o Java que você escolheu ({java}, Java {have}), mesmo que o motor só aceite Java {list} para esta versão: este perfil não faz mais essa verificação. Se o jogo não abrir, escolha Java {list} em Opções do perfil.',
+    javaRefused:
+      'A verificação de Java do motor não aceita o Java escolhido ({java}, Java {have}) para esta versão: será usado o Java {now}, instalado pelo Havi Hub. Para usar o seu, ative "Usar o Java mesmo que não seja compatível" em Opções do perfil.',
+    whyIncompatible:
+      'O motor não aceitou o Java {have} ({java}): esta versão só inicia com Java {list}. Escolha outro Java em Opções do perfil ou ative "Usar o Java mesmo que não seja compatível".',
+    whyMissing: 'O Java escolhido não está lá: {java}. Escolha outro em Opções do perfil.',
+    whyVmOption:
+      'O Java {have} ({java}) não inicia com a opção {option} de {where}: ela é de outra versão do Java. Tire-a de lá ou dê a este perfil argumentos próprios sem ela (Opções do perfil → Java e memória → Argumentos da JVM → Personalizado).',
+    whereOwn: 'os argumentos do Java deste perfil',
+    whereGlobal: 'os argumentos globais do Java (Configurações → Java e memória), que este perfil usa',
+    whyUnknown:
+      'O motor parou antes de abrir o Java e não disse por quê. O jogo não chegou a rodar: o latest.log da aba de registros é de uma partida anterior. Para ver o motivo, ative "Abrir o console ao iniciar o jogo" em Configurações → Console do jogo e inicie de novo.',
+  },
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -269,7 +316,7 @@ class GameConsole {
   }
 
   text() {
-    return TEXT[this.language() === 'en' ? 'en' : 'es'];
+    return TEXT[this.language()] || TEXT.en;
   }
 
   async header(id, game, root, { server, world, offline, offlineName, javaReplaced, javaKept, forge } = {}) {

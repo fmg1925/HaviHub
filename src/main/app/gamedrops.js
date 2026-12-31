@@ -70,11 +70,10 @@ async function onLines(id, lines) {
       }, AGAIN).unref();
       emit('game:dropped', { req: mine.req, profile: id, name: inst.name, file, kind: mine.kind });
       const name = path.basename(file);
-      headsUp((es) =>
-        es
-          ? { title: `El juego no puede leer ${name}`, body: 'Haz clic para agregarlo al perfil desde Havi Hub.' }
-          : { title: `The game can't read ${name}`, body: 'Click to add it to the profile from Havi Hub.' },
-      );
+      headsUp((say) => ({
+        title: say({ es: `El juego no puede leer ${name}`, en: `The game can't read ${name}`, pt: `O jogo não consegue ler ${name}` }),
+        body: say({ es: 'Haz clic para agregarlo al perfil desde Havi Hub.', en: 'Click to add it to the profile from Havi Hub.', pt: 'Clique para adicionar ao perfil pelo Havi Hub.' }),
+      }));
       return;
     } catch (e) {
       console.error('dropped on the game', e.message);

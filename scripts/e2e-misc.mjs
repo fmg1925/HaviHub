@@ -109,7 +109,7 @@ try {
   const top = grid.filter((g) => g.y === rows[0]);
   const bottom = grid.filter((g) => g.y === rows[1]);
   check('each CurseForge theme is above its Modrinth counterpart', ['original', 'OLED', 'claro'].every((k, i) => top[i].name.includes('CurseForge') && top[i].name.includes(k) && bottom[i].name.includes('Modrinth') && bottom[i].name.toLowerCase().includes(k.toLowerCase()) && top[i].x === bottom[i].x));
-  const icons = await page.evaluate(() => [...document.querySelectorAll('.season-row > .mc-art, .season-row > .pixels')].map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; }));
+  const icons = await page.evaluate(() => [...document.querySelectorAll('.season-secret .mc-art, .season-secret .pixels')].map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; }));
   // the game's own art keeps its shape: each one fills the same 44 px box on its longer side
   const longest = icons.map((x) => Math.max(...x.split('x').map(Number)));
   check('the three theme pictures are the same size', icons.length === 3 && Math.max(...longest) - Math.min(...longest) <= 1, icons.join(' '));

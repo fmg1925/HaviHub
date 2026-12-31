@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 
 const realLoad = Module._load;
-const none = { onRunning() {}, onGameEnded() {}, bringToFront() {}, restoreAfterGame() {}, currentMcAssets: () => null };
+const none = { soon() {}, onRunning() {}, onGameEnded() {}, bringToFront() {}, restoreAfterGame() {}, currentMcAssets: () => null };
 Module._load = function load(req, parent, ...rest) {
   if (parent && /[\\/]app[\\/]events\.js$/.test(parent.filename) && req !== './state') return none;
   return realLoad.call(this, req, parent, ...rest);

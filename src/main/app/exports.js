@@ -122,7 +122,8 @@ class Exports {
 
 const open = new Map(); // profile id → Exports
 
-const folderFor = (name) => path.join(app.getPath('videos'), 'Havi Hub', nameFor(name, 'Minecraft'));
+const baseFolder = () => path.join(app.getPath('videos'), 'Havi Hub');
+const folderFor = (name) => path.join(baseFolder(), nameFor(name, 'Minecraft'));
 
 const failed = (e) => console.error('exports', e.message);
 
@@ -153,9 +154,13 @@ async function start({ id, startedAt }, emit) {
       game: gameDirOf(root),
       folder,
       since: (startedAt || Date.now()) - 2000,
-      onSaved: (files) => emit('exports:saved', { id, folder, files: files.map((f) => path.basename(f)) }),
+      onSaved: async (files) => {
+        // (noted first: the gallery looks again when it is told)
+        if (state.services.videos) await state.services.videos.add(id, files).catch(failed);
+        emit('exports:saved', { id, folder, files: files.map((f) => path.basename(f)) });
+      },
     }),
   );
 }
 
-module.exports = { onRunning, Exports, finished, folderFor, nameFor };
+module.exports = { baseFolder, onRunning, Exports, finished, folderFor, nameFor };

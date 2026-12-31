@@ -1,4 +1,4 @@
-// Screenshots of every instance in one place, grouped by day, with filters
+// Screenshots, and the videos the mods exported, of every instance in one place, grouped by day, with filters
 // for instance, group, Minecraft version and date, and the same viewer as
 // the instance page.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,11 +6,12 @@ import { Button, IconButton, Empty, Spinner, Select } from '../components/ui.jsx
 import InstanceImage from '../components/InstanceImage.jsx';
 import Lightbox from '../components/Lightbox.jsx';
 import { useApp } from '../lib/store.jsx';
-import { call } from '../lib/api.js';
+import { call, on } from '../lib/api.js';
 import { toTrash } from '../lib/trash.js';
-import { t, getLanguage } from '../lib/i18n.js';
+import { t, getLocale } from '../lib/i18n.js';
 import RefreshButton from '../components/RefreshButton.jsx';
 import { formatTime, shotsChange, wholePicture } from '../lib/format.js';
+import Icon from '../components/Icon.jsx';
 
 const PAGE = 120;
 const pad = (n) => String(n).padStart(2, '0');
@@ -20,7 +21,16 @@ const dayKey = (ms) => {
 };
 const monthKey = (ms) => dayKey(ms).slice(0, 7);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const shotsLabel = (n) => (n === 1 ? t('1 captura') : t('{n} capturas', { n }));
+// "3 capturas", "1 vídeo" or both
+const shotsLabel = ({ shots = 0, videos = 0 }) => {
+  const s = shots === 1 ? t('1 captura') : t('{n} capturas', { n: shots });
+  const v = videos === 1 ? t('1 vídeo') : t('{n} vídeos', { n: videos });
+  return !videos ? s : !shots ? v : t('{a} y {b}', { a: s, b: v });
+};
+const countOf = (list) => {
+  const videos = list.filter((s) => s.video).length;
+  return { videos, shots: list.length - videos };
+};
 
 function startOfToday() {
   const d = new Date();
@@ -48,22 +58,43 @@ function inRange(ms, range) {
   return true;
 }
 
+// A video in the grid: its first moment (nothing else of it is read), and one
+// the page can't play, only its name
+function VideoTile({ shot }) {
+  const [bad, setBad] = useState(!shot.plays);
+  return (
+    <>
+      {bad ? <span className="gallery-video-name">{shot.name}</span> : <video src={`${shot.url}#t=0.5`} preload="metadata" muted tabIndex={-1} onError={() => setBad(true)} />}
+      <span className="gallery-video-mark">
+        <Icon name="play" size={26} />
+      </span>
+    </>
+  );
+}
+
+// the screenshots, and the videos the mods exported (main/videos.js)
+const loadAll = async () => {
+  const [shots, videos] = await Promise.all([call('screenshots.all'), call('videos.all').catch(() => [])]);
+  return [...shots, ...videos].sort((a, b) => b.mtime - a.mtime);
+};
+
 export default function Gallery() {
   const app = useApp();
-  const locale = getLanguage() === 'en' ? 'en' : 'es';
+  const locale = getLocale();
   const [all, setAll] = useState(null);
   const [inst, setInst] = useState(app.route.instanceId || '');
   const [group, setGroup] = useState('');
   const [version, setVersion] = useState('');
   const [range, setRange] = useState('all');
   const [order, setOrder] = useState('new');
+  const [kind, setKind] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [view, setView] = useState(-1);
   const sentinel = useRef(null);
 
   const load = useCallback(
     () =>
-      call('screenshots.all').then(
+      loadAll().then(
         (list) => (setAll(list), list),
         () => (setAll([]), []),
       ),
@@ -71,17 +102,24 @@ export default function Gallery() {
   );
   useEffect(() => {
     load();
+    // (one that has just been saved out of the game)
+    return on('exports:saved', load);
   }, [load]);
   // what a reload found: the new ones, or that nothing changed
   const reload = async () => {
     const before = new Set((all || []).map((s) => s.key));
-    const list = await call('screenshots.all');
+    const list = await loadAll();
     setAll(list);
     return { added: list.filter((s) => !before.has(s.key)).length, gone: [...before].filter((k) => !list.some((s) => s.key === k)).length };
   };
 
   const byId = useMemo(() => new Map(app.instances.map((i) => [i.id, i])), [app.instances]);
-  const shots = useMemo(() => (all || []).filter((s) => byId.has(s.instanceId)), [all, byId]);
+  // (a video without its profile stays: it is the person's, by its folder's name)
+  const shots = useMemo(() => {
+    const byName = new Map(app.instances.map((i) => [i.name, i.id]));
+    return (all || []).map((s) => (s.video && !byId.has(s.instanceId) ? { ...s, instanceId: byName.get(s.folder) || '' } : s)).filter((s) => s.video || byId.has(s.instanceId));
+  }, [all, byId, app.instances]);
+  const hasVideos = shots.some((s) => s.video);
 
   // what the filters can offer: only what has screenshots
   const options = useMemo(() => {
@@ -90,11 +128,12 @@ export default function Gallery() {
     const groups = new Set();
     const months = new Set();
     for (const s of shots) {
-      count.set(s.instanceId, (count.get(s.instanceId) || 0) + 1);
+      months.add(monthKey(s.mtime));
       const i = byId.get(s.instanceId);
+      if (!i) continue;
+      count.set(s.instanceId, (count.get(s.instanceId) || 0) + 1);
       if (i.mcVersion) versions.add(i.mcVersion);
       if (i.group) groups.add(i.group);
-      months.add(monthKey(s.mtime));
     }
     const insts = [...count.keys()].map((id) => byId.get(id)).sort((a, b) => a.name.localeCompare(b.name));
     return {
@@ -118,13 +157,13 @@ export default function Gallery() {
 
   const filtered = useMemo(() => {
     const list = shots.filter((s) => {
-      const i = byId.get(s.instanceId);
-      return (!inst || s.instanceId === inst) && (!group || i.group === group) && (!version || i.mcVersion === version) && inRange(s.mtime, range);
+      const i = byId.get(s.instanceId) || {};
+      return (!kind || (kind === 'video') === Boolean(s.video)) && (!inst || s.instanceId === inst) && (!group || i.group === group) && (!version || i.mcVersion === version) && inRange(s.mtime, range);
     });
     return order === 'old' ? list.reverse() : list;
-  }, [shots, byId, inst, group, version, range, order]);
+  }, [shots, byId, inst, group, version, range, order, kind]);
 
-  useEffect(() => setLimit(PAGE), [inst, group, version, range, order]);
+  useEffect(() => setLimit(PAGE), [inst, group, version, range, order, kind]);
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return undefined;
@@ -145,12 +184,17 @@ export default function Gallery() {
   }, [filtered, limit, locale]);
   const dayCount = useMemo(() => {
     const m = new Map();
-    for (const s of filtered) m.set(dayKey(s.mtime), (m.get(dayKey(s.mtime)) || 0) + 1);
-    return m;
+    for (const s of filtered) {
+      const k = dayKey(s.mtime);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(s);
+    }
+    return new Map([...m].map(([k, l]) => [k, countOf(l)]));
   }, [filtered]);
 
-  const filtersOn = inst || group || version || range !== 'all';
+  const filtersOn = inst || group || version || kind || range !== 'all';
   const clear = () => {
+    setKind('');
     setInst('');
     setGroup('');
     setVersion('');
@@ -158,10 +202,10 @@ export default function Gallery() {
   };
 
   const remove = async (s) => {
-    const ok = await app.confirm({ title: t('Eliminar captura'), message: t('Se moverá a la papelera: {name}', { name: s.name }), confirmLabel: t('Eliminar'), danger: true });
+    const ok = await app.confirm({ title: s.video ? t('Eliminar vídeo') : t('Eliminar captura'), message: t('Se moverá a la papelera: {name}', { name: s.name }), confirmLabel: t('Eliminar'), danger: true });
     if (!ok) return;
     try {
-      if (!(await toTrash(app, (opts) => call('screenshots.remove', s.instanceId, s.name, { ...opts, path: s.path })))) return;
+      if (!(await toTrash(app, (opts) => (s.video ? call('videos.remove', s.key) : call('screenshots.remove', s.instanceId, s.name, { ...opts, path: s.path }))))) return;
       setAll((list) => list.filter((x) => x.key !== s.key));
       setView((v) => (filtered.length <= 1 ? -1 : Math.min(v, filtered.length - 2)));
     } catch (e) {
@@ -174,6 +218,19 @@ export default function Gallery() {
       <div className="toolbar gallery-filters">
         <Select className="gf-inst" icon="layers" value={inst} options={options.insts} onChange={setInst} />
         {options.groups ? <Select className="gf-group" icon="groupGrid" value={group} options={options.groups} onChange={setGroup} /> : null}
+        {hasVideos ? (
+          <Select
+            className="gf-kind"
+            icon="video"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: '', label: t('Fotos y vídeos') },
+              { value: 'shot', label: t('Solo capturas') },
+              { value: 'video', label: t('Solo vídeos') },
+            ]}
+          />
+        ) : null}
         <Select className="gf-version" icon="tag" value={version} options={options.versions} onChange={setVersion} />
         <Select className="gf-date" icon="calendar" value={range} options={options.dates} onChange={setRange} maxHeight={420} />
         <Select
@@ -187,7 +244,7 @@ export default function Gallery() {
           ]}
         />
         <span className="spacer" />
-        {all ? <span className="muted gallery-count">{filtersOn ? t('{n} de {total} capturas', { n: filtered.length, total: shots.length }) : shotsLabel(shots.length)}</span> : null}
+        {all ? <span className="muted gallery-count">{filtersOn ? t('{a} de {n}', { a: shotsLabel(countOf(filtered)), n: shots.length }) : shotsLabel(countOf(shots))}</span> : null}
         {inst ? <IconButton icon="folder" title={t('Abrir carpeta de capturas')} onClick={() => call('instances.openFolder', inst, 'screenshots').catch(app.showError)} /> : null}
         <RefreshButton onRefresh={reload} describe={shotsChange} />
       </div>
@@ -213,11 +270,11 @@ export default function Gallery() {
                 {d.items.map(({ s, i }) => {
                   const instance = byId.get(s.instanceId);
                   return (
-                    <button key={s.key} className="gallery-shot" onClick={() => setView(i)} aria-label={`${instance.name}, ${formatTime(s.mtime)}`}>
-                      <img src={s.thumb} alt="" loading="lazy" decoding="async" draggable={false} onError={wholePicture(s.url)} />
+                    <button key={s.key} className="gallery-shot" onClick={() => setView(i)} aria-label={`${instance ? instance.name : s.name}, ${formatTime(s.mtime)}`}>
+                      {s.video ? <VideoTile shot={s} /> : <img src={s.thumb} alt="" loading="lazy" decoding="async" draggable={false} onError={wholePicture(s.url)} />}
                       <span className="gallery-shot-meta">
-                        <InstanceImage instance={instance} size={22} className="gallery-shot-inst" />
-                        <span className="gallery-shot-name">{instance.name}</span>
+                        {instance ? <InstanceImage instance={instance} size={22} className="gallery-shot-inst" /> : null}
+                        <span className="gallery-shot-name">{instance ? instance.name : s.folder}</span>
                         <span className="gallery-shot-time">{formatTime(s.mtime)}</span>
                       </span>
                     </button>
@@ -238,6 +295,7 @@ export default function Gallery() {
           onDelete={remove}
           head={(s) => {
             const instance = byId.get(s.instanceId);
+            if (!instance) return <span className="lightbox-name">{s.name}</span>;
             return (
               <button
                 className="lightbox-inst"

@@ -20,6 +20,16 @@ import { cleanServerAddress, isServerAddress } from '../../shared/serverAddress.
 import RefreshButton from '../components/RefreshButton.jsx';
 import ServerNotes, { ProposeServerNoteDialog, confirmServer } from '../components/ServerNotes.jsx';
 import { useServerNotes } from '../lib/servernotes.js';
+import { onOwnEnter } from '../lib/focus.js';
+import ServerSheet from '../dialogs/ServerSheet.jsx';
+
+// a click on a row (or Enter on it), but not on one of the buttons in it
+const rowOpens = (open) => ({
+  onClick: (e) => !e.target.closest('button, a') && open(),
+  onKeyDown: onOwnEnter(open),
+  role: 'link',
+  tabIndex: 0,
+});
 
 function ServerDialog({ server, instances, onResolve }) {
   const [name, setName] = useState(server ? server.name : '');
@@ -164,21 +174,20 @@ function ServerRow({ s, ping, busy, onPlay, onAdd, onCopy }) {
   const play = async () => {
     if (await confirmServer(app, s, notes)) onPlay();
   };
+  const open = async () => {
+    const what = await app.openDialog(ServerSheet, { server: s, ping });
+    if (what === 'play') play();
+    else if (what === 'add') onAdd();
+  };
   const players = ping && !ping.error ? ping.online : s.online;
   const cats = s.categories || [];
   const icon = s.icon || (ping && ping.favicon);
   return (
-    <div className={`proj-row srv-row ${s.known ? 'known' : ''}`}>
+    <div className={`proj-row srv-row ${s.known ? 'known' : ''}`} aria-label={s.name} {...rowOpens(open)}>
       {icon ? <img className="proj-icon" src={icon} alt="" loading="lazy" /> : <span className="proj-icon placeholder"><Icon name="server" size={30} /></span>}
       <div className="proj-main">
         <div className="proj-title-row">
-          {s.url ? (
-            <button className="proj-title srv-title" title={t('Ver en Modrinth')} onClick={() => call('app.openExternal', s.url)}>
-              {s.name}
-            </button>
-          ) : (
-            <span className="proj-title srv-title">{s.name}</span>
-          )}
+          <span className="proj-title srv-title">{s.name}</span>
           {s.known && s.lang === 'es' ? <span className="known-tag">{t('Español')}</span> : null}
           <ServerNotes server={s} />
         </div>
@@ -650,8 +659,22 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
   const notes = useServerNotes(s);
   const hidden = mask && !reveal.has(`${s.instanceId}:${s.index}`);
   const name = hidden ? maskServerName(s.name, s.ip) : s.name;
+  const play = async () => {
+    // a serious note (a scam) asks with what it says; otherwise, the usual question
+    if (notes.some((n) => n.severity === 'danger')) {
+      if (await confirmServer(app, { ...s, name }, notes)) app.launch(s.instanceId, { server: s.ip });
+      return;
+    }
+    const ok = await app.confirm({ title: t('Entrar a {name}', { name }), message: t('Abre {inst} y entra directo a {name}.', { inst: s.instance.name, name }), confirmLabel: t('Jugar'), icon: 'play' });
+    if (ok) app.launch(s.instanceId, { server: s.ip });
+  };
+  const open = async () => {
+    // (its page says the profile it plays with: no more questions)
+    if ((await app.openDialog(ServerSheet, { server: { ...s, name }, shownAddress: hidden ? maskIp(s.ip) : s.ip, profile: s.instance.name })) !== 'play') return;
+    if (await confirmServer(app, { ...s, name }, notes)) app.launch(s.instanceId, { server: s.ip });
+  };
   return (
-    <div className="server-row">
+    <div className="server-row opens" aria-label={name} {...rowOpens(open)}>
       {s.icon ? <img loading="lazy" decoding="async" src={s.icon} alt="" className="server-icon" /> : <span className="server-icon placeholder"><Icon name="server" size={28} /></span>}
       <div className="server-main">
         <div className="server-name-row">
@@ -666,19 +689,7 @@ function SavedServerRow({ s, mask, reveal, setReveal, load }) {
         <InstanceImage instance={s.instance} size={32} />
         <span>{s.instance.name}</span>
       </div>
-      <Button
-        variant="primary"
-        icon="play"
-        onClick={async () => {
-          // a serious note (a scam) asks with what it says; otherwise, the usual question
-          if (notes.some((n) => n.severity === 'danger')) {
-            if (await confirmServer(app, { ...s, name }, notes)) app.launch(s.instanceId, { server: s.ip });
-            return;
-          }
-          const ok = await app.confirm({ title: t('Entrar a {name}', { name }), message: t('Abre {inst} y entra directo a {name}.', { inst: s.instance.name, name }), confirmLabel: t('Jugar'), icon: 'play' });
-          if (ok) app.launch(s.instanceId, { server: s.ip });
-        }}
-      >
+      <Button variant="primary" icon="play" onClick={play}>
         {t('Entrar')}
       </Button>
       <IconButton icon="tag" title={t('Proponer un aviso')} onClick={() => app.openDialog(ProposeServerNoteDialog, { server: s })} />
@@ -756,7 +767,7 @@ function LanWorlds() {
       ) : (
         <div className="server-list">
           {worlds.map((w) => (
-            <div key={`${w.address}:${w.port}`} className="proj-row srv-row lan-world">
+            <div key={`${w.address}:${w.port}`} className="proj-row srv-row lan-world" {...(w.own ? {} : { 'aria-label': w.motd || t('Mundo sin nombre'), ...rowOpens(() => join(w)) })}>
               <span className="proj-icon placeholder">
                 <Icon name="globe" size={30} />
               </span>

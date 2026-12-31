@@ -51,7 +51,8 @@ const os = require('node:os');
 const { AppConfig } = require('./appconfig');
 const { readMetadata } = require('./prism/content');
 const { repairLinuxShortcuts } = require('./prism/shortcuts');
-const { engineLanguage, closeLogins, cleanOldLogins } = require('./engine');
+const { mainLanguage } = require('../shared/language');
+const { closeLogins, cleanOldLogins } = require('./engine');
 const { startLoginPage } = require('./loginpage');
 const social = require('./social');
 const { repairShortcuts } = require('./migrate');
@@ -168,6 +169,7 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     createWindow();
     // the icon next to the clock, for as long as Havi Hub is open
     ensureTray();
+    require('./app/recents').soon();
     if (config.recovered) state.win.once('show', () => settingsNotice.showRecovered(config.recovered).catch((e) => console.error('settings notice', e.message)));
     // Havikun's channels: what was fetched is kept on disk, and fetched again shortly after start
     social.configure({ file: path.join(ownDir('cache'), 'social.json'), emit: events.emit });
@@ -182,7 +184,7 @@ if (!app.requestSingleInstanceLock({ argv: process.argv })) {
     fsp
       .readFile(path.join(env.RENDERER_DIR, 'static', 'icon.png'))
       .catch(() => null)
-      .then((png) => startLoginPage({ language: () => (engineLanguage(config.get().language, systemLocale()) === 'en_US' ? 'en' : 'es'), iconPng: png ? nativeImage.createFromBuffer(png).resize({ width: 192, quality: 'best' }).toPNG() : null }));
+      .then((png) => startLoginPage({ language: () => mainLanguage(config.get().language, systemLocale()), iconPng: png ? nativeImage.createFromBuffer(png).resize({ width: 192, quality: 'best' }).toPNG() : null }));
     // Profile shortcuts made before the app moved to its new folder point to the old .exe and folders
     if (process.platform === 'win32' && app.isPackaged) {
       setTimeout(() => {
@@ -236,10 +238,9 @@ let coreReady = () => {};
 async function takePlace() {
   const dir = app.getPath('userData');
   const over = new AbortController();
-  const es = /^es/i.test(systemLocale());
   try {
     await fsp.mkdir(dir, { recursive: true });
-    await takeOver(dir, { onWait: () => settingsNotice.showWaiting(es, over.signal, () => app.exit(0)).catch((e) => console.error('waiting for the terminal', e.message)) });
+    await takeOver(dir, { onWait: () => settingsNotice.showWaiting(over.signal, () => app.exit(0)).catch((e) => console.error('waiting for the terminal', e.message)) });
     const ready = new Promise((r) => (coreReady = r));
     await serve({ dir, ready, subscribe: events.subscribe, call: (method, ...args) => api[method](...args) });
   } catch (e) {

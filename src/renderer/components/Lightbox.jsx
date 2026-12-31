@@ -14,6 +14,22 @@ import { formatDateTime, formatSize } from '../lib/format.js';
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 6;
 
+// A mod's video: the ones the page can't play open with the computer's player
+function Player({ shot }) {
+  const app = useApp();
+  const [bad, setBad] = useState(!shot.plays);
+  if (!bad) return <video className="lightbox-img lightbox-video" src={shot.url} controls autoPlay onError={() => setBad(true)} />;
+  return (
+    <div className="lightbox-noplay">
+      <strong>{shot.name}</strong>
+      <button className="lb-btn" onClick={() => call('videos.open', shot.key).catch(app.showError)}>
+        <Icon name="play" size={18} />
+        <span>{t('Ver en tu reproductor')}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function Lightbox({ items, index, onIndex, onClose, onDelete, head }) {
   const app = useApp();
   const current = items[index];
@@ -63,15 +79,15 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
         <span className="spacer" />
         <span className="lightbox-pos">{t('{i} de {n}', { i: index + 1, n: items.length })}</span>
         <div className="lightbox-actions">
-          <button className="lb-btn" onClick={() => call('app.copyImage', current.path).then(() => app.toast(t('Imagen copiada al portapapeles'), { type: 'success' }))} data-tip={t('Copiar imagen')}>
+          {current.video ? null : <button className="lb-btn" onClick={() => call('app.copyImage', current.path).then(() => app.toast(t('Imagen copiada al portapapeles'), { type: 'success' }))} data-tip={t('Copiar imagen')}>
             <Icon name="copy" size={18} />
             <span>{t('Copiar')}</span>
-          </button>
-          <button className="lb-btn" onClick={() => call('app.showItem', current.path)} data-tip={t('Mostrar en la carpeta')}>
+          </button>}
+          <button className="lb-btn" onClick={() => call('app.showItem', current.path).catch(app.showError)} data-tip={t('Mostrar en la carpeta')}>
             <Icon name="folder" size={18} />
             <span>{t('Carpeta')}</span>
           </button>
-          <button className="lb-btn" onClick={() => call('app.openPath', current.path).catch(app.showError)} data-tip={t('Abrir con el visor del sistema')}>
+          <button className="lb-btn" onClick={() => (current.video ? call('videos.open', current.key) : call('app.openPath', current.path)).catch(app.showError)} data-tip={t('Abrir con el visor del sistema')}>
             <Icon name="external" size={18} />
             <span>{t('Abrir')}</span>
           </button>
@@ -91,8 +107,11 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
         ref={stage}
         className="lightbox-stage"
         onMouseDown={(e) => e.target === e.currentTarget && view.s === 1 && onClose()}
-        onWheel={(e) => zoomAt(view.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY)}
+        onWheel={(e) => !current.video && zoomAt(view.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY)}
       >
+        {current.video ? (
+          <Player key={current.url} shot={current} />
+        ) : (
         <img
           key={current.url}
           className={`lightbox-img ${view.s > 1 ? 'zoomed' : ''} ${drag.current && drag.current.moved ? 'dragging' : ''}`}
@@ -115,6 +134,7 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
             drag.current = null;
           }}
         />
+        )}
       </div>
       <button className="lb-nav prev" disabled={index === 0} onClick={() => onIndex(index - 1)} aria-label={t('Anterior')}>
         <Icon name="chevronLeft" size={34} />

@@ -6,7 +6,7 @@
 // something is downloading) and bringing the window to the front.
 const { app, Tray, Menu, nativeImage } = require('electron');
 const path = require('node:path');
-const { engineLanguage } = require('../engine');
+const { mainLanguage } = require('../../shared/language');
 const state = require('./state');
 const env = require('./env');
 const { systemLocale } = require('./system');
@@ -17,8 +17,11 @@ const applog = require('../applog');
 let hiddenForGame = false;
 let smallForGame = false; // minimized, and the person hasn't brought it back since
 
+// Havi Hub's language for what the main process says itself: 'es', 'en', 'pt'
+const uiLanguage = () => mainLanguage(state.config ? state.config.get().language : '', systemLocale());
+const words = (by) => by[uiLanguage()] || by.en;
 function uiSpanish() {
-  return engineLanguage(state.config ? state.config.get().language : '', systemLocale()) === 'es';
+  return uiLanguage() === 'es';
 }
 
 // the icon, made once and kept until Havi Hub quits
@@ -59,18 +62,27 @@ function windowOnScreen() {
 // The menu is set ahead of time (Linux shows it without asking again).
 let watching = false;
 let shownInMenu = null;
+let recents = []; // the last profiles played (recents.js)
+function setRecents(list) {
+  recents = list;
+  refreshTrayMenu();
+}
+// (a menu's "&" marks a letter: a name's own is written twice)
+const label = (s) => s.replace(/&/g, '&&').slice(0, 60);
 function refreshTrayMenu() {
   if (!state.tray || state.tray.isDestroyed()) return;
   const onScreen = windowOnScreen();
-  const es = uiSpanish();
-  const key = `${onScreen}|${es}`;
+  const lang = uiLanguage();
+  const key = JSON.stringify([onScreen, lang, recents]);
   if (key === shownInMenu) return;
   shownInMenu = key;
   state.tray.setContextMenu(
     Menu.buildFromTemplate([
-      onScreen ? { label: es ? 'Ocultar Havi Hub' : 'Hide Havi Hub', click: () => hideToTray({ reason: 'tray' }) } : { label: es ? 'Mostrar Havi Hub' : 'Show Havi Hub', click: showWindow },
+      ...recents.map((p) => ({ label: label(words({ es: `Jugar ${p.name}`, en: `Play ${p.name}`, pt: `Jogar ${p.name}` })), click: () => require('./launch-args').launchFromArgs(['--launch', p.id]) })),
+      ...(recents.length ? [{ type: 'separator' }] : []),
+      onScreen ? { label: words({ es: 'Ocultar Havi Hub', en: 'Hide Havi Hub', pt: 'Ocultar o Havi Hub' }), click: () => hideToTray({ reason: 'tray' }) } : { label: words({ es: 'Mostrar Havi Hub', en: 'Show Havi Hub', pt: 'Mostrar o Havi Hub' }), click: showWindow },
       { type: 'separator' },
-      { label: es ? 'Salir de Havi Hub' : 'Quit Havi Hub', click: () => quitApp() },
+      { label: words({ es: 'Salir de Havi Hub', en: 'Quit Havi Hub', pt: 'Sair do Havi Hub' }), click: () => quitApp() },
     ]),
   );
 }
@@ -97,9 +109,8 @@ function showWindow() {
 // or 'tray' (Ocultar Havi Hub in the icon's menu)
 function hideToTray({ gameName = '', reason = 'game' } = {}) {
   if (!state.win || state.win.isDestroyed()) return;
-  const es = uiSpanish();
   if (!ensureTray()) return; // with no icon to come back from, the window stays
-  state.tray.setToolTip(gameName ? (es ? `Havi Hub: jugando ${gameName}` : `Havi Hub: playing ${gameName}`) : 'Havi Hub');
+  state.tray.setToolTip(gameName ? words({ es: `Havi Hub: jugando ${gameName}`, en: `Havi Hub: playing ${gameName}`, pt: `Havi Hub: jogando ${gameName}` }) : 'Havi Hub');
   if (reason === 'game') hiddenForGame = true;
   state.win.hide();
   sleep.scheduleSleep();
@@ -109,7 +120,11 @@ function hideToTray({ gameName = '', reason = 'game' } = {}) {
       state.tray.displayBalloon({
         iconType: 'info',
         title: 'Havi Hub',
-        content: es ? 'Havi Hub sigue abierto aquí. Haz clic en el ícono para volver, o clic derecho y "Salir".' : 'Havi Hub is still running here. Click the icon to come back, or right-click and "Quit".',
+        content: words({
+          es: 'Havi Hub sigue abierto aquí. Haz clic en el ícono para volver, o clic derecho y "Salir".',
+          en: 'Havi Hub is still running here. Click the icon to come back, or right-click and "Quit".',
+          pt: 'O Havi Hub continua aberto aqui. Clique no ícone para voltar, ou clique com o botão direito e em "Sair".',
+        }),
       });
     } catch {
       /* balloons are optional */
@@ -186,4 +201,4 @@ function restoreAfterGame() {
   if (!running.length) showWindow();
 }
 
-Object.assign(module.exports, { uiSpanish, ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, bringToFront, minimizedForGame, restoreAfterGame });
+Object.assign(module.exports, { uiSpanish, uiLanguage, words, setRecents, ensureTray, refreshTrayMenu, showWindow, hideToTray, quitApp, askBeforeClosing, closeAnswered, bringToFront, minimizedForGame, restoreAfterGame });

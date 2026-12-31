@@ -27,6 +27,7 @@ const { hasVcRuntime } = require('./util/vcruntime');
 const { resolvePalette, luminance, mix } = require('../shared/themes.js');
 const { brandEngine, isBranded } = require('./engine-brand');
 const { UserError, tr } = require('../shared/usertext');
+const { mainLanguage } = require('../shared/language');
 const { withSandbox } = require('./sandbox');
 
 const REPO = 'PrismLauncher/PrismLauncher';
@@ -150,8 +151,7 @@ function exeRelPath(platform = process.platform) {
 // Settings that keep the engine invisible: no setup wizard, no console, no
 // update prompts, and dialogs that use Havi Hub's colors and language.
 function engineLanguage(appLanguage, systemLocale) {
-  const lang = appLanguage || (String(systemLocale || '').toLowerCase().startsWith('es') ? 'es' : 'en');
-  return lang === 'en' ? 'en_US' : 'es';
+  return { es: 'es', en: 'en_US', pt: 'pt_BR' }[mainLanguage(appLanguage, systemLocale)];
 }
 
 function qtTheme(palette) {

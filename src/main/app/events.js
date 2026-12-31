@@ -57,6 +57,19 @@ async function recheckSums(id) {
   if (wrong.length) console.warn(`mods that are not what was noted (${id}): ${wrong.map((f) => path.basename(f)).join(', ')}`);
 }
 
+// kept only if the person lets the time played be kept (Ajustes → Privacidad →
+// Tiempo de juego), and not of a measurement's game
+async function notePlayed(payload) {
+  const { playlog, instances } = state.services;
+  if (payload.running) return playlog.onRunning(payload, {});
+  const m = require('./bench').status();
+  const inst = await instances.get(payload.id).catch(() => null);
+  const { IniFile, asBool } = require('../util/ini');
+  const cfg = state.ctx ? await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg')).catch(() => null) : null;
+  const on = asBool(cfg ? cfg.get('RecordGameTime') : undefined, true) && !(m && m.id === payload.id);
+  return playlog.onRunning(payload, { name: (inst && inst.name) || payload.id, mc: (inst && inst.mcVersion) || '', on });
+}
+
 let heldEvents = [];
 
 // who else hears what the page does: the terminal (src/cli, desk.js)
@@ -75,6 +88,8 @@ function emit(channel, payloadIn) {
   // its questions about sites, counted for each game (firewall.js)
   if (channel === 'instance:running') require('./firewall').onRunning(payload);
   if (channel === 'instance:running') require('./fullscreen').onRunning(payload);
+  // the last profiles played, in the icon's menu (recents.js)
+  if (channel === 'instance:running' || channel === 'instances:changed') require('./recents').soon();
   // Havi Hub out of the way once the game is there, and the start's own task (away.js, launchtask.js)
   if (channel === 'instance:running') {
     require('./away').onRunning(payload);
@@ -104,6 +119,11 @@ function emit(channel, payloadIn) {
         .catch((e) => console.error('shared settings', e.message)),
     );
   }
+  // when it was played, for "Tu año en Minecraft" (../playlog.js)
+  if (channel === 'instance:running' && payload && payload.id && state.services && state.services.playlog) {
+    const noted = notePlayed(payload).catch((e) => console.error('play log', e.message));
+    if (payload.running === false) keep(noted); // (as it opens there is nothing to wait for)
+  }
   // what its mods export, out of the sandbox (exports.js)
   if (channel === 'instance:running' && payload && payload.id) {
     const last = require('./exports').onRunning(payload, emit);
@@ -132,7 +152,7 @@ function emit(channel, payloadIn) {
   if (!rendererReady) {
     // the window is asleep (or just waking up): keep what its page must still
     // hear about (a game that closed or crashed, a request to open something)
-    const keep = channel === 'app:launch-request' || channel === 'app:open-pack' || channel === 'update:ready' || channel === 'update:available' || (channel === 'instance:running' && payload && payload.running === false);
+    const keep = channel === 'app:launch-request' || channel === 'app:open-pack' || channel === 'update:ready' || channel === 'update:available' || channel === 'sandbox:netAsk' || channel === 'game:dropped' || channel === 'toast' || (channel === 'instance:running' && payload && payload.running === false);
     if (keep) {
       heldEvents.push([channel, payload]);
       if (heldEvents.length > 50) heldEvents.shift();

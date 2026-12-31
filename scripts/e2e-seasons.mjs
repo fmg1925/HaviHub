@@ -62,6 +62,14 @@ async function run(name, fakeDate, steps) {
   }
 }
 
+// (what a season brings is a surprise: five clicks on its picture bring it out)
+const findSecret = async (page, name) => {
+  const row = page.locator('.season-row:not(.season-general)', { hasText: name });
+  if (await row.locator('.btn').count()) throw new Error(`${name} offers its preview without being found`);
+  for (let i = 0; i < 5; i++) await row.locator('.season-secret').click();
+  return row;
+};
+
 await run('halloween', '2026-10-31T20:00:00', async ({ page, cap }) => {
   await page.waitForSelector('.season-notice');
   const season = await page.evaluate(() => document.documentElement.dataset.season);
@@ -72,6 +80,8 @@ await run('halloween', '2026-10-31T20:00:00', async ({ page, cap }) => {
   await page.locator('.season-notice .btn', { hasText: 'Abrir Ajustes' }).click();
   await page.waitForSelector('.season-list');
   await cap('3-settings', 1200);
+  await findSecret(page, 'Halloween');
+  await cap('3b-found', 150);
   await page.locator('.season-sub .btn', { hasText: 'Probar' }).click();
   await page.waitForSelector('.scare');
   await cap('4-scare', 450);
@@ -232,13 +242,13 @@ await run('preview', '2026-06-15T12:00:00', async ({ page, cap }) => {
   await page.locator('.settings-item', { hasText: 'Temas' }).click();
   await page.waitForSelector('.preset-grid .preset');
   if (await page.locator('.season-preset').count()) throw new Error('a season theme is offered out of season');
-  await page.locator('.season-row:not(.season-general)', { hasText: 'Navidad' }).locator('.btn', { hasText: 'Vista previa' }).click();
+  await (await findSecret(page, 'Navidad')).locator('.btn', { hasText: 'Vista previa' }).click();
   await cap('1-christmas-preview', 800);
   await page.locator('.season-preview-bar .link-btn').click();
   await page.waitForTimeout(300);
   const after = await page.evaluate(() => document.documentElement.dataset.season);
   if (after) throw new Error('preview did not end');
-  await page.locator('.season-row:not(.season-general)', { hasText: 'Año Nuevo' }).locator('.btn', { hasText: 'Vista previa' }).click();
+  await (await findSecret(page, 'Año Nuevo')).locator('.btn', { hasText: 'Vista previa' }).click();
   await page.locator(SETTINGS_CLOSE).click();
   await page.waitForSelector('.fx-canvas', { timeout: 5000 });
   await cap('2-newyear-preview', 3500);

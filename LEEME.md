@@ -375,6 +375,16 @@ Lo que todavía se hace en la ventana: iniciar sesión, crear perfiles y bajar l
 
 **⋮ → Eliminar perfil** (o, en la biblioteca, selecciona varios y presiona **Eliminar**). El perfil se borra **para siempre**, con sus mundos, mods y capturas: no va a la papelera. Por eso Havi Hub te muestra antes lo que se va a perder y te pregunta si lo eliminas. Si quieres guardar un mundo, haz una copia antes desde la pestaña **Mundos**: tus copias (y las que hace el juego con **Hacer copia de seguridad**) no se borran con el perfil, pasan a la carpeta `havihub-world-copies` de tus datos y Havi Hub te dice dónde quedaron. Las que se hacen solas antes de actualizar sí se borran.
 
+### Buscar un ajuste, jugar desde el ícono y ver tu año
+
+- **Ajustes** tiene un buscador: escribe «memoria» o «idioma» y te lleva a esa opción.
+- Clic derecho en el ícono de Havi Hub junto al reloj (en Windows, también en la barra de tareas): tus últimos perfiles, para jugar de una vez.
+- **⋮ → Tu año en Minecraft**: tus horas, tu perfil favorito, tus rachas y tu día más jugado. Se calcula en tu PC y no se envía a nadie. Lo de antes sale de los registros del juego.
+
+### Liberar espacio en el disco
+
+**Ajustes → Descargas → Espacio en disco → Calcular** muestra cuánto ocupa cada perfil. También ofrece quitar los registros de hace más de dos semanas (van a la papelera) y los Javas y versiones del juego que ningún perfil usa (si hacen falta después, se descargan solos).
+
 ### Qué hace la X de la ventana
 
 La X (y **Alt+F4**) cierra Havi Hub como cualquier programa, sin preguntar nada.
@@ -430,6 +440,14 @@ Haz clic en el **nombre** de cualquier mod, resource pack, shader o data pack de
 2. Se abre **Actualizar proyectos** con la lista de lo que tiene versión nueva: **todos vienen marcados**.
 3. Desmarca los que **no** quieras actualizar (o vuelve a marcarlos). Con **Ver** lees las notas de cambios de cada uno.
 4. Presiona **Actualizar N proyectos**.
+
+### Actualizar los mods de todos tus perfiles
+
+1. Presiona **⋮** (arriba) → **Actualizar los mods de todos…**. Havi Hub busca versiones nuevas en cada perfil.
+2. Desmarca los perfiles que no quieras tocar. El número de mods de cada uno se abre para ver cuáles son.
+3. Presiona **Actualizar N mods**.
+
+Antes de tocar cada perfil se guarda un punto en su **historial**, para volver atrás. Los mods que fijaste no cambian, los perfiles abiertos se saltan y los modpacks vienen sin marcar (conviene actualizarlos enteros).
 
 ### Actualizar un modpack
 
@@ -669,7 +687,7 @@ Los símbolos son **bloques y objetos de Minecraft** (más de 400: bloque de pas
 
 ## 11. Sincronizar perfiles con Prism Launcher, CurseForge y Modrinth
 
-Todo se hace en una sola ventana: **Ajustes → Launcher → Sincronizar perfiles → Sincronizar perfiles…**
+Es una función **experimental**: antes de usarla, guarda una copia de los mundos que te importen. Todo se hace en una sola ventana: **Ajustes → Launcher → Sincronizar perfiles → Sincronizar perfiles…**
 
 Un perfil sincronizado usa **una sola carpeta** en todos los launchers: juegas en Prism Launcher, CurseForge, Modrinth o Havi Hub y los mundos, mods y ajustes son los mismos. Cada launcher conserva sus cuentas y su configuración.
 
@@ -701,6 +719,8 @@ En **Ajustes → Launcher → Sincronizar perfiles** ves un resumen de lo que es
 
 ## 12. Capturas de todos tus perfiles
 
+Ahí salen también los **vídeos** que exportan Flashback, Replay Mod y otros mods (los de **Vídeos/Havi Hub**). Un clic los reproduce; los formatos que Havi Hub no sabe mostrar se abren en tu reproductor.
+
 1. Abre **Capturas** (CurseForge: pestaña de arriba; Modrinth: el ícono de imagen a la izquierda).
 2. Están todas tus capturas (F2 en el juego), agrupadas por día: **Hoy**, **Ayer**, y luego la fecha.
 3. Filtra con los menús de arriba: **instancia**, **grupo**, **versión de Minecraft**, **fecha** (hoy, últimos 7 o 30 días, este año o un mes en particular) y **orden** (más recientes o más antiguas primero).
@@ -711,7 +731,7 @@ En **Ajustes → Launcher → Sincronizar perfiles** ves un resumen de lo que es
 
 ### Descubrir servidores
 1. Abre **Servidores → Descubrir**. Arriba están los servidores más conocidos (Hypixel, CubeCraft, UniversoCraft, LibreCraft y otros; con Havi Hub en español, los de habla hispana primero) y después la lista de servidores de Modrinth. Un servidor que está en las dos aparece **una sola vez**.
-2. Cada servidor muestra jugadores conectados, la **latencia medida desde tu PC** (verde, amarilla o roja) y, si los tiene, cuántas veces se jugó en 2 semanas, región, categorías y su **modpack**. En los conocidos, el ícono junto a la dirección **copia la IP**.
+2. Cada servidor muestra jugadores conectados, la **latencia medida desde tu PC** (verde, amarilla o roja) y, si los tiene, cuántas veces se jugó en 2 semanas, región, categorías y su **modpack**. En los conocidos, el ícono junto a la dirección **copia la IP**. Haz clic en un servidor para ver su ficha: su descripción, sus jugadores, su versión y su dirección para copiar.
 3. Filtra a la izquierda: solo en línea, orden, tipo (vanilla o con modpack), versión, región, idioma y categorías. Los servidores conocidos no dicen su versión, región ni categorías: con esos filtros puestos no aparecen.
 4. **Jugar**:
    - servidor vanilla: eliges con qué perfil entrar o creas uno nuevo con la versión que recomienda el servidor (en los conocidos, una versión reciente de Minecraft);
@@ -771,7 +791,7 @@ El icono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el
 - Cada uno se adapta al diseño que uses: en Modrinth los colores salen de la paleta de Modrinth, y los adornos van en su barra de arriba y en su barra de íconos.
 - **Tu tema manda**: si eliges un tema predefinido o cambias un color mientras dura una temporada, se ve tu tema hasta que termine; la nieve, las luces, la cuenta regresiva y los fuegos artificiales se quedan, y el paisaje de abajo se quita, porque va con los colores de la temporada. Para volver a los colores de la temporada: **Ajustes → Temas → Temas predefinidos → Volver al tema de Navidad** (o de Halloween, o de Año Nuevo), arriba de los demás temas; o **Temas de temporada → Colores de la temporada**. La temporada siguiente vuelve con sus colores.
 - **Opacidad del fondo de abajo** (las calabazas, los pinos nevados o el pueblo): un solo ajuste para los tres, debajo de la lista en **Temas de temporada**. La nieve de Navidad tiene su propio ajuste mientras dura.
-- El primer día te aparece un aviso que dice dónde apagarlo: **Ajustes → Temas → Temas de temporada**. Ahí cada uno tiene su interruptor y **Vista previa** para verlo cuando quieras.
+- El primer día te aparece un aviso que dice dónde apagarlo: **Ajustes → Temas → Temas de temporada**. Ahí cada uno tiene su interruptor. Lo que trae cada temporada es sorpresa, aunque hay un truco para verlo antes: está a la vista, si te pica la curiosidad.
 - Fuegos artificiales: los mismos tipos del juego (bola pequeña con destello, explosión con color que se desvanece, explosión con destello, estrella con estela) más bola grande; la de forma de creeper es un **corazón**. Si tienes Minecraft descargado en tu PC, suenan con **los sonidos del propio juego**; si no, con sonidos parecidos.
 - **Aviso de los sustos**: cuando empieza la semana de Halloween (no al abrir Havi Hub), aparece un aviso que explica los sustos (una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando). Si tienes epilepsia fotosensible, un problema del corazón o ansiedad, o no te gustan los sustos, pulsa **Desactivar los sustos**. Sale una vez al año, antes de cualquier susto, y no aparece si ya los desactivaste.
 - **Sustos ocultos** (solo en Halloween): al abrir Havi Hub hay **1 posibilidad en 40** y en cada clic **1 en 1.500**, como máximo **una vez al día**. Nunca aparece con **Reducir animaciones**. Puedes probarlo o apagarlo en **Temas de temporada → Sustos ocultos**.
@@ -970,7 +990,7 @@ El permiso para cambiar la skin dura 24 horas. Juega una vez o usa **Renovar ses
 Algunos autores no permiten descargas desde otras apps. Havi Hub lo busca en Modrinth o lo baja desde la página oficial de CurseForge, y si prefieres, desde tu navegador (punto 7).
 
 **No me sale el tema de Halloween / Navidad / Año Nuevo.**
-Revisa que esté encendido en **Ajustes → Temas → Temas de temporada** y que la fecha del equipo sea la correcta. Con **Vista previa** lo ves en cualquier momento.
+Revisa que esté encendido en **Ajustes → Temas → Temas de temporada** y que la fecha del equipo sea la correcta.
 
 **¿Qué es `havihub-windows.exe` en el Administrador de tareas?**
 Es el ayudante que pone el nombre y el logo de Havi Hub en las ventanas del motor (solo en Windows). Solo funciona mientras juegas y se cierra solo.
