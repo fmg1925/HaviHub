@@ -22,6 +22,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.platform === 'win32';
 // (since 26.3 the game draws, sounds and opens its folders through SDL)
 const VERSION = process.env.HH_GAME_VERSION || '1.21.1';
+// what the person left in the game's own options
+const OPTIONS = process.env.HH_GAME_OPTIONS || '';
 const WAIT = 240_000;
 
 if (!sandbox.supported()) {
@@ -86,6 +88,7 @@ const assets = path.join(dataDir, 'assets');
 fs.mkdirSync(mc, { recursive: true });
 fs.mkdirSync(path.join(assets, 'skins'), { recursive: true });
 fs.writeFileSync(path.join(inst, 'instance.cfg'), '[General]\nname=Mi perfil\n');
+if (OPTIONS) fs.writeFileSync(path.join(mc, 'options.txt'), `${OPTIONS.split(',').join('\n')}\n`);
 fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{"accounts":[{"token":"SECRET"}]}');
 // the libraries are downloaded once, then linked into this computer's "data folder"
 const store = path.join(cache, 'libraries');
@@ -143,6 +146,43 @@ const args = [
   '--width', '854', '--height', '480',
 ];
 
+// the key, to the game's window, from another program (the scan code too: it is
+// the one SDL and GLFW go by)
+const PRESS_F11 = `
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class K {
+  public delegate bool P(IntPtr h, IntPtr l);
+  [DllImport("user32")] public static extern bool EnumWindows(P p, IntPtr l);
+  [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32")] public static extern void keybd_event(byte k, byte s, int f, IntPtr x);
+  [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32")] public static extern int GetSystemMetrics(int i);
+  [DllImport("user32")] public static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  public struct PT { public int x, y; }
+  public struct R { public int l, t, r, b; }
+  public static string Go() {
+    IntPtr w = IntPtr.Zero; string name = "";
+    EnumWindows((h, l) => { var s = new StringBuilder(200); GetWindowText(h, s, 200); if (IsWindowVisible(h) && s.ToString().StartsWith("Minecraft")) { w = h; name = s.ToString(); return false; } return true; }, IntPtr.Zero);
+    if (w == IntPtr.Zero) return "no window";
+    keybd_event(0x12, 0, 0, IntPtr.Zero); SetForegroundWindow(w); keybd_event(0x12, 0, 2, IntPtr.Zero);
+    System.Threading.Thread.Sleep(700);
+    keybd_event(0x7A, 0x57, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80); keybd_event(0x7A, 0x57, 2, IntPtr.Zero);
+    System.Threading.Thread.Sleep(2500);
+    R r; GetWindowRect(w, out r);
+    int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
+    bool all = r.l <= 0 && r.t <= 0 && r.r >= sw && r.b >= sh;
+    foreach (int x in new[] { 40, sw / 2, sw - 40 }) all = all && GetAncestor(WindowFromPoint(new PT { x = x, y = sh - 6 }), 2) == w;
+    return (all ? "covers " : "") + name + (GetForegroundWindow() == w ? " in front " : " NOT in front ") + (r.r - r.l) + "x" + (r.b - r.t);
+  }
+}
+'@
+[K]::Go()`;
+
 console.log(`starting Minecraft ${VERSION} in the sandbox`);
 const child = spawn(parts[0], args, {
   cwd: mc,
@@ -168,9 +208,33 @@ const ready = await Promise.race([
   new Promise((r) => setTimeout(() => r(false), WAIT)),
 ]);
 await new Promise((r) => setTimeout(r, ready ? 5000 : 0));
+// F11, as the person presses it: to full screen, and back to a window. (The
+// game writes in its options what it got, not what it was asked)
+const full = ready ? await fullScreen() : null;
 const alive = child.exitCode === null;
 child.kill();
 await Promise.race([exited, new Promise((r) => setTimeout(r, 15000))]);
+
+// → { on, off }: whether it got to full screen and out of it, or null where
+// there is no way to press a key (Linux without xdotool)
+async function fullScreen() {
+  const press = win
+    ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS_F11, 'utf16le').toString('base64')]]
+    : ['xdotool', ['search', '--onlyvisible', '--name', 'Minecraft', 'windowfocus', '--sync', 'key', 'F11']];
+  if (!win && spawnSync('xdotool', ['version']).error) return null;
+  const option = () => (/^fullscreen:(\w+)/m.exec(fs.existsSync(path.join(mc, 'options.txt')) ? fs.readFileSync(path.join(mc, 'options.txt'), 'utf8') : '') || [])[1] || '';
+  let covers = false;
+  const to = async (want) => {
+    const r = spawnSync(press[0], press[1], { encoding: 'utf8', timeout: 60000 });
+    if (r.stdout) console.log(`F11: ${r.stdout.trim()}`);
+    if (want === 'true') covers = /\bcovers\b/.test(r.stdout || '');
+    for (let i = 0; i < 40 && option() !== want; i++) await new Promise((res) => setTimeout(res, 250));
+    return option() === want;
+  };
+  const on = await to('true');
+  await new Promise((r) => setTimeout(r, 2500));
+  return { on, covers, off: await to('false') };
+}
 
 let failed = 0;
 const expect = (ok, what) => {
@@ -180,6 +244,8 @@ const expect = (ok, what) => {
 expect(/sandbox/.test(log), 'the game started through the sandbox');
 expect(ready, 'Minecraft loaded its textures: the title screen is up');
 expect(alive, 'and kept running until it was closed');
+if (full) expect(full.on && full.off, 'F11 takes it to full screen, and back');
+if (full && win) expect(full.covers, 'and there it covers the whole screen, the taskbar too');
 expect(fs.existsSync(path.join(mc, 'logs', 'latest.log')), 'the game wrote its log in its own folder');
 // sound through the game's own sound server (or, with no sound server at
 // all, as Minecraft falls back to: none)

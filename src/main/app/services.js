@@ -185,6 +185,7 @@ async function initPrism() {
   const gameOpen = (id) => Boolean(state.services && state.services.launcher && state.services.launcher.isRunning(id));
   const platforms = new Platforms({ instances, content, tasks, appConfig: config, emit: events.emit, isRunning: gameOpen });
   let lastWrapper = ''; // the sandbox's, for the game's console
+  const sandboxOff = (id) => require('../sandbox').settingsOf(config.get()).off.includes(id); // (a profile left out of it)
   // the games' consoles: in Havi Hub's folder, not in the game folders (see gameconsole.js)
   const consolesDir = () => ownDir('consoles');
   state.services = {
@@ -242,6 +243,8 @@ async function initPrism() {
             }
             // the game settings changed in Havi Hub (mouse sensitivity, FOV, volume…) into its options.txt
             if (id) await need('instances').syncGameSettings(id).catch(() => {});
+            // (Windows: the full screen a sandboxed game can have, app/fullscreen.js)
+            if (id && wrapper && !sandboxOff(id)) await require('./fullscreen').useBorderless(await need('instances').locate(id)).catch((e) => console.error('full screen', e.message));
             // the profile as it was before this game (history.js), to come back
             // to (not a measurement's or a test's game: the profile is changed for it)
             if (id && state.services.history && !(measuring && measuring.id === id)) await state.services.history.snapshot(id, { reason: 'launch' }).catch((e) => console.error('history', e.message));
@@ -272,6 +275,7 @@ async function initPrism() {
                 if (showsWindow(lines)) state.services.launcher.shown(id);
               }
               if (state.services.gamestate) state.services.gamestate.lines(id, lines);
+              if (lastWrapper && !sandboxOff(id)) require('./fullscreen').onLines(id, lines);
               if (lastWrapper) require('./gamedrops').onLines(id, lines).catch((e) => console.error('dropped on the game', e.message));
             },
             where: { get: (id) => state.services.gamestate.get(id), set: (id, w) => state.services.gamestate.set(id, w) },

@@ -73,7 +73,7 @@ async function open(settings = true) {
 }
 const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
 const card = () => page.locator('.app-update');
-const toggle = () => page.locator('.field', { hasText: /Havi Hub automáticamente|versión nueva de Havi Hub/ }).locator('[role="switch"]');
+const toggle = () => page.locator('.field', { hasText: /Avisarme de las versiones nuevas/ }).locator('[role="switch"]');
 
 const ask = () => page.locator('.modal', { hasText: 'Versión nueva de Havi Hub' });
 // the button that restarts closes this copy for real: only noted

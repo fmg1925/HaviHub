@@ -48,12 +48,12 @@
 // game ends with this program (job object). If the sandbox can't be made,
 // the game is not started. From outside, this program also does for the game
 // what Windows doesn't let it do inside: keep the mouse pointer in its window
-// while playing (keepPointer), open the links and folders it asks for
-// (checkChild, watchLog) and let it read what the person moves into its
+// while playing (keepPointer), open the links and folders it asks for, in front
+// of it (checkChild, watchLog, openInFront) and let it read what the person moves into its
 // folder while it is open (watchArrivals).
 //
 // Build (from Linux or Windows): python -m ziglang cc -target x86_64-windows-gnu -Os -s
-//   havihub-sandbox.c havihub-sandbox.rc -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32 -luser32 -lole32
+//   havihub-sandbox.c havihub-sandbox.rc -o havihub-sandbox.exe -luserenv -ladvapi32 -lshell32 -luser32 -lole32 -lshlwapi
 //   -Wl,--subsystem,windows        (see scripts/build-helper.mjs)
 #define WIN32_LEAN_AND_MEAN
 #ifndef _WIN32_WINNT
@@ -66,6 +66,7 @@
 #include <objbase.h>
 #include <userenv.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <wchar.h>
 #include <wctype.h>
 #include <stdarg.h>
@@ -1297,6 +1298,152 @@ static void sweepViews(void) {
   FindClose(f);
 }
 
+// ---------------------------------------------------------------- in front
+// What is opened for the game must be seen: Windows lets a program put a
+// window in front only if it is the one in use, and this one never is, so the
+// folder opened behind the game. The last program that had some input may too:
+// an empty mouse event (it doesn't move, it presses nothing) makes this one be
+// it, and it passes the permission on to whatever opens. That lasts until the
+// person moves the mouse, so it is done again for a few seconds, until
+// something else is in front; and a window that is there and stays behind (a
+// folder that was already open, a browser's) is brought by hand.
+// Only from the game's window, or right after the person said yes to it in Havi
+// Hub: never over another program they went to.
+#define FRONT_MS 4000
+#define FRONT_WINDOWS 512
+typedef struct {
+  HWND from;                    // what was in front
+  HWND had[FRONT_WINDOWS];      // the windows there were
+  int hadCount;
+  wchar_t folder[MAX_PATH];     // a folder's name; "" for anything else
+  wchar_t browser[MAX_PATH * 2];  // who opens a web page; "" for anything else
+  ULONGLONG since;
+  HWND found;
+} Front;
+
+static BOOL imageOf(DWORD pid, wchar_t *out, DWORD cap) {
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!h) return FALSE;
+  BOOL ok = QueryFullProcessImageNameW(h, 0, out, &cap);
+  CloseHandle(h);
+  return ok;
+}
+
+// a window a person can go to: on the screen or minimized, not a tool's
+static BOOL isWindowToSee(HWND h) {
+  RECT r;
+  if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER) || (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) || !GetWindowTextLengthW(h)) return FALSE;
+  return IsIconic(h) || (GetWindowRect(h, &r) && r.right > r.left && r.bottom > r.top);
+}
+
+static BOOL CALLBACK noteWindow(HWND h, LPARAM lp) {
+  Front *f = (Front *)lp;
+  if (f->hadCount < FRONT_WINDOWS && isWindowToSee(h)) f->had[f->hadCount++] = h;
+  return TRUE;
+}
+
+// Whether a window's title says it shows that folder: its name, or its path,
+// alone or before " - Explorer" (and " and 2 more tabs")
+static BOOL titleIsFolder(const wchar_t *title, const wchar_t *folder) {
+  size_t n = wcslen(folder), t = wcslen(title);
+  if (!n || t < n) return FALSE;
+  for (const wchar_t *p = title; (p = wcschr(p, folder[0])) != NULL; p++) {
+    if (_wcsnicmp(p, folder, n)) continue;
+    if ((p == title || p[-1] == L'\\') && (!p[n] || p[n] == L' ')) return TRUE;
+  }
+  return FALSE;
+}
+
+// (from the one in front to the one at the back: the first that will do)
+static BOOL CALLBACK findOpened(HWND h, LPARAM lp) {
+  Front *f = (Front *)lp;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(h, &pid);
+  if (h == f->from || pid == g_gamePid || pid == GetCurrentProcessId() || !isWindowToSee(h)) return TRUE;
+  BOOL isNew = TRUE;
+  for (int i = 0; i < f->hadCount && isNew; i++) isNew = f->had[i] != h;
+  wchar_t text[MAX_PATH * 2] = L"";
+  BOOL ok;
+  if (f->folder[0]) {
+    GetClassNameW(h, text, MAX_PATH);
+    ok = !wcscmp(text, L"CabinetWClass");
+    GetWindowTextW(h, text, MAX_PATH * 2);
+    ok = ok && (isNew || titleIsFolder(text, f->folder));
+  } else if (f->browser[0]) {
+    ok = imageOf(pid, text, MAX_PATH * 2) && !_wcsicmp(text, f->browser);
+  } else ok = isNew;
+  if (!ok) return TRUE;
+  f->found = h;
+  return FALSE;
+}
+
+static void takeTheRight(void) {
+  INPUT in;
+  ZeroMemory(&in, sizeof(in));
+  in.type = INPUT_MOUSE;
+  SendInput(1, &in, sizeof(in));
+  AllowSetForegroundWindow(ASFW_ANY);
+}
+
+static void bringUp(HWND h) {
+  if (IsIconic(h)) ShowWindowAsync(h, SW_RESTORE);
+  takeTheRight();
+  SetForegroundWindow(h);
+  if (GetForegroundWindow() == h) return;
+  // over the others at least, and not kept there
+  SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+  SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+
+static DWORD WINAPI bringInFront(LPVOID arg) {
+  Front *f = (Front *)arg;
+  // (what opens brings itself, most times; a browser's window is there from
+  // the start and may be another one: it is given longer)
+  DWORD patience = f->browser[0] ? 1200 : 250;
+  for (;;) {
+    HWND now = GetForegroundWindow();
+    ULONGLONG gone = GetTickCount64() - f->since;
+    // (nothing in front for an instant: one goes and the other comes)
+    if ((now && now != f->from) || gone > FRONT_MS || g_gameDone) break;
+    takeTheRight();
+    if (gone > patience) {
+      f->found = NULL;
+      EnumWindows(findOpened, (LPARAM)f);
+      if (f->found) bringUp(f->found);
+    }
+    Sleep(60);
+  }
+  free(f);
+  return 0;
+}
+
+// Opens it and leaves it in front. folder: its whole path, when it is one.
+// asked: the person has just said yes to it (in Havi Hub, then in front)
+static void openInFront(const wchar_t *verb, const wchar_t *what, const wchar_t *folder, BOOL asked) {
+  HWND from = GetForegroundWindow();
+  DWORD pid = 0;
+  if (from) GetWindowThreadProcessId(from, &pid);
+  Front *f = asked || (pid && pid == g_gamePid) ? (Front *)calloc(1, sizeof(Front)) : NULL;
+  if (f) {
+    f->from = from;
+    if (folder) {
+      const wchar_t *leaf = wcsrchr(folder, L'\\');
+      _snwprintf(f->folder, MAX_PATH - 1, L"%ls", leaf && leaf[1] ? leaf + 1 : folder);
+    } else if (startsWithI(what, L"http")) {
+      DWORD n = MAX_PATH * 2;
+      if (AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, L"https", L"open", f->browser, &n) != S_OK) f->browser[0] = 0;
+    }
+    EnumWindows(noteWindow, (LPARAM)f);
+    takeTheRight();
+  }
+  ShellExecuteW(NULL, verb, what, NULL, NULL, SW_SHOWNORMAL);
+  if (!f) return;
+  f->since = GetTickCount64();
+  HANDLE t = CreateThread(NULL, 0, bringInFront, f, 0, NULL);
+  if (t) CloseHandle(t);
+  else free(f);
+}
+
 // A few at once, then one every 3 seconds: a mod can't flood the desktop
 // with windows (what is refused doesn't count)
 static int g_openTokens = 5;
@@ -1423,7 +1570,7 @@ static DWORD WINAPI askAndOpen(LPVOID arg) {
     InterlockedExchange(&asking, 0);
     if (yes) {
       CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-      ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+      openInFront(L"open", url, NULL, TRUE);
       say(L"Havi Hub sandbox: opened a link for the game.");
       CoUninitialize();
     }
@@ -1446,7 +1593,7 @@ static void openLink(const wchar_t *url) {
     else free(copy);
     return;
   }
-  ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+  openInFront(L"open", url, NULL, FALSE);
   say(L"Havi Hub sandbox: opened a link for the game.");
 }
 
@@ -1561,7 +1708,7 @@ static void openForGame(const wchar_t *uri) {
       say(L"Havi Hub: %ls was not opened for the game: a file in it would make Windows look for a picture on another computer. Open it yourself if you put it there.", full);
       return;
     }
-    ShellExecuteW(NULL, L"explore", full, NULL, NULL, SW_SHOWNORMAL);
+    openInFront(L"explore", full, full, FALSE);
     say(L"Havi Hub sandbox: opened %ls for the game.", full);
     return;
   }
@@ -1574,7 +1721,7 @@ static void openForGame(const wchar_t *uri) {
   CloseHandle(h);
   if (!ok) return;
   g_openTokens--;
-  ShellExecuteW(NULL, L"open", copy, NULL, NULL, SW_SHOWNORMAL);
+  openInFront(L"open", copy, NULL, FALSE);
   say(L"Havi Hub sandbox: opened %ls for the game.", full);
 }
 

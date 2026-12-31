@@ -38,6 +38,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const seccomp = require('./seccomp');
+const { FRONT_HELPER, FRONT_PY } = require('./infront');
 
 const SANDBOX_NAME = 'havihub-sandbox';
 // the AppContainer every sandboxed game runs in (Windows)
@@ -717,7 +718,8 @@ fi
 // shims: a folder with the programs put first on the game's PATH (xdg-open,
 // see OPEN_SHIM); open: the folders the game may ask to open besides its own;
 // mic: the profiles that may use the microphone (a voice chat mod); wayland:
-// the Wayland helper (WAYLAND_PY).
+// the Wayland helper (WAYLAND_PY); front: the one that leaves what is opened in
+// front of the game (infront.js).
 // profiles: the folders the profiles are in; path, pulse: the programs' folders
 // and the sound server of Havi Hub's own session, which the part outside the
 // sandbox goes by, and not by what a profile's variables say; session: that
@@ -728,7 +730,7 @@ fi
 // limited (cgroups, through systemd); benchDir: the folder of Havi Hub's own
 // performance meter, the only Java agent allowed; cacheDir: where each
 // profile's ~/.cache is kept (home: the person's home folder).
-function linuxScript({ bwrap = 'bwrap', args, cacheDir = '', home = '', off = [], shims = '', open = [], mic = [], wayland = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
+function linuxScript({ bwrap = 'bwrap', args, cacheDir = '', home = '', off = [], shims = '', open = [], mic = [], wayland = '', front = '', grants = {}, extra = {}, seccomp: filter = '', netMode = 'all', netProfile = {}, guard = '', proxy = '', limits = false, benchDir = '', netDir = '', forgeDir = '', profiles = [], path: programs = '', pulse, session }) {
   const fixed = args.map(shq).join(' \\\n  ');
   const skip = off.length ? `case "\${INST_ID:-}" in\n  ${off.map(shq).join('|')}) exec "$@" ;;\nesac\n` : '';
   // the profiles given each permission (grants: profile id → [perms]; mic:
@@ -843,6 +845,15 @@ mreal=$(readlink -f -- "$INST_MC_DIR" 2>/dev/null) || mreal="$INST_MC_DIR"
 # through a pipe, and they are opened from here, outside the sandbox, only if
 # they are a web page, a folder the game may use, or a picture or text file
 # in its game folder: never a program.
+# In front of the game (infront.js), or as the desktop does by itself
+front=${shq(front)}
+show() {
+  if [ -f "$front" ] && command -v python3 >/dev/null 2>&1; then
+    python3 -I -S "$front" "$1" "$2" >/dev/null 2>&1 &
+  else
+    xdg-open "$2" >/dev/null 2>&1 &
+  fi
+}
 inside() {
   case "$1/" in "$2"/*) return 0 ;; esac
   return 1
@@ -855,7 +866,7 @@ ${openSh(anyGames, netDir)}open_for_game() {
       case "$u" in *[[:space:]\\"\\'\\\`\\\\\\<\\>]*) return ;; esac
       may_open "$u" || return
       opened=1
-      xdg-open "$u" >/dev/null 2>&1 &
+      show link "$u"
       return ;;
     file://*) p=\${u#file://} ;;
     file:*) p=\${u#file:} ;;
@@ -874,7 +885,7 @@ ${openSh(anyGames, netDir)}open_for_game() {
     done
     [ -n "$ok" ] || return
     opened=1
-    xdg-open "$r" >/dev/null 2>&1 &
+    show folder "$r"
     return
   fi
   [ -f "$r" ] || return
@@ -909,7 +920,7 @@ ${openSh(anyGames, netDir)}open_for_game() {
     *) rm -rf -- "$view"; return ;;
   esac
   opened=1
-  xdg-open "$f" >/dev/null 2>&1 &
+  show file "$f"
 }
 # Sound: a sound server of the game's own (PipeWire's PulseAudio server,
 # started here, outside the sandbox) instead of the person's. Through theirs
@@ -1833,6 +1844,7 @@ async function writeSandbox({ dir, cacheDir = '', platform = process.platform, h
     const user = os.userInfo();
     const files = await sandboxFiles(dir, { user, groupName: groupNameOf(user.gid) });
     await writeIfChanged(path.join(dir, WAYLAND_HELPER), WAYLAND_PY, 0o644);
+    await writeIfChanged(path.join(dir, FRONT_HELPER), FRONT_PY, 0o644);
     // (the network is chosen in the script, by profile: netmode)
     const args = linuxArgs({ ro: paths.ro, rw: paths.rw, network: true, assetsDir, env, home, protect: [...protect, path.dirname(dir)], files });
     const shims = path.join(dir, 'bin');
@@ -1868,6 +1880,7 @@ async function writeSandbox({ dir, cacheDir = '', platform = process.platform, h
         grants,
         extra,
         wayland: path.join(dir, WAYLAND_HELPER),
+        front: path.join(dir, FRONT_HELPER),
         seccomp: filter,
         netMode: settings.networkMode,
         netProfile: settings.netProfile || {},

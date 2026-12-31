@@ -362,6 +362,12 @@ static void checkPointer(void) {
   expect(pointerNow(&p, TRUE, TRUE, mid, 2180) == POINTER_MIDDLE, "and stays so while it plays");
 }
 
+// a folder's window, told by its title: with its name or its path, in any language
+static void checkFront(void) {
+  expect(titleIsFolder(L"resourcepacks", L"resourcepacks") && titleIsFolder(L"resourcepacks - Explorador de archivos", L"resourcepacks") && titleIsFolder(L"resourcepacks and 2 more tabs - File Explorer", L"resourcepacks") && titleIsFolder(L"C:\\a b\\minecraft\\resourcepacks", L"resourcepacks"), "the window of a folder that was already open is known by its title");
+  expect(!titleIsFolder(L"minecraft - Explorer", L"resourcepacks") && !titleIsFolder(L"my resourcepacks2", L"resourcepacks") && !titleIsFolder(L"x", L""), "and not another one");
+}
+
 int main(void) {
   int part = playPart();
   if (part >= 0) return part;
@@ -370,6 +376,7 @@ int main(void) {
   checkEnvironment();
   checkDialogs();
   checkPointer();
+  checkFront();
   checkLog("[12:00:00] [IO-Worker-1/WARN]: Failed to open uri file:///C:/a%20b/resourcepacks/: Couldn't open given URL.", "file:///C:/a%20b/resourcepacks/", "a folder the game could not open is read from its log");
   checkLog("[27Dec2026 12:00:00.123] [IO-Worker-1/WARN] [com.mojang.blaze3d.Blaze3D/]: Failed to open uri https://a.b/c?d=e:f: x", "https://a.b/c?d=e:f", "also as Forge writes it");
   checkLog("[12:00:00] [Render thread/INFO]: [CHAT] <x> [a/WARN]: Failed to open uri https://a.b: x", NULL, "not from the chat");

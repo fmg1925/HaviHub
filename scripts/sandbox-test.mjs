@@ -606,6 +606,7 @@ try {
     }
   }
   await openingAndArrivals();
+  for (const x of await (await import('./front-test.mjs')).frontTest()) expect(x.ok, x.what);
   if (win) await windowsNoWeb();
   if (!win) {
     // a profile without network, the general one being all of it, and the other way round

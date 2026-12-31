@@ -3519,5 +3519,6 @@ export default {
  "Guardar en Vídeos lo que exportan los mods": "Save what mods export to Videos",
  "Flashback, Replay Mod y otros guardan dentro del perfil, sin más permisos, y Havi Hub copia el archivo terminado a Vídeos/Havi Hub.": "Flashback, Replay Mod and others save inside the profile, with no extra permissions, and Havi Hub copies the finished file to Videos/Havi Hub.",
  "Avisarme de las versiones nuevas": "Tell me about new versions",
- "Nunca mientras juegas, y no se instala nada sin preguntarte.": "Never while you play, and nothing is installed without asking you."
+ "Nunca mientras juegas, y no se instala nada sin preguntarte.": "Never while you play, and nothing is installed without asking you.",
+ "La pantalla completa «exclusiva» no funciona con el juego aislado. Desactívala en Opciones → Gráficos y pulsa F11: se ve igual.": "\"Exclusive\" fullscreen doesn't work with the game in the sandbox. Turn it off in Options → Video Settings and press F11: it looks the same."
 };

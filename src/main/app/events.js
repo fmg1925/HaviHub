@@ -74,6 +74,7 @@ function emit(channel, payloadIn) {
   if (channel === 'instance:running') require('./lanworlds').onRunning(payload);
   // its questions about sites, counted for each game (firewall.js)
   if (channel === 'instance:running') require('./firewall').onRunning(payload);
+  if (channel === 'instance:running') require('./fullscreen').onRunning(payload);
   // Havi Hub out of the way once the game is there, and the start's own task (away.js, launchtask.js)
   if (channel === 'instance:running') {
     require('./away').onRunning(payload);

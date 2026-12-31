@@ -44,7 +44,7 @@ const cc = (args) => execFileSync(cmd, [...pre, 'cc', '-target', 'x86_64-windows
 
 cc(['-Os', '-s', '-Wall', 'havihub-windows.c', resources('havihub-windows'), '-o', 'havihub-windows.exe', '-luser32', '-lshell32', '-lole32', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-windows.exe'), fs.statSync(path.join(dir, 'havihub-windows.exe')).size, 'bytes');
-cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', resources('havihub-sandbox'), '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32', '-Wl,--subsystem,windows']);
+cc(['-Os', '-s', '-Wall', 'havihub-sandbox.c', resources('havihub-sandbox'), '-o', 'havihub-sandbox.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32', '-lshlwapi', '-Wl,--subsystem,windows']);
 console.log('built', path.join(dir, 'havihub-sandbox.exe'), fs.statSync(path.join(dir, 'havihub-sandbox.exe')).size, 'bytes');
 
 for (const n of ['havihub-windows', 'havihub-sandbox']) fs.rmSync(path.join(dir, `${n}.made.rc`), { force: true });
@@ -56,6 +56,7 @@ if (process.argv.includes('--test')) {
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
   cc(['-O1', '-Wall', 'test/fakeprism.c', '-o', 'test/prismlauncher.exe', '-luser32', '-lshell32']);
   cc(['-O1', '-Wall', '-DHH_TEST_MAIN', 'test/rewrite-test.c', '-o', 'test/rewrite-test.exe', '-luser32', '-lshell32', '-lole32']);
-  cc(['-O1', '-Wall', 'test/relay-test.c', '-o', 'test/relay-test.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32']);
+  cc(['-O1', '-Wall', 'test/relay-test.c', '-o', 'test/relay-test.exe', '-luserenv', '-ladvapi32', '-lshell32', '-luser32', '-lole32', '-lshlwapi']);
+  cc(['-O1', '-Wall', 'test/frontgame.c', '-o', 'test/frontgame.exe', '-luser32', '-lshell32', '-lgdi32']);
   console.log('built test programs');
 }

@@ -179,7 +179,7 @@ test("links and folders the game asks to open go through the wrapper, outside th
   assert.match(script, /exec 8<"\$r"/);
   assert.match(script, /r=\$\(readlink -- \/proc\/self\/fd\/8/);
   assert.match(script, /head -c 67108864 <&8 >"\$f"/);
-  assert.match(script, /xdg-open "\$f"/);
+  assert.match(script, /show file "\$f"/);
   // the game's exit code comes back, and the pipe closes with it
   assert.match(script, /"\$@" 9>&-\ncode=\$\?\nexec 9>&-[^\n]*\n(?:.*\n){0,2}exit \$code/);
   assert.match(sb.OPEN_SHIM, /\/run\/havihub\/ipc\/open/);
@@ -681,7 +681,7 @@ test('links the game opens: none without network, only what the game may reach w
       fs.rmSync(path.join(dir, 'opened'), { force: true });
       const script = sb.linuxScript({ args: [], netMode, netDir: dir, guard: '/g', proxy: '/p' });
       const mode = /^netmode=.*$/m.exec(script)[0];
-      const body = script.slice(script.indexOf('inside() {'), script.indexOf('# Sound: a sound server'));
+      const body = script.slice(script.indexOf('\nfront='), script.indexOf('# Sound: a sound server'));
       const calls = urls.map((u) => `open_for_game '${u}'`).join('\n');
       const r = runSync('sh', ['-c', `${mode}\nmreal=/m\nireal=/i\n${body}\n${calls}\nwait\n`], { env: { PATH: `${fake}:${process.env.PATH}`, INST_ID: 'P', ANSWER: answer }, encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
@@ -696,6 +696,25 @@ test('links the game opens: none without network, only what the game may reach w
     assert.match(fs.readFileSync(path.join(dir, 'asked'), 'utf8'), /^\{"profile":"P","host":"site\.example","port":443,"at":\d+\}$/m);
     assert.deepEqual(opened('games', 'once', site), [site]);
     assert.deepEqual(fs.readdirSync(path.join(dir, 'ask')), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('what the game asks to open is opened once, whatever the desktop is', real, () => {
+  const { FRONT_PY, FRONT_HELPER } = require('../src/main/infront');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-front-'));
+  try {
+    fs.writeFileSync(path.join(dir, FRONT_HELPER), FRONT_PY);
+    for (const n of ['xdg-open', 'swaymsg', 'hyprctl', 'niri', 'dbus-send']) fs.writeFileSync(path.join(dir, n), n === 'xdg-open' ? `#!/bin/sh\necho "$1" >>'${dir}/opened'\n` : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    // no display, one that doesn't answer, and desktops whose own program fails
+    for (const env of [{}, { DISPLAY: ':987' }, { WAYLAND_DISPLAY: 'w', XDG_CURRENT_DESKTOP: 'KDE' }, { WAYLAND_DISPLAY: 'w', SWAYSOCK: '/x' }, { WAYLAND_DISPLAY: 'w', HYPRLAND_INSTANCE_SIGNATURE: 'x' }, { WAYLAND_DISPLAY: 'w', NIRI_SOCKET: '/x' }]) {
+      const r = runSync('python3', ['-I', '-S', path.join(dir, FRONT_HELPER), 'folder', '/a b/resourcepacks'], { env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, XDG_RUNTIME_DIR: dir, ...env }, encoding: 'utf8', timeout: 15000 });
+      assert.equal(r.status, 0, r.stderr);
+      for (let i = 0; i < 40 && !fs.existsSync(path.join(dir, 'opened')); i++) runSync('sleep', ['0.05']);
+      assert.equal(fs.readFileSync(path.join(dir, 'opened'), 'utf8'), '/a b/resourcepacks\n', JSON.stringify(env));
+      fs.rmSync(path.join(dir, 'opened'));
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
