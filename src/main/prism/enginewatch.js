@@ -1,12 +1,12 @@
-// On Linux the engine opens a game without showing any window of its own
-// (launch.js), so a question it asks (an account that expired, no internet…)
+// The engine opens a game without showing any window of its own (launch.js), so a question it asks (an account that expired, no internet…)
 // would wait for ever where nobody sees it. An engine that waits for an answer
 // does nothing at all: no files, no network, no processor, no Java. That is
-// told here from what the system counts for each process (/proc), and then the
-// engine is opened again with its windows.
+// told here from what the system counts for each process (/proc; on Windows,
+// winprocs.js), and then the engine is opened again with its windows.
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { winProcs } = require('./winprocs');
 
 // the engine's own option (Qt's) to work without a screen. An argument, not a
 // variable: the game would get the variable too
@@ -26,6 +26,7 @@ function statOf(text) {
 // What a process has done so far: { written, io (bytes), cpu (ticks), children:
 // [{ pid, comm }] of every process under it }; null when it is gone
 async function sample(pid, proc = '/proc') {
+  if (process.platform === 'win32') return winProcs.sample(pid);
   const stats = new Map();
   const pids = (await fsp.readdir(proc).catch(() => [])).filter((n) => /^\d+$/.test(n));
   await Promise.all(
@@ -59,10 +60,12 @@ function idle(before, now, seconds, bytes = 2048) {
 
 // A hidden engine of an earlier Havi Hub that is still waiting for an answer
 // (Havi Hub was ended meanwhile): it would take every new start and open none
-async function leftWaiting(dataDir, { proc = '/proc', ms = 1000 } = {}) {
+// (Windows: the engines of Havi Hub's folder with no window on the screen)
+async function leftWaiting(dataDir, { proc = '/proc', ms = 1000, engineDir = '' } = {}) {
   const want = path.resolve(dataDir);
-  const out = [];
-  for (const n of await fsp.readdir(proc).catch(() => [])) {
+  const win = process.platform === 'win32';
+  const out = win && engineDir ? await winProcs.hiddenEngines(engineDir) : [];
+  for (const n of win ? [] : await fsp.readdir(proc).catch(() => [])) {
     if (!/^\d+$/.test(n)) continue;
     const args = (await read(path.join(proc, n, 'cmdline'))).split('\0');
     const dir = args[args.indexOf('--dir') + 1];
@@ -80,6 +83,7 @@ async function leftWaiting(dataDir, { proc = '/proc', ms = 1000 } = {}) {
   return waiting;
 }
 
-const supported = (platform = process.platform) => platform === 'linux' && fs.existsSync('/proc/self/io');
+// Linux; Windows, once the engine has what it needs for it (offscreen.js)
+const supported = (platform = process.platform) => platform === 'win32' || (platform === 'linux' && fs.existsSync('/proc/self/io'));
 
 module.exports = { HIDDEN_ARGS, sample, idle, leftWaiting, supported, statOf };

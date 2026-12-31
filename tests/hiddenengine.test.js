@@ -53,6 +53,34 @@ test('it asks something: closed, and opened again with its windows for the same 
   assert.deepEqual(s.said.map((x) => x.running), [true, true, false]);
 });
 
+test('it asks for a name to play with no internet: opened offline by itself, and never seen', linux, async () => {
+  const asked = [];
+  const s = stage("if (process.argv.includes('--offline')) setTimeout(() => process.exit(0), 300); else stay()", 'process.exit(9)', { whyWaits: async (id, o) => (asked.push([id, o]), { offline: 'Ana' }) });
+  await s.l.launch('a', { profile: 'Ana' });
+  assert.ok(await ended(s, 'a'));
+  assert.deepEqual(s.starts().map((x) => x.replace(s.dir, 'D')), ['--dir D --launch a --profile Ana -platform offscreen', '--dir D --launch a --profile Ana --offline Ana -platform offscreen']);
+  assert.deepEqual(asked, [['a', { offline: false, profile: 'Ana' }]]);
+});
+
+test('still waiting after that: then its window is shown, not asked for ever', linux, async () => {
+  let n = 0;
+  const s = stage('stay()', 'setTimeout(() => process.exit(3), 200)', { whyWaits: async () => (n++, { offline: 'Ana' }) });
+  await s.l.launch('a');
+  assert.ok(await ended(s, 'a'));
+  assert.equal(n, 1);
+  assert.equal(s.starts().length, 3);
+  assert.doesNotMatch(s.starts()[2], /offscreen/);
+});
+
+test('it asks to sign in again: closed, and Havi Hub is told who, with no window', linux, async () => {
+  const s = stage('stay()', 'process.exit(9)', { whyWaits: async () => ({ error: new Error('x'), signIn: 'Ana' }) });
+  await s.l.launch('a');
+  assert.ok(await ended(s, 'a'));
+  await wait(100);
+  assert.equal(s.starts().length, 1);
+  assert.deepEqual([s.said.at(-1).running, s.said.at(-1).signIn, s.said.at(-1).error], [false, 'Ana', undefined]);
+});
+
 test('it downloads: it is left alone, and what it brings is told', linux, async () => {
   const s = stage("let i = 0; setInterval(() => { fs.writeFileSync(dir + '/f' + i, Buffer.alloc(200000)); if (++i > 30) process.exit(0); }, 50)", 'process.exit(9)');
   await s.l.launch('a');
@@ -208,4 +236,32 @@ test('what the system counts for a process is read whatever its name', linux, as
   assert.equal(idle({ io: 0, cpu: 0 }, { io: 32, cpu: 1 }, 1), true, 'a blinking cursor');
   assert.equal(idle({ io: 0, cpu: 0 }, { io: 9000, cpu: 1 }, 1), false);
   assert.equal(idle({ io: 0, cpu: 0 }, { io: 0, cpu: 40 }, 1), false);
+});
+
+test('an engine that has windows (Windows): hidden before it opens, and until the game is there', linux, async () => {
+  const order = [];
+  const s = stage("process.exit(9)", 'stay()', { hideEngine: async () => 'cover', cover: async () => (order.push(`cover ${s.starts().length}`), () => order.push('uncover')) });
+  const r = await s.l.launch('a');
+  assert.equal(r.hidden, true);
+  assert.ok(await until(() => s.starts().length === 1));
+  assert.doesNotMatch(s.starts()[0], /offscreen/);
+  assert.deepEqual(order, ['cover 0']);
+  s.l.heard('a');
+  assert.ok(await until(() => order.length === 2));
+  s.l.stop('a');
+  assert.ok(await ended(s, 'a'));
+  assert.deepEqual(order, ['cover 0', 'uncover']);
+});
+
+test('…its question is seen when Havi Hub has no answer for it; and with no way to hide it, it opens as before', linux, async () => {
+  const order = [];
+  const s = stage('process.exit(9)', "stay()", { hideEngine: async () => 'cover', cover: async () => () => order.push('uncover') });
+  await s.l.launch('a');
+  assert.ok(await until(() => s.starts().length === 2));
+  assert.deepEqual(order, ['uncover']);
+  s.l.stop('a');
+  assert.ok(await ended(s, 'a'));
+  const plain = stage('process.exit(9)', 'setTimeout(() => process.exit(0), 200)', { hideEngine: async () => 'cover', cover: async () => null });
+  assert.equal((await plain.l.launch('a')).hidden, false);
+  assert.ok(await ended(plain, 'a'));
 });

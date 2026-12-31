@@ -80,6 +80,10 @@
           "to": "havihub-sandbox.exe"
         },
         {
+          "from": "build/helper/qoffscreen.dll",
+          "to": "qoffscreen.dll"
+        },
+        {
           "from": "build/icon.ico",
           "to": "icon.ico"
         }
@@ -97,6 +101,7 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
       "installerSidebar": "build/installerSidebar.bmp",
       "installerLanguages": [
         "en_US",

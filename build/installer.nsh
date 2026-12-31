@@ -197,11 +197,130 @@ Var pid
   ${endIf}
 !macroend
 
-; The page that says who it is for sets the folder again from the last install:
-; the old name is looked at again after it (a page with nothing to show).
+; ---------------------------------------------------------------- the pages
+; Welcome → licence → what to know before installing → folder → summary →
+; progress → end. The texts are below, in English (1033) and Spanish (3082), as
+; electron-builder's own.
+;
+; The first page must be one that is shown: with Back, a page that skips itself
+; (electron-builder's "who is it for", see customInstallMode) goes on to the
+; one before it, and with none before it the installer closed.
+LangString havihubWelcomeTitle 1033 "Welcome to Havi Hub"
+LangString havihubWelcomeTitle 3082 "Te damos la bienvenida a Havi Hub"
+LangString havihubWelcomeText 1033 "This wizard will install Havi Hub ${VERSION} on your computer.$\r$\n$\r$\nHavi Hub is a free and open-source launcher for Minecraft Java Edition: mods and modpacks from CurseForge and Modrinth, servers, skins and a profile for each way of playing, all in one place.$\r$\n$\r$\nIf you already had it, it is updated, and your profiles and worlds stay as they are.$\r$\n$\r$\nClick Next to continue."
+LangString havihubWelcomeText 3082 "Este asistente instalará Havi Hub ${VERSION} en tu equipo.$\r$\n$\r$\nHavi Hub es un launcher gratis y de código abierto para Minecraft Java Edition: mods y modpacks de CurseForge y Modrinth, servidores, skins y un perfil para cada forma de jugar, todo en un solo lugar.$\r$\n$\r$\nSi ya lo tenías, se actualiza, y tus perfiles y mundos quedan como están.$\r$\n$\r$\nPresiona Siguiente para continuar."
+LangString havihubLicenseTitle 1033 "License"
+LangString havihubLicenseTitle 3082 "Licencia"
+LangString havihubLicenseSub 1033 "Havi Hub is free software, under the GNU GPL 3.0."
+LangString havihubLicenseSub 3082 "Havi Hub es software libre, con la licencia GNU GPL 3.0."
+LangString havihubLicenseTop 1033 "Press Page Down to see the rest of the license."
+LangString havihubLicenseTop 3082 "Presiona Avanzar página para ver el resto de la licencia (en inglés)."
+LangString havihubLicenseBottom 1033 "You may use, share and change Havi Hub. The license only asks for something when you share it: to keep it free, with its source code."
+LangString havihubLicenseBottom 3082 "Puedes usar, compartir y modificar Havi Hub. La licencia solo pide algo si lo compartes: que siga siendo libre, con su código."
+LangString havihubInfoTitle 1033 "Before you install"
+LangString havihubInfoTitle 3082 "Antes de instalar"
+LangString havihubInfoSub 1033 "What is installed, what you need and where your things are kept."
+LangString havihubInfoSub 3082 "Qué se instala, qué necesitas y dónde se guardan tus cosas."
+LangString havihubInfoTop 1033 "Please read this before you continue."
+LangString havihubInfoTop 3082 "Lee esto antes de continuar."
+LangString havihubInfoBottom 1033 "When you are ready, click Next to choose the folder."
+LangString havihubInfoBottom 3082 "Cuando termines, presiona Siguiente para elegir la carpeta."
+LangString havihubReadyTitle 1033 "Ready to install"
+LangString havihubReadyTitle 3082 "Todo listo para instalar"
+LangString havihubReadySub 1033 "Check that everything is as you want it."
+LangString havihubReadySub 3082 "Revisa que todo esté como quieres."
+LangString havihubReadyFolder 1033 "Havi Hub ${VERSION} will be installed in:"
+LangString havihubReadyFolder 3082 "Havi Hub ${VERSION} se instalará en:"
+LangString havihubReadyLinks 1033 "Shortcuts"
+LangString havihubReadyLinks 3082 "Accesos directos"
+LangString havihubReadyDesktop 1033 "Create a shortcut on the &desktop"
+LangString havihubReadyDesktop 3082 "Crear un acceso directo en el &escritorio"
+LangString havihubReadyMenu 1033 "Create a shortcut in the Start &menu"
+LangString havihubReadyMenu 3082 "Crear un acceso directo en el &menú Inicio"
+LangString havihubReadyGo 1033 "Click Install to begin, or Back to change something."
+LangString havihubReadyGo 3082 "Presiona Instalar para empezar, o Atrás para cambiar algo."
+LangString havihubReadyNo 1033 "Windows doesn't let you write in this folder. Click Back and choose another one, such as one inside your user folder."
+LangString havihubReadyNo 3082 "Windows no te deja escribir en esta carpeta. Presiona Atrás y elige otra, por ejemplo una dentro de tu carpeta de usuario."
+LangString havihubFinishTitle 1033 "Havi Hub is installed"
+LangString havihubFinishTitle 3082 "Havi Hub quedó instalado"
+LangString havihubFinishText 1033 "The first time you open it, Havi Hub downloads its game engine. Then sign in with your Microsoft account, choose a modpack or create a profile, and play.$\r$\n$\r$\nClick Finish to close this wizard."
+LangString havihubFinishText 3082 "La primera vez que lo abras, Havi Hub descarga su motor de juego. Después inicia sesión con tu cuenta de Microsoft, elige un modpack o crea un perfil, y a jugar.$\r$\n$\r$\nPresiona Terminar para cerrar este asistente."
+LangString havihubFinishLink 1033 "Havi Hub's website"
+LangString havihubFinishLink 3082 "Página web de Havi Hub"
+LangString havihubUnText 1033 "Havi Hub will be removed from this folder, with the game engine it downloaded. Your profiles, worlds, accounts and settings stay in %APPDATA%\havihub: if you install it again, they will be there."
+LangString havihubUnText 3082 "Se quitará Havi Hub de esta carpeta, junto con el motor de juego que descargó. Tus perfiles, mundos, cuentas y ajustes se quedan en %APPDATA%\havihub: si lo vuelves a instalar, ahí estarán."
+
+!ifndef BUILD_UNINSTALLER
+  Var havihubDesktop ; "0": no shortcut on the desktop
+  Var havihubMenu ; "0": none in the Start menu
+  Var havihubDesktopBox
+  Var havihubMenuBox
+
+!macro customWelcomePage
+    ; (closing it half way asks first)
+    !define MUI_ABORTWARNING
+    !insertmacro skipPageIfUpdated
+    !define MUI_WELCOMEPAGE_TITLE "$(havihubWelcomeTitle)"
+    !define MUI_WELCOMEPAGE_TEXT "$(havihubWelcomeText)"
+    !insertmacro MUI_PAGE_WELCOME
+    ; for the last page
+    !define MUI_FINISHPAGE_TITLE "$(havihubFinishTitle)"
+    !define MUI_FINISHPAGE_TEXT "$(havihubFinishText)"
+    !define MUI_FINISHPAGE_LINK "$(havihubFinishLink)"
+    !define MUI_FINISHPAGE_LINK_LOCATION "https://havihub.github.io"
+!macroend
+
+  ; (electron-builder puts skipPageIfUpdated before this macro.) The GPL is not
+  ; an agreement to use the program: nothing to accept, only Next.
+!macro licensePage
+    !define MUI_PAGE_HEADER_TEXT "$(havihubLicenseTitle)"
+    !define MUI_PAGE_HEADER_SUBTEXT "$(havihubLicenseSub)"
+    !define MUI_LICENSEPAGE_TEXT_TOP "$(havihubLicenseTop)"
+    !define MUI_LICENSEPAGE_TEXT_BOTTOM "$(havihubLicenseBottom)"
+    !define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
+    !insertmacro MUI_PAGE_LICENSE "${PROJECT_DIR}/LICENSE"
+
+    LicenseLangString havihubInfo 1033 "${BUILD_RESOURCES_DIR}/installer/info-en.rtf"
+    LicenseLangString havihubInfo 3082 "${BUILD_RESOURCES_DIR}/installer/info-es.rtf"
+    !insertmacro skipPageIfUpdated
+    !define MUI_PAGE_HEADER_TEXT "$(havihubInfoTitle)"
+    !define MUI_PAGE_HEADER_SUBTEXT "$(havihubInfoSub)"
+    !define MUI_LICENSEPAGE_TEXT_TOP "$(havihubInfoTop)"
+    !define MUI_LICENSEPAGE_TEXT_BOTTOM "$(havihubInfoBottom)"
+    !define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
+    !insertmacro MUI_PAGE_LICENSE "$(havihubInfo)"
+!macroend
+!endif
+
+; Whether the person can write where the folder $INSTDIR is, or will be: $R3 is
+; "1" or "0"
+!macro havihubCanWrite
+  StrCpy $R5 "$INSTDIR"
+  ${doUntil} ${FileExists} "$R5\*.*"
+    ${GetParent} "$R5" $R4
+    ${if} $R4 == ""
+    ${orIf} $R4 == $R5
+      ${break}
+    ${endIf}
+    StrCpy $R5 $R4
+  ${loop}
+  StrCpy $R3 "0"
+  ClearErrors
+  GetTempFileName $R4 "$R5"
+  ${ifNot} ${Errors}
+  ${andIf} ${FileExists} "$R4"
+    StrCpy $R3 "1"
+    Delete "$R4"
+  ${endIf}
+  ClearErrors
+!macroend
+
+; The summary, after the folder. The page that says who it is for sets the
+; folder again from the last install, so the old name is looked at again here,
+; and the folder is left as it will be (an update only does this).
 !macro customPageAfterChangeDir
-  Page custom havihubAfterDir
-  Function havihubAfterDir
+  Page custom havihubReady havihubReadyLeave
+  Function havihubReady
     !insertmacro havihubOldFolder
     ; as electron-builder does with the folder chosen, right after this
     ${StrContains} $R4 "${APP_FILENAME}" "$INSTDIR"
@@ -209,7 +328,88 @@ Var pid
       StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
     ${endIf}
     !insertmacro havihubOwnFolder
-    Abort
+    ${if} ${isUpdated}
+      Abort
+    ${endIf}
+    !insertmacro havihubCanWrite
+
+    !insertmacro MUI_HEADER_TEXT "$(havihubReadyTitle)" "$(havihubReadySub)"
+    nsDialogs::Create 1018
+    Pop $0
+    ${if} $0 == "error"
+      Abort
+    ${endIf}
+    ${NSD_CreateLabel} 0 0 100% 10u "$(havihubReadyFolder)"
+    Pop $0
+    ${NSD_CreateText} 0 13u 100% 13u "$INSTDIR"
+    Pop $0
+    SendMessage $0 ${EM_SETREADONLY} 1 0
+    ${NSD_CreateGroupBox} 0 36u 100% 44u "$(havihubReadyLinks)"
+    Pop $0
+    ${NSD_CreateCheckbox} 10u 48u -20u 12u "$(havihubReadyDesktop)"
+    Pop $havihubDesktopBox
+    ${NSD_CreateCheckbox} 10u 62u -20u 12u "$(havihubReadyMenu)"
+    Pop $havihubMenuBox
+    ; the first time both; over an earlier install, the ones there are
+    ${if} $havihubDesktop == ""
+      StrCpy $havihubDesktop "1"
+      StrCpy $havihubMenu "1"
+      ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+      ${if} $0 != ""
+      ${andIf} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
+        ${ifNot} ${FileExists} "$DESKTOP\${SHORTCUT_NAME}.lnk"
+          StrCpy $havihubDesktop "0"
+        ${endIf}
+        ${ifNot} ${FileExists} "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+          StrCpy $havihubMenu "0"
+        ${endIf}
+      ${endIf}
+    ${endIf}
+    SendMessage $havihubDesktopBox ${BM_SETCHECK} $havihubDesktop 0
+    SendMessage $havihubMenuBox ${BM_SETCHECK} $havihubMenu 0
+    GetDlgItem $1 $HWNDPARENT 1
+    SendMessage $1 ${WM_SETTEXT} 0 "STR:$(^InstallBtn)"
+    ${if} $R3 == "1"
+      ${NSD_CreateLabel} 0 92u 100% 20u "$(havihubReadyGo)"
+      Pop $0
+    ${else}
+      ${NSD_CreateLabel} 0 92u 100% 30u "$(havihubReadyNo)"
+      Pop $0
+      SetCtlColors $0 0xB00020 transparent
+      EnableWindow $1 0
+    ${endIf}
+    nsDialogs::Show
+  FunctionEnd
+  ; (called with Next and with Back)
+  Function havihubReadyLeave
+    ${NSD_GetState} $havihubDesktopBox $havihubDesktop
+    ${NSD_GetState} $havihubMenuBox $havihubMenu
+  FunctionEnd
+!macroend
+
+; The shortcuts not wanted (electron-builder has just made both). A silent
+; install asks nothing and keeps them.
+!macro havihubShortcuts
+  ${if} $havihubDesktop == "0"
+    WinShell::UninstShortcut "$newDesktopLink"
+    Delete "$newDesktopLink"
+  ${endIf}
+  ${if} $havihubMenu == "0"
+    WinShell::UninstShortcut "$newStartMenuLink"
+    Delete "$newStartMenuLink"
+    StrCpy $launchLink "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${endIf}
+!macroend
+
+; The uninstaller says what goes and what stays before it starts
+!macro customUnWelcomePage
+  !insertmacro MUI_UNPAGE_WELCOME
+  !define MUI_UNCONFIRMPAGE_TEXT_TOP "$(havihubUnText)"
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.havihubConfirm
+  !insertmacro MUI_UNPAGE_CONFIRM
+  Function un.havihubConfirm
+    GetDlgItem $0 $HWNDPARENT 1
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:$(^UninstallBtn)"
   FunctionEnd
 !macroend
 
@@ -273,6 +473,7 @@ Var pid
 !macroend
 
 !macro customInstall
+  !insertmacro havihubShortcuts
   ${if} $havihubOldDir != ""
   ${andIf} $havihubOldDir != $INSTDIR
     StrCpy $R5 "$havihubOldDir"

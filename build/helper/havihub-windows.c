@@ -5,10 +5,13 @@
 // shown or renamed (WinEvents), plus a scan every second as a safety net.
 //
 //   havihub-windows.exe --dir <engine folder> [--exe <engine.exe>]... --icon <file.ico>
-//                       [--title "Havi Hub"] [--aumid <AppUserModelID>] [--parent <pid>] [--log <file>]
+//                       [--title "Havi Hub"] [--aumid <AppUserModelID>] [--parent <pid>] [--log <file>] [--hide 1]
 //
 // Only windows of processes whose executable is <engine folder>\...\prismlauncher.exe
 // (or one of the --exe files) are touched; the game's own window never is.
+// --hide 1: none of them is seen, while a game is being opened by an engine that
+// can't work without windows (src/main/prism/offscreen.js); it says "ready" and
+// Havi Hub closes it once the game is there.
 // One helper runs at a time. It ends when Havi Hub has closed and no engine is
 // running, or after 45 seconds without engines.
 //
@@ -18,6 +21,16 @@
 // the one that is open has closed (Windows doesn't let anyone move it before),
 // puts the new file in its place in one step, and opens it. If it can't, the
 // one there was opens again.
+//
+//   havihub-windows.exe --procs
+//
+// Answers about processes, one line for each line it is asked on its standard
+// input, until that is closed (src/main/prism/winprocs.js): PowerShell takes
+// seconds to say the same.
+//   s <pid>   ->  s <pid> <bytes written> <bytes in all> <processor, 10 ms> <pid>:<name>,...
+//                 (what it has done, and every process under it), or: s <pid> gone
+//   j         ->  j <how many java.exe and javaw.exe are open>
+//   e <dir>   ->  e <pid>,...   the engines of that folder with no window on the screen
 //
 // Build (from Linux or Windows): python -m ziglang cc -target x86_64-windows-gnu -Os -s
 //   havihub-windows.c havihub-windows.rc -o havihub-windows.exe -luser32 -lshell32 -lole32
@@ -60,6 +73,7 @@ static PidEntry g_cache[CACHE_MAX];
 static int g_cacheCount;
 static HANDLE g_log = INVALID_HANDLE_VALUE;  // --log <file>: what the helper does
 static BOOL g_verbose;                       // --verbose 1: every engine window
+static BOOL g_hide;                          // --hide 1: no engine window is seen
 
 static void logf(const wchar_t *fmt, ...) {
   if (g_log == INVALID_HANDLE_VALUE) return;
@@ -85,6 +99,12 @@ static const IID HH_IID_IPropertyStore = {0x886d8eeb, 0x8cf2, 0x4446, {0x8d, 0x0
 static void normalizePath(wchar_t *s) {
   for (wchar_t *p = s; *p; p++)
     if (*p == L'/') *p = L'\\';
+  // (a folder can be told by its short name, C:\\Users\\RUNNER~1: the same one)
+  static wchar_t whole[PATHCAP];
+  if (wcschr(s, L'~')) {
+    DWORD n = GetLongPathNameW(s, whole, PATHCAP);
+    if (n && n < PATHCAP - 2) wcscpy(s, whole);
+  }
   CharLowerBuffW(s, (DWORD)wcslen(s));
 }
 
@@ -240,17 +260,28 @@ static BOOL fixWindow(HWND hwnd, BOOL anyState) {
   wchar_t fixed[768];
   int n = GetWindowTextW(hwnd, text, 512);
   if (g_verbose) logf(L"engine window %p style %08lx ex %08lx %ls \"%ls\"", (void *)hwnd, (unsigned long)style, (unsigned long)exstyle, IsWindowVisible(hwnd) ? L"visible" : L"hidden", n > 0 ? text : L"");
-  if (!(style & WS_CAPTION) && !(exstyle & WS_EX_APPWINDOW)) return TRUE;
-  if (n > 0 && isProgressTitle(text)) {
+  if (!g_hide && !(style & WS_CAPTION) && !(exstyle & WS_EX_APPWINDOW)) return TRUE;
+  if (g_hide || (n > 0 && isProgressTitle(text))) {
+    BOOL seen = IsWindowVisible(hwnd);
+    // (the engine keeps windows for itself too, that are never shown)
+    wchar_t kind[128] = L"";
+    GetClassNameW(hwnd, kind, 128);
+    BOOL real = wcsstr(kind, L"QWindow") != NULL;
+    if (!seen && !real) return TRUE;
+    // Asked, not waited for: whoever made some of those windows never answers,
+    // and this program would stay there with the next ones on the screen
+    if (seen) {
+      ShowWindowAsync(hwnd, SW_HIDE);
+      logf(L"window %p \"%ls\" hidden", (void *)hwnd, text);
+    }
     // fully transparent and off the taskbar from the moment it exists (no
-    // flash when it is shown), then hidden
-    if (!(exstyle & WS_EX_LAYERED) || !(exstyle & WS_EX_TOOLWINDOW)) {
+    // flash when it is shown). This does wait: the real ones are all of the
+    // same thread, which shows no other until it answers; of any other window,
+    // only who does answer
+    DWORD_PTR r;
+    if ((!(exstyle & WS_EX_LAYERED) || !(exstyle & WS_EX_TOOLWINDOW)) && (real || SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 200, &r))) {
       SetWindowLongW(hwnd, GWL_EXSTYLE, (exstyle | WS_EX_LAYERED | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
       SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
-    }
-    if (IsWindowVisible(hwnd)) {
-      ShowWindow(hwnd, SW_HIDE);
-      logf(L"window %p \"%ls\" hidden", (void *)hwnd, text);
     }
     return TRUE;
   }
@@ -300,7 +331,14 @@ static BOOL anyEngineRunning(void) {
 
 static int g_ticks;
 
+#define HIDE_EVERY 50  // ms between looks while hiding: a window that slips past the events is hardly seen
 static void tick(void) {
+  // (all of it once a second)
+  if (g_hide && g_ticks % (1000 / HIDE_EVERY)) {
+    g_ticks++;
+    EnumWindows(enumProc, 0);
+    return;
+  }
   g_cacheCount = 0;  // processes come and go (and PIDs are reused)
   if (g_ticks < 3) logf(L"scan %d", g_ticks);
   EnumWindows(enumProc, 0);
@@ -353,6 +391,185 @@ static int hh_replaceAndOpen(const wchar_t *from, const wchar_t *to) {
   return ok ? 0 : 2;
 }
 
+// ------------------------------------------------------------ --procs
+#define MAX_PROCS 4096
+typedef struct {
+  DWORD pid;
+  DWORD parent;
+  ULONGLONG born;
+  wchar_t name[64];
+} Proc;
+static Proc g_procs[MAX_PROCS];
+
+static ULONGLONG bornAt(DWORD pid) {
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!h) return 0;
+  FILETIME c, e, k, u;
+  ULONGLONG t = 0;
+  if (GetProcessTimes(h, &c, &e, &k, &u)) t = ((ULONGLONG)c.dwHighDateTime << 32) | c.dwLowDateTime;
+  CloseHandle(h);
+  return t;
+}
+
+static int listProcs(void) {
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return -1;
+  PROCESSENTRY32W pe;
+  pe.dwSize = sizeof(pe);
+  int n = 0;
+  if (Process32FirstW(snap, &pe)) {
+    do {
+      if (n >= MAX_PROCS) break;
+      g_procs[n].pid = pe.th32ProcessID;
+      g_procs[n].parent = pe.th32ParentProcessID;
+      g_procs[n].born = 0;
+      wcsncpy(g_procs[n].name, pe.szExeFile, 63);
+      g_procs[n].name[63] = 0;
+      n++;
+    } while (Process32NextW(snap, &pe));
+  }
+  CloseHandle(snap);
+  return n;
+}
+
+static void hh_answer(const char *text) {
+  DWORD wrote;
+  WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)strlen(text), &wrote, NULL);
+}
+
+static void hh_sample(DWORD pid) {
+  static char out[32768];
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  FILETIME c, e, k, u;
+  IO_COUNTERS io;
+  DWORD code = 0;
+  if (!h || !GetExitCodeProcess(h, &code) || code != STILL_ACTIVE || !GetProcessTimes(h, &c, &e, &k, &u) || !GetProcessIoCounters(h, &io)) {
+    if (h) CloseHandle(h);
+    _snprintf(out, sizeof(out) - 1, "s %lu gone\n", pid);
+    hh_answer(out);
+    return;
+  }
+  CloseHandle(h);
+  ULONGLONG cpu = (((ULONGLONG)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((ULONGLONG)u.dwHighDateTime << 32) | u.dwLowDateTime);
+  int at = _snprintf(out, sizeof(out) - 1, "s %lu %llu %llu %llu ", pid, io.WriteTransferCount, io.ReadTransferCount + io.WriteTransferCount + io.OtherTransferCount, cpu / 100000);
+  // every process under it. (A number is used again: one born before its
+  // "parent" isn't its child)
+  static BOOL under[MAX_PROCS];
+  int n = listProcs();
+  ZeroMemory(under, sizeof(under));
+  for (int i = 0; i < n; i++)
+    if (g_procs[i].pid == pid) {
+      under[i] = TRUE;
+      g_procs[i].born = bornAt(pid);
+    }
+  BOOL more = n > 0;
+  BOOL first = TRUE;
+  while (more) {
+    more = FALSE;
+    for (int i = 0; i < n; i++) {
+      if (under[i]) continue;
+      for (int j = 0; j < n; j++) {
+        if (!under[j] || g_procs[i].parent != g_procs[j].pid) continue;
+        if (!g_procs[i].born) g_procs[i].born = bornAt(g_procs[i].pid);
+        if (g_procs[i].born && g_procs[j].born && g_procs[i].born < g_procs[j].born) continue;
+        under[i] = TRUE;
+        more = TRUE;
+        char name[200];
+        int len = WideCharToMultiByte(CP_UTF8, 0, g_procs[i].name, -1, name, sizeof(name), NULL, NULL);
+        if (len <= 0) name[0] = 0;
+        for (char *p = name; *p; p++)
+          if (*p == ',' || *p == ':' || *p == ' ' || *p == '\n') *p = '_';
+        if (at < (int)sizeof(out) - 300) at += _snprintf(out + at, sizeof(out) - 1 - at, "%s%lu:%s", first ? "" : ",", g_procs[i].pid, name);
+        first = FALSE;
+        break;
+      }
+    }
+  }
+  out[at] = '\n';
+  out[at + 1] = 0;
+  hh_answer(out);
+}
+
+typedef struct {
+  DWORD pid;
+  BOOL seen;
+} SeenWindow;
+static BOOL CALLBACK seenProc(HWND hwnd, LPARAM lp) {
+  SeenWindow *s = (SeenWindow *)lp;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid != s->pid || !IsWindowVisible(hwnd)) return TRUE;
+  // (one made fully transparent, fixWindow, is there for nobody)
+  BYTE alpha = 255;
+  DWORD how = 0;
+  if ((GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED) && GetLayeredWindowAttributes(hwnd, NULL, &alpha, &how) && (how & LWA_ALPHA) && !alpha) return TRUE;
+  s->seen = TRUE;
+  return FALSE;
+}
+
+static void hh_engines(const char *dir) {
+  char out[2048];
+  int at = _snprintf(out, sizeof(out) - 1, "e ");
+  g_exeCount = 0;
+  g_dir[0] = 0;
+  if (MultiByteToWideChar(CP_UTF8, 0, dir, -1, g_dir, PATHCAP - 2) > 0 && g_dir[0]) {
+    normalizePath(g_dir);
+    size_t len = wcslen(g_dir);
+    if (g_dir[len - 1] != L'\\') wcscat(g_dir, L"\\");
+    BOOL first = TRUE;
+    int n = listProcs();
+    for (int i = 0; i < n && at < (int)sizeof(out) - 32; i++) {
+      wchar_t img[PATHCAP];
+      if (_wcsicmp(g_procs[i].name, L"prismlauncher.exe") != 0 || !processImage(g_procs[i].pid, img, PATHCAP) || !isEngineImage(img)) continue;
+      SeenWindow s = {g_procs[i].pid, FALSE};
+      EnumWindows(seenProc, (LPARAM)&s);
+      if (s.seen) continue;
+      at += _snprintf(out + at, sizeof(out) - 1 - at, "%s%lu", first ? "" : ",", g_procs[i].pid);
+      first = FALSE;
+    }
+  }
+  out[at] = '\n';
+  out[at + 1] = 0;
+  hh_answer(out);
+}
+
+static void hh_ask(char *line) {
+  size_t n = strlen(line);
+  while (n && (line[n - 1] == '\r' || line[n - 1] == ' ')) line[--n] = 0;
+  if (line[0] == 's' && line[1] == ' ') hh_sample((DWORD)strtoul(line + 2, NULL, 10));
+  else if (line[0] == 'e' && line[1] == ' ') hh_engines(line + 2);
+  else if (line[0] == 'j') {
+    int java = 0;
+    int all = listProcs();
+    for (int i = 0; i < all; i++)
+      if (_wcsicmp(g_procs[i].name, L"java.exe") == 0 || _wcsicmp(g_procs[i].name, L"javaw.exe") == 0) java++;
+    char out[32];
+    _snprintf(out, sizeof(out) - 1, "j %d\n", all < 0 ? -1 : java);
+    out[sizeof(out) - 1] = 0;
+    hh_answer(out);
+  } else hh_answer("?\n");
+}
+
+static int answerProcs(void) {
+  static char line[PATHCAP * 4];
+  size_t n = 0;
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  for (;;) {
+    char buf[512];
+    DWORD got = 0;
+    if (!ReadFile(in, buf, sizeof(buf), &got, NULL) || !got) return 0;
+    for (DWORD i = 0; i < got; i++) {
+      if (buf[i] != '\n') {
+        if (n < sizeof(line) - 1) line[n++] = buf[i];
+        continue;
+      }
+      line[n] = 0;
+      n = 0;
+      hh_ask(line);
+    }
+  }
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   (void)inst;
   (void)prev;
@@ -362,6 +579,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (!argv) return 1;
   if (argc == 4 && wcscmp(argv[1], L"--replace") == 0) return hh_replaceAndOpen(argv[2], argv[3]);
+  if (argc == 2 && wcscmp(argv[1], L"--procs") == 0) return answerProcs();
   wchar_t icon[PATHCAP] = L"";
   DWORD parent = 0;
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -384,6 +602,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
       copyArg(g_aumid, 256, v);
     } else if (wcscmp(k, L"--parent") == 0) {
       parent = (DWORD)wcstoul(v, NULL, 10);
+    } else if (wcscmp(k, L"--hide") == 0) {
+      g_hide = v[0] == L'1';
     } else if (wcscmp(k, L"--verbose") == 0) {
       g_verbose = v[0] == L'1';
     } else if (wcscmp(k, L"--log") == 0 && v[0]) {
@@ -394,7 +614,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   if (!g_dir[0] && !g_exeCount) return 2;
 
   // one helper at a time (a new one waits a moment in case the old one is ending)
-  HANDLE mutex = CreateMutexW(NULL, FALSE, L"Local\\HaviHubWindowHelper");
+  // (the one that hides is another: it lasts what a game takes to open)
+  HANDLE mutex = CreateMutexW(NULL, FALSE, g_hide ? L"Local\\HaviHubWindowHider" : L"Local\\HaviHubWindowHelper");
   if (mutex) {
     DWORD w = WaitForSingleObject(mutex, 5000);
     if (w != WAIT_OBJECT_0 && w != WAIT_ABANDONED) {
@@ -423,8 +644,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
   HWINEVENTHOOK h2 = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, NULL, onWinEvent, 0, 0, flags);
   HWINEVENTHOOK h3 = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, NULL, onWinEvent, 0, 0, flags);
   logf(L"hooks %ls", h1 && h2 && h3 ? L"ready" : L"missing");
-  SetTimer(NULL, 0, 1000, NULL);
+  SetTimer(NULL, 0, g_hide ? HIDE_EVERY : 1000, NULL);
   tick();
+  // whoever opened it to hide them waits for this before opening the engine
+  if (g_hide) hh_answer("ready\n");
 
   MSG msg;
   while (GetMessageW(&msg, NULL, 0, 0) > 0) {

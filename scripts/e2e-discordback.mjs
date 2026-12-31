@@ -222,6 +222,8 @@ async function away(layout, work) {
     await c.ready();
     await until(() => c.discord.sock, 15000);
     const entry = path.join(work, 'away', 'share', 'applications', `discord-${DISCORD_APP_ID}.desktop`);
+    // (written as it connects: a slow computer can still be at it)
+    await until(() => fs.existsSync(entry), 5000);
     check(`${layout}: Discord knows Havi Hub is on this computer`, fs.existsSync(entry));
     await c.page.waitForTimeout(1500);
     await c.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());

@@ -261,7 +261,7 @@ async function checkJavaAgents(id, root) {
 // engine has just downloaded what it needs), and the step itself, now, when
 // what it needs is already there (Windows, where the helper can't do it).
 // null when there was nothing to do, else { ok, output }.
-async function forgeBeforeLaunch(id, root) {
+async function forgeBeforeLaunch(id, root, { signal } = {}) {
   if (!id || !root || !state.ctx) return null;
   const s = settingsNow();
   const dir = path.join(app.getPath('userData'), 'sandbox', sandbox.FORGE_DIR);
@@ -280,7 +280,7 @@ async function forgeBeforeLaunch(id, root) {
     if (text.split('\n').length === 11) await fsp.writeFile(file, text, { mode: 0o600 });
   }
   if (!java || !(await forge.needsInstall(setup))) return null;
-  return forge.runInstall(setup, { java, classDir: dir });
+  return forge.runInstall(setup, { java, classDir: dir, signal });
 }
 
 // The Java for it: the profile's own (any from 8 on runs Forge's installer),

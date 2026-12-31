@@ -16,7 +16,7 @@ import { call, on } from '../../lib/api.js';
 import { t } from '../../lib/i18n.js';
 import { formatSize, timeAgo } from '../../lib/format.js';
 import { diagnoseLog } from '../../../shared/logdiag.js';
-import CrashDoctorDialog from '../../dialogs/CrashDoctorDialog.jsx';
+import CrashDoctorDialog, { doctorVars } from '../../dialogs/CrashDoctorDialog.jsx';
 
 const LINE_RE = /^(\[[^\]]*\])\s*(\[[^\]]*?\/(INFO|WARN|WARNING|ERROR|FATAL|DEBUG|TRACE)\])(:?)(.*)$/;
 const CHUNK = 250;
@@ -254,7 +254,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           <Icon name="wrench" size={20} />
           <div className="log-diagnosis-list">
             <p>
-              <strong>{t(doctor.title, doctor.vars)}</strong> {t(doctor.detail, doctor.vars)}
+              <strong>{t(doctor.title, doctor.vars)}</strong> {t(doctor.detail, doctorVars(doctor))}
             </p>
           </div>
           {doctor.actions.length ? (

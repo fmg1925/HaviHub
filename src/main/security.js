@@ -21,6 +21,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { hashFile, curseFingerprint } = require('./util/hash');
 const { KnownFiles } = require('./knownfiles');
+const { FileSums } = require('./filesums');
 const gamefs = require('./util/gamefs');
 
 // what a loader takes for a mod (turned off: .jar.disabled)
@@ -32,30 +33,20 @@ class Security {
   // files found on the platforms now, with or without metadata: file name →
   // { sha1 }, with `answered` when they could be asked (platforms/adopt.js);
   // dir: where what was let through is kept; cache: a jarinfo.JarInfoCache;
-  // known: knownfiles.js
-  constructor({ content, history, adopt, dir, cache, known }) {
+  // known: knownfiles.js; sums: filesums.js
+  constructor({ content, history, adopt, dir, cache, known, sums }) {
     this.content = content;
     this.history = history;
     this.adopt = adopt || (async () => new Map());
     this.dir = dir;
     this.cache = cache;
     this.known = known || new KnownFiles();
-    this.sums = new Map(); // "path|size|mtime" → sha1
+    this.sums = sums || new FileSums();
   }
 
   // a file's sha1, again only when it changed
-  async sha1(file) {
-    const st = await fsp.stat(file).catch(() => null);
-    if (!st || !st.isFile()) return null;
-    // (ctime: a program that changes the file can set its mtime back, not its ctime)
-    const key = `${file}|${st.size}|${st.mtimeMs}|${st.ctimeMs}|${st.ino}`;
-    if (this.sums.has(key)) return this.sums.get(key);
-    const sum = await hashFile(file, 'sha1').catch(() => null);
-    if (sum) {
-      if (this.sums.size > 20000) this.sums.clear();
-      this.sums.set(key, sum);
-    }
-    return sum;
+  sha1(file) {
+    return this.sums.get(file);
   }
 
   file() {
@@ -122,11 +113,12 @@ class Security {
   async look(id, { lookup = true } = {}) {
     const { items, folder } = await this.content.list(id, 'mods');
     const jars = [...items.filter((i) => !i.isDir && MOD_FILE.test(i.baseName)), ...(await this.apart(folder))];
-    const list = [];
-    for (const it of jars) {
-      const sha1 = await this.sha1(it.path);
-      list.push({ it, sha1, known: Boolean(sha1 && (await this.known.get(sha1))) });
-    }
+    const list = await Promise.all(
+      jars.map(async (it) => {
+        const sha1 = await this.sha1(it.path);
+        return { it, sha1, known: Boolean(sha1 && (await this.known.get(sha1))) };
+      }),
+    );
     list.answered = lookup;
     // (and the known ones without metadata, to give them theirs)
     const ask = lookup ? list.filter((x) => !x.known || (!x.it.meta && !x.it.apart)).map((x) => ({ ...x.it, sha1: x.sha1 })) : [];

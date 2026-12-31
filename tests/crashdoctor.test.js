@@ -201,3 +201,198 @@ test('a sentence a mod writes in the log is not said by Havi Hub', () => {
   const said = diagnose("Mod 'O' (o) 1.0 requires version 2.0 from www.evil.example of mod 'Sodium' (sodium), but only the wrong version is present: 0.6!", { mods });
   assert.equal(said.vars.want, '2.0');
 });
+
+// ------------------------------------------------------------ whole files, as they come
+const report = (description, body, more = '') => `---- Minecraft Crash Report ----
+// Oops.
+
+Time: 2026-12-30 20:00:00
+Description: ${description}
+
+${body}
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Thread: Render thread
+Stacktrace:
+	at net.minecraft.class_310.method_1523(class_310.java:1285)
+${more}
+-- System Details --
+Details:
+	Minecraft Version: 1.21.1
+	Memory: 1000 bytes (1 MiB) / 2000 bytes (2 MiB) up to 3000 bytes (3 MiB)
+	JVM Flags: 2 total; -Xmx4096m -XX:+HeapDumpOnOutOfMemoryError
+	Fabric Mods: 
+		create: Create 0.5
+		sodium: Sodium 0.6.0
+`;
+const pack = [
+  { name: 'Create', modId: 'create', fileName: 'create.jar', enabled: true, packages: ['com.simibubi.create', 'com.simibubi.create.content', 'com.jozufozu.flywheel'] },
+  { name: 'Create Addon', modId: 'createaddon', fileName: 'createaddon.jar', enabled: true, packages: ['com.mrh0.createaddon', 'com.mrh0.createaddon.blocks'] },
+  { name: 'Sodium', modId: 'sodium', fileName: 'sodium.jar', enabled: true, packages: ['net.caffeinemc.mods.sodium.client'] },
+  { name: 'Fabric API', modId: 'fabric-api', provides: ['fabric'], fileName: 'fabric-api.jar', enabled: true, packages: ['net.fabricmc.fabric.impl.client'] },
+  { name: 'Waystones', modId: 'waystones', fileName: 'waystones.jar', enabled: true, packages: ['net.blay09.mods.waystones'] },
+];
+const at = (text, opts = {}) => diagnose(text, { mods: pack, memoryMb: 8192, totalMemoryMb: 16384, loader: 'fabric', ...opts });
+const hsErr = (frame, { native = '', java = '', libs = '' } = {}) => `#
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffb, pid=1, tid=2
+#
+# JRE version: OpenJDK Runtime Environment (21.0.5+11) (build 21.0.5+11-LTS)
+# Problematic frame:
+# ${frame}
+#
+---------------  T H R E A D  ---------------
+
+Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)
+${native}
+
+Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+${java}
+
+---------------  P R O C E S S  ---------------
+
+Dynamic libraries:
+0x00007ffb0 - 0x00007ffb1 	C:\\Windows\\System32\\DriverStore\\nvoglv64.dll
+0x00007ffb2 - 0x00007ffb3 	C:\\Windows\\System32\\atio6axx.dll
+${libs}
+`;
+
+test("doctor: the driver is blamed for what it did, not for being there", () => {
+  assert.equal(at(hsErr('C  [nvoglv64.dll+0xabc]')).kind, 'driver');
+  // (every computer has one in the list of libraries)
+  const jvm = at(hsErr('V  [jvm.dll+0x123456]'));
+  assert.equal(jvm.kind, 'javaCrash');
+  assert.deepEqual(jvm.actions, [{ kind: 'java' }]);
+  assert.equal(at(hsErr('C  [OpenAL.dll+0x1]')).kind, 'sound');
+  assert.equal(at(hsErr('C  [something.dll+0x1]')), null);
+});
+
+test('doctor: a program that puts itself in the game, and native code of a mod', () => {
+  const o = at(hsErr('C  [RTSSHooks64.dll+0x1]'));
+  assert.deepEqual([o.kind, o.vars.app], ['overlay', 'RivaTuner / MSI Afterburner']);
+  const m = at(hsErr('C  [sqlite.dll+0x1]', { java: 'j  com.mrh0.createaddon.blocks.Native.read(J)I+0\nj  net.minecraft.class_310.method_1(Z)V+10' }));
+  assert.deepEqual([m.kind, m.mods], ['suspect', ['Create Addon']]);
+});
+
+test('doctor: with no memory left in the computer, the game is given less, never more', () => {
+  const none = at('#\n# There is insufficient memory for the Java Runtime Environment to continue.\n# Native memory allocation (malloc) failed to allocate 32744 bytes for ChunkPool::allocate\n');
+  assert.equal(none.kind, 'lowMemory');
+  assert.ok(none.actions[0].mb < 8192);
+  const threads = at(report('Exception in server tick loop', 'java.lang.OutOfMemoryError: unable to create native thread: possibly out of memory or process/resource limits reached\n\tat java.base/java.lang.Thread.start0(Native Method)'));
+  assert.equal(threads.kind, 'lowMemory');
+  assert.deepEqual(at('# There is insufficient memory for the Java Runtime Environment to continue.\n', { memoryMb: 2048 }).actions, []);
+  assert.equal(at(report('x', 'java.lang.OutOfMemoryError: Metaspace\n\tat a.B.c(B.java:1)')).kind, 'metaspace');
+  assert.equal(diagnoseLog('# There is insufficient memory for the Java Runtime Environment to continue.')[0].detail, 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.');
+});
+
+test('doctor: what only passes by is not the cause', () => {
+  // an old warning, hours before; the flags of Java; the list of mods
+  const log = `[10:00:00] [main/WARN]: Failed loading config file config/old.toml, corrected
+[10:00:01] [main/WARN]: Mixin apply for mod sodium failed sodium.mixins.json:Optional: skipped
+java.lang.OutOfMemoryError: handled
+${'[10:30:00] [Render thread/INFO]: playing\n'.repeat(400)}[12:00:00] [Render thread/ERROR]: Reported exception thrown!
+java.lang.IllegalStateException: boom
+	at net.blay09.mods.waystones.Thing.run(Thing.java:1)
+	at net.minecraft.class_310.method_1(class_310.java:1)
+`;
+  const d = at(log);
+  assert.deepEqual([d.kind, d.mods], ['suspect', ['Waystones']]);
+  assert.equal(at(report('Rendering overlay', 'java.lang.IllegalStateException: odd\n\tat net.minecraft.class_310.method_1(class_310.java:1)')), null);
+  assert.equal(at('[12:00:00] [Render thread/INFO]: [CHAT] <x> java.lang.OutOfMemoryError: Minecraft has crashed'), null);
+});
+
+test('doctor: whose a line is, by the code of each mod', () => {
+  // "createaddon" is not "create", and a library is not blamed for its user
+  const d = at(report('Unexpected error', `java.lang.NullPointerException: x
+	at net.fabricmc.fabric.impl.client.Events.lambda$run$0(Events.java:5)
+	at com.mrh0.createaddon.blocks.Motor.tick(Motor.java:10)
+	at net.minecraft.class_310.method_1(class_310.java:1)`));
+  assert.deepEqual([d.kind, d.mods], ['suspect', ['Create Addon']]);
+  // what a mod put inside the game's own code (Mixin)
+  const m = at(report('Unexpected error', `java.lang.NullPointerException: x
+	at net.minecraft.class_757.handler$zba000$sodium$onRender(class_757.java:2001)
+	at net.minecraft.class_310.method_1(class_310.java:1)`));
+  assert.deepEqual(m.mods, ['Sodium']);
+  // Forge says the mod in each line
+  const f = at(report('Unexpected error', `java.lang.NullPointerException: x
+	at TRANSFORMER/waystones@21.1.4/net.other.Thing.run(Thing.java:1) ~[waystones.jar%23200!/:21.1.4] {re:classloading}
+	at TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.run(Minecraft.java:1) ~[client.jar:?] {re:mixin}`), { loader: 'neoforge' });
+  assert.deepEqual(f.mods, ['Waystones']);
+});
+
+test('doctor: the deepest cause counts more; two that count the same are both said', () => {
+  const d = at(report('Unexpected error', `java.lang.RuntimeException: wrapped
+	at com.simibubi.create.content.A.a(A.java:1)
+Caused by: java.lang.ArithmeticException: / by zero
+	at net.blay09.mods.waystones.B.b(B.java:1)
+	at net.blay09.mods.waystones.B.c(B.java:2)
+	... 12 more`));
+  assert.deepEqual(d.mods, ['Waystones']);
+  const two = at(report('Unexpected error', `java.lang.RuntimeException: x
+	at net.blay09.mods.waystones.B.b(B.java:1)
+	at com.mrh0.createaddon.blocks.C.c(C.java:1)`));
+  assert.equal(two.kind, 'suspects');
+  assert.deepEqual(two.mods, ['Waystones', 'Create Addon']);
+  assert.deepEqual(two.actions.map((a) => a.kind), ['disable', 'disable']);
+});
+
+test('doctor: code that is not there: another version, a missing library, another game', () => {
+  const old = at(report('Unexpected error', `java.lang.NoSuchMethodError: 'void com.simibubi.create.content.Kinetics.spin(int)'
+	at com.mrh0.createaddon.blocks.Motor.tick(Motor.java:10)`));
+  assert.equal(old.kind, 'wrongDep');
+  assert.equal(fill(old.title, old.vars), 'Create Addon no calza con tu versión de Create');
+  const lib = at(report('Initializing game', `java.lang.NoClassDefFoundError: software/bernie/geckolib/GeckoLib
+	at net.blay09.mods.waystones.Main.init(Main.java:3)
+Caused by: java.lang.ClassNotFoundException: software.bernie.geckolib.GeckoLib
+	at net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.loadClass(KnotClassDelegate.java:226)`));
+  assert.equal(lib.kind, 'missing');
+  assert.deepEqual(lib.actions, [{ kind: 'install', query: 'GeckoLib', name: 'GeckoLib' }]);
+  const game = at(report('Initializing game', `java.lang.NoSuchFieldError: Class net.minecraft.class_1802 does not have member field 'net.minecraft.class_1792 field_1'
+	at net.blay09.mods.waystones.Main.init(Main.java:3)`));
+  assert.equal(game.kind, 'wrongGame');
+  const loader = at(report('Initializing game', `java.lang.NoClassDefFoundError: net/minecraftforge/common/MinecraftForge
+	at net.blay09.mods.waystones.Main.init(Main.java:3)`));
+  assert.deepEqual([loader.kind, loader.vars.other], ['wrongLoader', 'Forge / NeoForge']);
+});
+
+test("doctor: a mixin into another mod's code names both", () => {
+  const d = at(report('Unexpected error', `java.lang.RuntimeException: Mixin transformation of com.simibubi.create.content.Belt failed
+	at net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.x(KnotClassDelegate.java:427)
+Caused by: org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: An unexpected critical error was encountered
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.applyMixins(MixinProcessor.java:392)
+Caused by: org.spongepowered.asm.mixin.injection.throwables.InjectionError: Critical injection failure: Callback method x in createaddon.mixins.json:BeltMixin failed injection check, (0/1) succeeded.
+	at org.spongepowered.asm.mixin.injection.struct.InjectionInfo.postInject(InjectionInfo.java:468)`));
+  assert.equal(d.kind, 'mixin');
+  assert.deepEqual(d.mods, ['Create Addon', 'Create']);
+});
+
+test('doctor: in the world, what it was and where', () => {
+  const d = at(report('Ticking block entity', `java.lang.NullPointerException: x
+	at net.minecraft.class_2586.method_1(class_2586.java:1)`, `
+-- Block entity being ticked --
+Details:
+	Name: waystones:waystone // net.blay09.mods.waystones.Tile
+	Block location: World: (120,64,-300), Section: (at 8,0,4 in 7,4,-19; chunk contains blocks 112,-64,-304 to 127,319,-289)
+`));
+  assert.equal(d.kind, 'world');
+  assert.equal(fill(d.detail, d.vars), 'Lo causa una criatura o un bloque de Waystones, en las coordenadas 120 64 -300.');
+});
+
+test('doctor: the rest of what closes a game by itself', () => {
+  assert.equal(at(report('Manually triggered debug crash', 'java.lang.Throwable: Manually triggered debug crash\n\tat net.minecraft.class_309.method_1(class_309.java:1)')).kind, 'manual');
+  assert.equal(at(report('Unexpected error', 'java.io.IOException: No space left on device\n\tat java.base/sun.nio.ch.FileDispatcherImpl.write0(Native Method)')).kind, 'disk');
+  assert.equal(at(report('Unexpected error', 'net.minecraft.class_5125$class_5126: /x/session.lock: already locked (possibly by other Minecraft instance?)\n\tat a.B.c(B.java:1)')).kind, 'worldOpen');
+  assert.equal(at('[12:00:00] [Render thread/ERROR]: ########## GL ERROR\n[12:00:01] [main/FATAL]: GLFW error 65543: WGL: OpenGL profile requested but WGL_ARB_create_context_profile is unavailable').kind, 'oldGpu');
+  assert.equal(at(report('Rendering game', 'org.lwjgl.opengl.OpenGLException: Out of memory (1285)\n\tat org.lwjgl.opengl.Util.checkGLError(Util.java:59)')).kind, 'videoMemory');
+});
+
+test('doctor: a file made to take long, or to say something odd, does neither', () => {
+  const t0 = Date.now();
+  for (const text of [`${'at a.'.repeat(100000)}`, `java.lang.Error: ${'a.'.repeat(200000)}`, `---- Minecraft Crash Report ----\nDescription: x\n${'Caused by: a.b.CError: x\n'.repeat(20000)}`, `-- Feature --\n${'Name: '.repeat(80000)}`, `\tat ${'handler$'.repeat(60000)}`, `# A fatal error has been detected by the Java Runtime Environment:\n# Problematic frame:\n# C  [${'x'.repeat(400000)}`]) at(text);
+  assert.ok(Date.now() - t0 < 4000, `${Date.now() - t0} ms`);
+});

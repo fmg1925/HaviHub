@@ -1,5 +1,5 @@
 // The Windows installer and the portable .exe, as an update uses them
-// (src/main/updateways.js): installed without questions, updated with the
+// (src/main/updateways.js): installed with its wizard, and without questions, updated with the
 // program open, opened again by itself with everything in its place, and
 // uninstalled; and the portable .exe replaced while it is open. On a computer
 // that is only for this (it installs and uninstalls Havi Hub):
@@ -47,7 +47,67 @@ const open = (name) =>
 const kill = (name) => spawnSync('taskkill.exe', ['/F', '/T', '/IM', name], { stdio: 'ignore' });
 const data = path.join(process.env.APPDATA, 'havihub');
 
+// The wizard as a person uses it, by its buttons (1: Next, 3: Back), whatever
+// its language: to the summary, all the way Back to the start, and then to the
+// end, without opening Havi Hub. What it said on each page.
+function wizard(file) {
+  const script = `
+$ErrorActionPreference = 'Stop'
+Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class W {
+  delegate bool F(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(F f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, F f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder s);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  static string Cls(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+  static string Txt(IntPtr h) { var s = new StringBuilder(300); SendMessage(h, 13, (IntPtr)300, s); return s.ToString(); }
+  public static IntPtr Main(uint pid) { IntPtr r = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h) && Cls(h) == "#32770" && GetDlgItem(h, 1) != IntPtr.Zero) { r = h; return false; } return true; }, IntPtr.Zero); return r; }
+  public static string Texts(IntPtr w) { var o = new List<string>(); EnumChildWindows(w, (h, l) => { if (IsWindowVisible(h) && (Cls(h) == "Static" || Cls(h) == "Button")) { var t = Txt(h).Trim(); if (t != "") o.Add(t.Replace((char)13, (char)32).Replace((char)10, (char)32)); } return true; }, IntPtr.Zero); return String.Join(" | ", o); }
+  public static bool Can(IntPtr w, int id) { var b = GetDlgItem(w, id); return b != IntPtr.Zero && IsWindowVisible(b) && IsWindowEnabled(b); }
+  public static void Click(IntPtr w, int id) { PostMessage(GetDlgItem(w, id), 0xF5, IntPtr.Zero, IntPtr.Zero); }
+  public static void Uncheck(IntPtr w) { EnumChildWindows(w, (h, l) => { if (Cls(h) == "Button" && IsWindowVisible(h) && SendMessage(h, 0xF0, IntPtr.Zero, null) == (IntPtr)1) SendMessage(h, 0xF1, IntPtr.Zero, null); return true; }, IntPtr.Zero); }
+}
+"@
+$p = Start-Process -FilePath $env:HH_SETUP -PassThru
+$w = [IntPtr]::Zero
+for ($i = 0; $i -lt 120 -and $w -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $w = [W]::Main($p.Id) }
+if ($w -eq [IntPtr]::Zero) { 'no window'; exit 1 }
+Start-Sleep 1
+function Say($n) { if ($p.HasExited) { "$n CLOSED"; exit 1 }; "$n " + [W]::Texts($w) }
+Say 'page'
+foreach ($i in 1..4) { [W]::Click($w, 1); Start-Sleep -Milliseconds 900; Say 'page' }
+foreach ($i in 1..4) { [W]::Click($w, 3); Start-Sleep -Milliseconds 900; Say 'back' }
+foreach ($i in 1..5) { [W]::Click($w, 1); Start-Sleep -Milliseconds 900 }
+for ($i = 0; $i -lt 180 -and -not [W]::Can($w, 1); $i++) { Start-Sleep -Milliseconds 500 }
+Start-Sleep 1
+Say 'end'
+[W]::Uncheck($w)
+[W]::Click($w, 1)
+if ($p.WaitForExit(20000)) { "code $($p.ExitCode)" } else { 'still open'; $p.Kill() }
+`;
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, HH_SETUP: file }, encoding: 'utf8', timeout: 240000 });
+  const lines = String(r.stdout || '').split(/\r?\n/).filter(Boolean);
+  console.log(lines.map((l) => `     ${l.slice(0, 300)}`).join('\n') + (r.stderr ? `\n${r.stderr.slice(0, 1500)}` : ''));
+  return { pages: lines.filter((l) => l.startsWith('page ')).map((l) => l.slice(5)), back: lines.filter((l) => l.startsWith('back ')).map((l) => l.slice(5)), end: lines.at(-1) };
+}
+
 try {
+  // as a person installs it: and Back goes back, it doesn't close it
+  const by = wizard(setup);
+  check('the wizard has five pages before it installs, all different', by.pages.length === 5 && new Set(by.pages).size === 5);
+  check('Back goes through them to the first one', by.back.length === 4 && JSON.stringify(by.back) === JSON.stringify(by.pages.slice(0, 4).reverse()));
+  check('installed with the wizard', by.end === 'code 0' && fs.existsSync(exe), by.end);
+  check('and not opened, with its box not ticked', !open('Havi Hub.exe').length);
+  const out = spawnSync(path.join(home, 'Uninstall Havi Hub.exe'), ['/S', `_?=${home}`], { timeout: 180000 });
+  check('and uninstalled', out.status === 0 && !fs.existsSync(exe), `code ${out.status}`);
+
   const first = spawnSync(setup, ['/S'], { timeout: 180000 });
   check('installed without questions', first.status === 0 && fs.existsSync(exe), `code ${first.status}`);
   spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();

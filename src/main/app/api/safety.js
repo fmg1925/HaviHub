@@ -218,6 +218,7 @@ module.exports = {
   'lan.stopShare': async () => lan.stopShare(),
   'lan.shareStatus': async () => lan.shareStatus(),
   'lan.listen': async () => lan.listen(),
+  'lan.refresh': async () => lan.refresh(),
   'lan.stopListening': async () => lan.stopListening(),
   // (asked every 2 s while the dialog is open: it goes on listening)
   'lan.found': async () => lan.listen(),

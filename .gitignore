@@ -160,5 +160,6 @@ vite.config.ts.timestamp-*
 release/
 fixtures/PrismLauncher/
 build/helper/*.exe
+build/helper/*.dll
 build/helper/test/*.exe
 *.pdb

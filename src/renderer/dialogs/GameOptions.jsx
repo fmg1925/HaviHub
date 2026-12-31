@@ -3,13 +3,16 @@
 // clashes marked (mods' keys too), and every line of it for the rest.
 // Nothing is written until the dialog is saved.
 import { useMemo, useState } from 'react';
-import { Toggle, Slider, Select, Input, Field, Pills } from '../components/ui.jsx';
+import { Toggle, Slider, Select, Input, Field, Pills, Button } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import KeyCapture from '../components/KeyCapture.jsx';
 import { t, getLanguage } from '../lib/i18n.js';
 import { BINDS, CATEGORIES } from '../lib/mckeys.js';
 import { UNBOUND, keyLabel } from '../lib/keys.js';
 import { compareVersions } from '../lib/format.js';
+import { defaultControls, withDefaultControls } from '../lib/defaultControls.js';
+import { useApp } from '../lib/store.jsx';
+import { MINECRAFT } from '../../shared/gamedefaults.js';
 import { GROUPS, OPTIONS, editorOf, readValue, writeValue } from '../lib/gameoptions.js';
 
 const BIND_BY_ID = new Map(BINDS.map((b) => [b.id, b]));
@@ -87,6 +90,7 @@ function KeyRows({ binds, conflicts, lang, onSet, onUndo, changedKey }) {
 }
 
 export default function GameOptions({ instance, data, patch, setPatch, running }) {
+  const app = useApp();
   const [group, setGroup] = useState('video');
   const [query, setQuery] = useState('');
   const lang = getLanguage() === 'en' ? 'en' : 'es';
@@ -99,6 +103,15 @@ export default function GameOptions({ instance, data, patch, setPatch, running }
       delete n[k];
       return n;
     });
+
+  // the controls of Ajustes → Minecraft, whatever this profile has
+  const useDefaults = () => {
+    const changes = defaultControls(data, (app.config && app.config.inGameDefaults) || MINECRAFT, instance.mcVersion);
+    const n = Object.keys(changes).length;
+    setPatch((p) => withDefaultControls(p, changes));
+    if (!n) app.toast(t('Este perfil ya tiene tus controles'), { type: 'info' });
+    else app.toast(n === 1 ? t('1 control cambiado. Guarda para aplicarlo.') : t('{n} controles cambiados. Guarda para aplicarlos.', { n }), { type: 'info' });
+  };
 
   // a profile never started: only what reads the same in every version, with the game's defaults
   const shown = (o) => file.has(o.key) || (!data.exists && o.core);
@@ -177,6 +190,11 @@ export default function GameOptions({ instance, data, patch, setPatch, running }
         {group === 'controls' || group === 'all' ? (
           <div className="gopt-search">
             <Input icon="search" value={query} placeholder={group === 'all' ? t('Buscar una opción…') : t('Buscar una tecla o una acción…')} onChange={(e) => setQuery(e.target.value)} />
+            {group === 'controls' ? (
+              <Button variant="secondary" icon="keyboard" disabled={running} data-tip={t('Los de Ajustes → Minecraft. Las teclas de los mods no cambian.')} onClick={useDefaults}>
+                {t('Usar mis controles')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
 

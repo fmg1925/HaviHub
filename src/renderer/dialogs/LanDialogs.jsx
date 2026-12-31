@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
 import { Button, Checkbox, Empty, Input, Progress, Spinner } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
+import RefreshButton from '../components/RefreshButton.jsx';
 import { call, on } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
 import { radio } from '../lib/focus.js';
@@ -88,9 +89,11 @@ export function useLanShare(instance, onClose) {
         <li>{t('Escribe este código:')}</li>
       </ol>
       <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
+      <p>{t('El mismo código sirve para todos: pueden usarlo varios a la vez, o más tarde.')}</p>
       {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro equipo, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
       <p className="muted">
-        {formatSize(status.size)} · {status.downloads === 1 ? t('Recibido 1 vez') : t('Recibido {n} veces', { n: status.downloads })} · {t('Se deja de compartir en {n} min', { n: minutes })}
+        {formatSize(status.size)} · {status.downloads === 1 ? t('Recibido 1 vez') : t('Recibido {n} veces', { n: status.downloads })} · {status.active ? <>{status.active === 1 ? t('Enviando a 1 equipo') : t('Enviando a {n} equipos', { n: status.active })} · </> : null}
+        {t('Se deja de compartir en {n} min', { n: minutes })}
       </p>
       {status.wrong ? <p className="bench-note bench-warn">{status.wrong === 1 ? t('1 código incorrecto. Con 30, se deja de compartir.') : t('{n} códigos incorrectos. Con 30, se deja de compartir.', { n: status.wrong })}</p> : null}
     </div>
@@ -130,6 +133,17 @@ export function LanReceiveDialog({ onResolve }) {
       call('lan.stopListening').catch(() => {});
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Actualizar": the search from the start. The others say what they share every
+  // 2 s, so it goes on turning until they had the time to.
+  const refresh = async () => {
+    setFound(await call('lan.refresh'));
+    await new Promise((r) => setTimeout(r, 2600));
+    if (gone.current) return [];
+    const l = await call('lan.found');
+    setFound(l);
+    return l;
+  };
 
   const chosen = (found || []).find((f) => f.key === pick);
   const receive = async () => {
@@ -181,7 +195,10 @@ export function LanReceiveDialog({ onResolve }) {
       }
     >
       <div className="stack">
-        <p className="muted">{t('Perfiles que comparten otros PCs de tu red.')}</p>
+        <div className="lan-head">
+          <p className="muted">{t('Perfiles que comparten otros PCs de tu red.')}</p>
+          {busy ? null : <RefreshButton variant="text" size={18} label={t('Actualizar')} onRefresh={refresh} describe={(l) => (l.length ? t('Lista actualizada') : '')} />}
+        </div>
         {found === null ? (
           <Spinner />
         ) : !found.length ? (
@@ -208,6 +225,12 @@ export function LanReceiveDialog({ onResolve }) {
             <span className="label">{t('Código del otro equipo')}</span>
             <Input value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
           </label>
+        ) : null}
+        {progress && progress.waiting ? (
+          <>
+            <p className="muted">{t('Otros lo están recibiendo. Empieza solo en cuanto haya lugar.')}</p>
+            <Progress indeterminate />
+          </>
         ) : null}
         {progress && progress.total ? <Progress value={progress.got / progress.total} /> : null}
       </div>

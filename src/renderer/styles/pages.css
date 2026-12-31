@@ -7186,7 +7186,19 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
   color: var(--warning, #f5b041);
 }
 .gopt-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 6px;
+}
+.gopt-search .input {
+  flex: 1;
+  min-width: 0;
+}
+.gopt-search .btn {
+  flex-shrink: 0;
+  align-self: stretch; /* as tall as the search, in both layouts */
+  height: auto;
 }
 .gopt-row .field-control,
 .gopt-key .field-control {
@@ -7864,6 +7876,19 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
   justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
+}
+.lan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lan-head > p {
+  margin: 0;
+  min-width: 0;
+}
+.lan-head > button {
+  flex-shrink: 0;
 }
 .lan-code {
   font-size: 40px;

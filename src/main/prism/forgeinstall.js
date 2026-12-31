@@ -119,13 +119,13 @@ function command(java, classDir, setup) {
 }
 
 // Runs the install step with java; { ok, output } (its last lines)
-async function runInstall(setup, { java, classDir, timeout = 10 * 60 * 1000 } = {}) {
+async function runInstall(setup, { java, classDir, timeout = 10 * 60 * 1000, signal } = {}) {
   await writeRunner(classDir);
   const [exe, argv] = command(java, classDir, setup);
   const env = { ...process.env };
   for (const k of ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS']) delete env[k];
   return new Promise((resolve) => {
-    execFile(exe, argv, { timeout, env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(exe, argv, { timeout, signal, env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       const output = `${stdout || ''}\n${stderr || ''}`.trim().split('\n').slice(-20).join('\n');
       resolve({ ok: !err, output });
     });

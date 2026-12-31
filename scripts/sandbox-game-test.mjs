@@ -8,7 +8,7 @@
 //            opengl32.dll from there first)
 //   node scripts/sandbox-game-test.mjs [download folder]
 // HH_GAME_VERSION: another Minecraft than 1.21.1 (26.1 and later need Java 25)
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,6 +27,17 @@ const WAIT = 240_000;
 if (!sandbox.supported()) {
   console.log('the sandbox is for Windows and Linux only');
   process.exit(0);
+}
+
+// first, the engine that opens the game: with no window of its own (once)
+if (!process.env.HH_GAME_VERSION) {
+  // (it needs a package of npm, which CI doesn't install for these checks)
+  if (process.env.CI && !fs.existsSync(path.join(root, 'node_modules', 'yauzl'))) {
+    const npm = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit', shell: win });
+    if (npm.status !== 0) process.exit(1);
+  }
+  const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'engine-hidden-test.mjs')], { stdio: 'inherit' });
+  if (r.status !== 0) process.exit(1);
 }
 
 const cache = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'hh-minecraft'));

@@ -11,12 +11,12 @@ const { execFileSync } = require('node:child_process');
 
 // The engine window helper and the game sandbox ship prebuilt; rebuild them
 // only when one is missing
-const helpers = ['havihub-windows.exe', 'havihub-sandbox.exe'].map((n) => path.join(__dirname, '..', 'build', 'helper', n));
+const helpers = ['havihub-windows.exe', 'havihub-sandbox.exe', 'qoffscreen.dll'].map((n) => path.join(__dirname, '..', 'build', 'helper', n));
 if (!helpers.every((f) => fs.existsSync(f))) {
   try {
     execFileSync(process.execPath, [path.join(__dirname, 'build-helper.mjs')], { stdio: 'inherit' });
   } catch {
-    console.error('Faltan build/helper/havihub-windows.exe o havihub-sandbox.exe y no se pudieron compilar (pip install ziglang).');
+    console.error('Faltan build/helper/havihub-windows.exe, havihub-sandbox.exe o qoffscreen.dll y no se pudieron preparar (pip install ziglang).');
     process.exit(1);
   }
 }

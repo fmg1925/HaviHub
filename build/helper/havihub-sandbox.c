@@ -1509,6 +1509,8 @@ typedef struct {
   PWSTR Buffer;
 } UStr;
 
+static void askToOpen(const wchar_t *what);
+
 // A program the game started: what it asked to open, if it is one of those
 static HANDLE g_job;  // the game's, and its children's
 static void checkChild(DWORD pid) {
@@ -1577,7 +1579,7 @@ static void checkChild(DWORD pid) {
     if (suspend) suspend(h);
     Sleep(50);
     TerminateProcess(h, 0);
-    openForGame(what);
+    askToOpen(what);
   }
   if (argv) LocalFree(argv);
   free(cmd);
@@ -1594,7 +1596,7 @@ static void checkChild(DWORD pid) {
 // (openForGame): what a mod could get by writing that line itself is no more
 // than by starting rundll32.
 #define MSG_OPEN 0x4848  // to the main loop, with the address (its to free)
-static HANDLE g_port;
+static HANDLE g_port;    // the main loop's
 static wchar_t g_mcReal[MAX_PATH * 4];
 
 // a real path (handlePath) of the game folder, or of something in it
@@ -1637,22 +1639,51 @@ static ULONGLONG g_quietUntil;
 #define MAX_ASKED 16
 static volatile LONG g_asked;
 
+static void askToOpen(const wchar_t *what) {
+  if (InterlockedIncrement(&g_asked) <= MAX_ASKED) {
+    wchar_t *w = _wcsdup(what);
+    if (w && PostQueuedCompletionStatus(g_port, MSG_OPEN, 0, (LPOVERLAPPED)w)) return;
+    free(w);
+  }
+  InterlockedDecrement(&g_asked);
+}
+
 static void askedInLog(char *line) {
   if (strstr(line, "isconnect")) g_quietUntil = GetTickCount64() + QUIET_AFTER;
   char *uri = failedToOpen(line);
   if (!uri || GetTickCount64() < g_quietUntil) return;
-  if (InterlockedIncrement(&g_asked) > MAX_ASKED) {
-    InterlockedDecrement(&g_asked);
-    return;
+  static wchar_t w[4096];  // (only watchLog comes here)
+  if (MultiByteToWideChar(CP_UTF8, 0, uri, -1, w, 4096)) askToOpen(w);
+}
+
+// The programs the game starts, one by one as the job (its port) tells of them.
+// On a thread of its own, which never waits for a window to open: Windows can
+// take seconds to open a folder, and what a mod starts to show a file ends by
+// itself in much less. By then nobody can read what it was asked.
+static DWORD WINAPI watchPrograms(LPVOID port) {
+  while (!g_gameDone) {
+    DWORD msg = 0;
+    ULONG_PTR key = 0;
+    LPOVERLAPPED ov = NULL;
+    if (!GetQueuedCompletionStatus((HANDLE)port, &msg, &key, &ov, 500)) continue;
+    DWORD pid = (DWORD)(ULONG_PTR)ov;
+    if (msg == JOB_OBJECT_MSG_NEW_PROCESS && pid != g_gamePid) checkChild(pid);
   }
-  wchar_t *w = (wchar_t *)calloc(4096, sizeof(wchar_t));
-  if (!w) {
-    InterlockedDecrement(&g_asked);
-    return;
-  }
-  if (!MultiByteToWideChar(CP_UTF8, 0, uri, -1, w, 4095) || !PostQueuedCompletionStatus(g_port, MSG_OPEN, 0, (LPOVERLAPPED)w)) {
-    free(w);
-    InterlockedDecrement(&g_asked);
+  return 0;
+}
+
+// Until the game ends: what it asks to open, by one way or the other
+static void openUntilEnd(HANDLE game) {
+  for (;;) {
+    DWORD msg = 0;
+    ULONG_PTR key = 0;
+    LPOVERLAPPED ov = NULL;
+    if (GetQueuedCompletionStatus(g_port, &msg, &key, &ov, 500) && msg == MSG_OPEN) {
+      openForGame((const wchar_t *)ov);
+      free(ov);
+      InterlockedDecrement(&g_asked);
+    }
+    if (WaitForSingleObject(game, 0) == WAIT_OBJECT_0) break;
   }
 }
 
@@ -2303,40 +2334,25 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show) {
   BOOL watching = isolate && realPath(g_mcDir, g_mcReal, MAX_PATH * 4);
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
-  HANDLE keeper = NULL, logWatch = NULL, arrivals = NULL;
+  HANDLE keeper = NULL, logWatch = NULL, arrivals = NULL, programs = NULL;
   if (isolate) {
     g_gamePid = pi.dwProcessId;
+    g_port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+    if (g_port && port) programs = CreateThread(NULL, 0, watchPrograms, port, 0, NULL);
     if (watching) {
-      g_port = port;
-      if (port) logWatch = CreateThread(NULL, 0, watchLog, NULL, 0, NULL);
+      if (g_port) logWatch = CreateThread(NULL, 0, watchLog, NULL, 0, NULL);
       arrivals = CreateThread(NULL, 0, watchArrivals, sid, 0, NULL);
     }
     sweepViews();
     keeper = CreateThread(NULL, 0, keepPointer, NULL, 0, NULL);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
   }
-  if (port) {
-    for (;;) {
-      DWORD msg = 0;
-      ULONG_PTR key = 0;
-      LPOVERLAPPED ov = NULL;
-      if (GetQueuedCompletionStatus(port, &msg, &key, &ov, 500)) {
-        DWORD pid = (DWORD)(ULONG_PTR)ov;
-        if (msg == MSG_OPEN) {
-          openForGame((const wchar_t *)ov);
-          free(ov);
-          InterlockedDecrement(&g_asked);
-        } else if (msg == JOB_OBJECT_MSG_NEW_PROCESS && pid != pi.dwProcessId) checkChild(pid);
-      }
-      if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0) break;
-    }
-  } else {
-    WaitForSingleObject(pi.hProcess, INFINITE);
-  }
+  if (g_port) openUntilEnd(pi.hProcess);
+  else WaitForSingleObject(pi.hProcess, INFINITE);
   InterlockedExchange(&g_gameDone, 1);
   if (relayThread) CloseHandle(relayThread);
-  HANDLE own[] = {keeper, logWatch, arrivals};
-  for (int i = 0; i < 3; i++) {
+  HANDLE own[] = {keeper, logWatch, arrivals, programs};
+  for (int i = 0; i < 4; i++) {
     if (!own[i]) continue;
     WaitForSingleObject(own[i], 1000);
     CloseHandle(own[i]);

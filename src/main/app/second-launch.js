@@ -1,55 +1,23 @@
 // Havi Hub opened again while it is already open (a click on its icon, the
-// menu entry, the command). The copy that is open asks what to do: keep using
-// it (the window comes to the front) or close it and start a new one. A launch
-// that carries something to do (a shortcut's game, a .mrpack) is not asked
-// about: it goes to the open copy, see launch-args.js and open-pack.js.
-// "Close and start a new one" starts the program again once this copy has quit
-// (see startAfterExit), and quits the way the tray's "Salir" does: asking first while
-// something is downloading or installing. The new copy is started only when this
-// one really quits: if that question is answered with "no", nothing is left
-// waiting. Games stay open (they are detached). An update that is ready starts
-// the new version the same way (restart, app/update.js).
-const { app, dialog } = require('electron');
+// menu entry, the .exe): the window that is open comes to the front, and
+// nothing is asked. A launch that carries something to do (a shortcut's game, a
+// .mrpack) goes to the open copy, see launch-args.js and open-pack.js.
+// Also here: starting the program again once this copy has quit (restart), for
+// an update that is ready (app/update.js). It quits the way the tray's "Salir"
+// does: asking first while something is downloading or installing. The new copy
+// is started only when this one really quits: if that question is answered with
+// "no", nothing is left waiting. Games stay open (they are detached).
+const { app } = require('electron');
 const { spawn } = require('node:child_process');
 const tray = require('./tray');
-const state = require('./state');
 const { selfCommand } = require('./system');
 
-let asking = false;
 let startNewOnQuit = false;
 let forget = null;
 let startIt = null; // what starts the new one, when it isn't started as this one was
 
-function texts(es) {
-  return es
-    ? { message: 'Havi Hub ya está abierto.', detail: '¿Quieres cerrar el que está abierto e iniciar uno nuevo?', replace: 'Cerrar y abrir uno nuevo', stay: 'Seguir con el abierto' }
-    : { message: 'Havi Hub is already open.', detail: 'Do you want to close the open one and start a new one?', replace: 'Close and open a new one', stay: 'Keep the open one' };
-}
-
-// true: close this copy and start a new one
-async function askReplace(es) {
-  // tests answer for the person (the native box can't be clicked)
-  if (process.env.HAVIHUB_SECOND_ANSWER) return process.env.HAVIHUB_SECOND_ANSWER === 'replace';
-  const t = texts(es);
-  const opts = { type: 'question', title: 'Havi Hub', message: t.message, detail: t.detail, buttons: [t.replace, t.stay], defaultId: 1, cancelId: 1, noLink: true };
-  const win = state.win;
-  const r = win && !win.isDestroyed() && win.isVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
-  return r.response === 0;
-}
-
-// io: what it uses, replaced in tests
-async function handleSecondLaunch(io = {}) {
-  const { show = tray.showWindow, ask = askReplace, spanish = tray.uiSpanish, quit = tray.quitApp } = io;
-  if (asking) return 'busy';
-  asking = true;
-  try {
-    show(); // the window first: the question is about the copy the person sees
-    if (!(await ask(spanish()))) return 'stay';
-    restart({ quit });
-    return 'replace';
-  } finally {
-    asking = false;
-  }
+function handleSecondLaunch() {
+  tray.bringToFront();
 }
 
 // start(): what opens the new version (Windows' installer), if it is another program
@@ -113,4 +81,4 @@ function ownEnv() {
   return env;
 }
 
-module.exports = { handleSecondLaunch, restart, cancelNewOnQuit, onQuit, ownEnv, ownArgs, texts };
+module.exports = { handleSecondLaunch, restart, cancelNewOnQuit, onQuit, ownEnv, ownArgs };

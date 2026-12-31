@@ -49,6 +49,7 @@ const handlers = {
   // Microsoft sign-in through the engine (resolves when finished or cancelled)
   'accounts.addMicrosoft': async () => {
     if (state.login) state.login.cancel();
+    if (state.services && state.services.launcher) state.services.launcher.uncoverAll();
     // (it can be cancelled while the engine is being downloaded too. Always
     // cleared: no session is renewed while there is one, services.js)
     let cancelled = false;

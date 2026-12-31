@@ -89,7 +89,9 @@ function javaProblem(text) {
 
 function memoryProblem(text) {
   if (/Could not reserve enough space for (?:object heap|\d+KB object heap)|Invalid maximum heap size|Initial heap size set to a larger value than the maximum/i.test(text)) return 'reserve';
-  if (/java\.lang\.OutOfMemoryError|There is insufficient memory for the Java Runtime|Native memory allocation \(malloc\) failed/i.test(text)) return 'oom';
+  // (the computer's own memory ran out, not the game's: more for the game makes it worse)
+  if (/There is insufficient memory for the Java Runtime|Native memory allocation \((?:malloc|mmap)\) failed|OutOfMemoryError: unable to create (?:new )?native thread/i.test(text)) return 'system';
+  if (/java\.lang\.OutOfMemoryError/i.test(text)) return 'oom';
   return null;
 }
 
@@ -127,7 +129,7 @@ function diagnoseLog(text) {
     out.push({
       id: 'memory',
       title: 'Falta de memoria (RAM)',
-      detail: mem === 'reserve' ? 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java, sin pasar de la mitad de tu RAM.',
+      detail: mem === 'reserve' || mem === 'system' ? 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java, sin pasar de la mitad de tu RAM.',
       vars: {},
     });
   }

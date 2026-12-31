@@ -24,6 +24,7 @@ const gamefs = require('./util/gamefs');
 const { writeJson, writeFileAtomic, isMissing } = require('./util/fsx');
 const { UserError } = require('../shared/usertext');
 const store = require('./contentStore');
+const { FileSums } = require('./filesums');
 
 const ROOTS = ['mods', 'resourcepacks', 'shaderpacks', 'config', 'defaultconfigs', 'kubejs', 'scripts', 'global_packs'];
 const FILES = ['options.txt', 'optionsof.txt', 'optionsshaders.txt'];
@@ -57,11 +58,11 @@ function hashStream(stream) {
 
 class History {
   // dataDir(): the data folder; locate(id): { root, gameDir }
-  constructor({ dataDir, locate, isRunning }) {
+  constructor({ dataDir, locate, isRunning, sums }) {
     this.dataDir = dataDir;
     this.locate = locate;
     this.isRunning = isRunning || (() => false);
-    this.hashes = new Map(); // "file|size|mtime|ctime|ino" → sha1
+    this.sums = sums || new FileSums(); // (filesums.js)
     this.queue = Promise.resolve();
   }
 
@@ -117,27 +118,27 @@ class History {
   }
 
   // a file's SHA-1, read through gamefs (the same file that was looked at)
-  async hashOf(gameDir, f) {
-    const key = `${f.abs}|${f.st.size}|${f.st.mtimeMs}|${f.st.ctimeMs}|${f.st.ino}`;
-    if (this.hashes.has(key)) return this.hashes.get(key);
-    const o = await gamefs.openRead(gameDir, f.abs);
-    if (!o) return null;
-    try {
-      const sha1 = await hashStream(o.fh.createReadStream({ autoClose: false }));
-      if (this.hashes.size > 200000) this.hashes.clear();
-      this.hashes.set(key, sha1);
-      return sha1;
-    } finally {
-      await o.fh.close().catch(() => {});
-    }
+  hashOf(gameDir, f) {
+    return this.sums.get(f.abs, {
+      st: f.st,
+      read: async () => {
+        const o = await gamefs.openRead(gameDir, f.abs);
+        if (!o) return null;
+        try {
+          return await hashStream(o.fh.createReadStream({ autoClose: false }));
+        } finally {
+          await o.fh.close().catch(() => {});
+        }
+      },
+    });
   }
 
-  // The profile as it is: { "rel": [sha1, size] }
-  // (unread: gets the ones that couldn't be read)
   async current(gameDir, unread = []) {
     const files = {};
-    for (const f of await this.walk(gameDir)) {
-      const sha1 = await this.hashOf(gameDir, f).catch(() => null);
+    const found = await this.walk(gameDir);
+    const sums = await Promise.all(found.map((f) => this.hashOf(gameDir, f).catch(() => null)));
+    for (const [i, f] of found.entries()) {
+      const sha1 = sums[i];
       if (sha1) files[f.rel] = [sha1, f.st.size];
       else unread.push(f.rel);
     }

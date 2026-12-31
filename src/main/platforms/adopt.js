@@ -70,6 +70,8 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
       if (!no.both) out.answered = false;
       continue;
     }
+    // (said by an earlier run of Havi Hub, of these very bytes)
+    if (it.sha1 && Math.abs(Date.now() - (await knownFiles.askedAt(it.sha1))) < RECHECK_UNKNOWN) continue;
     todo.push(it);
   }
   if (!todo.length) return out;
@@ -153,6 +155,7 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
     if (!f) {
       // only "not on any platform" when both could answer
       if (modrinthAnswered && curseAnswered) remember(unknownSince, keys.get(it), { at: Date.now(), both });
+      if (both && sums.has(it)) await knownFiles.noteAsked(sums.get(it));
       continue;
     }
     const v = f.version;
@@ -184,6 +187,7 @@ async function adoptUnknown({ content, appConfig }, instanceId, kind, { world, i
     remember(known, keys.get(it), id);
     out.set(it.baseName, id);
   }
+  await knownFiles.save();
   return out;
 }
 

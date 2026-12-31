@@ -28,6 +28,12 @@ function engineDir() {
   return ownDir('engine');
 }
 
+// a program (or library) that comes with Havi Hub for Windows, or null
+function helperFile(name) {
+  const file = app.isPackaged ? path.join(process.resourcesPath, name) : path.join(__dirname, '..', 'build', 'helper', name);
+  return fs.existsSync(file) ? file : null;
+}
+
 // Engine windows titled "Havi Hub" with Havi Hub's icon (Windows only)
 function watchEngineWindows(exe) {
   startWindowHelper({
@@ -119,4 +125,4 @@ function appIconBitmap(size) {
   }
 }
 
-module.exports = { ownDir, defaultDataDir, engineDir, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap, canMinimize };
+module.exports = { ownDir, defaultDataDir, engineDir, helperFile, watchEngineWindows, installKind, installChannel, osLabel, systemLocale, selfCommand, appIconBitmap, canMinimize };

@@ -58,3 +58,28 @@ test("the installer knows every file of the program's folder", (t) => {
   const renamed = new Set(['electron.exe', 'electron_wer.dll', 'version', 'LICENSE']);
   assert.deepEqual(fs.readdirSync(dist).filter((n) => !known.has(n) && !renamed.has(n)), []);
 });
+
+test('the wizard: a page that is always shown comes first, so Back never falls off the start', () => {
+  const first = macro('customWelcomePage');
+  assert.match(first, /!insertmacro MUI_PAGE_WELCOME/);
+  // an update by itself (--updated) shows none of them
+  assert.match(first, /skipPageIfUpdated[\s\S]*MUI_PAGE_WELCOME/);
+  const pages = macro('licensePage');
+  assert.deepEqual([...pages.matchAll(/!insertmacro (MUI_PAGE_\w+|skipPageIfUpdated)/g)].map((m) => m[1]), ['MUI_PAGE_LICENSE', 'skipPageIfUpdated', 'MUI_PAGE_LICENSE']);
+  assert.match(macro('customPageAfterChangeDir'), /\$\{if\} \$\{isUpdated\}\n\s*Abort/);
+});
+
+test('every text of the wizard is in English and in Spanish, and is used', () => {
+  const by = new Map();
+  for (const [, name, lang] of code.matchAll(/^(?:LangString|\s*LicenseLangString) (\w+) (\d+) /gm)) by.set(name, [...(by.get(name) || []), lang]);
+  assert.ok(by.size > 20);
+  for (const [name, langs] of by) {
+    assert.deepEqual(langs, ['1033', '3082'], name);
+    assert.ok(code.includes(`$(${name})`), `${name} is not used`);
+  }
+  for (const l of ['en', 'es']) {
+    const rtf = fs.readFileSync(path.join(__dirname, '..', 'build', 'installer', `info-${l}.rtf`), 'latin1');
+    assert.match(rtf, /^\{\\rtf1/);
+    assert.doesNotMatch(rtf, /[^\x00-\x7f]/); // (accents go as \uN?: the same in every Windows)
+  }
+});

@@ -64,7 +64,10 @@ test('a shared profile is found by another Havi Hub, refuses a wrong code, arriv
     const { path: file } = await receiver.receive(found.key, share.code);
     assert.deepEqual(fs.readFileSync(file), payload);
     assert.equal(sender.shareStatus().downloads, 1);
+    // imported with its own name, not the file's
+    assert.equal(receiver.receivedName(file), MINE);
     await receiver.discard(file);
+    assert.equal(receiver.receivedName(file), '');
     assert.equal(fs.existsSync(file), false);
     // a file outside its folder is never deleted
     const other = path.join(userData, 'keep.zip');
@@ -81,6 +84,43 @@ test('a shared profile is found by another Havi Hub, refuses a wrong code, arriv
   }
   // the shared .zip doesn't stay behind
   assert.deepEqual(fs.readdirSync(path.join(userData, 'lan')).filter((f) => f.startsWith('out-')), []);
+});
+
+test('one code for everyone: several at once, the ones over the limit in their turn, and again later', { timeout: 40000 }, async (t) => {
+  const payload = Buffer.alloc(200000, 7);
+  state.services.modpacks.exportZip = async (id, dest) => fs.writeFileSync(dest, payload);
+  // more Havi Hubs than places, each its own copy of the module
+  const many = Array.from({ length: sender.MAX_ACTIVE + 2 }, () => {
+    delete require.cache[LAN];
+    return require(LAN);
+  });
+  await Promise.all(many.map((r) => r.listen()));
+  const share = await sender.startShare('p');
+  const ends = share.endsAt;
+  const all = async (ok) => {
+    for (let i = 0; i < 60 && !ok(); i++) await new Promise((r) => setTimeout(r, 100));
+    return ok();
+  };
+  const seen = (r) => r.listShares().find((x) => x.name === MINE);
+  try {
+    if (!(await all(() => many.every(seen)))) return t.skip('no announcement arrived (no multicast nor broadcast on this computer)');
+    const files = await Promise.all(many.map((r) => r.receive(seen(r).key, share.code)));
+    for (const f of files) assert.deepEqual(fs.readFileSync(f.path), payload);
+    // (the count goes up when each connection closes)
+    assert.ok(await all(() => sender.shareStatus().downloads === many.length));
+    assert.equal(sender.shareStatus().active, 0);
+    assert.equal(sender.shareStatus().code, share.code);
+    assert.ok(sender.shareStatus().endsAt > ends, 'whoever comes next has half an hour again');
+    // found again from the start, and the same code still works
+    assert.deepEqual((await many[0].refresh()).filter((x) => x.name === MINE), []);
+    assert.ok(await all(() => seen(many[0])));
+    const again = await many[0].receive(seen(many[0]).key, share.code);
+    assert.deepEqual(fs.readFileSync(again.path), payload);
+    for (const f of [...files, again]) await many[0].discard(f.path);
+  } finally {
+    await sender.stopShare();
+    for (const r of many) r.stopListening();
+  }
 });
 
 test('wrong codes: five close one computer out, thirty end the share', { timeout: 40000 }, async () => {

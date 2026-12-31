@@ -1,4 +1,4 @@
-// With no CurseForge key, CurseForge's data comes from the MCIM mirror: Explorar
+// With no CurseForge key, CurseForge's data comes from a mirror: Explorar
 // shows CurseForge's projects without the "you need a key" banner, nothing is
 // asked of CurseForge's own API, and Ajustes → Addons says so and can turn it off.
 //   xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/e2e-cfmirror.mjs [outDir]
@@ -54,7 +54,7 @@ try {
   check('Explorar lists projects', (await page.locator('.proj-row').count()) > 0, `${await page.locator('.proj-row').count()} rows`);
   check('no "you need a key" banner', (await page.locator(`text=${BANNER}`).count()) === 0);
   const h = hosts();
-  check('CurseForge asked through the mirror', h.includes('mod.mcimirror.top'));
+  check('CurseForge asked through the mirror', h.includes('api.curse.tools'));
   check("CurseForge's own API not asked", !h.includes('api.curseforge.com'));
   await cap('01-explore');
 

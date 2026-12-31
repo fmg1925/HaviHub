@@ -688,6 +688,8 @@ async function mockFetch(input, init = {}) {
     return handleCurse(u, method, body);
   }
   // the MCIM mirror: CurseForge's answers with no key (and a 500 to a key it does not know)
+  // Curse Tools: the same, and it has everything
+  if (u.host === 'api.curse.tools' && u.pathname.startsWith('/v1/')) return handleCurse(new URL(u.pathname + u.search, 'https://api.curseforge.com'), method, body);
   if (u.host === 'mod.mcimirror.top' && u.pathname.startsWith('/curseforge/v1/')) {
     const key = init.headers && (init.headers['x-api-key'] || (init.headers.get && init.headers.get('x-api-key')));
     if (key) return json({ error: 'internal' }, 500);

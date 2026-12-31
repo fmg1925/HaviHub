@@ -5,9 +5,10 @@
 // 6-digit code shown on its screen. The receiver lists what is being shared,
 // asks for the code, downloads the .zip and imports it as any other.
 //
-// The code is the only key: a computer that gives 5 wrong ones is not heard
-// any more, after 30 in all the share ends, and it ends by itself after 30
-// minutes. What goes over the network is the .zip as it is (no encryption):
+// The same code works for everyone, one after another or several at once, until
+// the share ends. It is the only key: a computer that gives 5 wrong ones is not
+// heard any more, after 30 in all the share ends, and it ends by itself 30
+// minutes after the last one who received it (4 hours at most). What goes over the network is the .zip as it is (no encryption):
 // the profile's mods, settings and saved servers, not personal data.
 const { app } = require('electron');
 const dgram = require('node:dgram');
@@ -26,7 +27,11 @@ const { isPrivate, kindOf } = require('../netkinds');
 const GROUP = '239.255.72.86';
 const PORT = 47286;
 const ANNOUNCE_MS = 2000;
-const SHARE_MS = 30 * 60000;
+const SHARE_MS = 30 * 60000; // from its start, and again from each computer that received it
+const SHARE_MAX_MS = 4 * 60 * 60000;
+const MAX_ACTIVE = 8; // computers receiving it at once: the next ones wait for their turn
+const TURN_MS = 3000; // how often they ask again…
+const TURN_MAX_MS = 15 * 60000; // …and for how long
 const MAX_WRONG_EACH = 5; // from one address
 const MAX_WRONG = 30; // from all of them: the chance of guessing is 30 in a million
 const MAX_DOWNLOAD = 8 * 1024 ** 3;
@@ -65,8 +70,8 @@ function localAddresses() {
 
 function shareStatus() {
   if (!share) return null;
-  const { id, name, code, size, startedAt, endsAt, downloads, wrong, preparing } = share;
-  return { id, name, code, size, startedAt, endsAt, downloads, wrong, preparing: Boolean(preparing), addresses: localAddresses() };
+  const { id, name, code, size, startedAt, endsAt, downloads, active, wrong, preparing } = share;
+  return { id, name, code, size, startedAt, endsAt, downloads, active, wrong, preparing: Boolean(preparing), addresses: localAddresses() };
 }
 
 async function stopShare() {
@@ -166,7 +171,7 @@ async function startShare(id, { includeWorlds = false } = {}) {
     s.preparing = false;
     announce(s);
     s.timer = setInterval(() => announce(s), ANNOUNCE_MS);
-    s.end = setTimeout(() => stopShare(), SHARE_MS);
+    endAt(s, s.endsAt);
     emit('lan:share', shareStatus());
     return shareStatus();
   } catch (e) {
@@ -185,6 +190,13 @@ async function startShare(id, { includeWorlds = false } = {}) {
     }
     throw e;
   }
+}
+
+// when the share ends by itself
+function endAt(s, at) {
+  s.endsAt = Math.min(at, s.startedAt + SHARE_MAX_MS);
+  clearTimeout(s.end);
+  s.end = setTimeout(() => share === s && stopShare(), Math.max(0, s.endsAt - Date.now()));
 }
 
 function serve(s, req, res) {
@@ -211,8 +223,9 @@ function serve(s, req, res) {
       else res.once('close', end);
     }, 800);
   }
-  if (s.active >= 3) return fail(503);
+  if (s.active >= MAX_ACTIVE) return fail(503);
   s.active++;
+  emit('lan:share', shareStatus());
   res.writeHead(200, { 'content-type': 'application/zip', 'content-length': String(s.size), 'x-havihub-name': encodeURIComponent(s.name) });
   const stream = fs.createReadStream(s.file);
   stream.on('error', () => res.destroy());
@@ -222,10 +235,12 @@ function serve(s, req, res) {
   res.on('close', () => {
     s.active--;
     stream.destroy();
+    if (share !== s) return;
     if (res.writableFinished) {
       s.downloads++;
-      emit('lan:share', shareStatus());
+      endAt(s, Date.now() + SHARE_MS); // (there may be others still to come)
     }
+    emit('lan:share', shareStatus());
   });
 }
 
@@ -249,9 +264,37 @@ function listen() {
   wanted = true;
   clearTimeout(listen.idle);
   listen.idle = setTimeout(stopListening, 10 * 60000);
-  if (listener) return Promise.resolve(listShares());
+  if (listener) {
+    joinGroup(listener);
+    return Promise.resolve(listShares());
+  }
   if (!opening) opening = openListener().finally(() => (opening = null));
   return opening;
+}
+
+// The group is joined on each network of the computer: with none said, the
+// system chooses one, which can be a virtual one. A network that comes back
+// (the Wi-Fi, a cable, after sleeping) has to be joined again.
+function joinGroup(sock) {
+  const now = localAddresses().sort().join();
+  if (sock.joined === now) return;
+  sock.joined = now;
+  for (const address of [undefined, ...localAddresses()]) {
+    for (const go of ['dropMembership', 'addMembership']) {
+      try {
+        sock[go](GROUP, address);
+      } catch {
+        /* not in it, or that network has no multicast: broadcast still arrives */
+      }
+    }
+  }
+}
+
+// "Actualizar": from the start, with a new socket and an empty list
+async function refresh() {
+  if (opening) await opening.catch(() => {});
+  stopListening();
+  return listen();
 }
 
 async function openListener() {
@@ -294,11 +337,7 @@ async function openListener() {
       resolve();
     });
   });
-  try {
-    sock.addMembership(GROUP);
-  } catch {
-    /* broadcast still arrives */
-  }
+  joinGroup(sock);
   // (closed while it opened)
   if (!wanted) {
     sock.close();
@@ -322,6 +361,7 @@ function stopListening() {
   found.clear();
 }
 
+const names = new Map(); // a received file → its profile's name
 let receiving = null; // the profile that is arriving: { req, cancelled }
 const cancelled = () => Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
 // "Cancelar": what arrives is dropped
@@ -340,9 +380,29 @@ async function receive(key, code) {
   receiving = job;
   await fsp.mkdir(lanDir(), { recursive: true, mode: 0o700 });
   const file = path.join(lanDir(), `in-${crypto.randomBytes(6).toString('hex')}.zip`);
+  const until = Date.now() + TURN_MAX_MS;
   try {
+    // false: others are receiving it, and this one waits for its turn
+    while (!(await fetchInto(file))) {
+      if (Date.now() > until) throw new UserError('Ese PC está enviando el perfil a otros. Prueba en un momento.');
+      emit('lan:progress', { key: s.key, waiting: true });
+      for (const next = Date.now() + TURN_MS; Date.now() < next && !job.cancelled; ) await new Promise((r) => setTimeout(r, 100));
+    }
+  } catch (e) {
+    await fsp.rm(file, { force: true }).catch(() => {});
+    emit('lan:progress', null);
     if (job.cancelled) throw cancelled();
-    await new Promise((resolve, reject) => {
+    throw e instanceof UserError ? e : new UserError('No se pudo recibir el perfil: {why}', { why: e.message });
+  } finally {
+    if (receiving === job) receiving = null;
+  }
+  emit('lan:progress', null);
+  names.set(file, s.name);
+  return { path: file };
+
+  async function fetchInto(dest) {
+    if (job.cancelled) throw cancelled();
+    return new Promise((resolve, reject) => {
       const req = http.get({ host: s.address, port: s.port, path: `/${s.share}`, headers: { 'x-havihub-code': String(code) }, timeout: 15000 }, (res) => {
         if (res.statusCode === 403) {
           res.resume();
@@ -354,7 +414,7 @@ async function receive(key, code) {
         }
         if (res.statusCode === 503) {
           res.resume();
-          return reject(new UserError('Ese PC está enviando el perfil a otros. Prueba en un momento.'));
+          return resolve(false);
         }
         if (res.statusCode !== 200) {
           res.resume();
@@ -367,7 +427,7 @@ async function receive(key, code) {
         }
         let got = 0;
         let last = 0;
-        const out = fs.createWriteStream(file, { mode: 0o600 });
+        const out = fs.createWriteStream(dest, { mode: 0o600 });
         res.on('data', (c) => {
           got += c.length;
           if (got > MAX_DOWNLOAD || (total && got > total)) res.destroy(new Error('too big'));
@@ -381,23 +441,14 @@ async function receive(key, code) {
           reject(e);
         });
         out.on('error', reject);
-        out.on('finish', () => (total && got !== total ? reject(new UserError('La descarga se cortó. Prueba de nuevo.')) : resolve()));
+        out.on('finish', () => (total && got !== total ? reject(new UserError('La descarga se cortó. Prueba de nuevo.')) : resolve(true)));
         res.pipe(out);
       });
       job.req = req;
       req.on('timeout', () => req.destroy(new UserError('El otro PC no responde. ¿Están en la misma red?')));
       req.on('error', reject);
     });
-  } catch (e) {
-    await fsp.rm(file, { force: true }).catch(() => {});
-    emit('lan:progress', null);
-    if (job.cancelled) throw cancelled();
-    throw e instanceof UserError ? e : new UserError('No se pudo recibir el perfil: {why}', { why: e.message });
-  } finally {
-    if (receiving === job) receiving = null;
   }
-  emit('lan:progress', null);
-  return { path: file };
 }
 
 // what an earlier run left in the folder
@@ -408,12 +459,11 @@ async function cleanup() {
 // a received .zip, once imported (or not wanted)
 async function discard(file) {
   const f = path.resolve(String(file || ''));
+  names.delete(f);
   if (path.dirname(f) === lanDir() && /^in-[0-9a-f]+\.zip$/.test(path.basename(f))) await fsp.rm(f, { force: true }).catch(() => {});
 }
 
-const isReceived = (file) => {
-  const f = path.resolve(String(file || ''));
-  return path.dirname(f) === lanDir() && /^in-[0-9a-f]+\.zip$/.test(path.basename(f));
-};
+// the profile's name of a received file ('': another file)
+const receivedName = (file) => names.get(path.resolve(String(file || ''))) || '';
 
-module.exports = { localAddresses, startShare, stopShare, shareStatus, listen, stopListening, listShares, receive, cancelReceive, discard, cleanup, isReceived, broadcastTargets, PORT, GROUP };
+module.exports = { localAddresses, startShare, stopShare, shareStatus, listen, refresh, stopListening, listShares, receive, cancelReceive, discard, cleanup, receivedName, broadcastTargets, PORT, GROUP, MAX_ACTIVE };

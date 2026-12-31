@@ -461,7 +461,7 @@ export default function Settings() {
                     </span>
                   )}
                 </div>
-                <Field label={t('Sin key, usar un mirror de CurseForge')} hint={t('Sin key, busca en CurseForge a través de MCIM (mod.mcimirror.top), un mirror de la comunidad que no es de CurseForge.')}>
+                <Field label={t('Sin key, usar un mirror de CurseForge')} hint={t('Sin key, busca en CurseForge a través de Curse Tools (api.curse.tools) o, si no responde, de MCIM (mod.mcimirror.top): mirrors de la comunidad, que no son de CurseForge.')}>
                   <Toggle checked={config.curseforgeMirror !== false} onChange={(v) => cset({ curseforgeMirror: v })} />
                 </Field>
               </Section>
@@ -509,7 +509,7 @@ export default function Settings() {
           {section === 'privacy' ? (
             <>
               <h1>{t('Privacidad')}</h1>
-              <Section desc={`${t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar; sin key, CurseForge va por el mirror MCIM), GitHub y Prism Launcher (el motor, las versiones nuevas de Havi Hub y, una vez al día, los avisos sobre mods), Adoptium (Java), Fabric, Forge y los otros cargadores, los servidores que agregas, Discord (lo que juegas y las invitaciones, con la dirección de tu servidor o mundo en LAN), mclo.gs (los logs que subes) y las redes de Havikun en Inicio.')} ${t('Las imágenes de una descripción se cargan desde el sitio donde las puso su autor, que ve tu IP como cualquier página web.')}`}>
+              <Section desc={`${t('No se recopila nada: tus cuentas, perfiles y ajustes quedan en tu PC. Solo hay conexión con Microsoft y Mojang (cuentas, skins y el juego), Modrinth y CurseForge (buscar y descargar; sin key, CurseForge va por un mirror: Curse Tools o MCIM), GitHub y Prism Launcher (el motor, las versiones nuevas de Havi Hub y, una vez al día, los avisos sobre mods), Adoptium (Java), Fabric, Forge y los otros cargadores, los servidores que agregas, Discord (lo que juegas y las invitaciones, con la dirección de tu servidor o mundo en LAN), mclo.gs (los logs que subes) y las redes de Havikun en Inicio.')} ${t('Las imágenes de una descripción se cargan desde el sitio donde las puso su autor, que ve tu IP como cualquier página web.')}`}>
                 <button className="link-btn" onClick={() => call('app.openExternal', 'https://havihub.github.io/privacy/')}>
                   {t('Ver la política de privacidad')}
                 </button>

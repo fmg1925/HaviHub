@@ -60,7 +60,8 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
   }
   // an account signed in with another Microsoft app: the engine would refuse
   // it with its own window, so Havi Hub asks for the sign-in first
-  if (using && using.needsLogin) {
+  // (or one Microsoft refused to renew: the engine would stop to ask the same)
+  if (using && (using.needsLogin || using.renewRefused)) {
     const e = new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name });
     e.code = 'NEEDS_LOGIN';
     e.data = { account: using.name };
@@ -97,9 +98,32 @@ async function launchInstance(id, opts = {}, { extraEnv } = {}) {
 const OPEN_SUB = /^[a-z][a-z0-9_-]{0,31}$/i;
 
 // The crash doctor (crashdoctor.js): what it needs to know about a profile
+// (the Java packages of each mod, to tell whose a line of the error is: a jar
+// not looked into before takes a moment, and the answer doesn't wait long)
+const LOOK_MS = 10000;
+async function codeOf(items) {
+  const { security, jarinfo } = state.services;
+  const late = Date.now() + LOOK_MS;
+  const out = new Map();
+  for (const i of items) {
+    if (Date.now() > late) break;
+    if (i.isDir || i.enabled === false || !i.path) continue;
+    const sha1 = await security.sha1(i.path).catch(() => null);
+    const info = sha1 && (await jarinfo.get(i.path, sha1).catch(() => null));
+    if (info) out.set(i, { packages: info.packages || [], inside: (info.nested || []).map((n) => n && n.id).filter(Boolean) });
+  }
+  return out;
+}
+
 async function doctorFacts(id) {
-  const mods = ((await need('content').list(id, 'mods').catch(() => ({ items: [] }))).items || []).map((i) => ({ name: i.name, modId: i.modId, provides: i.provides, fileName: i.fileName, enabled: i.enabled, mtime: i.mtime }));
-  return { mods, memoryMb: await memoryOf(id), totalMemoryMb: Math.round(os.totalmem() / 1048576) };
+  const items = (await need('content').list(id, 'mods').catch(() => ({ items: [] }))).items || [];
+  const code = await codeOf(items).catch(() => new Map());
+  const mods = items.map((i) => {
+    const c = code.get(i) || { packages: [], inside: [] };
+    return { name: i.name, modId: i.modId, provides: [...(i.provides || []), ...c.inside], fileName: i.fileName, enabled: i.enabled, mtime: i.mtime, packages: c.packages };
+  });
+  const inst = await need('instances').get(id).catch(() => null);
+  return { mods, loader: (inst && inst.loader && inst.loader.id) || '', memoryMb: await memoryOf(id), totalMemoryMb: Math.round(os.totalmem() / 1048576) };
 }
 
 // the most memory a profile's game gets: its own, or Havi Hub's for every profile (0: not set)
@@ -436,7 +460,7 @@ const handlers = {
       const settings = await need('modpacks').archiveLaunchSettings(files[0]);
       if (settings.length) return { confirm: 'launchSettings', path: files[0], settings };
     }
-    const r = await need('modpacks').importArchive(files[0], { group: opts.group, launchSettings: opts.launchSettings });
+    const r = await need('modpacks').importArchive(files[0], { group: opts.group, launchSettings: opts.launchSettings, name: require('../lan').receivedName(files[0]) });
     emit('instances:changed', {});
     return r;
   },

@@ -806,21 +806,23 @@ class Modpacks {
 
   // launchSettings: 'keep' to keep what archiveLaunchSettings found (the
   // person chose so); otherwise it is taken out.
-  async importArchive(file, { group, launchSettings } = {}) {
+  // name: the profile's, when the file's says nothing (one received over the network)
+  async importArchive(file, { group, launchSettings, name = '' } = {}) {
+    const title = tr('Importando {file}', { file: name || path.basename(file) });
     const names = await zip.listEntries(file);
     if (names.includes('modrinth.index.json')) {
-      return this.tasks.run(tr('Importando {file}', { file: path.basename(file) }), { kind: 'modpack' }, (task) => this.installMrpack(file, { task, group }));
+      return this.tasks.run(title, { kind: 'modpack' }, (task) => this.installMrpack(file, { task, group }));
     }
     if (names.includes('manifest.json')) {
-      return this.tasks.run(tr('Importando {file}', { file: path.basename(file) }), { kind: 'modpack' }, (task) => this.installCurseZip(file, { task, group }));
+      return this.tasks.run(title, { kind: 'modpack' }, (task) => this.installCurseZip(file, { task, group }));
     }
     const cfgEntry = names.filter((n) => /(^|\/)instance\.cfg$/.test(n)).sort((a, b) => a.length - b.length)[0];
     if (cfgEntry) {
-      return this.tasks.run(tr('Importando {file}', { file: path.basename(file) }), { kind: 'import' }, async (task) => {
+      return this.tasks.run(title, { kind: 'import' }, async (task) => {
         const prefix = cfgEntry.slice(0, cfgEntry.length - 'instance.cfg'.length);
         const ctx = this.ctxProvider();
         const { primaryInstanceDir } = await ctx.dirs();
-        const base = prefix ? prefix.replace(/\/$/, '').split('/').pop() : path.basename(file).replace(/\.zip$/i, '');
+        const base = prefix ? prefix.replace(/\/$/, '').split('/').pop() : name || path.basename(file).replace(/\.zip$/i, '');
         const id = await makeUniqueDir(primaryInstanceDir, safeName(base));
         await this.instances.newId(id);
         const root = path.join(primaryInstanceDir, id);

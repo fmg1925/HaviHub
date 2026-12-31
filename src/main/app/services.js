@@ -28,6 +28,9 @@ const { Meta } = require('../platforms/meta');
 const { repairImportedEnv } = require('../prism/envrepair');
 const { IniFile, qtBool } = require('../util/ini');
 const enginewatch = require('../prism/enginewatch');
+const offscreen = require('../prism/offscreen');
+const { coverWindows } = require('../winhelper');
+const { winProcs } = require('../prism/winprocs');
 const { JavaInstaller } = require('../javainstall');
 const { SyncManager } = require('../sync');
 const { EngineManager, prepareData, engineLanguage, HAVIHUB_MSA_CLIENT_ID } = require('../engine');
@@ -35,11 +38,11 @@ const { Importer } = require('../importer');
 const { openDataDir } = require('../datadir');
 const { Sharing } = require('../sharing');
 const { resolvePalette } = require('../../shared/themes.js');
-const { UserError } = require('../../shared/usertext');
+const { UserError, tr } = require('../../shared/usertext');
 const { tooWide } = require('../urls');
 const state = require('./state');
 const env = require('./env');
-const { ownDir, defaultDataDir, engineDir, watchEngineWindows, systemLocale, appIconBitmap } = require('./system');
+const { ownDir, defaultDataDir, engineDir, helperFile, watchEngineWindows, systemLocale, appIconBitmap } = require('./system');
 const { keyMark, CF_BUILD_KEY } = require('./curseforge-key');
 const events = require('./events');
 const sandbox = require('./sandbox');
@@ -90,6 +93,7 @@ function allowRoots(roots) {
 }
 
 async function initPrism() {
+  if (process.platform === 'win32') winProcs.use(() => helperFile('havihub-windows.exe'));
   const { config } = state;
   const cfg = config.get();
   // before anything reads the accounts (the engine's check may go back to its snapshot)
@@ -236,6 +240,11 @@ async function initPrism() {
           gameDir: async (id) => gameDirOf(await need('instances').locate(id)),
           onEngineStart: watchEngineWindows,
           hideEngine,
+          whyWaits,
+          engineDir: () => path.join(engineDir(), 'versions'),
+          // (a Microsoft sign-in is a window of the engine too: seen)
+          cover: async () => (state.login ? null : coverWindows({ engineDir: path.join(engineDir(), 'versions'), helper: helperFile('havihub-windows.exe') })),
+          onTimes: (id, times) => applog.write('INFO', [`[start] ${id}: ${times.map(([k, ms]) => `${k} ${ms} ms`).join(', ')}`]),
           onDownload: (id, bytes) => require('./launchtask').onDownload(id, bytes),
           console: new GameConsole({
             dir: consolesDir,
@@ -269,7 +278,7 @@ async function initPrism() {
           },
           // a start that ended before the game ran: why, when it can be told
           // Forge's install step outside the sandbox, when it is to be done (app/sandbox.js)
-          beforeStart: async (id) => sandbox.forgeBeforeLaunch(id, await need('instances').locate(id)),
+          beforeStart: async (id, { signal } = {}) => sandbox.forgeBeforeLaunch(id, await need('instances').locate(id), { signal }),
           lastCheck: async (id) => sandbox.checkStart(id, await need('instances').locate(id)),
           // a game left open after the player quit it would take this start (prism/hunggames.js)
           closeHung: () => closeHung(GRACE_PLAY),
@@ -317,6 +326,8 @@ async function initPrism() {
   const { adoptUnknown } = require('../platforms/adopt');
   const { knownFiles } = require('../knownfiles');
   knownFiles.use(() => path.join(app.getPath('userData'), 'security'));
+  const { fileSums } = require('../filesums');
+  fileSums.use(() => path.join(app.getPath('userData'), 'security'));
   const jars = new JarInfoCache(ownDir('cache'));
   const where = async (id) => {
     const root = await instances.locate(id);
@@ -332,7 +343,7 @@ async function initPrism() {
   services.modreview = new (require('../modreview').ModReview)({ file: path.join(app.getPath('userData'), 'mod-review.json'), content, cache: jars, known: () => services.modnotes.get(), projectOf: (sha1) => knownFiles.get(sha1) });
   // the notes about servers the person wrote (serverreview.js)
   services.serverreview = new (require('../serverreview').ServerReview)({ file: path.join(app.getPath('userData'), 'server-review.json') });
-  services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning });
+  services.history = new History({ dataDir: () => state.ctx && state.ctx.dataDir, locate: where, isRunning, sums: fileSums });
   services.security = new Security({
     content,
     history: services.history,
@@ -342,6 +353,7 @@ async function initPrism() {
     dir: path.join(app.getPath('userData'), 'security'),
     cache: jars,
     known: knownFiles,
+    sums: fileSums,
   });
   services.activity = new Activity({
     dir: path.join(app.getPath('userData'), 'activity'),
@@ -434,15 +446,50 @@ function configureAccountVault() {
   });
 }
 
-// Whether a game opens without the engine's own windows (Linux; on Windows
-// app/system.js hides them): Havi Hub's own engine only, and not when the
+// Whether a game opens without the engine's own windows (when it can't on
+// Windows, app/system.js hides them): Havi Hub's own engine only, and not when the
 // person asked for its console, which is one of those windows
 async function hideEngine(exe, id) {
   const rel = path.relative(path.join(engineDir(), 'versions'), exe);
   if (!enginewatch.supported() || !rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
   const inst = await IniFile.load(path.join(await need('instances').locate(id), 'instance.cfg'));
   const cfg = qtBool(inst.get('OverrideConsole', '')) ? inst : await state.ctx.loadCfg();
-  return !qtBool(cfg.get('ShowConsole', ''));
+  if (qtBool(cfg.get('ShowConsole', ''))) return false;
+  if (process.platform !== 'win32') return true;
+  // (without Havi Hub's program nobody would tell when it waits for an answer)
+  if (!helperFile('havihub-windows.exe')) return false;
+  return (await offscreen.ready(exe, helperFile(offscreen.PLUGIN))) || 'cover';
+}
+
+// The hidden engine stopped before opening the game (prism/launch.js): the
+// two things it asks for in everyday use. No internet: the game opens offline,
+// as the engine would after asking for a name. An account Microsoft no longer
+// accepts: Havi Hub's own sign-in, and then the game.
+async function whyWaits(id, { offline, profile }) {
+  const accounts = need('accounts');
+  const list = await accounts.list();
+  const using = list.find((a) => profile && a.name === profile) || list.find((a) => a.active) || list[0];
+  if (!using) return null;
+  if (!offline && !(await reachable())) {
+    events.emit('toast', { message: tr('Sin conexión con los servidores de Minecraft: el juego se abre sin conexión.').text, vars: {}, type: 'info' });
+    return { offline: using.name };
+  }
+  if (offline || using.type === 'Offline') return null;
+  // (a renewal of its own: Microsoft's answer says whether the account is the problem)
+  const kind = await accounts.renew(using.id).then(() => '', (e) => (e && e.kind) || '');
+  if (kind !== 'signin') return null;
+  return { error: new UserError('{name} tiene que iniciar sesión de nuevo.', { name: using.name }), signIn: using.name };
+}
+
+// whether Minecraft's own servers answer, whatever they say
+async function reachable() {
+  const http = require('../util/http');
+  try {
+    await http.request('https://api.minecraftservices.com/', { timeout: 6000, retries: 0 });
+    return true;
+  } catch (e) {
+    return Boolean(e && e.status);
+  }
 }
 
 // An engine open on this data folder (a game started before Havi Hub was,

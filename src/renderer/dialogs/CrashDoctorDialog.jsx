@@ -11,7 +11,9 @@ import { t } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
 import SwitchVersionDialog from './SwitchVersionDialog.jsx';
 
-const KIND_ICON = { missing: 'puzzle', wrongGame: 'swap', wrongDep: 'swap', clash: 'xCircle', duplicate: 'clone', java: 'java', memory: 'memory', tooMuchMemory: 'memory', noDriver: 'monitor', driver: 'monitor', mixin: 'puzzle', config: 'file', world: 'globe', suspect: 'search' };
+const KIND_ICON = { missing: 'puzzle', wrongGame: 'swap', wrongDep: 'swap', clash: 'xCircle', duplicate: 'clone', java: 'java', memory: 'memory', tooMuchMemory: 'memory', noDriver: 'monitor', driver: 'monitor', mixin: 'puzzle', config: 'file', world: 'globe', suspect: 'search', suspects: 'search', lowMemory: 'memory', metaspace: 'memory', videoMemory: 'monitor', oldGpu: 'monitor', disk: 'folder', worldOpen: 'globe', manual: 'keyboard', overlay: 'alert', sound: 'volume', javaCrash: 'java', wrongLoader: 'swap', damaged: 'puzzle' };
+// (the program that got into the game can be a text of its own)
+export const doctorVars = (d) => (d.vars && d.vars.app ? { ...d.vars, app: t(d.vars.app) } : d.vars);
 const gb = (mb) => Math.round((mb / 1024) * 10) / 10;
 
 function actionLabel(a) {
@@ -99,7 +101,7 @@ export default function CrashDoctorDialog({ instance, diagnosis: d, onResolve })
         </span>
         <div className="doctor-text">
           <h3>{t(d.title, d.vars)}</h3>
-          <p>{t(d.detail, d.vars)}</p>
+          <p>{t(d.detail, doctorVars(d))}</p>
         </div>
       </div>
       {d.actions.length ? (

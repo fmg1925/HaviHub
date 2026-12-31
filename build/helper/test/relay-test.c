@@ -1,6 +1,57 @@
 // Unit test for the launch lines relay of havihub-sandbox.c (a game without
 // web pages gets Havi Hub's proxy) and for the paths a game asks to open:
 // runs under Wine or Windows
+#define WIN32_LEAN_AND_MEAN
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <windows.h>
+#include <shellapi.h>
+// what opens a window on the desktop: here it only takes its time, and is noted
+static HINSTANCE WINAPI slowShell(HWND w, LPCWSTR verb, LPCWSTR what, LPCWSTR args, LPCWSTR dir, INT show);
+#define ShellExecuteW slowShell
+// Three things are different in Wine: it tells whether a program is in a job only
+// to who may ask everything of it, and a program that has only just been made
+// has no name for some milliseconds, and it doesn't tell a program's command
+// line: here it is what checkBusy starts, for as long as that is running
+static BOOL inWine(void) {
+  return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != NULL;
+}
+static HANDLE WINAPI openAny(DWORD access, BOOL inherit, DWORD pid) {
+  return OpenProcess(inWine() ? access | PROCESS_QUERY_INFORMATION : access, inherit, pid);
+}
+static BOOL WINAPI nameOf(HANDLE h, DWORD how, LPWSTR name, PDWORD len) {
+  DWORD room = *len;
+  BOOL ok = QueryFullProcessImageNameW(h, how, name, len);
+  for (int i = 0; !ok && inWine() && i < 20; i++) {
+    Sleep(10);
+    *len = room;
+    ok = QueryFullProcessImageNameW(h, how, name, len);
+  }
+  return ok;
+}
+static wchar_t g_wineCmd[MAX_PATH * 4];
+static LONG NTAPI wineQuery(HANDLE h, ULONG what, PVOID buf, ULONG size, PULONG got) {
+  DWORD code = 0;
+  struct {
+    USHORT Length, MaximumLength;
+    PWSTR Buffer;
+  } *s = buf;
+  size_t n = wcslen(g_wineCmd) * 2;
+  if (what != 60 || !GetExitCodeProcess(h, &code) || code != STILL_ACTIVE || size < sizeof(*s) + n) return -1;
+  s->Length = s->MaximumLength = (USHORT)n;
+  s->Buffer = (PWSTR)(s + 1);
+  memcpy(s->Buffer, g_wineCmd, n);
+  *got = (ULONG)(sizeof(*s) + n);
+  return 0;
+}
+static FARPROC WINAPI procOf(HMODULE m, LPCSTR name) {
+  if (inWine() && !strcmp(name, "NtQueryInformationProcess")) return (FARPROC)(void *)wineQuery;
+  return GetProcAddress(m, name);
+}
+#define GetProcAddress procOf
+#define OpenProcess openAny
+#define QueryFullProcessImageNameW nameOf
 #define wmain hh_real_wmain
 #include "../havihub-sandbox.c"
 #undef wmain
@@ -167,6 +218,114 @@ static void checkShared(void) {
   DeleteFileW(file);
 }
 
+static wchar_t g_shown[8][MAX_PATH * 4];
+static int g_shownCount;
+static HINSTANCE WINAPI slowShell(HWND w, LPCWSTR verb, LPCWSTR what, LPCWSTR args, LPCWSTR dir, INT show) {
+  (void)w, (void)verb, (void)args, (void)dir, (void)show;
+  if (g_shownCount < 8) _snwprintf(g_shown[g_shownCount++], MAX_PATH * 4 - 1, L"%ls", what);
+  Sleep(2000);  // (Windows' file manager, the first time it is opened)
+  return (HINSTANCE)42;
+}
+static BOOL shown(const wchar_t *name) {
+  for (int i = 0; i < g_shownCount; i++) {
+    const wchar_t *base = wcsrchr(g_shown[i], L'\\');
+    if (base && !_wcsicmp(base + 1, name)) return TRUE;
+  }
+  return FALSE;
+}
+
+// This same program as the game (it starts the file manager to show a file, as
+// a mod does, and stays) and as that file manager (it ends by itself right
+// away, as Windows' own does in the sandbox). -1: neither of them
+static int playPart(void) {
+  int argc = 0;
+  wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  if (argc > 1 && startsWithI(argv[1], L"/select,")) {
+    Sleep(300);
+    return 0;
+  }
+  if (argc < 3 || wcscmp(argv[1], L"--as-game")) return -1;
+  Sleep(500);  // (the folder it asked for is being opened by now)
+  wchar_t cmd[MAX_PATH * 4];
+  _snwprintf(cmd, MAX_PATH * 4 - 1, L"\"%ls\\explorer.exe\" /select, \"%ls\\config\\mod.json\"", argv[2], argv[2]);
+  cmd[MAX_PATH * 4 - 1] = 0;
+  STARTUPINFOW si;
+  PROCESS_INFORMATION pi;
+  ZeroMemory(&si, sizeof(si));
+  si.cb = sizeof(si);
+  if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+  }
+  Sleep(6000);
+  return 0;
+}
+
+// a file a mod wants to show, while Windows is still busy opening another folder
+static void checkBusy(void) {
+  wchar_t dir[MAX_PATH], p[MAX_PATH + 64], self[MAX_PATH], cmd[MAX_PATH * 4];
+  GetTempPathW(MAX_PATH - 40, dir);
+  wcscat(dir, L"hh-relay-busy");
+  CreateDirectoryW(dir, NULL);
+  const wchar_t *subs[] = {L"config", L"resourcepacks"};
+  for (int i = 0; i < 2; i++) {
+    _snwprintf(p, MAX_PATH + 63, L"%ls\\%ls", dir, subs[i]);
+    CreateDirectoryW(p, NULL);
+  }
+  GetModuleFileNameW(NULL, self, MAX_PATH);
+  wchar_t manager[MAX_PATH + 64];
+  _snwprintf(manager, MAX_PATH + 63, L"%ls\\explorer.exe", dir);
+  CopyFileW(self, manager, FALSE);
+  realPath(dir, g_mcReal, MAX_PATH * 4);
+  static wchar_t mc[MAX_PATH * 4];
+  wcscpy(mc, g_mcReal);
+  g_mcDir = mc;
+  g_asked = 0;
+  g_openTokens = 5;
+
+  HANDLE job = CreateJobObjectW(NULL, NULL), port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+  JOBOBJECT_ASSOCIATE_COMPLETION_PORT acp = {job, port};
+  SetInformationJobObject(job, JobObjectAssociateCompletionPortInformation, &acp, sizeof(acp));
+  _snwprintf(g_wineCmd, MAX_PATH * 4 - 1, L"explorer.exe /select, \"%ls\\config\\mod.json\"", dir);
+  g_job = job;
+  g_port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+  _snwprintf(cmd, MAX_PATH * 4 - 1, L"\"%ls\" --as-game \"%ls\"", self, dir);
+  STARTUPINFOW si;
+  PROCESS_INFORMATION pi;
+  ZeroMemory(&si, sizeof(si));
+  si.cb = sizeof(si);
+  CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &si, &pi);
+  AssignProcessToJobObject(job, pi.hProcess);
+  g_quietUntil = 0;
+  char uri[MAX_PATH * 4], line[MAX_PATH * 5];
+  WideCharToMultiByte(CP_UTF8, 0, dir, -1, uri, sizeof(uri), NULL, NULL);
+  for (char *c = uri; *c; c++)
+    if (*c == '\\') *c = '/';
+  snprintf(line, sizeof(line), "[12:00:00] [a/WARN]: Failed to open uri file:///%s/resourcepacks/: x", uri);
+  askedInLog(line);
+  ResumeThread(pi.hThread);
+  g_gamePid = pi.dwProcessId;
+  HANDLE programs = CreateThread(NULL, 0, watchPrograms, port, 0, NULL);
+  openUntilEnd(pi.hProcess);
+  InterlockedExchange(&g_gameDone, 1);
+  expect(WaitForSingleObject(programs, 1000) == WAIT_OBJECT_0, "whoever looks at the programs it starts ends with it");
+  InterlockedExchange(&g_gameDone, 0);
+  CloseHandle(programs);
+  expect(shown(L"resourcepacks"), "the folder the game asked for in its log is opened");
+  expect(shown(L"config"), "and, while Windows is still at it, that of a file a mod wants to show");
+  expect(g_shownCount == 2 && g_asked == 0, "each of them once, and nothing is left waiting");
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  CloseHandle(job);
+  Sleep(200);
+  DeleteFileW(manager);
+  for (int i = 0; i < 2; i++) {
+    _snwprintf(p, MAX_PATH + 63, L"%ls\\%ls", dir, subs[i]);
+    RemoveDirectoryW(p);
+  }
+  RemoveDirectoryW(dir);
+}
+
 static void checkEnvironment(void) {
   SetEnvironmentVariableW(L"SystemRoot", L"C:\\evil");
   SetEnvironmentVariableW(L"DOTNET_STARTUP_HOOKS", L"C:\\evil\\x.dll");
@@ -190,6 +349,10 @@ static void checkPointer(void) {
 }
 
 int main(void) {
+  int part = playPart();
+  if (part >= 0) return part;
+  setvbuf(stdout, NULL, _IONBF, 0);
+  checkBusy();
   checkEnvironment();
   checkPointer();
   checkLog("[12:00:00] [IO-Worker-1/WARN]: Failed to open uri file:///C:/a%20b/resourcepacks/: Couldn't open given URL.", "file:///C:/a%20b/resourcepacks/", "a folder the game could not open is read from its log");

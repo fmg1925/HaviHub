@@ -425,7 +425,7 @@ export function AppProvider({ children }) {
         }
       }),
       on('toast', (x) => toast(x.vars ? t(x.message, Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v]))) : x.message, { type: x.type || 'info', duration: x.vars ? 12000 : undefined })),
-      on('instance:running', ({ id, running: isRunning, preparing, crashed, crash, failed, why, error }) => {
+      on('instance:running', ({ id, running: isRunning, preparing, crashed, crash, failed, why, error, signIn }) => {
         setLaunching((prev) => {
           const n = new Set(prev);
           if (isRunning && preparing) n.add(id);
@@ -441,6 +441,8 @@ export function AppProvider({ children }) {
         // (one asked for just now is told by its own call, launch(): this can come after it)
         if (error && !launchingNow.current.has(id) && !(Date.now() - notStarted.current.get(id) < 3000)) toast(t('No se pudo iniciar el juego: {e}', { e: tm(error) }), { type: 'error', duration: 10000 });
         if (!isRunning) refreshInstances();
+        // (the engine stopped at an account that has to sign in: that first, and then the game)
+        if (signIn) window.dispatchEvent(new CustomEvent('havihub:signin', { detail: { id, name: signIn } }));
         if (crashed) window.dispatchEvent(new CustomEvent('havihub:crashed', { detail: { id, crash, failed, why } }));
       }),
     ];
@@ -552,6 +554,15 @@ export function AppProvider({ children }) {
     },
     [config, launching, toast, showError, confirm, navigate, openDialog],
   );
+
+  useEffect(() => {
+    const onSignIn = async (e) => {
+      const { default: AddAccountDialog } = await import('../dialogs/AddAccountDialog.jsx');
+      if (await openDialog(AddAccountDialog, { relogin: e.detail.name })) launch(e.detail.id);
+    };
+    window.addEventListener('havihub:signin', onSignIn);
+    return () => window.removeEventListener('havihub:signin', onSignIn);
+  }, [launch, openDialog]);
 
   // A game that crashed: Havi Hub comes to the front (main process) and opens
   // the file that tells why. One that could not start says so, and its

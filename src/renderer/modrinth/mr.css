@@ -3036,3 +3036,11 @@ html[data-layout='modrinth'] .import-tile-icon {
 .mr-fav-pill.on .icon {
   color: var(--warning);
 }
+
+/* Opciones del juego → Controles: the button as tall as the search beside it */
+html[data-layout='modrinth'] .gopt-search .btn {
+  height: auto;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}

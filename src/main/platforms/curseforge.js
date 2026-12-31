@@ -1,14 +1,18 @@
 // CurseForge API v1 client, normalized to Havi Hub's common shapes. With an
 // API key it talks to CurseForge itself; without one, and when the person
-// allows it (Ajustes → Addons), its data comes from the MCIM mirror, which
-// answers the same requests with no key. The mirror gives only data: the files
-// themselves are still downloaded from CurseForge, which wants a key for that.
+// allows it (Ajustes → Addons), its data comes from a mirror that answers the
+// same requests with no key: Curse Tools, and MCIM when that one doesn't answer.
+// (Measured on 2026-12-31: Curse Tools under a second, always; MCIM failed most
+// searches, after ten seconds.) A mirror gives only data: the files themselves
+// are still downloaded from CurseForge, which wants a key for that.
 const http = require('../util/http');
 const { envFromCurseVersions } = require('./env');
 const { UserError } = require('../../shared/usertext');
 
 const BASE = 'https://api.curseforge.com/v1';
-const MIRROR = 'https://mod.mcimirror.top/curseforge/v1';
+const MIRRORS = ['https://api.curse.tools/v1', 'https://mod.mcimirror.top/curseforge/v1'];
+const MIRROR_TIMEOUT = 8000; // for each one: then the next is asked
+const MIRROR_REST = 5 * 60 * 1000; // one that failed is asked last for a while
 const GAME_ID = 432;
 const CLASS_IDS = { mod: 6, modpack: 4471, resourcepack: 12, shader: 6552, datapack: 6945, world: 17 };
 const CLASS_TYPES = Object.fromEntries(Object.entries(CLASS_IDS).map(([k, v]) => [v, k]));
@@ -37,15 +41,40 @@ function noKey() {
 function route() {
   const key = keyProvider();
   if (key) return { base: BASE, headers: { 'x-api-key': key, Accept: 'application/json' }, mirror: false };
-  if (mirrorProvider()) return { base: MIRROR, headers: { Accept: 'application/json' }, mirror: true };
+  if (mirrorProvider()) return { headers: { Accept: 'application/json' }, mirror: true };
   throw noKey();
+}
+
+// The mirrors, one after another until one answers. A request it found wrong
+// (400) is an answer; a project it doesn't have (404), only when no other has it
+const failedAt = new Map();
+async function throughMirrors(ask) {
+  const resting = (m) => Date.now() - (failedAt.get(m) || -Infinity) < MIRROR_REST;
+  const order = [...MIRRORS].sort((a, b) => resting(a) - resting(b));
+  let missing = null;
+  let last = null;
+  for (const base of order) {
+    try {
+      const r = await ask(base, { timeout: MIRROR_TIMEOUT, retries: 0 });
+      failedAt.delete(base);
+      return r;
+    } catch (e) {
+      if (e && e.status === 400) throw e;
+      if (e && e.status === 404) missing = missing || e;
+      else {
+        failedAt.set(base, Date.now());
+        last = e;
+      }
+    }
+  }
+  throw missing || last;
 }
 
 function explain(e, mirror) {
   if (mirror) {
     // a mirror that fails is not the person's key: say what it is (a request
     // it found wrong, or a project it does not have, stays as it is)
-    if (!e || !e.status || e.status === 400 || e.status === 404) return e;
+    if (!e || (!e.status && e.code !== 'NETWORK') || e.status === 400 || e.status === 404) return e;
     const err = new UserError('No se puede buscar en CurseForge ahora. Con una API key (Ajustes → Addons) funciona siempre.');
     err.code = 'CF_MIRROR';
     err.status = e.status;
@@ -62,6 +91,7 @@ function explain(e, mirror) {
 async function get(path) {
   const r = route();
   try {
+    if (r.mirror) return await throughMirrors((base, opts) => http.getJson(`${base}${path}`, { headers: r.headers, ...opts }));
     return await http.getJson(`${r.base}${path}`, { headers: r.headers });
   } catch (e) {
     throw explain(e, r.mirror);
@@ -71,6 +101,7 @@ async function get(path) {
 async function post(path, body) {
   const r = route();
   try {
+    if (r.mirror) return await throughMirrors((base, opts) => http.postJson(`${base}${path}`, body, { headers: r.headers, ...opts }));
     return await http.postJson(`${r.base}${path}`, body, { headers: r.headers });
   } catch (e) {
     throw explain(e, r.mirror);
@@ -215,7 +246,7 @@ const client = {
     const base = normalizeMod(m);
     return {
       ...base,
-      // (the mirror has no descriptions: then its summary)
+      // (MCIM has no descriptions: then its summary)
       body: desc.data || (base.description ? `<p>${escapeHtml(base.description)}</p>` : ''),
       bodyFormat: 'html',
       gallery: (m.screenshots || []).map((s) => ({ url: s.url, thumb: s.thumbnailUrl || s.url, title: s.title || '', description: s.description || '' })),
@@ -280,4 +311,4 @@ const client = {
   },
 };
 
-module.exports = { curseforge: client, setKeyProvider, setMirrorProvider, MIRROR, normalizeMod, normalizeFile, CLASS_IDS, CLASS_TYPES, LOADER_TYPES };
+module.exports = { curseforge: client, setKeyProvider, setMirrorProvider, MIRRORS, forgetFailed: () => failedAt.clear(), normalizeMod, normalizeFile, CLASS_IDS, CLASS_TYPES, LOADER_TYPES };

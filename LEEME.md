@@ -21,9 +21,11 @@ Havi Hub es un launcher completo para Windows y Linux:
 ### Windows
 
 1. Descarga `HaviHub-<versión>-Setup.exe` y haz doble clic en él (si aparece "Windows protegió su PC": **Más información** → **Ejecutar de todas formas**).
-2. Elige la carpeta donde se instala o deja la que propone (`%LOCALAPPDATA%\Programs\havihub`; si eliges otra, adentro se crea una carpeta `havihub`) y presiona **Siguiente**. No hacen falta permisos de administrador.
-3. Al terminar, presiona **Terminar**: Havi Hub se abre solo, con la bienvenida (punto 3).
-4. Desde ahora está en el **menú Inicio** (escribe "Havi Hub"), en el **escritorio** y en **Aplicaciones instaladas**.
+2. El asistente te da la bienvenida, muestra la licencia y te cuenta qué se instala, qué necesitas y dónde se guardan tus cosas. Avanza con **Siguiente**; con **Atrás** vuelves a la página anterior.
+3. Elige la carpeta donde se instala o deja la que propone (`%LOCALAPPDATA%\Programs\havihub`; si eliges otra, adentro se crea una carpeta `havihub`) y presiona **Siguiente**. No hacen falta permisos de administrador.
+4. Revisa el resumen, elige si quieres accesos directos en el escritorio y en el menú Inicio, y presiona **Instalar**.
+5. Al terminar, presiona **Terminar**: Havi Hub se abre solo, con la bienvenida (punto 3).
+6. Desde ahora está en el **menú Inicio** (escribe "Havi Hub"), en el **escritorio** y en **Aplicaciones instaladas**.
 
 Para actualizar, di que sí cuando Havi Hub te avise (mira **Actualizar Havi Hub**, más abajo). También puedes descargar el instalador nuevo y abrirlo de la misma forma: ya trae elegida la carpeta donde lo instalaste. Si Havi Hub está abierto, el instalador te avisa y lo cierra (presiona **Aceptar**). Se conservan tus perfiles, cuentas, ajustes y el diseño que elegiste.
 
@@ -255,12 +257,18 @@ Si el juego se cae, Havi Hub vuelve al frente y abre el registro del perfil (la 
 | Un mod es para otra versión de Minecraft, o pide otra versión de otro mod | **Otra versión** de ese mod, o **Desactivarlo** |
 | Dos mods no funcionan juntos, o un mod está dos veces | **Desactivar** uno |
 | Un mod chocó con otro o con esta versión | **Otra versión** de ese mod, o **Desactivarlo** |
+| Un mod busca algo que otro mod, o el juego, no tiene en esa versión | **Otra versión** de cualquiera de los dos |
+| Un mod es para otro cargador (Forge en un perfil de Fabric, por ejemplo) | **Otra versión**, o **Desactivarlo** |
 | Al juego le faltó memoria | **Darle** más memoria (sin pasar de lo que tu equipo puede dar) |
+| A tu PC no le quedaba memoria libre | **Darle** menos al juego, o cerrar otros programas |
 | Le diste más memoria de la que tu equipo tiene | **Darle** una cantidad que sí puede |
 | El perfil necesita otra Java | **Buscar la mejor Java** (en **Avanzado → Rendimiento**) |
 | Un archivo de ajustes de un mod está dañado | **Quitar el archivo** (va a la papelera; el mod crea uno nuevo) |
-| El driver de la tarjeta de video falta o falló | Qué instalar |
-| Una criatura o un bloque del mundo lo causa | **Desactivar** el mod que aparece en el error |
+| El driver de la tarjeta de video falta o falló, no llega a lo que pide el juego o se quedó sin memoria | Qué instalar o qué bajar |
+| Otro programa se metió en el juego (superposiciones de Discord, Steam, MSI Afterburner…) | Cuál es |
+| No queda espacio en el disco, o ese mundo ya está abierto en otro juego | Qué hacer |
+| Una criatura o un bloque del mundo lo causa | En qué coordenadas está, y **Desactivar** el mod del que es |
+| Uno o varios mods aparecen en el error | Cuáles, como una sospecha y no como un hecho |
 
 Desactivar un mod no lo borra: vuelve a activarlo cuando quieras en **Contenido**. Lo mismo aparece arriba del informe, con **Cómo arreglarlo**. Si no logra entender el error, te avisa como siempre y puedes subir el informe con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto; salvo que Minecraft se haya quedado sin memoria y te haya mostrado su propia pantalla para decirlo: al cerrarlo, Havi Hub te ofrece darle más.
 
@@ -314,7 +322,7 @@ En **Servidores** → **Mis servidores** → **Perfil para un servidor con mods*
 
 ### Pasar un perfil a otro PC de tu red
 
-En el equipo que lo tiene: **⋮** en el perfil → **Compartir perfil** → **Red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java y variables, ni tus notas ni la cuenta con la que lo juegas) y muestra un código de 6 cifras. En el otro equipo: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y pulsa **Recibir**. Se deja de compartir a los 30 minutos, al pulsar **Dejar de compartir**, o tras 30 códigos incorrectos (un mismo equipo solo puede equivocarse 5 veces). El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el cortafuegos deje pasar a Havi Hub.
+En el equipo que lo tiene: **⋮** en el perfil → **Compartir perfil** → **Red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java y variables, ni tus notas ni la cuenta con la que lo juegas) y muestra un código de 6 cifras. El mismo código sirve para todos los que quieran el perfil, a la vez o más tarde: se deja de compartir media hora después del último que lo recibió (o cuando presiones **Dejar de compartir**). En el otro equipo: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y pulsa **Recibir**. También se deja de compartir tras 30 códigos incorrectos (un mismo equipo solo puede equivocarse 5 veces) y, como mucho, a las 4 horas. Si la lista se queda vacía, presiona **Actualizar** para buscar desde el principio. El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el cortafuegos deje pasar a Havi Hub.
 
 ### Exportar información de diagnóstico
 
@@ -356,8 +364,12 @@ Si algo se está descargando, importando o instalando, igual te pregunta antes d
    - **Se minimiza**: vuelve solo a la pantalla cuando cierras el juego. En Hyprland, Sway, niri y otros escritorios en mosaico, que no minimizan ventanas, Havi Hub se esconde en la bandeja en su lugar.
    - **Se esconde en la bandeja hasta que cierres el juego**: queda junto al reloj, sin aparecer en Alt+Tab ni en la barra de tareas, y vuelve solo cuando cierras el juego. Si lo necesitas antes, haz clic en su ícono junto al reloj (en Windows, si no lo ves, abre la flechita **^**).
    - **Se cierra** (si algo se está descargando o instalando, cuando termine).
-   En Linux, Havi Hub se aparta cuando el juego ya está abierto. Hasta entonces, lo que se descarga para abrirlo sale en **Descargas** (la flechita de arriba a la derecha), y ahí lo puedes cancelar.
+   Havi Hub se aparta cuando el juego ya está abierto. Hasta entonces, lo que se descarga para abrirlo sale en **Descargas** (la flechita de arriba a la derecha), y ahí lo puedes cancelar.
 3. Tras **un minuto** escondido en la bandeja, Havi Hub guarda su ventana y **le deja esa memoria al juego** (unos 130 MB menos). Al volver tarda un segundo y abre en la misma página. Las descargas y el juego siguen igual. Para apagarlo: **Ajustes → Launcher → Comportamiento → Al cerrar la ventana → "Liberar memoria mientras está en la bandeja"**.
+
+> **Sin ventanas de por medio**: el motor de juego (Prism Launcher) prepara y abre Minecraft sin mostrar ninguna ventana suya, en Windows y en Linux. Si se detiene a preguntar algo, lo resuelve Havi Hub: sin internet, el juego se abre sin conexión; si tu cuenta tiene que iniciar sesión otra vez, te lo pide y después sigue con el juego. Solo si no sabe qué pregunta te muestra su ventana. (En un Windows sin los componentes de Visual C++ de Microsoft, o con otra versión del motor elegida por ti, el motor sí crea sus ventanas y Havi Hub las oculta en cuanto aparecen: alguna puede asomar un instante.)
+
+> **Si un perfil tarda en abrir**: Havi Hub anota cuánto tardó cada paso en su propio registro (`havihub.log`, en las líneas que empiezan por `[start]`). La primera partida de un perfil es la más lenta: descarga el juego y revisa cada mod. Las siguientes solo revisan lo que cambió. Lo que tarda después, con la ventana de Minecraft ya abierta, son los mods cargando.
 
 ## 6. Los mods, shaders y demás de un perfil
 
@@ -743,7 +755,10 @@ El icono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el
 2. Haz clic en una tecla y presiona la nueva. También sirven **todos los botones del mouse**, incluidos los laterales (**atrás** y **adelante**): mientras eliges una tecla, esos botones solo sirven para asignarla y no te cambian de página. Cuando no estás asignando, el botón **atrás** del mouse vuelve a la página anterior como siempre. **Esc** deja la tecla sin asignar.
 3. Si una tecla ya la usa otra acción, aparece un **⚠** rojo (pasa el mouse para ver cuál).
 4. El ícono del reloj (a la derecha) la devuelve a la de Minecraft.
-5. Se aplican solas a los perfiles nuevos. Para los que ya tienes: **Aplicar las teclas a todos los perfiles** (cierra el juego antes). Funciona también con versiones antiguas (1.12 y anteriores).
+5. Se aplican solas a los perfiles nuevos. Para los que ya tienes: **Aplicar las teclas a todos los perfiles** (cierra el juego antes).
+6. Para que un solo perfil deje los controles que tiene (los de un modpack, por ejemplo) y use los tuyos: **Opciones del perfil → Opciones del juego → Controles → Usar mis controles** y **Guardar**. Cambia todas las teclas de Minecraft, la sensibilidad, el mouse invertido y el salto automático; las teclas de los mods se quedan como están.
+
+Funciona también con versiones antiguas (1.12 y anteriores).
 
 ## 16. Cuentas
 
@@ -782,7 +797,7 @@ Havi Hub le pone la skin del jugador que tiene ese nombre, si existe (también a
 
 ## 17. Activar CurseForge (API key gratuita)
 
-Modrinth funciona sin configurar nada. CurseForge exige que cada app use su propia API key. Havi Hub ya pidió la suya: cuando CurseForge la apruebe, las versiones que se publiquen la traerán incluida y este paso dejará de ser necesario (si pegas una key tuya, se sigue usando la tuya). Sin una key puedes buscar en CurseForge, pero no descargar: la búsqueda va por MCIM (mod.mcimirror.top), un mirror de la comunidad que no es de CurseForge y que se apaga en **Ajustes → Addons**. Para usarlo completo:
+Modrinth funciona sin configurar nada. CurseForge exige que cada app use su propia API key. Havi Hub ya pidió la suya: cuando CurseForge la apruebe, las versiones que se publiquen la traerán incluida y este paso dejará de ser necesario (si pegas una key tuya, se sigue usando la tuya). Sin una key puedes buscar en CurseForge, pero no descargar: la búsqueda va por Curse Tools (api.curse.tools) o, si no responde, por MCIM (mod.mcimirror.top), dos mirrors de la comunidad que no son de CurseForge y que se apagan en **Ajustes → Addons**. Para usarlo completo:
 
 1. Entra a https://console.curseforge.com/ e inicia sesión.
 2. Si te lo pide, crea una organización (cualquier nombre sirve).

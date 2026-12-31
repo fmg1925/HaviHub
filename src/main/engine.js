@@ -23,6 +23,7 @@ const { extractTarGz } = require('./util/tar');
 const { readJson, writeJson, exists, listDir, parseLenientJson } = require('./util/fsx');
 const { IniFile } = require('./util/ini');
 const { sysExe } = require('./util/winsys');
+const { hasVcRuntime } = require('./util/vcruntime');
 const { resolvePalette, luminance, mix } = require('../shared/themes.js');
 const { brandEngine, isBranded } = require('./engine-brand');
 const { UserError, tr } = require('../shared/usertext');
@@ -89,7 +90,18 @@ function releaseInfo(r) {
 // GitHub gives the SHA-256 of this system's file: the download can be checked
 function verifiable(rel) {
   const names = assetNames(rel.version);
-  return (rel.assets || []).some((a) => names.includes(a.name) && /^sha256:[0-9a-f]{64}$/i.test(a.digest || ''));
+  return (rel.assets || []).some((a) => names.includes(a.name) && checkable(a));
+}
+const checkable = (a) => /^sha256:[0-9a-f]{64}$/i.test((a && a.digest) || '');
+
+// Windows has two builds of the engine. The MSVC one can work with no window
+// (prism/offscreen.js) but needs Microsoft's runtime (util/vcruntime.js); the
+// MinGW one brings all it needs. noMsvc: that one didn't start on this computer
+const isMsvc = (name) => /-Windows-MSVC-Portable-/.test(name);
+async function buildsFor(version, { noMsvc = false, platform = process.platform, arch = process.arch, runtime = hasVcRuntime } = {}) {
+  const names = assetNames(version, platform, arch);
+  if (names.length < 2 || (!noMsvc && (await runtime()))) return names;
+  return names.filter((n) => !isMsvc(n));
 }
 
 function releaseAssetUrl(tag, name) {
@@ -489,7 +501,7 @@ class EngineManager {
         // an update waits until its SHA-256 can be checked (GitHub's API gives
         // it; the fallbacks without the API do not): only a first install goes
         // ahead without it
-        if (install && !skip && (!installed || (compareVersions(rel.version, current) > 0 && verifiable(rel)))) {
+        if (install && !skip && (!installed || (compareVersions(rel.version, current) > 0 && verifiable(rel)) || (await this.betterBuild(rel, current)))) {
           // a version the person chose, whose files are gone, comes back as it was
           const chosen = !installed && !this.autoUpdate() && this.state.chosen;
           await this.install(chosen && this.isTested(chosen) ? await this.releaseByTag(chosen) : rel);
@@ -581,9 +593,22 @@ class EngineManager {
     return this.installing;
   }
 
+  builds(version) {
+    return buildsFor(version, { noMsvc: this.state.noMsvc === version });
+  }
+
+  // Windows, the version it should be but its other build: worth changing
+  async betterBuild(rel, current) {
+    if (process.platform !== 'win32' || rel.version !== current || this.isRunning()) return false;
+    const [best] = await this.builds(rel.version);
+    if (!best || !isMsvc(best) || !checkable((rel.assets || []).find((a) => a.name === best))) return false;
+    return exists(path.join(this.versionDir(current), 'libc++.dll')); // (only the MinGW one has it)
+  }
+
   async doInstall(rel) {
-    const names = assetNames(rel.version);
-    const listed = (rel.assets || []).find((a) => names.includes(a.name));
+    const names = await this.builds(rel.version);
+    // (the first of ours, not of GitHub's list)
+    const listed = names.map((n) => (rel.assets || []).find((a) => a.name === n)).find(Boolean);
     const asset = listed || (names[0] ? { name: names[0], url: releaseAssetUrl(rel.tag || rel.version, names[0]) } : null);
     if (!asset) throw new UserError('No hay un motor de juego descargable para este sistema.');
     const title = tr('Motor de juego de Havi Hub {v}', { v: rel.version });
@@ -624,11 +649,34 @@ class EngineManager {
       for (const n of ['prismlauncher_updater.exe', 'prismlauncher_updater', path.join('bin', 'prismlauncher_updater')]) await fsp.rm(path.join(root, n), { force: true });
       if (process.platform !== 'win32') await fsp.chmod(path.join(root, exeRelPath()), 0o755).catch(() => {});
       if (task) task.progress(0.94, tr('Preparando…'));
+      // the build that needs Microsoft's runtime: tried here, before it takes
+      // any place; if it doesn't start, the other one from now on
+      if (process.platform === 'win32' && isMsvc(asset.name) && !(await probeStart(path.join(root, exeRelPath()))).ok) {
+        this.state.noMsvc = rel.version;
+        await this.save();
+        await fsp.rm(tmp, { recursive: true, force: true });
+        await fsp.rm(archive, { force: true });
+        if (await exists(this.exeFor(rel.version))) return undefined;
+        return this.doInstall(rel);
+      }
       // Havi Hub's name on its windows and pages (engine-brand.js)
       await brandEngine(root, { iconBitmap: this.iconBitmap }).catch((e) => console.warn('engine brand:', e.message));
       await writeIntegrity(root);
       // the working engine and its settings, to go back to if this one fails
-      await this.snapshot();
+      // (another build of the same version takes its place whole, or not at all:
+      // a game may have started meanwhile)
+      const again = rel.version === this.state.version && (await exists(this.exeFor(rel.version)));
+      if (again) {
+        const old = `${target}.old`;
+        const moved = !this.isRunning() && (await fsp.rm(old, { recursive: true, force: true }).then(() => fsp.rename(target, old)).then(() => true, () => false));
+        if (!moved) {
+          await fsp.rm(tmp, { recursive: true, force: true });
+          await fsp.rm(archive, { force: true });
+          return undefined;
+        }
+        if (this.branded) this.branded.delete(target);
+        fsp.rm(old, { recursive: true, force: true }).catch(() => {});
+      } else await this.snapshot();
       await fsp.rm(target, { recursive: true, force: true });
       if (root === tmp) await renameRetry(tmp, target);
       else {
@@ -643,6 +691,7 @@ class EngineManager {
       }
       await this.save();
       await this.cleanup();
+      return undefined;
     };
     if (this.tasks) await this.tasks.run(title, { kind: 'engine' }, run);
     else await run(null);
@@ -1072,4 +1121,4 @@ function killTree(pid) {
   }
 }
 
-module.exports = { TESTED_VERSION, engineErrorText, probeStart, fileSizes, writeIntegrity, EngineManager, prepareData, HAVIHUB_MSA_CLIENT_ID, qtTheme, engineLanguage, compareVersions, assetNames, exeRelPath, startLogin, closeLogins, cleanOldLogins, mergeAccounts, killTree, THEME_ID };
+module.exports = { TESTED_VERSION, buildsFor, engineErrorText, probeStart, fileSizes, writeIntegrity, EngineManager, prepareData, HAVIHUB_MSA_CLIENT_ID, qtTheme, engineLanguage, compareVersions, assetNames, exeRelPath, startLogin, closeLogins, cleanOldLogins, mergeAccounts, killTree, THEME_ID };

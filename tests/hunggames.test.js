@@ -103,7 +103,7 @@ const powershell = (text) => (exe, args, opts, done) => {
 test('Windows, with accents in the person\'s name and in the profile\'s: its open game and its engine are found', async () => {
   const dir = 'C:\\Users\\José\\AppData\\Roaming\\havihub\\launcher';
   const run = powershell(`4242|2026-12-20T10:00:00.0000000Z|1200|"C:\\java\\bin\\javaw.exe" -Xmx4G "-Djava.library.path=${dir}\\instances\\Año nuevo\\natives" -cp x.jar\r\n`);
-  assert.deepEqual(await forTests.windowsGames(`${dir}\\instances`, { run }), [{ pid: 4242, id: 'Año nuevo', started: Date.parse('2026-12-20T10:00:00Z') }]);
+  assert.deepEqual(await forTests.windowsGames(`${dir}\\instances`, { run, javas: async () => 1 }), [{ pid: 4242, id: 'Año nuevo', started: Date.parse('2026-12-20T10:00:00Z') }]);
   const engine = `"C:\\x\\prismlauncher.exe" --dir ${dir} --launch "Año nuevo"\r\n`;
   assert.equal(await windowsEngineOn(dir, { run: powershell(engine) }), true);
   assert.equal(await windowsEngineOn('D:\\otra', { run: powershell(engine) }), false);
@@ -158,4 +158,13 @@ test('a profile being played from another launcher counts as open', { skip: proc
   assert.equal(await gameOpenIn([byArgs]), true);
   assert.equal(await gameOpenIn([byFolder]), true);
   assert.equal(await gameOpenIn([closed]), false);
+});
+
+test('Windows: with no Java open, PowerShell is not even started; when that is not known, it is', async () => {
+  let ran = 0;
+  const run = (_exe, _args, _opts, done) => (ran++, done(null, ''));
+  await forTests.windowsGames('C:\\x\\instances', { run, javas: async () => 0 });
+  assert.equal(ran, 0);
+  await forTests.windowsGames('C:\\x\\instances', { run, javas: async () => null });
+  assert.equal(ran, 1);
 });

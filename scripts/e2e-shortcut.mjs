@@ -46,7 +46,7 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
   const userData = path.join(work, 'userdata');
   fs.mkdirSync(userData);
   fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({ importPromptDone: true, welcomeDone: true, tourDone: true, autoJava: false, minimizeOnLaunch: false, layout, themePreset: layout === 'modrinth' ? 'modrinth' : 'forge', sandbox: { enabled: false, optedOut: true }, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) }));
-  const env = { ...process.env, HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: engine, HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_SECOND_ANSWER: 'stay' };
+  const env = { ...process.env, HAVIHUB_USER_DATA: userData, HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: engine, HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs') };
   const args = [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const app = await electron.launch({ executablePath: require('electron'), args, env });
   // what the shortcut runs: a second copy, that leaves it to the open one and ends

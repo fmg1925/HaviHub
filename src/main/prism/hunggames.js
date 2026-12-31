@@ -14,6 +14,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const gamefs = require('../util/gamefs');
 const { sysExe, powershell } = require('../util/winsys');
+const { winProcs } = require('./winprocs');
 const { quitIn } = require('../gamestate');
 
 // how long after its last log line a quit game may take to end
@@ -97,7 +98,10 @@ const WINDOWS_JAVAS =
   "Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='javaw.exe'\" | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToString('o'), ($_.KernelModeTime + $_.UserModeTime), $_.CommandLine }";
 const windowsQuery = async (run) => (await powershell(WINDOWS_JAVAS, { run })) || '';
 
-async function windowsGames(instancesDir, { run } = {}) {
+async function windowsGames(instancesDir, { run, javas: open = () => winProcs.javas() } = {}) {
+  // (PowerShell takes seconds, and before a game everything waits for it: not
+  // when no Java at all is open)
+  if ((await open()) === 0) return [];
   const out = [];
   for (const line of (await windowsQuery(run)).split(/\r?\n/)) {
     const m = /^(\d+)\|([^|]*)\|(\d*)\|(.*)$/.exec(line.trim());
@@ -115,6 +119,8 @@ async function windowsEngineOn(dataDir, { run } = {}) {
 }
 
 async function windowsCpu(pid) {
+  const s = await winProcs.sample(pid);
+  if (s) return s.cpu * 10;
   for (const line of (await windowsQuery()).split(/\r?\n/)) {
     const m = /^(\d+)\|[^|]*\|(\d*)\|/.exec(line.trim());
     // (100-nanosecond units)

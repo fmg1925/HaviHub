@@ -9,6 +9,7 @@ const path = require('node:path');
 const fsp = require('node:fs/promises');
 const modperms = require('../modperms');
 const { curseFingerprintBuffer } = require('../util/hash');
+const { fileSums } = require('../filesums');
 const { readJson, writeJson } = require('../util/fsx');
 const state = require('./state');
 const { curseforgeKey } = require('./curseforge-key');
@@ -52,6 +53,9 @@ async function inspect(item) {
   if (!r) return null;
   for (const k of Object.keys(c.files)) if (k.startsWith(`${item.path}|`)) delete c.files[k];
   c.files[key] = r.sha1;
+  // (the check before the game and the history want it too: not read again)
+  const after = await fsp.stat(item.path).catch(() => null);
+  if (after && after.size === st.size && after.mtimeMs === st.mtimeMs && after.ctimeMs === st.ctimeMs) await fileSums.note(item.path, st, r.sha1);
   c.jars[r.sha1] = { ...(c.jars[r.sha1] || {}), uses: r.uses, why: r.why, fingerprint: r.fingerprint };
   save();
   return { sha1: r.sha1, ...c.jars[r.sha1] };

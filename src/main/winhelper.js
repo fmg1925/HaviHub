@@ -44,4 +44,32 @@ function startWindowHelper(opts = {}) {
   }
 }
 
-module.exports = { startWindowHelper, inside };
+// The engine's windows not seen at all, while a game is opened (--hide): ready
+// before the engine is. → stop(), or null when it can't be done
+async function coverWindows({ engineDir, helper, log = '', start = spawn, wait = 3000 }) {
+  if (!helper || !engineDir) return null;
+  let child;
+  try {
+    child = start(helper, ['--dir', engineDir, '--hide', '1', '--parent', String(process.pid), ...(log ? ['--log', log, '--verbose', '1'] : [])], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  } catch {
+    return null;
+  }
+  const ready = await new Promise((resolve) => {
+    child.stdout.once('data', () => resolve(true));
+    child.once('error', () => resolve(false));
+    child.once('exit', () => resolve(false));
+    setTimeout(() => resolve(false), wait).unref();
+  });
+  const stop = () => {
+    try {
+      child.kill();
+    } catch {
+      /* gone */
+    }
+  };
+  if (ready) return stop;
+  stop();
+  return null;
+}
+
+module.exports = { startWindowHelper, coverWindows, inside };

@@ -152,6 +152,14 @@ function writeNotices(metafiles) {
     homepage: 'https://github.com/google/material-design-icons',
     text: fs.readFileSync(path.join(root, 'scripts/icons/LICENSE-material-symbols.txt'), 'utf8').trim(),
   });
+  // Qt's plugin for the engine, in the Windows version (scripts/fetch-offscreen.mjs)
+  list.push({
+    name: 'Qt (qoffscreen.dll, Windows)',
+    version: '6.11.2',
+    license: 'LGPL-3.0-only',
+    homepage: 'https://download.qt.io/official_releases/qt/6.11/6.11.2/',
+    text: `Copyright (C) The Qt Company Ltd. and other contributors. Unmodified; its source is in the address above (qtbase).\n\n${fs.readFileSync(path.join(root, 'build/qt/LICENSE-LGPL-3.0.txt'), 'utf8').trim()}`,
+  });
   list.sort((a, b) => a.name.localeCompare(b.name));
   fs.writeFileSync(path.join(dist, 'renderer', 'licenses.json'), JSON.stringify(list.map(({ text, ...rest }) => rest)));
   const rule = '='.repeat(72);

@@ -49,6 +49,9 @@ console.log('built', path.join(dir, 'havihub-sandbox.exe'), fs.statSync(path.joi
 
 for (const n of ['havihub-windows', 'havihub-sandbox']) fs.rmSync(path.join(dir, `${n}.made.rc`), { force: true });
 
+// (and Qt's plugin that comes with them, scripts/fetch-offscreen.mjs)
+execFileSync(process.execPath, [path.join(root, 'scripts', 'fetch-offscreen.mjs')], { stdio: 'inherit' });
+
 if (process.argv.includes('--test')) {
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
   cc(['-O1', '-Wall', 'test/fakeprism.c', '-o', 'test/prismlauncher.exe', '-luser32', '-lshell32']);

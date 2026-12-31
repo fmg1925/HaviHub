@@ -1,6 +1,7 @@
 // What the main process tells the page ('event' messages: a game that closed,
 // settings that changed…). While the window is put away in the tray (sleep.js)
 // there is no page: what it must still hear about waits for it.
+const path = require('node:path');
 const state = require('./state');
 const tray = require('./tray');
 const gameAssets = require('./game-assets');
@@ -23,6 +24,24 @@ function worldPointsOnRunning(payload) {
     .then((kept) => kept.length && emit('worldpoints:changed', { id: payload.id, folders: kept }))
     .catch((e) => console.error('world points', e.message));
 }
+
+// The mods of a game that just closed whose sums came from the disk: read
+// again, a little at a time and with no game open (filesums.js)
+async function recheckSums(id) {
+  const { instances, launcher } = state.services;
+  const { gameDirOf } = require('../prism/instances');
+  const rest = (ms) => new Promise((r) => setTimeout(r, ms).unref());
+  await rest(20000);
+  const mods = path.join(gameDirOf(await instances.locate(id)), 'mods');
+  const wrong = await require('../filesums').fileSums.recheck(mods, {
+    wait: async () => {
+      do await rest(100);
+      while (launcher.anyEngineRunning());
+    },
+  });
+  if (wrong.length) console.warn(`mods that are not what was noted (${id}): ${wrong.map((f) => path.basename(f)).join(', ')}`);
+}
+
 let heldEvents = [];
 
 function emit(channel, payloadIn) {
@@ -62,6 +81,7 @@ function emit(channel, payloadIn) {
   }
   // a restore point of each world played in that game (prism/worldpoints.js)
   if (channel === 'instance:running' && payload && payload.id) worldPointsOnRunning(payload);
+  if (channel === 'instance:running' && payload && payload.running === false && payload.id && !payload.error && state.services) recheckSums(payload.id).catch(() => {});
   // a recorded game's activity (activity.js) into the profile's record
   if (channel === 'instance:running' && payload && payload.running === false && state.services && state.services.activity) {
     state.services.activity
