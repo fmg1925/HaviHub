@@ -148,7 +148,7 @@ const args = [
 
 // the key, to the game's window, from another program (the scan code too: it is
 // the one SDL and GLFW go by)
-const PRESS_F11 = `
+const PRESS = `
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class K {
@@ -171,7 +171,7 @@ public static class K {
     if (w == IntPtr.Zero) return "no window";
     keybd_event(0x12, 0, 0, IntPtr.Zero); SetForegroundWindow(w); keybd_event(0x12, 0, 2, IntPtr.Zero);
     System.Threading.Thread.Sleep(700);
-    keybd_event(0x7A, 0x57, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80); keybd_event(0x7A, 0x57, 2, IntPtr.Zero);
+    keybd_event(KEY, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80); keybd_event(KEY, 2, IntPtr.Zero);
     System.Threading.Thread.Sleep(2500);
     R r; GetWindowRect(w, out r);
     int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
@@ -208,32 +208,43 @@ const ready = await Promise.race([
   new Promise((r) => setTimeout(() => r(false), WAIT)),
 ]);
 await new Promise((r) => setTimeout(r, ready ? 5000 : 0));
-// F11, as the person presses it: to full screen, and back to a window. (The
-// game writes in its options what it got, not what it was asked)
+// F11 and F2, as the person presses them
 const full = ready ? await fullScreen() : null;
 const alive = child.exitCode === null;
 child.kill();
 await Promise.race([exited, new Promise((r) => setTimeout(r, 15000))]);
 
-// → { on, off }: whether it got to full screen and out of it, or null where
-// there is no way to press a key (Linux without xdotool)
+// → { on, off, picture }: whether F11 takes its window to the whole screen and
+// back (looked at on the screen: not every version writes it in its options),
+// and F2 leaves a screenshot in its folder, in full screen; or null where there
+// is no way to press a key (Linux without xdotool)
 async function fullScreen() {
-  const press = win
-    ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS_F11, 'utf16le').toString('base64')]]
-    : ['xdotool', ['search', '--onlyvisible', '--name', 'Minecraft', 'windowfocus', '--sync', 'key', 'F11']];
   if (!win && spawnSync('xdotool', ['version']).error) return null;
-  const option = () => (/^fullscreen:(\w+)/m.exec(fs.existsSync(path.join(mc, 'options.txt')) ? fs.readFileSync(path.join(mc, 'options.txt'), 'utf8') : '') || [])[1] || '';
-  let covers = false;
-  const to = async (want) => {
-    const r = spawnSync(press[0], press[1], { encoding: 'utf8', timeout: 60000 });
-    if (r.stdout) console.log(`F11: ${r.stdout.trim()}`);
-    if (want === 'true') covers = /\bcovers\b/.test(r.stdout || '');
-    for (let i = 0; i < 40 && option() !== want; i++) await new Promise((res) => setTimeout(res, 250));
-    return option() === want;
+  const x = (...a) => String(spawnSync('xdotool', a, { encoding: 'utf8', timeout: 20000 }).stdout || '').trim();
+  // presses the key and says { covers, size } a moment later
+  const press = async (key) => {
+    if (win) {
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS.replaceAll('KEY', key === 'F2' ? '0x71, 0x3C' : '0x7A, 0x57'), 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
+      console.log(`${key}: ${(r.stdout || '').trim()}`);
+      return { covers: /\bcovers\b/.test(r.stdout || ''), size: (/(\d+x\d+)\s*$/.exec(r.stdout || '') || [])[1] || '' };
+    }
+    const w = x('search', '--onlyvisible', '--name', 'Minecraft').split('\n')[0];
+    x('windowfocus', '--sync', w);
+    x('key', key);
+    await new Promise((r) => setTimeout(r, 2500));
+    const size = x('getwindowgeometry', w).match(/Geometry: (\d+x\d+)/)?.[1] || '';
+    console.log(`${key}: ${size} of ${x('getdisplaygeometry')}`);
+    return { covers: size === x('getdisplaygeometry').replace(' ', 'x'), size };
   };
-  const on = await to('true');
-  await new Promise((r) => setTimeout(r, 2500));
-  return { on, covers, off: await to('false') };
+  const on = await press('F11');
+  const shots = path.join(mc, 'screenshots');
+  const count = () => (fs.existsSync(shots) ? fs.readdirSync(shots).filter((n) => n.endsWith('.png')).length : 0);
+  const before = count();
+  await press('F2');
+  for (let i = 0; i < 40 && count() === before; i++) await new Promise((r) => setTimeout(r, 250));
+  const picture = count() > before;
+  const off = await press('F11');
+  return { on: on.covers, off: Boolean(off.size) && !off.covers && off.size !== on.size, picture };
 }
 
 let failed = 0;
@@ -244,8 +255,8 @@ const expect = (ok, what) => {
 expect(/sandbox/.test(log), 'the game started through the sandbox');
 expect(ready, 'Minecraft loaded its textures: the title screen is up');
 expect(alive, 'and kept running until it was closed');
-if (full) expect(full.on && full.off, 'F11 takes it to full screen, and back');
-if (full && win) expect(full.covers, 'and there it covers the whole screen, the taskbar too');
+if (full) expect(full.on && full.off, 'F11 takes it to the whole screen (over the taskbar), and back');
+if (full) expect(full.picture, 'and F2 there leaves a screenshot in its folder');
 expect(fs.existsSync(path.join(mc, 'logs', 'latest.log')), 'the game wrote its log in its own folder');
 // sound through the game's own sound server (or, with no sound server at
 // all, as Minecraft falls back to: none)

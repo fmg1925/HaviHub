@@ -1459,7 +1459,7 @@ static void openInFront(const wchar_t *verb, const wchar_t *what, const wchar_t 
 // everything in it, and answers the game's (hidden meanwhile) with a name the
 // game may use. The game never learns what else is there:
 //  - to save, a name in the profile's "exports" folder. Where the person said is
-//    noted (saves\<id>.txt: the profile, that name and the place), and Havi Hub
+//    noted (saves\<id>.txt: the profile, that name, the place and the mod's own name), and Havi Hub
 //    takes the finished file there (src/main/app/exports.js);
 //  - to open, a copy of the file they chose, in a folder that this game may read
 //    and not write (or the file itself, if it is one of the profile's).
@@ -1516,6 +1516,49 @@ static BOOL CALLBACK findBox(HWND h, LPARAM lp) {
   if ((id != 1001 && id != 1148) || !GetClassNameW(h, cls, 8) || wcscmp(cls, L"Edit")) return TRUE;
   a->box = h;
   a->save = id == 1001;
+  return FALSE;
+}
+
+// The kind the dialog is for, by its list of types ("MP4 (*.mp4)"): a name can
+// come without its ending, for whoever has Explorer hide them (as Windows does)
+static BOOL CALLBACK findKind(HWND h, LPARAM lp) {
+  Ask *a = (Ask *)lp;
+  wchar_t text[MAX_PATH] = L"";
+  DWORD_PTR n = 0;
+  GetClassNameW(h, text, MAX_PATH);
+  if (wcscmp(text, L"ComboBox") || !SendMessageTimeoutW(h, WM_GETTEXT, MAX_PATH - 1, (LPARAM)text, SMTO_ABORTIFHUNG, 1000, &n)) return TRUE;
+  text[MAX_PATH - 1] = 0;
+  const wchar_t *p = wcsstr(text, L"*.");
+  if (!p) return TRUE;
+  wchar_t name[MAX_PATH + 2] = L"x";
+  size_t len = wcscspn(p + 1, L";,) ");
+  wcsncat(name, p + 1, len);
+  int k = kindOf(name);
+  if (k < 0) return TRUE;
+  a->kind = k;
+  return FALSE;
+}
+
+// The name written in the game's dialog as if it were typed: one that is only
+// put there is not taken for a change (it would use the one it had)
+static BOOL writeName(const wchar_t *name) {
+  HWND box = g_ask.box;
+  wchar_t now[MAX_PATH * 4 + 64] = L"";
+  DWORD_PTR r = 0;
+  for (int way = 0; way < 2; way++) {
+    if (way == 0) {
+      SendMessageTimeoutW(box, EM_SETSEL, 0, -1, SMTO_ABORTIFHUNG, 3000, &r);
+      SendMessageTimeoutW(box, EM_REPLACESEL, TRUE, (LPARAM)name, SMTO_ABORTIFHUNG, 3000, &r);
+    } else SendMessageTimeoutW(box, WM_SETTEXT, 0, (LPARAM)name, SMTO_ABORTIFHUNG, 3000, &r);
+    SendMessageTimeoutW(box, EM_SETMODIFY, TRUE, 0, SMTO_ABORTIFHUNG, 3000, &r);
+    HWND up = GetParent(box);
+    if (up) {
+      SendMessageTimeoutW(up, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(box), EN_UPDATE), (LPARAM)box, SMTO_ABORTIFHUNG, 3000, &r);
+      SendMessageTimeoutW(up, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(box), EN_CHANGE), (LPARAM)box, SMTO_ABORTIFHUNG, 3000, &r);
+    }
+    if (!SendMessageTimeoutW(box, WM_GETTEXT, MAX_PATH * 4 + 63, (LPARAM)now, SMTO_ABORTIFHUNG, 3000, &r)) return FALSE;
+    if (!wcscmp(now, name)) return TRUE;
+  }
   return FALSE;
 }
 
@@ -1671,8 +1714,9 @@ static BOOL noteSave(wchar_t *to, size_t cap, int kind, wchar_t *forGame, size_t
   _snwprintf(note, MAX_PATH * 4 + 31, L"%ls\\%ls.txt", g_savesDir, id);
   _snwprintf(tmp, MAX_PATH * 4 + 31, L"%ls\\%ls.tmp", g_savesDir, id);
   note[MAX_PATH * 4 + 31] = tmp[MAX_PATH * 4 + 31] = 0;
-  wchar_t *lines[3] = {(wchar_t *)g_instId, wcsrchr(forGame, L'\\') + 1, to};
-  return g_instId && writeLines(tmp, lines, 3) && MoveFileExW(tmp, note, MOVEFILE_REPLACE_EXISTING);
+  // (and the name the mod had thought of, in case it goes by that one)
+  wchar_t *lines[4] = {(wchar_t *)g_instId, wcsrchr(forGame, L'\\') + 1, to, g_ask.name};
+  return g_instId && writeLines(tmp, lines, 4) && MoveFileExW(tmp, note, MOVEFILE_REPLACE_EXISTING);
 }
 
 // What the game gets of the file the person opened: its own path if it is in
@@ -1729,10 +1773,9 @@ static DWORD WINAPI askWhere(LPVOID unused) {
   BOOL chose = chosenPath(a, to, MAX_PATH * 4, &failed);
   if (IsWindow(a->theirs) && !failed) {
     if (chose) chose = a->save ? noteSave(to, MAX_PATH * 4, a->kind, forGame, MAX_PATH * 4 + 64, note) : giveFile(to, forGame, MAX_PATH * 4 + 64);
-    DWORD_PTR r = 0;
     AllowSetForegroundWindow(g_gamePid);
     if (chose) {
-      chose = SendMessageTimeoutW(a->box, WM_SETTEXT, 0, (LPARAM)forGame, SMTO_ABORTIFHUNG, 3000, &r) != 0;
+      chose = writeName(forGame);
       if (chose) PostMessageW(a->theirs, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), (LPARAM)GetDlgItem(a->theirs, IDOK));
       done = chose && closed(3000);
     } else {
@@ -1777,6 +1820,7 @@ static BOOL askOutside(HWND file) {
     // (Explorer may hide the endings: then the game's dialog puts its own)
     a->kind = kindOf(a->name);
     if (a->kind == -1) return TRUE;
+    if (a->kind == -2) EnumChildWindows(file, findKind, (LPARAM)a);
   }
   g_inPlaceOf = file;
   ShowWindowAsync(file, SW_HIDE);

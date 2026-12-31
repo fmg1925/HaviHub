@@ -282,7 +282,8 @@ async function saving(cp) {
   // the computer's own dialog, from outside, and where the person said
   const saves = path.join(userData, 'sandbox', 'saves');
   const notes = (fs.existsSync(saves) ? fs.readdirSync(saves) : []).filter((n) => /^[0-9a-f]{16}\.txt$/.test(n)).map((n) => fs.readFileSync(path.join(saves, n), 'utf8').trim().split(/\r?\n/));
-  expect(notes.length === 1 && notes[0][0] === me.id && notes[0][1] === 'mi vídeo.mp4' && path.isAbsolute(notes[0][2]) && !notes[0][2].startsWith(mc), `it is the computer's own dialog, and the place chosen is noted (${notes.map((n) => n.join(' | '))})`);
+  expect(notes.length === 1 && notes[0][0] === me.id && /^mi vídeo(\.mp4)?$/.test(notes[0][1]) && path.isAbsolute(notes[0][2]) && !notes[0][2].startsWith(mc), `it is the computer's own dialog, and the place chosen is noted (${notes.map((n) => n.join(' | '))})`);
+  expect(path.dirname(to) === path.join(mc, 'exports'), `and the mod saves with the name it was given (${to})`);
   for (const n of fs.existsSync(saves) ? fs.readdirSync(saves) : []) if (n.endsWith('.txt')) fs.rmSync(path.join(saves, n));
 }
 // Linux: a program in the place of zenity, outside, says what the person chose

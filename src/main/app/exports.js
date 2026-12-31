@@ -47,23 +47,24 @@ const nameFor = (s, or) =>
     .trim()
     .replace(/^\.+|[. ]+$/g, '') || or;
 
-// What the person chose for this profile's files: [{ note, name, to }]. name: the
-// one the game was given (without its ending, when the dialog didn't say it)
+// What the person chose for this profile's files: [{ note, name, to, own, at }].
+// name: the one the game was given (without its ending, when the dialog didn't
+// say it); own: the one the mod had thought of; at: when
 async function chosen(savesDir, id) {
   const out = [];
   if (!savesDir) return out;
   for (const n of await fsp.readdir(savesDir).catch(() => [])) {
     if (!/^[0-9a-f]{16}\.txt$/.test(n)) continue;
     const note = path.join(savesDir, n);
-    const [profile, name, to] = (await fsp.readFile(note, 'utf8').catch(() => '')).split(/\r?\n/);
+    const [profile, name, to, own = ''] = (await fsp.readFile(note, 'utf8').catch(() => '')).split(/\r?\n/);
     if (profile !== id) continue;
-    if (name && path.basename(name) === name && to && path.isAbsolute(to)) out.push({ note, name, to });
+    if (name && path.basename(name) === name && to && path.isAbsolute(to)) out.push({ note, name, to, own, at: ((await fsp.stat(note).catch(() => null)) || {}).mtimeMs || 0 });
     else await fsp.rm(note, { force: true });
   }
   return out;
 }
 const without = (name) => name.replace(FILES, '');
-const choiceOf = (choices, name) => choices.find((c) => c.name === name) || choices.find((c) => !FILES.test(c.name) && c.name === without(name));
+const choiceOf = (choices, name, by = 'name') => choices.find((c) => c[by] && c[by] === name) || choices.find((c) => c[by] && !FILES.test(c[by]) && c[by] === without(name));
 
 // The finished files of a profile's game since `since`: [{ file, name, key, choice }]
 async function finished(game, { since, now = Date.now(), still = STILL, choices = [] }) {
@@ -75,9 +76,11 @@ async function finished(game, { since, now = Date.now(), still = STILL, choices 
     const names = (await fsp.readdir(at).catch(() => [])).filter((n) => kinds.test(n)).slice(0, MAX);
     for (const n of names) {
       const file = path.join(at, n);
-      const choice = dir === 'exports' ? choiceOf(choices, n) : undefined;
-      const quiet = choice ? Math.min(still, SOON) : still;
       const st = await fsp.lstat(file).catch(() => null);
+      // (in "exports", by the name given; in the game folder itself, one written
+      // after the dialog with the name the mod had)
+      const choice = dir === 'exports' ? choiceOf(choices, n) : dir === '' && st ? choiceOf(choices.filter((c) => st.mtimeMs >= c.at - 2000), n, 'own') : undefined;
+      const quiet = choice ? Math.min(still, SOON) : still;
       if (!st || !st.isFile() || !st.size || st.nlink > 1 || (!choice && st.mtimeMs < since) || (quiet && now - st.mtimeMs < quiet)) continue;
       out.push({ file, name: n, size: st.size, key: `${file}|${st.size}|${st.mtimeMs}`, choice });
     }
@@ -155,7 +158,8 @@ class Exports {
     for (const f of await finished(this.game, { since: this.since, still, choices })) {
       if (this.done.has(f.key)) continue;
       this.done.add(f.key);
-      const before = this.placed.get(f.name);
+      const at = path.relative(this.game, f.file);
+      const before = this.placed.get(at);
       let to = before ? before.to : f.choice ? await placeOf(this.game, f.choice, f.name) : '';
       if (to && (await sameFile(to, f.file))) {
         if (!before) saved.push(to); // (they chose the very folder it is in)
@@ -164,7 +168,7 @@ class Exports {
       if (to) {
         try {
           await copyOut(this.game, f.file, to);
-          this.placed.set(f.name, { key: f.key, to });
+          this.placed.set(at, { key: f.key, to });
           if (!before) saved.push(to);
           continue;
         } catch (e) {
@@ -187,15 +191,15 @@ class Exports {
     clearInterval(this.timer);
     const saved = await this.look(0);
     // what is where the person chose is not kept twice
-    const dir = this.placed.size ? await gamefs.holdDir(this.game, path.join(this.game, 'exports'), { follow: false }) : null;
-    if (dir) {
+    for (const [at, { key, to }] of this.placed) {
+      const file = path.join(this.game, at);
+      const dir = await gamefs.holdDir(this.game, path.dirname(file), { follow: false });
+      if (!dir) continue;
+      const inDir = dir.at(path.basename(file));
       try {
-        for (const [name, { key, to }] of this.placed) {
-          const st = await fsp.lstat(dir.at(name)).catch(() => null);
-          const there = await fsp.stat(to).catch(() => null);
-          const same = st && st.isFile() && key === `${path.join(this.game, 'exports', name)}|${st.size}|${st.mtimeMs}`;
-          if (same && there && there.size === st.size) await fsp.rm(dir.at(name), { force: true }).catch(() => {});
-        }
+        const st = await fsp.lstat(inDir).catch(() => null);
+        const there = await fsp.stat(to).catch(() => null);
+        if (st && st.isFile() && key === `${file}|${st.size}|${st.mtimeMs}` && there && there.size === st.size) await fsp.rm(inDir, { force: true }).catch(() => {});
       } finally {
         await dir.close();
       }

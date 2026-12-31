@@ -146,6 +146,11 @@ test('what the person chose a place for goes there, and is not kept twice', asyn
   note(5, 'P', 'own.mp4', path.join(game, 'exports', 'own.mp4')); // the very folder
   note(6, 'Q', 'other.mp4', path.join(desk, 'other.mp4')); // another profile's
   note(7, 'P', '../options.txt', path.join(desk, 'x.txt'));
+  // a mod that saved with its own name, in the game folder, after the dialog; and one that was there before
+  note(8, 'P', 'propio.webm', path.join(desk, 'mío.webm'), 'suyo');
+  put(game, 'suyo.webm', 'its own name', 0);
+  note(9, 'P', 'viejo 2.webm', path.join(desk, 'nunca.webm'), 'antes');
+  put(game, 'antes.webm', 'before', 2 * 3600 * 1000);
   const folder = path.join(tmp, 'out p');
   const said = [];
   const x = new Exports({ game, folder, id: 'P', savesDir, since: since(), every: 1e6, onSaved: (l) => said.push(...l) });
@@ -154,11 +159,14 @@ test('what the person chose a place for goes there, and is not kept twice', asyn
   assert.deepEqual(['jefe final.mp4', 'viejo.mp4', 'casa.schem', 'casa (2).schem', 'viejo.mp4.part'].map((n) => read(path.join(desk, n))), ['boss', 'the new one', 'someone else’s', 'house', 'a download of theirs']);
   assert.deepEqual(fs.readdirSync(folder).sort(), ['lost.mp4', 'other.mp4']);
   assert.equal(said.length, 6);
+  assert.ok(!fs.existsSync(path.join(desk, 'nunca.webm')));
   // the mod saves again in the same place: there too, without another notice
   put(game, 'exports/boss.mp4', 'boss, longer', 4000);
   await x.end();
   assert.equal(read(path.join(desk, 'jefe final.mp4')), 'boss, longer');
-  assert.equal(said.length, 6);
+  assert.equal(said.length, 7);
+  assert.equal(read(path.join(desk, 'mío.webm')), 'its own name');
+  assert.ok(!fs.existsSync(path.join(game, 'suyo.webm')) && fs.existsSync(path.join(game, 'antes.webm')));
   assert.deepEqual(fs.readdirSync(path.join(game, 'exports')).sort(), ['lost.mp4', 'other.mp4', 'own.mp4']);
   assert.deepEqual(fs.readdirSync(savesDir), [`${'6'.repeat(16)}.txt`]);
 });
