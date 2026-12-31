@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../lib/store.jsx';
 import { call, on } from '../lib/api.js';
-import { t, getLanguage } from '../lib/i18n.js';
+import { t, getLocale } from '../lib/i18n.js';
 import { brandReady, mcSettled, reloadMcTextures, useMcTextures } from '../lib/mc-textures.js';
 import { needsWelcome, WELCOME_DEFAULTS } from '../lib/welcome.js';
 import { useDialogFocus } from '../lib/focus.js';
@@ -32,7 +32,7 @@ function Go({ children, onClick, disabled, loading, icon = 'arrowRight' }) {
   );
 }
 
-const mb = (bytes) => (bytes / 1024 / 1024).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const mb = (bytes) => (bytes / 1024 / 1024).toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // The window's own bar: the welcome covers the app's, so it brings one
 function WindowBar() {

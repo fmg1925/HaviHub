@@ -8,7 +8,7 @@ import { Modal } from '../components/Modal.jsx';
 import { Button, Pills, SearchInput } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { GeneratedIcon } from '../components/InstanceImage.jsx';
-import { BACKGROUNDS, SYMBOL_GROUPS, symbolList, symbolUrl, symbolName, parseRecipe, randomRecipe, recipeKey, pushRecent } from '../lib/instance-icons.js';
+import { nameIn, BACKGROUNDS, SYMBOL_GROUPS, symbolList, symbolUrl, symbolName, parseRecipe, randomRecipe, recipeKey, pushRecent } from '../lib/instance-icons.js';
 import { useMcTextures } from '../lib/mc-textures.js';
 import { t, getLanguage } from '../lib/i18n.js';
 import { useApp } from '../lib/store.jsx';
@@ -42,7 +42,7 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
   const [query, setQuery] = useState('');
   const shown = groups.includes(group) ? group : 'all';
   const q = plain(query);
-  const list = q ? symbols.filter((s) => plain(`${s.es} ${s.en}`).includes(q)) : symbols.filter((s) => shown === 'all' || s.group === shown);
+  const list = q ? symbols.filter((s) => plain(`${s.es} ${s.en} ${nameIn(s, 'pt')}`).includes(q)) : symbols.filter((s) => shown === 'all' || s.group === shown);
 
   // the selected background scrolls into view when the dialog opens
   useEffect(() => {
@@ -116,7 +116,7 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
           >
             {BACKGROUNDS.map((b) => {
               const on = b.id === recipe.bg;
-              const name = lang === 'en' ? b.id[0].toUpperCase() + b.id.slice(1) : b.es;
+              const name = nameIn(b, lang);
               return (
                 <button key={b.id} className={`ie-bg ${on ? 'on' : ''}`} style={{ backgroundImage: `linear-gradient(135deg, ${b.a}, ${b.b})` }} aria-pressed={on} aria-label={name} title={name} onClick={() => setRecipe((r) => ({ ...r, bg: b.id }))}>
                   {on ? <Check /> : null}
@@ -133,7 +133,7 @@ export default function IconEditorDialog({ current, onResolve, allowUpload = fal
           <div className="ie-symbols">
             {list.map((s) => {
               const on = s.id === recipe.symbol;
-              const name = lang === 'en' ? s.en : s.es;
+              const name = nameIn(s, lang);
               return (
                 <button key={s.id} className={`ie-sym ${on ? 'on' : ''}`} aria-pressed={on} aria-label={name} title={name} onClick={() => setRecipe((r) => ({ ...r, symbol: s.id }))}>
                   <img loading="lazy" decoding="async" src={symbolUrl(s.id)} alt="" draggable={false} />

@@ -1,6 +1,6 @@
 // Names for the categories of mods, modpacks, packs, shaders and worlds:
 // Modrinth gives them as slugs ("game-mechanics"), CurseForge by their English
-// name ("Adventure and RPG"). In Spanish they are shown translated; the ones
+// name ("Adventure and RPG"). In Spanish and Portuguese they are shown translated; the ones
 // that are the name of a mod (Create, KubeJS…) stay as they are.
 import { getLanguage } from './i18n.js';
 
@@ -121,11 +121,122 @@ const ES = {
   survival: 'Supervivencia',
 };
 
+// → Portuguese
+const PT = {
+  adventure: 'Aventura',
+  cursed: 'Amaldiçoado',
+  decoration: 'Decoração',
+  economy: 'Economia',
+  equipment: 'Equipamento',
+  food: 'Comida',
+  'game-mechanics': 'Mecânicas de jogo',
+  library: 'Biblioteca',
+  magic: 'Magia',
+  management: 'Gestão',
+  minigame: 'Minijogo',
+  mobs: 'Criaturas',
+  optimization: 'Otimização',
+  social: 'Social',
+  storage: 'Armazenamento',
+  technology: 'Tecnologia',
+  transportation: 'Transporte',
+  utility: 'Utilidade',
+  worldgen: 'Geração de mundos',
+  challenging: 'Desafiador',
+  combat: 'Combate',
+  'kitchen-sink': 'De tudo um pouco',
+  lightweight: 'Leve',
+  multiplayer: 'Multijogador',
+  quests: 'Missões',
+  modded: 'Com mods',
+  realistic: 'Realista',
+  simplistic: 'Simples',
+  themed: 'Temático',
+  tweaks: 'Retoques',
+  'vanilla-like': 'Estilo vanilla',
+  audio: 'Áudio',
+  blocks: 'Blocos',
+  'core-shaders': 'Shaders do jogo',
+  entities: 'Entidades',
+  environment: 'Ambiente',
+  fonts: 'Fontes',
+  gui: 'Interface',
+  items: 'Itens',
+  locale: 'Idioma',
+  models: 'Modelos',
+  cartoon: 'Cartoon',
+  fantasy: 'Fantasia',
+  'semi-realistic': 'Semirrealista',
+  atmosphere: 'Atmosfera',
+  bloom: 'Brilho difuso',
+  'colored-lighting': 'Luzes coloridas',
+  foliage: 'Vegetação',
+  'path-tracing': 'Traçado de raios',
+  pbr: 'PBR',
+  reflections: 'Reflexos',
+  shadows: 'Sombras',
+  addons: 'Complementos',
+  'adventure and rpg': 'Aventura e RPG',
+  'api and library': 'API e bibliotecas',
+  'armor, tools, and weapons': 'Armaduras, ferramentas e armas',
+  automation: 'Automação',
+  biomes: 'Biomas',
+  'bug fixes': 'Correção de bugs',
+  cosmetic: 'Cosmético',
+  dimensions: 'Dimensões',
+  education: 'Educação',
+  energy: 'Energia',
+  'energy, fluid, and item transport': 'Transporte de energia, fluidos e itens',
+  farming: 'Agricultura',
+  genetics: 'Genética',
+  'map and information': 'Mapa e informações',
+  miscellaneous: 'Diversos',
+  'ores and resources': 'Minérios e recursos',
+  performance: 'Desempenho',
+  'player transport': 'Transporte de jogadores',
+  processing: 'Processamento',
+  redstone: 'Redstone',
+  'server utility': 'Utilidade para servidores',
+  structures: 'Estruturas',
+  'twitch integration': 'Integração com Twitch',
+  'utility & qol': 'Utilidade e comodidade',
+  'world gen': 'Geração de mundos',
+  'combat / pvp': 'Combate / PvP',
+  expert: 'Especialista',
+  exploration: 'Exploração',
+  'extra large': 'Muito grande',
+  'ftb official pack': 'Pack oficial da FTB',
+  hardcore: 'Hardcore',
+  horror: 'Terror',
+  'kitchen sink': 'De tudo um pouco',
+  'map based': 'Baseado em um mapa',
+  'mini game': 'Minijogo',
+  'sci-fi': 'Ficção científica',
+  'small / light': 'Pequeno / leve',
+  tech: 'Tecnologia',
+  '512x and higher': '512x ou mais',
+  animated: 'Animado',
+  'data packs': 'Data Packs',
+  'font packs': 'Fontes',
+  medieval: 'Medieval',
+  'mod support': 'Compatível com mods',
+  modern: 'Moderno',
+  'photo realistic': 'Fotorrealista',
+  steampunk: 'Steampunk',
+  traditional: 'Tradicional',
+  creation: 'Criação',
+  'game map': 'Mapa de jogo',
+  'modded world': 'Mundo com mods',
+  puzzle: 'Quebra-cabeça',
+  survival: 'Sobrevivência',
+};
+
 // (in English they are shown as they come, and the styles give slugs their capitals)
 export function projectCategory(name) {
   const c = String(name);
-  if (getLanguage() !== 'es') return c;
-  const es = Object.hasOwn(ES, c.toLowerCase()) ? ES[c.toLowerCase()] : null;
+  const names = { es: ES, pt: PT }[getLanguage()];
+  if (!names) return c;
+  const own = Object.hasOwn(names, c.toLowerCase()) ? names[c.toLowerCase()] : null;
   // one this list doesn't have yet: a slug, at least, reads as words
-  return es || (/^[a-z][a-z0-9-]*$/.test(c) ? c.replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()) : c);
+  return own || (/^[a-z][a-z0-9-]*$/.test(c) ? c.replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()) : c);
 }

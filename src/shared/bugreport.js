@@ -32,6 +32,7 @@ const LAYOUT = { curseforge: 'CurseForge', modrinth: 'Modrinth' };
 
 const LABELS = {
   es: { what: 'Qué pasó', steps: 'Cómo hacer que vuelva a pasar', version: 'Versión', install: 'Instalación', os: 'Sistema', layout: 'Diseño', profile: 'Perfil', log: 'Log' },
+  pt: { what: 'O que aconteceu', steps: 'Como fazer acontecer de novo', version: 'Versão', install: 'Instalação', os: 'Sistema', layout: 'Layout', profile: 'Perfil', log: 'Log' },
   en: { what: 'What happened', steps: 'How to make it happen again', version: 'Version', install: 'Installed as', os: 'System', layout: 'Layout', profile: 'Profile', log: 'Log' },
 };
 
@@ -39,12 +40,13 @@ const LABELS = {
 // the length browsers and GitHub accept
 const LIMITS = { title: 120, what: 3000, steps: 1500, profile: 200 };
 
-const lang = (l) => (l === 'en' ? 'en' : 'es');
+const lang = (l) => (l === 'es' ? 'es' : l === 'pt' ? 'pt' : 'en');
 const clean = (s, max) => String(s || '').trim().slice(0, max);
 
 function installLabel(install, l) {
   const o = INSTALL[install];
-  return o ? o[lang(l) === 'en' ? 1 : 0] : '';
+  // (GitHub's form is in Spanish or English: its list's own words)
+  return o ? o[lang(l) === 'es' ? 0 : 1] : '';
 }
 
 function layoutLabel(layout) {
@@ -54,7 +56,7 @@ function layoutLabel(layout) {
 // The link that opens the repository's bug form with every field filled in
 function issueUrl(report, l) {
   const r = report || {};
-  const en = lang(l) === 'en';
+  const en = lang(l) !== 'es';
   const q = new URLSearchParams();
   q.set('template', en ? 'bug_report_en.yml' : 'bug_report.yml');
   const title = clean(r.title, LIMITS.title);

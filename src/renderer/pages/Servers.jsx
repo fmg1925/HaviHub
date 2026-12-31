@@ -142,7 +142,7 @@ const SERVER_SORTS = () => [
 
 function knownRows(lang) {
   const rows = KNOWN_SERVERS.map((k) => ({ id: k.id, known: true, name: k.name, address: k.address, summary: k[lang], lang: k.lang, kind: 'vanilla', versions: null, categories: [] }));
-  return lang === 'en' ? [...rows.filter((k) => k.lang !== 'es'), ...rows.filter((k) => k.lang === 'es')] : rows;
+  return lang !== 'es' ? [...rows.filter((k) => k.lang !== 'es'), ...rows.filter((k) => k.lang === 'es')] : rows;
 }
 function knownMatch(k, f) {
   if (f.version || f.region || f.categories.length || (f.kinds.length && !f.kinds.includes('vanilla'))) return false;
@@ -469,7 +469,7 @@ function DiscoverServers() {
     }
   };
 
-  const lang = getLanguage() === 'en' ? 'en' : 'es';
+  const lang = getLanguage();
   // the well-known servers that fit the search, not already in the directory's list
   const known = useMemo(() => {
     if (!list) return [];

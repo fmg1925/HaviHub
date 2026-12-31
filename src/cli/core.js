@@ -25,11 +25,10 @@ async function startCore() {
   env.settleFolders();
   curseforgeKey.install();
   const config = new AppConfig(app.getPath('userData'));
-  const es = languageNow() === 'es';
   try {
     await config.load();
   } catch (e) {
-    const { title, detail } = unreadableText(es, config.file, e);
+    const { title, detail } = unreadableText(languageNow(), config.file, e);
     throw Object.assign(new Error(`${title}\n${detail}`), { code: 'SETTINGS' });
   }
   applog.install(path.join(app.getPath('userData'), 'logs'), { version: `${env.APP_VERSION}${env.BUILD_COMMIT ? ` (${env.BUILD_COMMIT})` : ''} cli` });
@@ -68,7 +67,7 @@ async function startCore() {
     await new Promise((r) => setTimeout(r, launcher.closing.every));
     return true;
   };
-  const recovered = config.recovered ? recoveredText(es, config.recovered) : null;
+  const recovered = config.recovered ? recoveredText(languageNow(), config.recovered) : null;
   return {
     notice: recovered ? `${recovered.title}\n${recovered.detail}` : '',
     call: async (method, ...args) => {

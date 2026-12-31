@@ -1,15 +1,17 @@
 // Tiny i18n: the UI is written in Spanish; other languages map the Spanish
 // source strings to translations. t('Hace {n} días', { n: 3 })
 import EN from './i18n-en.js';
+import PT from './i18n-pt.js';
 import { mainLanguage, pick } from '../../shared/language.js';
 
-const DICTS = { en: EN };
+const DICTS = { en: EN, pt: PT };
 let lang = 'es';
 
 export const LANGUAGES = [
   { id: '', name: 'Automático (sistema)' },
   { id: 'es', name: 'Español' },
   { id: 'en', name: 'English' },
+  { id: 'pt', name: 'Português (Brasil)' },
 ];
 
 export function setLanguage(l, systemLocale = 'es') {

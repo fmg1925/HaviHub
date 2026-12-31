@@ -10,7 +10,7 @@ import { Button, Checkbox, Spinner, Progress } from '../components/ui.jsx';
 import InstanceImage, { LoaderIcon } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
-import { t, tm, getLanguage } from '../lib/i18n.js';
+import { t, tm, getLocale } from '../lib/i18n.js';
 import { formatSize, shownName } from '../lib/format.js';
 import LaunchSettingsDialog from './LaunchSettingsDialog.jsx';
 import BrandLogo, { BRAND_NAMES } from '../components/BrandLogo.jsx';
@@ -33,7 +33,7 @@ const FOLDER_TITLE = {
 };
 const keyOf = (s) => `${s.source}|${s.dir}`;
 const isMore = (source) => Boolean((KINDS.find((k) => k.source === source) || {}).more);
-const join = (list) => new Intl.ListFormat(getLanguage() === 'en' ? 'en' : 'es', { type: 'conjunction' }).format(list);
+const join = (list) => new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(list);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // One thing that can come along with the profiles: what it is, what exactly

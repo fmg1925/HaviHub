@@ -119,7 +119,7 @@ function printedOn(name, map, os) {
 }
 
 export function keyLabel(key, map = layout, os = platform) {
-  const lang = getLanguage() === 'en' ? 'en' : 'es';
+  const lang = getLanguage();
   const names = KEY_NAMES[lang] || KEY_NAMES.en;
   if (!key || key === UNBOUND) return names[UNBOUND] || '—';
   const printed = /^key\.keyboard\./.test(key) && printedOn(key.slice('key.keyboard.'.length), map, os);

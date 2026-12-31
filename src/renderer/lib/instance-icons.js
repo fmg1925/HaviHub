@@ -4,21 +4,22 @@
 // in the list of recent icons.
 import { SYMBOLS } from './icon-symbols.js';
 import { MC_SYMBOLS, LEGACY } from './mc-symbols.js';
+import { ICON_NAMES_PT } from './icon-names-pt.js';
 import { mcReady, mcUrl, onMcTextures } from './mc-textures.js';
 
 export const BACKGROUNDS = [
-  { id: 'red', es: 'Rojo', a: '#ff7a7a', b: '#d33355' },
-  { id: 'orange', es: 'Naranja', a: '#ffbe5c', b: '#f2712b' },
-  { id: 'yellow', es: 'Amarillo', a: '#ffe36e', b: '#f2b026' },
-  { id: 'lime', es: 'Lima', a: '#c6f26a', b: '#62bf3a' },
-  { id: 'green', es: 'Verde', a: '#5fe08a', b: '#169a49' },
-  { id: 'teal', es: 'Turquesa', a: '#52e5cb', b: '#11978a' },
-  { id: 'sky', es: 'Celeste', a: '#6fd3ff', b: '#2d86e3' },
-  { id: 'indigo', es: 'Añil', a: '#8d8dff', b: '#4b3fd6' },
-  { id: 'purple', es: 'Morado', a: '#c08cff', b: '#7c3fe0' },
-  { id: 'pink', es: 'Rosa', a: '#ff93dc', b: '#d24fae' },
-  { id: 'slate', es: 'Gris', a: '#a3adbb', b: '#5c6676' },
-  { id: 'graphite', es: 'Grafito', a: '#3d4048', b: '#1b1d22' },
+  { id: 'red', es: 'Rojo', pt: 'Vermelho', a: '#ff7a7a', b: '#d33355' },
+  { id: 'orange', es: 'Naranja', pt: 'Laranja', a: '#ffbe5c', b: '#f2712b' },
+  { id: 'yellow', es: 'Amarillo', pt: 'Amarelo', a: '#ffe36e', b: '#f2b026' },
+  { id: 'lime', es: 'Lima', pt: 'Verde-limão', a: '#c6f26a', b: '#62bf3a' },
+  { id: 'green', es: 'Verde', pt: 'Verde', a: '#5fe08a', b: '#169a49' },
+  { id: 'teal', es: 'Turquesa', pt: 'Turquesa', a: '#52e5cb', b: '#11978a' },
+  { id: 'sky', es: 'Celeste', pt: 'Azul-claro', a: '#6fd3ff', b: '#2d86e3' },
+  { id: 'indigo', es: 'Añil', pt: 'Anil', a: '#8d8dff', b: '#4b3fd6' },
+  { id: 'purple', es: 'Morado', pt: 'Roxo', a: '#c08cff', b: '#7c3fe0' },
+  { id: 'pink', es: 'Rosa', pt: 'Rosa', a: '#ff93dc', b: '#d24fae' },
+  { id: 'slate', es: 'Gris', pt: 'Cinza', a: '#a3adbb', b: '#5c6676' },
+  { id: 'graphite', es: 'Grafito', pt: 'Grafite', a: '#3d4048', b: '#1b1d22' },
 ];
 
 export const SYMBOL_GROUPS = ['blocks', 'objects', 'items', 'mobs'];
@@ -85,8 +86,10 @@ export function randomRecipe(avoid) {
 export const symbolName = (id, lang) => {
   const r = resolve(id);
   const s = r.mc || r.own;
-  return s ? (lang === 'en' ? s.en : s.es) : id;
+  return s ? nameIn(s, lang) : id;
 };
+// a symbol's name, or a background's (its id is its English name)
+export const nameIn = (s, lang) => (lang === 'es' ? s.es : lang === 'pt' ? s.pt || ICON_NAMES_PT[s.id] || s.en : s.en || s.id[0].toUpperCase() + s.id.slice(1));
 export const backgroundOf = (id) => BG.get(id) || BACKGROUNDS[0];
 
 // ---- drawing

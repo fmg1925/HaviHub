@@ -5,7 +5,7 @@ const { fill, isText } = require('../shared/usertext');
 let dict = null; // Spanish needs none
 
 function setLanguage(lang) {
-  dict = lang === 'en' ? require('../renderer/lib/i18n-en.js').default : null;
+  dict = lang === 'en' ? require('../renderer/lib/i18n-en.js').default : lang === 'pt' ? require('../renderer/lib/i18n-pt.js').default : null;
 }
 
 // the same as the interface's (src/renderer/lib/i18n.js), without its page

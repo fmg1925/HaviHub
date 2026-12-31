@@ -105,7 +105,8 @@
       "installerSidebar": "build/installerSidebar.bmp",
       "installerLanguages": [
         "en_US",
-        "es_ES"
+        "es_ES",
+        "pt_BR"
       ],
       "deleteAppDataOnUninstall": false,
       "packElevateHelper": false,

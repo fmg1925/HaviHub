@@ -52,12 +52,12 @@ const onlyWoff2 = {
   },
 };
 
-// The terminal's English, inside main.js: only what can be said there, not the
+// The terminal's English and Portuguese, inside main.js: only what can be said there, not the
 // whole interface's
 const terminalTexts = {
   name: 'terminal-texts',
   setup(b) {
-    b.onLoad({ filter: /i18n-en\.js$/ }, async ({ path: file }) => {
+    b.onLoad({ filter: /i18n-(en|pt)\.js$/ }, async ({ path: file }) => {
       let code = '';
       for (const d of ['src/main', 'src/shared', 'src/cli'])
         for (const f of fs.readdirSync(path.join(root, d), { recursive: true })) if (/\.js$/.test(f)) code += fs.readFileSync(path.join(root, d, f), 'utf8');

@@ -115,10 +115,10 @@ export const NOTE_KIND = {
   other: { icon: 'info', label: () => t('Aviso') },
 };
 
-// a note's text in the interface's language (Spanish, or English for any other)
+// a note's text in the interface's language (or English, for one that isn't written in it)
 export function noteText(n) {
   const lang = getLanguage();
-  return (lang === 'es' ? n.text.es || n.text.en : n.text.en || n.text.es) || '';
+  return (lang === 'es' ? n.text.es || n.text.en : n.text[lang] || n.text.en || n.text.es) || '';
 }
 
 // what each kind means, for whoever proposes a note (a mod or a modpack)

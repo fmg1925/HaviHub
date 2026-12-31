@@ -948,7 +948,7 @@ La primera versión. Esto es todo lo que trae:
 | **Gasta poco**: las texturas del juego quedan guardadas para abrir rápido, y las animaciones se detienen cuando usas otra ventana | Automático |
 | **Se actualiza desde una ventana**: cuando sale una versión nueva te pregunta y, si dices que sí, la descarga, la comprueba y se reinicia con ella | Ajustes → Launcher (punto 2) |
 | **Windows y Linux**: instalador, portable y .zip para Windows; AppImage y .deb para Linux, en el menú de aplicaciones | Punto 2 |
-| **Español e inglés** | Ajustes → Idiomas |
+| **Español, inglés y portugués (de Brasil)** | Ajustes → Idiomas |
 | **Licencias** de todo lo que va dentro de Havi Hub, con sus textos completos | Ajustes → Licencias |
 | **Código abierto**, con licencia GPL-3.0 | https://github.com/havihub/HaviHub |
 

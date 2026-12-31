@@ -9,7 +9,7 @@
   <a href="https://havihub.github.io">Página web</a> · <a href="#descarga">Descarga</a> · <a href="LEEME.md">Guía de uso</a> · <a href="README.md">Read in English</a>
 </p>
 
-Lo hago en mi tiempo libre, sobre [Prism Launcher](https://prismlauncher.org), que es su motor de juego. Está en español y en inglés, y tiene dos diseños con las mismas funciones:
+Lo hago en mi tiempo libre, sobre [Prism Launcher](https://prismlauncher.org), que es su motor de juego. Está en español, en inglés y en portugués (de Brasil), y tiene dos diseños con las mismas funciones:
 
 | Estilo CurseForge | Estilo Modrinth |
 |:---:|:---:|

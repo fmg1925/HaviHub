@@ -1,6 +1,6 @@
 // Havi Hub's languages: Spanish (the one it is written in), English and
 // Portuguese. Whoever hasn't chosen one gets their computer's, or English.
-const LANGS = ['es', 'en']; // (pt: once the page's texts are in it)
+const LANGS = ['es', 'en', 'pt'];
 
 function mainLanguage(chosen, systemLocale) {
   if (LANGS.includes(chosen)) return chosen;

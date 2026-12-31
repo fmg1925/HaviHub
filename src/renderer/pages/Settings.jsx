@@ -288,7 +288,7 @@ function ScaleSlider({ value, onCommit }) {
 
 // Every Minecraft control. Only the keys you change are written to options.txt
 function KeyBindings({ keys, onSet }) {
-  const lang = getLanguage() === 'en' ? 'en' : 'es';
+  const lang = getLanguage();
   const eff = (b) => keys[b.id] || b.def;
   const byKey = new Map();
   for (const b of BINDS) {

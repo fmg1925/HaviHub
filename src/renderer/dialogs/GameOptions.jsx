@@ -93,7 +93,7 @@ export default function GameOptions({ instance, data, patch, setPatch, running }
   const app = useApp();
   const [group, setGroup] = useState('video');
   const [query, setQuery] = useState('');
-  const lang = getLanguage() === 'en' ? 'en' : 'es';
+  const lang = getLanguage();
   const file = useMemo(() => new Map(data.options), [data]);
   const value = (k) => (k in patch ? patch[k] : file.get(k));
   const onSet = (k, v) => setPatch((p) => ({ ...p, [k]: v }));

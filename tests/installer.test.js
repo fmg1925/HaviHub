@@ -69,15 +69,15 @@ test('the wizard: a page that is always shown comes first, so Back never falls o
   assert.match(macro('customPageAfterChangeDir'), /\$\{if\} \$\{isUpdated\}\n\s*Abort/);
 });
 
-test('every text of the wizard is in English and in Spanish, and is used', () => {
+test('every text of the wizard is in its three languages, and is used', () => {
   const by = new Map();
   for (const [, name, lang] of code.matchAll(/^(?:LangString|\s*LicenseLangString) (\w+) (\d+) /gm)) by.set(name, [...(by.get(name) || []), lang]);
   assert.ok(by.size > 20);
   for (const [name, langs] of by) {
-    assert.deepEqual(langs, ['1033', '3082'], name);
+    assert.deepEqual(langs, ['1033', '3082', '1046'], name);
     assert.ok(code.includes(`$(${name})`), `${name} is not used`);
   }
-  for (const l of ['en', 'es']) {
+  for (const l of ['en', 'es', 'pt']) {
     const rtf = fs.readFileSync(path.join(__dirname, '..', 'build', 'installer', `info-${l}.rtf`), 'latin1');
     assert.match(rtf, /^\{\\rtf1/);
     assert.doesNotMatch(rtf, /[^\x00-\x7f]/); // (accents go as \uN?: the same in every Windows)

@@ -25,7 +25,8 @@
           "severity": "warn",
           "text": {
             "es": "Según su política de privacidad, recoge datos de tu cuenta, tu cuenta de Minecraft (UUID), cuándo lo usas, tu zona horaria, idioma, resolución de pantalla y la configuración de tu equipo.",
-            "en": "By its privacy policy, it collects your account details, your Minecraft account (UUID), when you use it, your time zone, language, screen resolution and device settings."
+            "en": "By its privacy policy, it collects your account details, your Minecraft account (UUID), when you use it, your time zone, language, screen resolution and device settings.",
+            "pt": "Segundo a política de privacidade, coleta dados da sua conta, da sua conta do Minecraft (UUID), quando você usa, seu fuso horário, idioma, resolução de tela e a configuração do seu computador."
           },
           "evidence": "https://essential.gg/privacy",
           "hosts": [
@@ -37,7 +38,8 @@
           "severity": "info",
           "text": {
             "es": "Guarda un registro de todo su tráfico web en su carpeta de datos (en Linux, ~/.local/share/gg.essential.mod/http-logs), con las 10 últimas partidas. Oculta la clave de tu sesión y lo que marca como secreto. Su código solo lo guarda en tu PC.",
-            "en": "It keeps a log of all its web traffic in its data folder (on Linux, ~/.local/share/gg.essential.mod/http-logs), with the last 10 sessions. It hides your session key and what it marks as secret. Its code only keeps it on your PC."
+            "en": "It keeps a log of all its web traffic in its data folder (on Linux, ~/.local/share/gg.essential.mod/http-logs), with the last 10 sessions. It hides your session key and what it marks as secret. Its code only keeps it on your PC.",
+            "pt": "Guarda um registro de todo o tráfego web dele na pasta de dados (no Linux, ~/.local/share/gg.essential.mod/http-logs), com as 10 últimas vezes que você jogou. Esconde a chave da sua sessão e o que marca como secreto. O código só guarda isso no seu PC."
           },
           "evidence": "https://github.com/SparkUniverse/Essential-Mod/blob/main/subprojects/utils/src/jvmMain/kotlin/gg/essential/util/har/HarFileLogger.kt"
         }
@@ -60,7 +62,8 @@
           "severity": "info",
           "text": {
             "es": "Envía la lista de tus mods y paquetes de recursos a cada servidor al que entras (si el servidor tiene su complemento).",
-            "en": "Sends the list of your mods and resource packs to every server you join (if the server has its plugin)."
+            "en": "Sends the list of your mods and resource packs to every server you join (if the server has its plugin).",
+            "pt": "Envia a lista dos seus mods e pacotes de recursos para cada servidor em que você entra (se o servidor tiver o complemento dele)."
           },
           "evidence": "https://modrinth.com/mod/modlistreporter"
         }
@@ -83,7 +86,8 @@
           "severity": "info",
           "text": {
             "es": "Envía la lista de tus mods activos a los servidores a los que entras (si el servidor tiene su complemento).",
-            "en": "Sends the list of your active mods to the servers you join (if the server has its plugin)."
+            "en": "Sends the list of your active mods to the servers you join (if the server has its plugin).",
+            "pt": "Envia a lista dos seus mods ativos para os servidores em que você entra (se o servidor tiver o complemento dele)."
           },
           "evidence": "https://modrinth.com/mod/clientbridge"
         }
@@ -112,7 +116,8 @@
           "severity": "warn",
           "text": {
             "es": "Añade al menú Multijugador un botón para comprar servidores de BisectHosting, y quien lo incluye en su modpack cobra comisión por cada servidor vendido. Consulta a bisecthosting.com sus planes y su lista pública de servidores. Es solo ese menú: no cambia nada del juego.",
-            "en": "Adds a button to buy BisectHosting servers to the Multiplayer menu, and whoever puts it in their modpack earns a commission on each server sold. It asks bisecthosting.com for its plans and its public server list. It is only that menu: it changes nothing in the game."
+            "en": "Adds a button to buy BisectHosting servers to the Multiplayer menu, and whoever puts it in their modpack earns a commission on each server sold. It asks bisecthosting.com for its plans and its public server list. It is only that menu: it changes nothing in the game.",
+            "pt": "Adiciona ao menu Multijogador um botão para comprar servidores da BisectHosting, e quem inclui o mod no modpack ganha comissão por cada servidor vendido. Consulta em bisecthosting.com os planos e a lista pública de servidores. É só esse menu: não muda nada no jogo."
           },
           "evidence": "https://modrinth.com/mod/bisect-mod"
         }
@@ -135,7 +140,8 @@
           "severity": "info",
           "text": {
             "es": "Descarga de los servidores de Polyfrost una lista de categorías de mods (data-v2.polyfrost.org) y traducciones de la comunidad (translations.r2.polyfrost.org). Son archivos fijos: no envía datos tuyos, solo lo que lleva cualquier conexión (tu IP).",
-            "en": "It downloads a list of mod categories (data-v2.polyfrost.org) and community translations (translations.r2.polyfrost.org) from Polyfrost's servers. They are fixed files: it sends no data of yours, only what any connection carries (your IP)."
+            "en": "It downloads a list of mod categories (data-v2.polyfrost.org) and community translations (translations.r2.polyfrost.org) from Polyfrost's servers. They are fixed files: it sends no data of yours, only what any connection carries (your IP).",
+            "pt": "Baixa dos servidores da Polyfrost uma lista de categorias de mods (data-v2.polyfrost.org) e traduções da comunidade (translations.r2.polyfrost.org). São arquivos fixos: não envia dados seus, só o que qualquer conexão leva (seu IP)."
           },
           "hosts": [
             "data-v2.polyfrost.org",
@@ -162,7 +168,8 @@
           "severity": "warn",
           "text": {
             "es": "Ya trae lo que hacen otros mods y el juego no arranca si están los dos: Sodium Extra y parecidos, Smooth Skies, las pantallas de opciones de Sodium (Reese's, Enchanted's, Xander's), los mods de ventana sin bordes, True Darkness, No Shade, Toast Control y Toast Remover, entre otros. Quita esos antes de instalarlo.",
-            "en": "It already has what other mods do, and the game won't start with both: Sodium Extra and similar, Smooth Skies, Sodium's option screens (Reese's, Enchanted's, Xander's), borderless window mods, True Darkness, No Shade, Toast Control and Toast Remover, among others. Remove those before installing it."
+            "en": "It already has what other mods do, and the game won't start with both: Sodium Extra and similar, Smooth Skies, Sodium's option screens (Reese's, Enchanted's, Xander's), borderless window mods, True Darkness, No Shade, Toast Control and Toast Remover, among others. Remove those before installing it.",
+            "pt": "Já traz o que outros mods fazem e o jogo não inicia se os dois estiverem juntos: Sodium Extra e parecidos, Smooth Skies, as telas de opções do Sodium (Reese's, Enchanted's, Xander's), os mods de janela sem bordas, True Darkness, No Shade, Toast Control e Toast Remover, entre outros. Tire esses antes de instalar."
           },
           "with": [
             "Sodium Extra",
@@ -209,7 +216,8 @@
           "severity": "info",
           "text": {
             "es": "Para saber si hay internet, pregunta a google.com cada 20 segundos mientras el juego está abierto (unas 180 conexiones por hora). Solo pide la cabecera de la página y no envía datos tuyos, pero Google ve tu IP cada vez.",
-            "en": "To know whether there is internet, it asks google.com every 20 seconds while the game is open (about 180 connections an hour). It only asks for the page's header and sends no data of yours, but Google sees your IP each time."
+            "en": "To know whether there is internet, it asks google.com every 20 seconds while the game is open (about 180 connections an hour). It only asks for the page's header and sends no data of yours, but Google sees your IP each time.",
+            "pt": "Para saber se há internet, pergunta ao google.com a cada 20 segundos enquanto o jogo está aberto (umas 180 conexões por hora). Só pede o cabeçalho da página e não envia dados seus, mas o Google vê seu IP toda vez."
           },
           "hosts": [
             "google.com"
@@ -235,7 +243,8 @@
           "severity": "info",
           "text": {
             "es": "Cada vez que abres el juego busca su última versión en Modrinth y, por un interruptor de pruebas que quedó encendido (DEBUG), la descarga entera (más de 1 MB) en config/Veinminer/update. No la carga: solo gasta datos y deja esas copias ahí.",
-            "en": "Every time the game starts it looks up its latest version on Modrinth and, because of a test switch left on (DEBUG), downloads all of it (over 1 MB) to config/Veinminer/update. It doesn't load it: it only uses data and leaves those copies there."
+            "en": "Every time the game starts it looks up its latest version on Modrinth and, because of a test switch left on (DEBUG), downloads all of it (over 1 MB) to config/Veinminer/update. It doesn't load it: it only uses data and leaves those copies there.",
+            "pt": "Toda vez que você abre o jogo ele procura a última versão no Modrinth e, por uma chave de testes que ficou ligada (DEBUG), baixa ela inteira (mais de 1 MB) em config/Veinminer/update. Não carrega: só gasta dados e deixa essas cópias lá."
           },
           "hosts": [
             "api.modrinth.com",
@@ -262,7 +271,8 @@
           "severity": "info",
           "text": {
             "es": "Muestra en Discord a qué juegas. Para eso pide a Discord la lista de imágenes de su aplicación (discord.com) y las descarga (cdn.discordapp.com). Lo que muestra en tu perfil se elige en sus opciones.",
-            "en": "It shows on Discord what you're playing. For that it asks Discord for its application's list of images (discord.com) and downloads them (cdn.discordapp.com). What it shows on your profile is chosen in its options."
+            "en": "It shows on Discord what you're playing. For that it asks Discord for its application's list of images (discord.com) and downloads them (cdn.discordapp.com). What it shows on your profile is chosen in its options.",
+            "pt": "Mostra no Discord o que você joga. Para isso pede ao Discord a lista de imagens do aplicativo dele (discord.com) e baixa (cdn.discordapp.com). O que aparece no seu perfil você escolhe nas opções dele."
           },
           "hosts": [
             "discord.com",
@@ -289,7 +299,8 @@
           "severity": "info",
           "text": {
             "es": "Busca actualizaciones en un archivo de versiones de su autor en GitHub (raw.githubusercontent.com/CDAGaming/VersionLibrary).",
-            "en": "It looks for updates in a version file of its author's on GitHub (raw.githubusercontent.com/CDAGaming/VersionLibrary)."
+            "en": "It looks for updates in a version file of its author's on GitHub (raw.githubusercontent.com/CDAGaming/VersionLibrary).",
+            "pt": "Procura atualizações em um arquivo de versões do autor no GitHub (raw.githubusercontent.com/CDAGaming/VersionLibrary)."
           },
           "hosts": [
             "raw.githubusercontent.com"
@@ -315,7 +326,8 @@
           "severity": "warn",
           "text": {
             "es": "Genera y dibuja el terreno lejano en segundo plano, y eso carga el procesador. Si el juego da tirones, su propia guía aconseja bajar «CPU load» o desactivar «Distant Generation» en sus opciones, o bajar su «Graphics Preset».",
-            "en": "It generates and draws far terrain in the background, which loads the processor. If the game stutters, its own guide advises lowering \"CPU load\" or turning off \"Distant Generation\" in its options, or lowering its \"Graphics Preset\"."
+            "en": "It generates and draws far terrain in the background, which loads the processor. If the game stutters, its own guide advises lowering \"CPU load\" or turning off \"Distant Generation\" in its options, or lowering its \"Graphics Preset\".",
+            "pt": "Gera e desenha o terreno distante em segundo plano, e isso pesa no processador. Se o jogo travar, o próprio guia dele aconselha diminuir “CPU load” ou desativar “Distant Generation” nas opções, ou baixar o “Graphics Preset”."
           },
           "evidence": "https://modrinth.com/mod/distanthorizons"
         },
@@ -324,7 +336,8 @@
           "severity": "warn",
           "text": {
             "es": "Necesita más memoria que el juego solo. Si da tirones, su propia guía aconseja darle al juego 6–8 GB con un procesador de 4–8 núcleos, o 12–16 GB con 10 núcleos o más, y usar un recolector como ZGC (Java 21 o más nuevo).",
-            "en": "It needs more memory than the game alone. If it stutters, its own guide advises giving the game 6–8 GB with a 4–8 core processor, or 12–16 GB with 10 cores or more, and using a collector such as ZGC (Java 21 or newer)."
+            "en": "It needs more memory than the game alone. If it stutters, its own guide advises giving the game 6–8 GB with a 4–8 core processor, or 12–16 GB with 10 cores or more, and using a collector such as ZGC (Java 21 or newer).",
+            "pt": "Precisa de mais memória que o jogo sozinho. Se travar, o próprio guia dele aconselha dar ao jogo 6–8 GB com um processador de 4–8 núcleos, ou 12–16 GB com 10 núcleos ou mais, e usar um coletor como o ZGC (Java 21 ou mais novo)."
           },
           "evidence": "https://modrinth.com/mod/distanthorizons"
         }
@@ -347,7 +360,8 @@
           "severity": "info",
           "text": {
             "es": "Su nombre dice «Optimized», pero según su propia lista de mods solo una parte es de rendimiento (la sección «Smooth»). El resto son gráficos al estilo OptiFine (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), funciones (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) y bibliotecas para ellos. Si solo buscas FPS, puedes desactivar los que no uses.",
-            "en": "Its name says “Optimized”, but by its own mod list only part of it is about performance (the “Smooth” section). The rest are OptiFine-style graphics (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), features (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) and libraries for them. If you only want FPS, you can disable the ones you don't use."
+            "en": "Its name says “Optimized”, but by its own mod list only part of it is about performance (the “Smooth” section). The rest are OptiFine-style graphics (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), features (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) and libraries for them. If you only want FPS, you can disable the ones you don't use.",
+            "pt": "O nome diz “Optimized”, mas segundo a própria lista de mods só uma parte é de desempenho (a seção “Smooth”). O resto são gráficos no estilo OptiFine (Entity Model Features, Entity Texture Features, Animatica, BetterGrassify, Cape Provider), funções (Controlify, Renice Shot, Better Mount HUD, Main Menu Credits, More Chat History, Config Manager, MixinTrace Reborn) e bibliotecas para eles. Se você só quer FPS, pode desativar os que não usa."
           },
           "evidence": "https://wiki.download.fo/included-mods"
         }
@@ -367,7 +381,8 @@
           "severity": "danger",
           "text": {
             "es": "La versión de Modrinth viene incompleta: no trae 34 mods que solo están en CurseForge (Balm, FallingTree, FTB Teams, FTB Library, TerraBlender, Framework y otros). Al abrir el juego, un mod del propio modpack (Missing Mods Checker) muestra la lista, pide descargarlos uno por uno desde CurseForge y cierra el juego hasta que estén todos.",
-            "en": "The Modrinth version comes incomplete: it doesn't include 34 mods that are only on CurseForge (Balm, FallingTree, FTB Teams, FTB Library, TerraBlender, Framework and others). When the game opens, a mod of the pack itself (Missing Mods Checker) shows the list, asks you to download them one by one from CurseForge and closes the game until they are all there."
+            "en": "The Modrinth version comes incomplete: it doesn't include 34 mods that are only on CurseForge (Balm, FallingTree, FTB Teams, FTB Library, TerraBlender, Framework and others). When the game opens, a mod of the pack itself (Missing Mods Checker) shows the list, asks you to download them one by one from CurseForge and closes the game until they are all there.",
+            "pt": "A versão do Modrinth vem incompleta: não traz 34 mods que só estão no CurseForge (Balm, FallingTree, FTB Teams, FTB Library, TerraBlender, Framework e outros). Ao abrir o jogo, um mod do próprio modpack (Missing Mods Checker) mostra a lista, pede para baixar um por um no CurseForge e fecha o jogo até estarem todos."
           },
           "evidence": "https://modrinth.com/modpack/better-mc-fabric-bmc2/version/M5BnAIQy"
         }
@@ -387,7 +402,8 @@
           "severity": "info",
           "text": {
             "es": "Es un modpack de supervivencia con zombis hecho también para el público chino, y trae mods que solo sirven para jugar en chino: I18n Update Mod (descarga unos 7 MB de traducciones al chino y las activa aunque juegues en otro idioma; con el juego aislado las vuelve a descargar en cada inicio), IMBlocker (apaga el teclado chino mientras no escribes) y JECharacters (buscar en JEI con pinyin), además de un paquete de traducción al chino propio. Si no juegas en chino, puedes desactivarlos.",
-            "en": "It is a zombie survival modpack made for Chinese players too, and it brings mods that are only useful for playing in Chinese: I18n Update Mod (downloads about 7 MB of Chinese translations and turns them on even if you play in another language; with the game isolated it downloads them again on every start), IMBlocker (turns off the Chinese keyboard while you aren't typing) and JECharacters (pinyin search in JEI), plus its own Chinese translation pack. If you don't play in Chinese, you can disable them."
+            "en": "It is a zombie survival modpack made for Chinese players too, and it brings mods that are only useful for playing in Chinese: I18n Update Mod (downloads about 7 MB of Chinese translations and turns them on even if you play in another language; with the game isolated it downloads them again on every start), IMBlocker (turns off the Chinese keyboard while you aren't typing) and JECharacters (pinyin search in JEI), plus its own Chinese translation pack. If you don't play in Chinese, you can disable them.",
+            "pt": "É um modpack de sobrevivência com zumbis feito também para o público chinês, e traz mods que só servem para jogar em chinês: I18n Update Mod (baixa uns 7 MB de traduções para chinês e ativa mesmo que você jogue em outro idioma; com o jogo isolado baixa de novo a cada início), IMBlocker (desliga o teclado chinês enquanto você não digita) e JECharacters (buscar no JEI com pinyin), além de um pacote próprio de tradução para chinês. Se você não joga em chinês, pode desativar."
           },
           "evidence": "https://modrinth.com/modpack/zombie-invade-100-days/version/M8j2mfGj"
         }

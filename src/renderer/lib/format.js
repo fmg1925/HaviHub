@@ -1,8 +1,8 @@
 // Formatting helpers (dates, durations, sizes, numbers)
-import { t, getLanguage } from './i18n.js';
+import { t, getLanguage, getLocale } from './i18n.js';
 import { LIMITS } from '../../shared/limits.js';
 
-const loc = () => (getLanguage() === 'es' ? 'es-CL' : 'en-US');
+const loc = getLocale;
 
 export function formatDate(ms) {
   if (!ms) return '—';

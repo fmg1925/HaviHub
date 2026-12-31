@@ -30,7 +30,7 @@ function cleanUrl(u) {
 function cleanNote(n) {
   if (!n || typeof n !== 'object' || !KINDS.includes(n.kind)) return null;
   const text = {};
-  for (const lang of ['es', 'en']) {
+  for (const lang of ['es', 'en', 'pt']) {
     const s = n.text && typeof n.text === 'object' ? cleanText(n.text[lang], 600) : '';
     if (s) text[lang] = s;
   }

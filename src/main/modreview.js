@@ -34,8 +34,8 @@ const UPDATE_HOSTS = ['modrinth.com', 'curseforge.com', 'forgecdn.net', 'github.
 const WEB_PORTS = new Set([80, 443, 8080, 8443]);
 // services that what the mod is for needs: what each one is
 const SERVICES = [
-  { hosts: ['hypixel.net'], es: 'es la API de Hypixel, que usan los mods de Hypixel para leer datos del juego', en: "it is Hypixel's API, which Hypixel mods use to read game data" },
-  { hosts: ['crowdin.com', 'crowdin.net'], es: 'es Crowdin, un servicio de traducciones: suele ser para descargar las traducciones del mod', en: "it is Crowdin, a translation service: usually to download the mod's translations" },
+  { hosts: ['hypixel.net'], es: 'es la API de Hypixel, que usan los mods de Hypixel para leer datos del juego', en: "it is Hypixel's API, which Hypixel mods use to read game data", pt: 'é a API do Hypixel, que os mods do Hypixel usam para ler dados do jogo' },
+  { hosts: ['crowdin.com', 'crowdin.net'], es: 'es Crowdin, un servicio de traducciones: suele ser para descargar las traducciones del mod', en: "it is Crowdin, a translation service: usually to download the mod's translations", pt: 'é o Crowdin, um serviço de traduções: costuma ser para baixar as traduções do mod' },
 ];
 // words of a file name that aren't the mod's name
 const NOT_NAME = /^(fabric|forge|neoforge|quilt|mc|universal|all|client|server)$/i;
@@ -59,23 +59,23 @@ function ownNames({ mod, file, modId }) {
 // local network). who: { mod, file, modId }; traffic: ", 2 KB" or ""
 function netNote(host, port, n, traffic, who) {
   if (isLocal(host) || within(host, GAME_HOSTS)) return null;
-  const times = { es: `${n} ${n === 1 ? 'vez' : 'veces'}${traffic}`, en: `${n} ${n === 1 ? 'time' : 'times'}${traffic}` };
+  const times = { es: `${n} ${n === 1 ? 'vez' : 'veces'}${traffic}`, en: `${n} ${n === 1 ? 'time' : 'times'}${traffic}`, pt: `${n} ${n === 1 ? 'vez' : 'vezes'}${traffic}` };
   if (within(host, UPDATE_HOSTS)) {
-    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): suele ser para buscar actualizaciones o descargar sus archivos.`, en: `Connects to ${host} (${times.en}): usually to look for updates or download its files.` } };
+    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): suele ser para buscar actualizaciones o descargar sus archivos.`, en: `Connects to ${host} (${times.en}): usually to look for updates or download its files.`, pt: `Se conecta a ${host} (${times.pt}): costuma ser para buscar atualizações ou baixar os arquivos dele.` } };
   }
   if (!WEB_PORTS.has(port)) {
-    return { id: `net:${host}:${port}`, kind: 'other', severity: 'info', text: { es: `Se conectó a ${host}, puerto ${port} (${times.es}).`, en: `Connected to ${host}, port ${port} (${times.en}).` } };
+    return { id: `net:${host}:${port}`, kind: 'other', severity: 'info', text: { es: `Se conectó a ${host}, puerto ${port} (${times.es}).`, en: `Connected to ${host}, port ${port} (${times.en}).`, pt: `Se conectou a ${host}, porta ${port} (${times.pt}).` } };
   }
   const service = SERVICES.find((s) => within(host, s.hosts));
   if (service) {
-    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): ${service.es}.`, en: `Connects to ${host} (${times.en}): ${service.en}.` } };
+    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host} (${times.es}): ${service.es}.`, en: `Connects to ${host} (${times.en}): ${service.en}.`, pt: `Se conecta a ${host} (${times.pt}): ${service.pt}.` } };
   }
   // (the address without its last part, .com or .net: "docs.fancymenu")
   const address = squash(host.split('.').slice(0, -1).join(''));
   if (ownNames(who).some((name) => address.includes(name))) {
-    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host}, su propio sitio (${times.es}): suele ser para buscar novedades o descargar sus datos.`, en: `Connects to ${host}, its own site (${times.en}): usually to look for news or download its data.` } };
+    return { id: `net:${host}`, kind: 'other', severity: 'info', text: { es: `Se conecta a ${host}, su propio sitio (${times.es}): suele ser para buscar novedades o descargar sus datos.`, en: `Connects to ${host}, its own site (${times.en}): usually to look for news or download its data.`, pt: `Se conecta a ${host}, o próprio site dele (${times.pt}): costuma ser para buscar novidades ou baixar os dados dele.` } };
   }
-  return { id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${times.es}). Revisa qué envía.`, en: `Connected to ${host} during the game (${times.en}). Check what it sends.` } };
+  return { id: `net:${host}`, kind: 'telemetry', severity: 'warn', text: { es: `Se conectó a ${host} durante la partida (${times.es}). Revisa qué envía.`, en: `Connected to ${host} during the game (${times.en}). Check what it sends.`, pt: `Se conectou a ${host} enquanto você jogava (${times.pt}). Veja o que ele envia.` } };
 }
 
 // files no mod has a reason to read: other programs' passwords, keys and
@@ -86,10 +86,10 @@ const SENSITIVE = /Local Storage[\\/]leveldb|Login Data|[\\/]Cookies\b|wallet\.d
 const LOOKUPS = new Set(['lspci', 'ldconfig', 'ldconfig.real', 'ldd', 'id', 'uname', 'lsb_release', 'nvidia-smi', 'glxinfo', 'vulkaninfo', 'lscpu', 'getconf', 'sw_vers', 'system_profiler', 'systeminfo', 'systeminfo.exe']);
 // the code signs worth a note by themselves (jarinfo.js SIGNS, the 'high' ones)
 const CODE_SIGNS = {
-  netload: { es: 'Su código descarga código de internet y lo ejecuta (como hacía fractureiser).', en: 'Its code downloads code from the internet and runs it (as fractureiser did).' },
-  memload: { es: 'Su código ejecuta código escondido dentro del propio archivo.', en: 'Its code runs code hidden inside its own file.' },
-  webhook: { es: 'Su código tiene la dirección de un webhook de Discord, Telegram o Slack, la forma más usada para enviar datos robados.', en: 'Its code has a Discord, Telegram or Slack webhook address, the most common way to send stolen data.' },
-  stealer: { es: 'Su código busca contraseñas, cookies, carteras o cuentas de otros launchers.', en: 'Its code looks for passwords, cookies, wallets or other launchers\' accounts.' },
+  netload: { es: 'Su código descarga código de internet y lo ejecuta (como hacía fractureiser).', en: 'Its code downloads code from the internet and runs it (as fractureiser did).', pt: 'O código dele baixa código da internet e executa (como o fractureiser fazia).' },
+  memload: { es: 'Su código ejecuta código escondido dentro del propio archivo.', en: 'Its code runs code hidden inside its own file.', pt: 'O código dele executa código escondido dentro do próprio arquivo.' },
+  webhook: { es: 'Su código tiene la dirección de un webhook de Discord, Telegram o Slack, la forma más usada para enviar datos robados.', en: 'Its code has a Discord, Telegram or Slack webhook address, the most common way to send stolen data.', pt: 'O código dele tem o endereço de um webhook do Discord, Telegram ou Slack, a forma mais usada para enviar dados roubados.' },
+  stealer: { es: 'Su código busca contraseñas, cookies, carteras o cuentas de otros launchers.', en: 'Its code looks for passwords, cookies, wallets or other launchers\' accounts.', pt: 'O código dele procura senhas, cookies, carteiras ou contas de outros launchers.' },
 };
 
 const hostOf = (target) => {
@@ -144,15 +144,15 @@ function notesFromActivity(record, { home = os.homedir() } = {}) {
     } else if (it.kind === 'exec') {
       const cmd = tidyPath(String(it.target || '').trim().split(/\s+/)[0] || '?', home);
       if (LOOKUPS.has(cmd.split(/[\\/]/).pop().toLowerCase())) continue;
-      add(it.file, { id: `exec:${path.basename(cmd)}`, kind: 'other', severity: 'warn', text: { es: `Inició un programa: ${cmd}`, en: `Started a program: ${cmd}` } });
+      add(it.file, { id: `exec:${path.basename(cmd)}`, kind: 'other', severity: 'warn', text: { es: `Inició un programa: ${cmd}`, en: `Started a program: ${cmd}`, pt: `Iniciou um programa: ${cmd}` } });
     }
   }
   for (const [file, o] of outside) {
     const ex = (list) => [...new Set(list)].slice(0, MAX_EXAMPLES).map((p) => tidyPath(p, home)).join(', ');
     const n = (list) => new Set(list).size;
-    if (o.sensitive.length) add(file, { id: 'read:sensitive', kind: 'other', severity: 'warn', text: { es: `Leyó archivos con contraseñas, cuentas o claves de otros programas (${n(o.sensitive)}): ${ex(o.sensitive)}`, en: `Read files with other programs' passwords, accounts or keys (${n(o.sensitive)}): ${ex(o.sensitive)}` } });
-    if (o.read.length) add(file, { id: 'read:outside', kind: 'other', severity: 'warn', text: { es: `Leyó archivos fuera de la carpeta del juego (${n(o.read)}), como ${ex(o.read)}`, en: `Read files outside the game folder (${n(o.read)}), such as ${ex(o.read)}` } });
-    if (o.write.length) add(file, { id: 'write:outside', kind: 'other', severity: 'warn', text: { es: `Escribió archivos fuera de la carpeta del juego (${n(o.write)}), como ${ex(o.write)}`, en: `Wrote files outside the game folder (${n(o.write)}), such as ${ex(o.write)}` } });
+    if (o.sensitive.length) add(file, { id: 'read:sensitive', kind: 'other', severity: 'warn', text: { es: `Leyó archivos con contraseñas, cuentas o claves de otros programas (${n(o.sensitive)}): ${ex(o.sensitive)}`, en: `Read files with other programs' passwords, accounts or keys (${n(o.sensitive)}): ${ex(o.sensitive)}`, pt: `Leu arquivos com senhas, contas ou chaves de outros programas (${n(o.sensitive)}): ${ex(o.sensitive)}` } });
+    if (o.read.length) add(file, { id: 'read:outside', kind: 'other', severity: 'warn', text: { es: `Leyó archivos fuera de la carpeta del juego (${n(o.read)}), como ${ex(o.read)}`, en: `Read files outside the game folder (${n(o.read)}), such as ${ex(o.read)}`, pt: `Leu arquivos fora da pasta do jogo (${n(o.read)}), como ${ex(o.read)}` } });
+    if (o.write.length) add(file, { id: 'write:outside', kind: 'other', severity: 'warn', text: { es: `Escribió archivos fuera de la carpeta del juego (${n(o.write)}), como ${ex(o.write)}`, en: `Wrote files outside the game folder (${n(o.write)}), such as ${ex(o.write)}`, pt: `Escreveu arquivos fora da pasta do jogo (${n(o.write)}), como ${ex(o.write)}` } });
   }
   return new Map([...byMod].map(([f, m]) => [f, [...m.values()].map((n) => ({ ...n, from: 'record' }))]));
 }

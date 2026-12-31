@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { mainLanguage } = require('../shared/language');
 
 const configHome = (env = process.env) => env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), '.config');
 const settingsDir = (env = process.env) => env.HAVIHUB_USER_DATA || path.join(configHome(env), 'havihub');
@@ -17,7 +18,7 @@ function languageNow(env = process.env) {
   } catch {
     /* none yet, or damaged: the system's */
   }
-  return /^es/i.test(own && own !== 'auto' ? own : systemLanguage(env)) ? 'es' : 'en';
+  return mainLanguage(own === 'auto' ? '' : own, systemLanguage(env));
 }
 
 module.exports = { configHome, settingsDir, systemLanguage, languageNow };

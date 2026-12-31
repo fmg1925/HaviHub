@@ -31,6 +31,6 @@ test("the taskbar's list starts each as its shortcut does, and doesn't bring bac
 });
 
 test('the language chosen, or the one of the computer, or English', () => {
-  assert.deepEqual([['', 'es-CL'], ['', 'pt-BR'], ['', 'pt_PT'], ['', 'fr-FR'], ['', undefined], ['pt', 'es-CL'], ['en', 'pt-BR'], ['xx', 'es']].map((a) => mainLanguage(...a)), ['es', 'en', 'en', 'en', 'en', 'es', 'en', 'es']);
+  assert.deepEqual([['', 'es-CL'], ['', 'pt-BR'], ['', 'pt_PT'], ['', 'fr-FR'], ['', undefined], ['pt', 'es-CL'], ['en', 'pt-BR'], ['xx', 'es']].map((a) => mainLanguage(...a)), ['es', 'pt', 'pt', 'en', 'en', 'pt', 'en', 'es']);
   assert.equal(pick({ es: 'a', en: 'b' }, 'pt'), 'b');
 });
