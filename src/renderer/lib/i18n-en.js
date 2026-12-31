@@ -3375,7 +3375,6 @@ export default {
  "Ver la descarga": "See the download",
  "La carpeta donde está este AppImage no deja reemplazarlo. Muévelo a una carpeta tuya y ábrelo desde ahí para que se actualice solo.": "The folder this AppImage is in doesn't let it be replaced. Move it to a folder of yours and open it from there so that it updates itself.",
  "Actualizar Havi Hub automáticamente": "Update Havi Hub automatically",
- "Avisar cuando salga una versión nueva de Havi Hub": "Say when there is a new version of Havi Hub",
  "Al abrir Havi Hub y cada 6 horas, nunca mientras juegas. Apagado, lo actualizas tú.": "When Havi Hub opens and every 6 hours, never while you play. When off, you update it yourself.",
  "Al abrir Havi Hub y cada 6 horas. Se actualiza descargando el archivo nuevo.": "When Havi Hub opens and every 6 hours. You update it by downloading the new file.",
  "Havi Hub {v} está lista. Se usará la próxima vez que lo abras.": "Havi Hub {v} is ready. It will be used the next time you open it.",
@@ -3401,7 +3400,6 @@ export default {
  "Esta carpeta no deja reemplazar el archivo. Muévelo a una carpeta tuya y ábrelo desde ahí para poder actualizar.": "This folder doesn't let the file be replaced. Move it to a folder of yours and open it from there to be able to update.",
  "La versión {v} está lista: reinicia Havi Hub para usarla.": "Version {v} is ready: restart Havi Hub to use it.",
  "Salió la {v}, y tienes la {mine}. ¿Quieres actualizar?": "Version {v} is out, and you have {mine}. Do you want to update?",
- "Se busca al abrir Havi Hub y cada 6 horas, nunca mientras juegas. No se instala nada sin preguntarte.": "It looks when Havi Hub opens and every 6 hours, never while you play. Nothing is installed without asking you.",
  "Tu sistema te pide la contraseña para instalarla.": "Your system asks you for the password to install it.",
  "Ver las novedades": "See what's new",
  "Usar mis controles": "Use my controls",
@@ -3519,5 +3517,7 @@ export default {
  "{file} está en {folder}.": "{file} is in {folder}.",
  "{n} archivos exportados están en {folder}.": "{n} exported files are in {folder}.",
  "Guardar en Vídeos lo que exportan los mods": "Save what mods export to Videos",
- "Flashback, Replay Mod y otros guardan dentro del perfil, sin más permisos, y Havi Hub copia el archivo terminado a Vídeos/Havi Hub.": "Flashback, Replay Mod and others save inside the profile, with no extra permissions, and Havi Hub copies the finished file to Videos/Havi Hub."
+ "Flashback, Replay Mod y otros guardan dentro del perfil, sin más permisos, y Havi Hub copia el archivo terminado a Vídeos/Havi Hub.": "Flashback, Replay Mod and others save inside the profile, with no extra permissions, and Havi Hub copies the finished file to Videos/Havi Hub.",
+ "Avisarme de las versiones nuevas": "Tell me about new versions",
+ "Nunca mientras juegas, y no se instala nada sin preguntarte.": "Never while you play, and nothing is installed without asking you."
 };

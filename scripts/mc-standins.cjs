@@ -74,6 +74,8 @@ function textures() {
       if (Math.abs(x - 7.5) < 1 && y < 8) return [210, 50, 40];
       return [214, 214, 218];
     }),
+    // the fireworks' eight sparks (8×8), each bigger than the one before
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`particle/spark_${i}`, picture(8, 8, (x, y) => (Math.abs(x - 3.5) + Math.abs(y - 3.5) <= 1 + i * 0.4 ? [255, 255, 255] : null))])),
   };
 }
 

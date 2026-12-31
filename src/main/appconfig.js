@@ -76,6 +76,7 @@ const DEFAULTS = {
   skinViewerWidth: 0, // the skin viewer's width in Skins (0: the usual)
   scareNotice: '', // the year whose Halloween-week notice about the scare was answered
   seasonNotices: {}, // "halloween-2026": true once its notice was shown
+  newYearShown: 0, // the last year greeted with fireworks (once each)
   lastScare: '', // day of the last scare (one per day at most)
   envRepairDone: [], // data folders whose profiles were checked for variables an import hid (prism/envrepair.js)
   envRepairNotice: null, // { names, profiles }: what that repair moved, until the page has said so

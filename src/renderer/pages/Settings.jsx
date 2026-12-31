@@ -941,17 +941,25 @@ function AppUpdate({ app }) {
             : t('Esta carpeta no deja reemplazar el archivo. Muévelo a una carpeta tuya y ábrelo desde ahí para poder actualizar.')}
         </p>
       ) : null}
-      <Field label={t('Avisar cuando salga una versión nueva de Havi Hub')} hint={t('Se busca al abrir Havi Hub y cada 6 horas, nunca mientras juegas. No se instala nada sin preguntarte.')}>
-        <Toggle checked={app.config.appUpdateCheck !== false} onChange={(v) => call('update.setLook', v).catch(app.showError)} />
-      </Field>
     </>
+  );
+}
+
+function AppUpdateNotice({ app }) {
+  const st = app.updateStatus;
+  if (!st || st.mode === 'none') return null;
+  return (
+    <Field label={t('Avisarme de las versiones nuevas')} hint={t('Nunca mientras juegas, y no se instala nada sin preguntarte.')}>
+      <Toggle checked={app.config.appUpdateCheck !== false} onChange={(v) => call('update.setLook', v).catch(app.showError)} />
+    </Field>
   );
 }
 
 // a newer engine than the one in use (or than the one waiting for the game to close)
 const isNewer = (st) => Boolean(st.latest && st.version && compareVersions(st.latest, st.pending || st.version) > 0);
 
-function EngineStatus({ app }) {
+// children: what goes between its card and its settings
+function EngineStatus({ app, children }) {
   const st = app.engineStatus || (app.appState && app.appState.engine) || {};
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
@@ -1014,6 +1022,7 @@ function EngineStatus({ app }) {
           </Button>
         ) : null}
       </div>
+      {children}
       {!st.custom && st.supported !== false ? (
         <>
           <Field label={t('Actualizar el motor automáticamente')} hint={t('Al abrir Havi Hub y cada 6 horas. Apagado, lo actualizas tú.')}>
@@ -1102,7 +1111,9 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
       <h1>{t('Launcher')}</h1>
       <Section title={t('Havi Hub')}>
         <AppUpdate app={app} />
-        <EngineStatus app={app} />
+        <EngineStatus app={app}>
+          <AppUpdateNotice app={app} />
+        </EngineStatus>
         <span className="label">{t('Carpeta de datos de Havi Hub')}</span>
         <div className="row">
           <Input className="grow" value={appState.prism.dataDir || ''} readOnly />
@@ -1628,18 +1639,21 @@ function SeasonsSection({ app, config, cset }) {
               </div>
             );
           })}
-          {/* the scene along the bottom: one setting for the three seasons */}
-          <div className="season-row season-general">
-            <SeasonOpacity
-              title={t('Opacidad del fondo de abajo')}
-              desc={t('Las calabazas de Halloween, los pinos de Navidad y el pueblo de Año Nuevo.')}
-              value={config.seasonBackdropOpacity}
-              usual={40}
-              cssVar="--backdrop-opacity"
-              none={t('Sin fondo')}
-              onCommit={(v) => cset({ seasonBackdropOpacity: v })}
-            />
-          </div>
+          {/* the scene along the bottom: one setting for the three seasons (a
+              theme of one's own during a season has none, SeasonBackdrop) */}
+          {app.season && !app.seasonColors ? null : (
+            <div className="season-row season-general">
+              <SeasonOpacity
+                title={t('Opacidad del fondo de abajo')}
+                desc={t('Las calabazas de Halloween, los pinos de Navidad y el pueblo de Año Nuevo.')}
+                value={config.seasonBackdropOpacity}
+                usual={40}
+                cssVar="--backdrop-opacity"
+                none={t('Sin fondo')}
+                onCommit={(v) => cset({ seasonBackdropOpacity: v })}
+              />
+            </div>
+          )}
         </div>
       </Section>
     </div>

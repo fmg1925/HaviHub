@@ -12,7 +12,7 @@ import { now, todayKey } from "../lib/clock.js";
 import { useLessMotion } from "../lib/motion.js";
 import { Fireworks } from "../lib/fireworks.js";
 import { scareSound, audio } from "../lib/sfx.js";
-import { seasonYear, seasonEnd, nextNewYear } from "../../shared/seasons.js";
+import { seasonYear, seasonEnd, nextNewYear, newYearDue, newYearWait } from "../../shared/seasons.js";
 import { mcUrl, mcTex, useMcTextures } from "../lib/mc-textures.js";
 import { symbolUrl, usingMinecraft } from "../lib/instance-icons.js";
 import { useTrimmed } from "../lib/trim.js";
@@ -757,11 +757,13 @@ function backdropRects(season) {
   return rects;
 }
 
+// (it is painted in the season's own colors: with a theme of the person's own
+// it would be a patch of another one, so it goes, and the rest stays)
 export function SeasonBackdrop() {
-  const { season } = useApp();
+  const { season, seasonColors } = useApp();
   const rects = useMemo(
-    () => (season ? backdropRects(season) : null),
-    [season],
+    () => (season && seasonColors ? backdropRects(season) : null),
+    [season, seasonColors],
   );
   if (!rects) return null;
   return (
@@ -796,11 +798,11 @@ export function triggerScare() {
   window.dispatchEvent(new CustomEvent("havihub:scare"));
 }
 
-let midnightShown = false;
-
 // less motion: no lights and no bangs (the countdown beside the tabs says the
 // new year has come, NewYearChip)
 function FireworksLayer({ season, reduce }) {
+  const app = useApp();
+  const { config, running } = app;
   const [show, setShow] = useState(null); // { ms, key }
   const ref = useRef(null);
 
@@ -811,36 +813,39 @@ function FireworksLayer({ season, reduce }) {
     return () => window.removeEventListener("havihub:fireworks", on);
   }, []);
 
-  // midnight on New Year's Eve, or right after it if the app opens then
+  // The New Year, by the clock of this computer: at midnight, or as soon as
+  // someone can see it that night (Havi Hub was in the tray, a game was open).
+  // The year shown is kept: a window made again after its rest doesn't repeat it.
+  const [greeted, setGreeted] = useState(0);
+  const shown = Math.max(greeted, (config && config.newYearShown) || 0);
+  const playing = running.size > 0;
+  const on = season === "newyear" && Boolean(config);
   useEffect(() => {
-    if (season !== "newyear") return undefined;
-    const d = now();
-    if (
-      d.getMonth() === 0 &&
-      d.getDate() === 1 &&
-      d.getHours() === 0 &&
-      !midnightShown
-    ) {
-      midnightShown = true;
-      setShow({ ms: 60000, key: Date.now() });
-      return undefined;
-    }
-    const ms = nextNewYear(d) - d;
-    if (d.getMonth() !== 11 || ms > 26 * 3600 * 1000) return undefined;
-    const id = setTimeout(() => {
-      midnightShown = true;
-      setShow({ ms: 60000, key: Date.now(), midnight: true });
-    }, ms);
+    if (!on || reduce) return undefined;
+    let id = 0;
+    const look = () => {
+      const d = now();
+      const year = newYearDue(d, shown);
+      if (year && !document.hidden && !playing) {
+        setGreeted(year);
+        app.updateConfig({ newYearShown: year }).catch(() => {});
+        setShow({ ms: 60000, key: Date.now(), midnight: true });
+        return;
+      }
+      // (due, and nobody looking: it waits for them)
+      id = setTimeout(look, year ? 1000 : newYearWait(d));
+    };
+    look();
     return () => clearTimeout(id);
-  }, [season]);
+  }, [on, reduce, shown, playing]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything
 
   useEffect(() => {
     if (reduce) setShow(null);
   }, [reduce, show]);
   // a show of a minute over the app: Escape ends it (a dialog or a menu goes first)
-  const running = Boolean(show) && !reduce;
+  const showing = Boolean(show) && !reduce;
   useEffect(() => {
-    if (!running) return undefined;
+    if (!showing) return undefined;
     const onKey = (e) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".modal-backdrop, .popover, .lightbox")) return;
       e.preventDefault();
@@ -848,19 +853,21 @@ function FireworksLayer({ season, reduce }) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [running]);
+  }, [showing]);
 
   useEffect(() => {
     if (!show || reduce || !ref.current) return undefined;
-    const fw = new Fireworks(ref.current);
+    // (the one at midnight goes on in a window that is seen and not in use)
+    const fw = new Fireworks(ref.current, show.midnight ? { still: () => document.hidden } : {});
     fw.onEnd = () => setShow(null);
     fw.show(show.ms);
     return () => fw.destroy();
   }, [show, reduce]);
 
-  if (!running) return null;
+  if (!showing) return null;
   return (
     <>
+      <span className="fx-night" aria-hidden="true" />
       <canvas ref={ref} className="fx-canvas" aria-hidden="true" />
       {show.midnight ? (
         <div className="ny-hello">

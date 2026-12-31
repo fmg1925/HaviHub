@@ -60,3 +60,13 @@ test('what is wrong with a row of environment variables is said while it is type
   assert.equal(said[4], ''); // a row just added
   assert.match(said[5], /"="/);
 });
+
+test('a frame that comes with a time before the last one moves nothing back', async () => {
+  const { frameSeconds, sparkFrame } = await lib('frametime');
+  assert.equal(frameSeconds(1000, 1008), 0);
+  assert.equal(frameSeconds(1016, 1000), 0.016);
+  assert.equal(frameSeconds(9000, 1000), 0.1);
+  assert.equal(frameSeconds(NaN, 1000), 0);
+  // the game has eight sparks, whatever a spark's age says
+  assert.deepEqual([-0.2, -1e-9, 0, 0.5, 0.999, 1, 7, NaN].map(sparkFrame), [7, 7, 7, 3, 0, 0, 0, 7]);
+});

@@ -54,6 +54,26 @@ function nextNewYear(date) {
   return new Date(date.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
 }
 
+// The year to celebrate at `date`, or 0. Always by the clock of whoever is
+// looking (their time zone, whatever it is): from the first instant of January
+// 1st where they are, and until 6 in the morning for who comes later.
+// shown: the last year already celebrated (once each, also when the clock is
+// moved back or someone flies west that night)
+const PARTY_ENDS = 6;
+function newYearDue(date, shown = 0) {
+  const year = date.getFullYear();
+  return date.getMonth() === 0 && date.getDate() === 1 && date.getHours() < PARTY_ENDS && year > (Number(shown) || 0) ? year : 0;
+}
+
+// How long to wait before looking again (ms): each second near midnight, and
+// never one long wait up to it, which a suspended computer or a changed time
+// zone would leave wrong
+function newYearWait(date) {
+  const left = nextNewYear(date) - date;
+  if (left <= 1000) return Math.max(1, left);
+  return left < 60 * 1000 ? 1000 - (date.getMilliseconds() % 1000) || 1000 : 30 * 1000;
+}
+
 const SEASON_THEMES = {
   // pumpkin orange over a purple night, like the sky of a Minecraft night
   halloween: {
@@ -95,4 +115,4 @@ const SEASON_THEMES_MODRINTH = {
   },
 };
 
-module.exports = { SEASONS, ORDER, inSeason, activeSeason, seasonYear, seasonEnd, nextNewYear, seasonColorsOn, SEASON_THEMES, SEASON_THEMES_MODRINTH };
+module.exports = { SEASONS, ORDER, inSeason, activeSeason, seasonYear, seasonEnd, nextNewYear, newYearDue, newYearWait, seasonColorsOn, SEASON_THEMES, SEASON_THEMES_MODRINTH };

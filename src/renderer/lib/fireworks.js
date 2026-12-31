@@ -1,4 +1,5 @@
 import { isQuiet, requestFrame, cancelFrame } from './quiet.js';
+import { frameSeconds, sparkFrame } from './frametime.js';
 // Minecraft-style fireworks on a canvas over the window: rockets that rise and
 // burst into pixel sparks. Shapes: small ball, large ball, star, burst and a
 // heart (in place of the creeper face); effects: trail, twinkle and fade
@@ -106,7 +107,10 @@ const GRAVITY = 0.011;
 const MAX_PARTS = 7000;
 
 export class Fireworks {
-  constructor(canvas, { sound = true } = {}) {
+  // still: whether it waits now, without losing any of the show (isQuiet; at
+  // midnight, only while nobody can see the window)
+  constructor(canvas, { sound = true, still = isQuiet } = {}) {
+    this.still = still;
     this.cv = canvas;
     this.g = canvas.getContext('2d');
     this.sound = sound;
@@ -150,21 +154,25 @@ export class Fireworks {
     if (this.raf) return;
     this.last = performance.now();
     const loop = (ts) => {
-      const dt = Math.min(3, (ts - this.last) / (1000 / 60));
+      const dt = frameSeconds(ts, this.last, 0.05) * 60;
+      const waited = ts - this.last;
       this.last = ts;
-      if (!isQuiet()) {
+      if (this.still()) {
+        this.until += waited;
+        this.nextAt += waited;
+      } else {
         this.schedule(ts);
         this.update(dt);
         this.draw();
       }
-      if (this.rockets.length || this.parts.length || ts < this.until) this.raf = requestFrame(loop);
+      if (this.rockets.length || this.parts.length || ts < this.until) this.raf = requestFrame(loop, true, this.still);
       else {
         this.raf = 0;
         this.g.clearRect(0, 0, this.w, this.h);
         if (this.onEnd) this.onEnd();
       }
     };
-    this.raf = requestFrame(loop);
+    this.raf = requestFrame(loop, true, this.still);
   }
 
   schedule(ts) {
@@ -298,7 +306,7 @@ export class Fireworks {
       const y = Math.round(p.y);
       if (sprites) {
         // the game's own spark: eight pictures, from the biggest to the last glimmer, in the spark's colour
-        const img = spark(7 - Math.min(7, Math.floor(life * 8)), r, gg, b);
+        const img = spark(sparkFrame(life), r, gg, b);
         const d = Math.max(4, Math.round(p.size * (p.isTrail ? 2.2 : 3.4)));
         g.globalAlpha = alpha;
         g.drawImage(img, x - d / 2, y - d / 2, d, d);

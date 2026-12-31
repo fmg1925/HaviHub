@@ -12,6 +12,7 @@ import { PlayerObject } from 'skinview3d';
 import { isQuiet, requestFrame, cancelFrame } from './quiet.js';
 import { mcTex, onMcTextures } from './mc-textures.js';
 import { DYE, randomRecipe, STAR, HEART } from './fireworks.js';
+import { frameSeconds, sparkFrame } from './frametime.js';
 
 export const BLOCK = 32 / 1.875; // one block, in the viewer's units (the player model is 32 units tall)
 const R = 24; // blocks drawn around the player
@@ -226,12 +227,32 @@ export class SkyScene {
     this.build();
     this.offTextures = onMcTextures(() => this.rebuild());
     this.tick = (now) => {
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      const dt = frameSeconds(now, this.last);
       this.last = now;
-      if (this.mode !== 'none' && !isQuiet() && !viewer.renderPaused) this.step(this.paused ? 0 : dt);
+      if (this.mode !== 'none' && !isQuiet() && !viewer.renderPaused) this.safeStep(this.paused ? 0 : dt);
       this.raf = requestFrame(this.tick, false);
     };
     this.raf = requestFrame(this.tick, false);
+  }
+
+  // The scene is only the background of a skin: whatever goes wrong in it is
+  // built again once and, if it still does, left out, and the skin stays there
+  // (this view is kept between visits: what breaks it would break them all)
+  safeStep(dt) {
+    try {
+      this.step(dt);
+    } catch (e) {
+      console.error('sky scene', e);
+      if (this.failed) return this.setMode('none', this.noneColor);
+      this.failed = true;
+      try {
+        this.rebuild();
+        this.step(0);
+      } catch {
+        this.setMode('none', this.noneColor);
+      }
+    }
+    return undefined;
   }
 
   // put away (the 3D view kept while its page is closed): no frames at all
@@ -1308,7 +1329,7 @@ export class SkyScene {
     for (const p of fw.parts) {
       const life = p.age / p.life;
       if (p.twinkle && life > 0.33 && Math.floor(p.age * 20) % 2 === 1) continue;
-      const frame = 7 - Math.min(7, Math.floor(life * 8));
+      const frame = sparkFrame(life);
       const pts = fw.frames[frame];
       const n = fill[frame]++;
       const a = life < 0.5 ? 1 : Math.max(0, 1 - (life - 0.5) / 0.5);
@@ -1406,7 +1427,7 @@ export class SkyScene {
     this.sun.visible = Boolean(scene.sun);
     this.moon.visible = Boolean(scene.moon);
     this.stars.visible = Boolean(scene.stars);
-    this.step(0);
+    this.safeStep(0);
   }
 
   // the light of the scene (brighter while lightning flashes)

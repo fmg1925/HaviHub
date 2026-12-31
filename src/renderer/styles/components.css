@@ -1768,6 +1768,25 @@ html[data-quiet] .progress.indeterminate .progress-bar {
   z-index: 1500;
   pointer-events: none;
 }
+/* fireworks are light: over a light theme, night falls first */
+.fx-night {
+  display: none;
+}
+html[data-tone='light'] .fx-night {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1499;
+  pointer-events: none;
+  background: linear-gradient(#070a1f, #1a1f45);
+  opacity: 0.82;
+  animation: fx-night 1.2s ease both;
+}
+@keyframes fx-night {
+  from {
+    opacity: 0;
+  }
+}
 .ny-hello {
   position: fixed;
   left: 50%;

@@ -25,7 +25,8 @@ const lastRun = new WeakMap();
 // (capped, the default) never runs `fn` faster than about 60 times a second.
 // The skin view's scene is not capped: it moves the camera with the mouse,
 // so it keeps the screen's own pace, frame for frame with the 3D view.
-export function requestFrame(fn, capped = true) {
+// still: whether it idles now (isQuiet, unless what runs has its own rule)
+export function requestFrame(fn, capped = true, still = isQuiet) {
   const handle = { raf: 0, timer: 0 };
   const run = (ts) => {
     const last = lastRun.get(fn);
@@ -36,7 +37,7 @@ export function requestFrame(fn, capped = true) {
     lastRun.set(fn, ts);
     fn(ts);
   };
-  if (isQuiet()) handle.timer = setTimeout(() => (handle.raf = requestAnimationFrame(run)), 500);
+  if (still()) handle.timer = setTimeout(() => (handle.raf = requestAnimationFrame(run)), 500);
   else handle.raf = requestAnimationFrame(run);
   return handle;
 }
