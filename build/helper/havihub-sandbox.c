@@ -1587,6 +1587,8 @@ static VOID CALLBACK tendOurs(HWND w, UINT m, UINT_PTR id, DWORD t) {
     a->d->lpVtbl->Close(a->d, HRESULT_FROM_WIN32(ERROR_CANCELLED));
     return;
   }
+  // (one hidden while it was still opening shows itself again when it ends)
+  if (IsWindowVisible(a->theirs)) ShowWindowAsync(a->theirs, SW_HIDE);
   if (!a->ours) {
     IOleWindow *o = NULL;
     if (SUCCEEDED(a->d->lpVtbl->QueryInterface(a->d, &HH_IID_OleWindow, (void **)&o)) && o) {

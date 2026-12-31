@@ -282,6 +282,8 @@ async function saving(cp, ask = 'save') {
   if (r.code !== 7) console.log(`--- stdout\n${r.out}\n--- stderr\n${r.err}`);
   expect(Boolean(to) && fs.readFileSync(to, 'utf8') === 'video', `a mod's "save as" ends in the profile (${ask}: ${r.res[ask]})`);
   // (the desktop, which the game can't see: Windows asked for a permission)
+  // (only ours to be seen: the game's own stays hidden once it has opened)
+  if (win) expect(!pressed.split('\n').some((l) => / SAVE/.test(l) && (l.match(/ FILES:/g) || []).length > 1), 'one dialog, not two');
   if (win) expect(/goes on without looking at/.test(r.err) || !/\[Continue\]/.test(pressed), 'and nobody is asked for a permission for it');
   // the computer's own dialog, from outside, and where the person said
   const saves = path.join(userData, 'sandbox', 'saves');
