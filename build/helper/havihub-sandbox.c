@@ -2315,31 +2315,115 @@ static BOOL insideGame(const wchar_t *full) {
   return n && !_wcsnicmp(full, g_mcReal, n) && (full[n] == 0 || full[n] == L'\\');
 }
 
-// the address in a line of the game's log, or NULL. (Not from the chat, where
-// anyone can write; an address has no spaces.)
-static char *failedToOpen(char *line) {
-  // What the game itself says is right after its "[time] [thread/WARN]" (and
-  // the "[logger]" Forge adds). The same words further on are someone else's:
-  // a server's reason to disconnect is in a line like that one too.
+// What follows `said` in a line of the game's log, or NULL: level, how it was
+// written ("/WARN"). What the game itself says is right after its "[time]
+// [thread/WARN]" (and the "[logger]" Forge adds). The same words further on are
+// someone else's: the chat's, where anyone can write, or a server's reason to
+// disconnect, which is in a line like that one too.
+static char *saidByGame(char *line, const char *level, const char *said) {
   if (*line != '[') return NULL;
   char *who = strstr(line, "] [");
   char *end = who ? strchr(who + 3, ']') : NULL;
-  if (!end || end - who < 9 || strncmp(end - 5, "/WARN", 5)) return NULL;
-  char *said = end + 1;
-  if (said[0] == ' ' && said[1] == '[') {
-    said = strchr(said, ']');
-    if (!said) return NULL;
-    said++;
+  size_t n = strlen(level);
+  if (!end || (size_t)(end - who) < n + 4 || strncmp(end - n, level, n)) return NULL;
+  char *at = end + 1;
+  if (at[0] == ' ' && at[1] == '[') {
+    at = strchr(at, ']');
+    if (!at) return NULL;
+    at++;
   }
-  static const char SAID[] = ": Failed to open uri ";
-  if (strncmp(said, SAID, sizeof(SAID) - 1)) return NULL;
-  char *uri = said + sizeof(SAID) - 1;
+  n = strlen(said);
+  return strncmp(at, said, n) ? NULL : at + n;
+}
+
+// the address in a line of the game's log, or NULL (an address has no spaces)
+static char *failedToOpen(char *line) {
+  char *uri = saidByGame(line, "/WARN", ": Failed to open uri ");
+  if (!uri) return NULL;
   size_t n = strcspn(uri, " \t\r\n");
   if (n && uri[n - 1] == ':') n--;
   if (!n || n > 4000) return NULL;
   uri[n] = 0;
   return uri;
 }
+
+// ---- full screen
+// Since 26.3 Minecraft has two: a window without borders over the whole screen,
+// and the "exclusive" one, for which it asks Windows to change the screen's
+// mode, and Windows says no to an AppContainer:
+//   [12:00:00] [Render thread/ERROR]: Couldn't enter fullscreen: ChangeDisplaySettingsEx() failed: …
+// and the game stays in its window. Sodium turns that one on by itself the first
+// time a profile opens. So this program, which is out of the sandbox, puts the
+// game's window over the whole screen instead, which looks the same. The game
+// goes on thinking it is in a window: F11 again says the same line, and the
+// window goes back to where it was. (A mod that writes the line itself only
+// gets what it can already do with its own window.)
+typedef struct {
+  HWND w;
+  LONG_PTR style;
+  RECT was;
+} Covering;
+static Covering g_covering;
+static volatile LONG g_coverBusy;
+
+static BOOL CALLBACK findGameWindow(HWND h, LPARAM lp) {
+  DWORD pid = 0;
+  RECT r, best;
+  HWND *out = (HWND *)lp;
+  GetWindowThreadProcessId(h, &pid);
+  if (pid != g_gamePid || !isWindowToSee(h) || !GetWindowRect(h, &r)) return TRUE;
+  if (!*out || (GetWindowRect(*out, &best) && (r.right - r.left) * (r.bottom - r.top) > (best.right - best.left) * (best.bottom - best.top))) *out = h;
+  return TRUE;
+}
+
+static DWORD WINAPI coverScreen(LPVOID unused) {
+  (void)unused;
+  HMODULE u = GetModuleHandleW(L"user32.dll");
+  SetThreadDpiFn setDpi = u ? (SetThreadDpiFn)(void *)GetProcAddress(u, "SetThreadDpiAwarenessContext") : NULL;
+  if (setDpi) setDpi((void *)(INT_PTR)-4);
+  // (the game puts its window back first; and as it starts there may be none yet)
+  Sleep(150);
+  HWND w = NULL;
+  for (int i = 0; i < 100 && !g_gameDone; i++) {
+    if (!gameWindowInFront(&w) || !isWindowToSee(w)) {
+      w = NULL;
+      EnumWindows(findGameWindow, (LPARAM)&w);
+    }
+    if (w) break;
+    Sleep(100);
+  }
+  MONITORINFO m;
+  RECT r;
+  ZeroMemory(&m, sizeof(m));
+  m.cbSize = sizeof(m);
+  if (w && GetWindowRect(w, &r) && GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m)) {
+    BOOL covers = r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom;
+    Covering *c = &g_covering;
+    if (c->w == w && covers) {
+      SetWindowLongPtrW(w, GWL_STYLE, c->style);
+      SetWindowPos(w, NULL, c->was.left, c->was.top, c->was.right - c->was.left, c->was.bottom - c->was.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+      c->w = NULL;
+      say(L"Havi Hub: the game is back in its window.");
+    } else {
+      // (one that fills the desktop goes back to its own size first, or Windows keeps it so)
+      if (IsZoomed(w)) {
+        ShowWindowAsync(w, SW_RESTORE);
+        for (int i = 0; i < 20 && IsZoomed(w); i++) Sleep(50);
+        GetWindowRect(w, &r);
+      }
+      c->w = w;
+      c->was = r;
+      c->style = GetWindowLongPtrW(w, GWL_STYLE);
+      SetWindowLongPtrW(w, GWL_STYLE, c->style & ~(LONG_PTR)(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU));
+      SetWindowPos(w, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+      say(L"Havi Hub: the game covers the whole screen, without changing its mode.");
+    }
+  }
+  InterlockedExchange(&g_coverBusy, 0);
+  return 0;
+}
+
+static BOOL refusedFullScreen(char *line) { return saidByGame(line, "/ERROR", ": Couldn't enter fullscreen: ") != NULL; }
 
 // And a text of the server's with line breaks in it could make a whole line of
 // its own: after one is disconnected, nothing is opened for a moment
@@ -2360,8 +2444,17 @@ static void askToOpen(const wchar_t *what) {
 
 static void askedInLog(char *line) {
   if (strstr(line, "isconnect")) g_quietUntil = GetTickCount64() + QUIET_AFTER;
+  if (GetTickCount64() < g_quietUntil) return;
+  if (refusedFullScreen(line)) {
+    // (one at a time: a second key before the first has been seen to is the same one)
+    if (InterlockedExchange(&g_coverBusy, 1)) return;
+    HANDLE t = CreateThread(NULL, 0, coverScreen, NULL, 0, NULL);
+    if (t) CloseHandle(t);
+    else InterlockedExchange(&g_coverBusy, 0);
+    return;
+  }
   char *uri = failedToOpen(line);
-  if (!uri || GetTickCount64() < g_quietUntil) return;
+  if (!uri) return;
   static wchar_t w[4096];  // (only watchLog comes here)
   if (MultiByteToWideChar(CP_UTF8, 0, uri, -1, w, 4096)) askToOpen(w);
 }

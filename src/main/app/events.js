@@ -85,7 +85,6 @@ function emit(channel, payloadIn) {
   if (channel === 'instance:running') require('./lanworlds').onRunning(payload);
   // its questions about sites, counted for each game (firewall.js)
   if (channel === 'instance:running') require('./firewall').onRunning(payload);
-  if (channel === 'instance:running') require('./fullscreen').onRunning(payload);
   // the last profiles played, in the icon's menu (recents.js)
   if (channel === 'instance:running' || channel === 'instances:changed') require('./recents').soon();
   // Havi Hub out of the way once the game is there, and the start's own task (away.js, launchtask.js)

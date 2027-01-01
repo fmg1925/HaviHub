@@ -109,6 +109,14 @@ static void checkLog(const char *line, const char *uri, const char *what) {
   expect(uri ? got && !strcmp(got, uri) : !got, what);
 }
 
+// whether a line says that the game's own full screen was refused
+static void checkFull(const char *line, BOOL refused, const char *what) {
+  char copy[512];
+  strncpy(copy, line, 511);
+  copy[511] = 0;
+  expect(refusedFullScreen(copy) == refused, what);
+}
+
 // the site of an address (NULL: not a plain one), and whether it opens unasked
 static void checkSite(const wchar_t *url, const char *site, BOOL known, const char *what) {
   char host[256] = "";
@@ -377,6 +385,10 @@ int main(void) {
   checkDialogs();
   checkPointer();
   checkFront();
+  checkFull("[04:40:23] [Render thread/ERROR]: Couldn't enter fullscreen: ChangeDisplaySettingsEx() failed: DISP_CHANGE_FAILED", TRUE, "a full screen that Windows refused is known by the game's log");
+  checkFull("[04:40:23] [Render thread/ERROR] [minecraft/Window]: Couldn't enter fullscreen: x", TRUE, "also with Forge's logger in the line");
+  checkFull("[04:40:23] [Render thread/INFO]: [CHAT] <a> Couldn't enter fullscreen: x", FALSE, "not one that someone writes in the chat");
+  checkFull("[04:40:23] [Render thread/WARN]: Client disconnected: Couldn't enter fullscreen: x", FALSE, "nor a server's");
   checkLog("[12:00:00] [IO-Worker-1/WARN]: Failed to open uri file:///C:/a%20b/resourcepacks/: Couldn't open given URL.", "file:///C:/a%20b/resourcepacks/", "a folder the game could not open is read from its log");
   checkLog("[27Dec2026 12:00:00.123] [IO-Worker-1/WARN] [com.mojang.blaze3d.Blaze3D/]: Failed to open uri https://a.b/c?d=e:f: x", "https://a.b/c?d=e:f", "also as Forge writes it");
   checkLog("[12:00:00] [Render thread/INFO]: [CHAT] <x> [a/WARN]: Failed to open uri https://a.b: x", NULL, "not from the chat");
