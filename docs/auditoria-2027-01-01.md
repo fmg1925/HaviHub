@@ -35,6 +35,8 @@ La última antes de la primera versión pública. Esta vez, el proyecto entero c
 | Minecraft 1.21.1 aislado en Linux, dentro de un mundo, con Sodium, Iris, Lithium, Flashback, Simple Voice Chat, Litematica, Xaero's Minimap, Mod Menu y AppleSkin | Nada rechazado; F11 y F2 funcionan |
 | Lo mismo con ReplayMod, Distant Horizons, WorldEdit, JEI, JourneyMap, FancyMenu, Emotecraft y Essential | Nada rechazado |
 | Minecraft 26.4.1 aislado en Linux, con Sodium, Iris, Lithium y Mod Menu | Nada rechazado |
+| **Windows:** Minecraft 1.21.1 aislado, dentro de un mundo, con los mismos mods del primer grupo | Funciona. Lo único que no obtiene es el modelo de la CPU y la tarjeta gráfica, que Minecraft pide para sus informes de error |
+| **Windows:** abrir desde un mod un archivo de fuera del perfil, uno del perfil, una clave y un ajuste de Havi Hub | Los dos primeros se abren; los otros dos se niegan |
 
 ## 4. Lo que queda
 

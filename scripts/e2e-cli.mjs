@@ -418,7 +418,8 @@ async function stuck() {
     t = terminal(w);
     await t.see('a terminal, for a game that gets stuck', /Vanilla >$|>$/);
     t.type(`play ${PROFILE}\r`);
-    await t.see('its game', /Vanilla está abierto/, 30000);
+    // (a keyring that doesn't answer is waited for 30 s: src/cli/keyring.js)
+    await t.see('its game', /Vanilla está abierto/, 60000);
     w.quit();
     // (a minute with nothing new in its log, prism/hunggames.js: sooner, it could be saving a world)
     await t.see('stuck on exit: closed in the end, and told', /se quedó pegado al salir, así que lo cerré/, 110000);

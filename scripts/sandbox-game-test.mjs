@@ -305,7 +305,8 @@ expect(/sandbox/.test(log), 'the game started through the sandbox');
 expect(ready, world ? 'with its mods, it went into a world' : 'Minecraft loaded its textures: the title screen is up');
 if (MODS.length) {
   const text = `${log}\n${fs.existsSync(path.join(mc, 'logs', 'latest.log')) ? fs.readFileSync(path.join(mc, 'logs', 'latest.log'), 'utf8') : ''}`;
-  const refused = [...new Set(text.split(/\r?\n/).filter((l) => /AccessDenied|Permission denied|Operation not permitted|Read-only file system|UnsatisfiedLinkError|Access is denied|acceso denegado/i.test(l)))];
+  // (not the computer's parts, which Minecraft itself asks Windows for, for its crash reports: the sandbox doesn't tell)
+  const refused = [...new Set(text.split(/\r?\n/).filter((l) => !/COM exception querying Win32_/.test(l) && /AccessDenied|Permission denied|Operation not permitted|Read-only file system|UnsatisfiedLinkError|Access is denied|acceso denegado/i.test(l)))];
   expect(!refused.length, 'and nothing of theirs was refused');
   for (const l of refused.slice(0, 15)) console.log(`     ${l.slice(0, 260)}`);
 }
