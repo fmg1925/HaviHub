@@ -2,7 +2,7 @@
 // both layouts: a row of chips (all, each folder, without a folder) that
 // filters the list and takes the rows dropped on it, and the "Mover a
 // carpeta" dialog. Only a way to see them: the files stay where they are.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal } from './Modal.jsx';
 import { Button, Input } from './ui.jsx';
 import Icon from './Icon.jsx';
@@ -18,10 +18,13 @@ const DRAG_TYPE = 'application/x-havihub-items';
 export function useFolders(instance, kind, onChanged) {
   const app = useApp();
   const [folders, setFolders] = useState([]);
+  const asked = useRef(0);
   const on = Boolean(instance && FOLDER_KINDS.includes(kind));
   const reload = useCallback(() => {
+    const my = ++asked.current; // (the folders of the kind on screen, not of the one before)
     if (!on) return Promise.resolve(setFolders([]));
-    return call('content.folders', instance.id, kind).then(setFolders, () => setFolders([]));
+    const show = (l) => my === asked.current && setFolders(l);
+    return call('content.folders', instance.id, kind).then(show, () => show([]));
   }, [on, instance && instance.id, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     reload();

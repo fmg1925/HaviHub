@@ -63,7 +63,7 @@ const VIEWS = [
   { id: 'table', icon: 'table', label: () => t('Tabla') },
   { id: 'list', icon: 'list', label: () => t('Lista') },
 ];
-const KIND_LABEL = { mods: () => t('Mods'), resourcepacks: () => t('Resource Packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data Packs') };
+const KIND_LABEL = { mods: () => t('Mods'), resourcepacks: () => t('Resource packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data packs') };
 const RELEASE = { release: 'R', beta: 'B', alpha: 'A' };
 // Modrinth gives categories as slugs ("game-mechanics"), CurseForge as names
 const LOADER_SLUGS = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloader', 'minecraft', 'vanilla', 'iris', 'optifine', 'canvas']);
@@ -373,7 +373,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
     return (
       <>
         {toolbarStart ? <div className="content-toolbar">{toolbarStart}</div> : null}
-        <Empty icon="layers" title={t('Data Packs')} text={error} />
+        <Empty icon="layers" title={t('Data packs')} text={error} />
       </>
     );
   }
@@ -474,7 +474,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
             ['enabled', t('Activados')],
             ['disabled', t('Desactivados')],
             ['updates', t('Con actualización')],
-            ...(kind === 'mods' ? [['client', t('Solo cliente')], ['server', t('Solo servidor')]] : []),
+            ...(kind === 'mods' ? [['client', t('Solo en tu juego')], ['server', t('Solo en el servidor')]] : []),
             ...(items && items.some((i) => i.unused) ? [['unused', t('Dependencias sin usar')]] : []),
           ].map(([v, l]) => (
             <MenuItem key={v} label={l} checked={filter === v} onClick={() => (filterMenu.close(), setFilter(v))} />
@@ -486,7 +486,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
             ['name', t('Nombre')],
             ['action', t('Acción')],
             ['author', t('Autor')],
-            ...(kind === 'mods' ? [['env', t('Entorno')]] : []),
+            ...(kind === 'mods' ? [['env', t('Dónde va')]] : []),
             ['enabled', t('Estado')],
             ['size', t('Tamaño')],
             ['date', t('Fecha de modificación')],
@@ -499,7 +499,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
           {[
             ['action', t('Acción')],
             ['author', t('Autor')],
-            ['env', t('Entorno')],
+            ['env', t('Dónde va')],
           ].map(([k, l]) => (
             <MenuItem key={k} label={l} checked={cols[k]} onClick={() => app.updateConfig({ contentColumns: { [k]: !cols[k] } }).catch(app.showError)} />
           ))}
@@ -519,7 +519,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
             <SortHeader className="cell-name" label={t('Nombre')} k="name" sort={sort} onSort={sortBy} />
             {cols.action ? <SortHeader label={t('Acción')} k="action" sort={sort} onSort={sortBy} /> : null}
             {cols.author ? <SortHeader label={t('Autor')} k="author" sort={sort} onSort={sortBy} /> : null}
-            {cols.env ? <SortHeader className="cell-center" label={t('Entorno')} k="env" sort={sort} onSort={sortBy} /> : null}
+            {cols.env ? <SortHeader className="cell-center" label={t('Dónde va')} k="env" sort={sort} onSort={sortBy} /> : null}
             <SortHeader className="cell-center" label={t('Activo')} k="enabled" sort={sort} onSort={sortBy} />
             <span />
           </div>
@@ -737,7 +737,7 @@ export function GlobalPacksHint() {
 }
 
 export function DataPacksTab({ instance, worlds, onCount }) {
-  const options = [...worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder })), { value: '__global', label: t('Carpeta global (todas las partidas)') }];
+  const options = [...worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder })), { value: '__global', label: t('Carpeta global (todos los mundos)') }];
   const [loc, setLoc] = useState(worlds[0] ? worlds[0].folder : '__global');
   useEffect(() => {
     if (!options.some((o) => o.value === loc)) setLoc(worlds[0] ? worlds[0].folder : '__global');

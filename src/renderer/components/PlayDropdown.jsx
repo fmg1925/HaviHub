@@ -1,6 +1,7 @@
 // Worlds and servers to start straight into (the arrow next to "Play").
 import Icon from './Icon.jsx';
 import { MenuHeader } from './Menu.jsx';
+import { Spinner } from './ui.jsx';
 import { confirmServer } from './ServerNotes.jsx';
 import { useApp } from '../lib/store.jsx';
 import { t } from '../lib/i18n.js';
@@ -46,7 +47,7 @@ export default function PlayDropdown({ instance, worlds, servers, onClose }) {
           </button>
         ))
       ) : (
-        <div className="play-empty">{t('Sin mundos todavía')}</div>
+        <div className="play-empty">{worlds ? t('Sin mundos todavía') : <Spinner size={16} />}</div>
       )}
       <MenuHeader>{t('Multijugador')}</MenuHeader>
       {servers && servers.length ? (
@@ -54,7 +55,7 @@ export default function PlayDropdown({ instance, worlds, servers, onClose }) {
           <ServerItem key={s.index} s={s} mask={mask} instance={instance} onClose={onClose} />
         ))
       ) : (
-        <div className="play-empty">{t('Sin servidores guardados')}</div>
+        <div className="play-empty">{servers ? t('Sin servidores guardados') : <Spinner size={16} />}</div>
       )}
     </div>
   );

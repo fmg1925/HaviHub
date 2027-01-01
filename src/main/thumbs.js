@@ -121,7 +121,7 @@ class Thumbs {
 
   async make(file, out, width) {
     const size = await sizeOf(file);
-    if (!safeToDecode(size)) throw new UserError('No se pudo leer la imagen');
+    if (!safeToDecode(size)) throw new UserError('No se pudo leer esa imagen. Prueba con otra.');
     let img = null;
     if (process.platform === 'win32' || process.platform === 'darwin') {
       try {
@@ -131,7 +131,7 @@ class Thumbs {
       }
     }
     if (!img || img.isEmpty()) {
-      if (!fits(size)) throw new UserError('No se pudo leer la imagen');
+      if (!fits(size)) throw new UserError('No se pudo leer esa imagen. Prueba con otra.');
       const decode = () =>
         new Promise((resolve) =>
           setImmediate(() => {
@@ -144,7 +144,7 @@ class Thumbs {
       this.queue = this.queue.then(decode, decode);
       img = await this.queue;
     }
-    if (!img || img.isEmpty()) throw new UserError('No se pudo leer la imagen');
+    if (!img || img.isEmpty()) throw new UserError('No se pudo leer esa imagen. Prueba con otra.');
     const buf = img.toJPEG(84);
     await writeFileAtomic(out, buf).catch(() => {});
     return buf;

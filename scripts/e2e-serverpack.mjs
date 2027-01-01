@@ -50,7 +50,7 @@ try {
   await page.waitForSelector('.server-list .import-row');
   const rows = await page.$$eval('.server-list .import-row', (els) => els.map((e) => ({ name: e.querySelector('strong').textContent, on: e.classList.contains('on'), side: e.querySelector('.server-side').textContent })));
   const row = (n) => rows.find((r) => r.name === n) || {};
-  check('client-only mods come unchecked', !row('Sodium Extra').on && !row('Continuity').on && row('Sodium Extra').side === 'Solo cliente', JSON.stringify(row('Sodium Extra')));
+  check('client-only mods come unchecked', !row('Sodium Extra').on && !row('Continuity').on && row('Sodium Extra').side === 'Solo en tu juego', JSON.stringify(row('Sodium Extra')));
   check('the others come checked', row('Fabric API').on && row('Clumps').on, JSON.stringify([row('Fabric API'), row('Clumps')]));
   check('disabled mods are not listed', !rows.some((r) => r.name === 'Enchantment Descriptions'));
   check('the configuration folder is mentioned', /config\//.test(await page.locator('.share-dialog').innerText()));

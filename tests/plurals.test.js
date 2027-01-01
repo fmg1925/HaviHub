@@ -30,7 +30,7 @@ test('texts that count have their own for one', () => {
     if (!/\.jsx?$/.test(f) || /i18n(-\w+)?\.js$/.test(f)) continue;
     const text = fs.readFileSync(path.join(SRC, f), 'utf8');
     for (const m of text.matchAll(/\b(?:tr?|UserError)\(\s*(['"])((?:(?!\1).)*?\{(\w+)\}(?: de \{\w+\})? [a-záéíóúñ]+s\b(?:(?!\1).)*)\1/g)) {
-      if (!/^(n|count|total)$/.test(m[3]) || NOT_ONE.includes(m[2]) || /^y \{n\} más$|\{list\} y \{n\} más|\{n\} más populares/.test(m[2])) continue;
+      if (!/^(n|d|count|total)$/.test(m[3]) || NOT_ONE.includes(m[2]) || /^y \{n\} más$|\{list\} y \{n\} más|\{n\} más populares/.test(m[2])) continue;
       const before = text.slice(Math.max(0, m.index - 320), m.index);
       if (/[=!]== 1\b|> 1\b|\bone\b/.test(before)) continue;
       missing.push(`${f}:${text.slice(0, m.index).split('\n').length} ${m[2]}`);

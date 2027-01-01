@@ -186,7 +186,12 @@ for (const LAYOUT of ['curseforge', 'modrinth']) {
     // ---- a folder changed and put back; the Microsoft app's ID
     const settings = () => page.evaluate(() => window.havihub.call('prism.getSettings').then((r) => r.value));
     await page.locator('.settings-item', { hasText: 'Avanzado' }).first().click();
+    const experts = page.locator('.experts > summary');
+    await experts.focus();
+    await page.keyboard.press('Enter');
     const folder = page.locator('.field', { hasText: 'Mods compartidos' }).locator('input');
+    await folder.waitFor();
+    check('"Para expertos" opens with Enter', await folder.isVisible());
     const usual = await folder.inputValue();
     await folder.fill('otra-carpeta');
     await folder.press('Enter');

@@ -134,7 +134,7 @@ function AddRow({ p, instance, installed, busy, onInstall, onOpen, onContext, is
             </span>
           ) : null}
           {madeFor ? (
-            <span className="ac-madefor" data-tip={t('Hecho para {v}; suele funcionar en {mine} igual', { v: madeFor, mine: instance.mcVersion })}>
+            <span className="ac-madefor" data-tip={t('Hecho para {v}; suele funcionar igual en {mine}', { v: madeFor, mine: instance.mcVersion })}>
               {t('Para {v}', { v: madeFor })}
             </span>
           ) : null}
@@ -292,7 +292,7 @@ export default function AddContent({ instance }) {
   const lockTip = type === 'mod' ? t('Solo se muestran los mods que tienen una versión para {v} con {l}', { v: instance.mcVersion, l: loaderName(profileLoader) }) : t('Solo se muestran los que tienen una versión para {v}', { v: instance.mcVersion });
   const toggleCat = (id, v) => setCategories((l) => (v ? [...l, id] : l.filter((x) => x !== id)));
 
-  const worldOptions = [...worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder })), { value: '', label: t('Carpeta global (todas las partidas)') }];
+  const worldOptions = [...worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder })), { value: '', label: t('Carpeta global (todos los mundos)') }];
 
   const typeChoice = <Select className="ac-type" value={noLoader ? NO_LOADER : type} onChange={setType} options={instance.loader ? types : [{ value: NO_LOADER, label: t('Mods') }, ...types]} />;
   const head = (

@@ -80,7 +80,7 @@ export function InstanceKebab({ instance, anchor, open, onClose }) {
       <MenuItem icon="folder" label={t('Crear logs.zip')} external onClick={go(() => actions.createLogsZip(app, instance))} />
       <MenuItem icon="image" label={t('Cambiar ícono…')} onClick={go(() => actions.editIcon(app, instance))} />
       <MenuItem icon="listOptions" label={t('Opciones del perfil')} onClick={go(() => actions.profileOptions(app, instance))} />
-      <MenuItem icon="clone" label={t('Clonar como…')} onClick={go(() => actions.cloneInstance(app, instance))} />
+      <MenuItem icon="clone" label={t('Duplicar como…')} onClick={go(() => actions.cloneInstance(app, instance))} />
       <MenuSeparator />
       <MenuItem icon="share" label={t('Compartir perfil')} onClick={go(() => actions.shareInstance(app, instance))} />
       <MenuItem icon="wrench" label={t('Reparar perfil')} onClick={go(() => actions.repairInstance(app, instance))} />
@@ -249,8 +249,8 @@ export default function InstancePage() {
               // vanilla profiles can't load mods or shaders: Mods says how to
               // have them, and Shaders only shows up if there are files already
               noMods ? { value: NO_LOADER, label: t('Mods') } : { value: 'mods', label: t('Mods'), count: counts ? counts.mods : undefined },
-              { value: 'datapacks', label: t('Data Packs'), count: counts ? counts.datapacks : undefined },
-              { value: 'resourcepacks', label: t('Resource Packs'), count: counts ? counts.resourcepacks : undefined },
+              { value: 'datapacks', label: t('Data packs'), count: counts ? counts.datapacks : undefined },
+              { value: 'resourcepacks', label: t('Resource packs'), count: counts ? counts.resourcepacks : undefined },
               ...(modded || (counts && counts.shaderpacks) ? [{ value: 'shaderpacks', label: t('Shaders'), count: counts ? counts.shaderpacks : undefined }] : []),
               { value: 'worlds', label: t('Mundos'), count: counts ? counts.worlds : undefined },
             ]}

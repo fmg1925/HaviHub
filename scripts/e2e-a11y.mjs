@@ -105,7 +105,7 @@ for (const LAYOUT of process.argv[2] ? [process.argv[2]] : ['curseforge', 'modri
       check('import: back on the menu\'s button', await button.evaluate((el) => el === document.activeElement));
     });
     const more = page.locator(MR ? 'button[aria-label="Más opciones"]' : '.header-more').first();
-    for (const [name, item] of [['update all', 'Actualizar los mods de todos…'], ['the year', 'Tu año en Minecraft']]) {
+    for (const [name, item] of [['update all', 'Actualizar los mods de todos los perfiles…'], ['the year', 'Tu año en Minecraft']]) {
       await step(name, async () => {
         await more.focus();
         await page.keyboard.press('Enter');
@@ -135,7 +135,7 @@ for (const LAYOUT of process.argv[2] ? [process.argv[2]] : ['curseforge', 'modri
 
     await step('new group', () => dialog('new group', page.locator('.page button, .mr-page button').filter({ hasText: MR ? 'Nuevo grupo' : 'Crear grupo' }).first()));
     if (!MR) await step('open a group', () => page.locator('.group-card', { hasText: 'Vanilla' }).locator('.card-open').click({ force: true }));
-    for (const [name, item] of [['move to group', 'Mover a grupo'], ['clone', 'Clonar como'], ['share', 'Compartir perfil'], ['delete', 'Eliminar perfil']]) {
+    for (const [name, item] of [['move to group', 'Mover a grupo'], ['clone', 'Duplicar como'], ['share', 'Compartir perfil'], ['delete', 'Eliminar perfil']]) {
       await step(name, async () => {
         const card = page.locator(MR ? '.mr-inst' : '.inst-card').first();
         await card.click({ button: 'right' });

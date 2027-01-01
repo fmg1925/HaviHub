@@ -89,7 +89,7 @@ class Accounts {
   async rawStrict() {
     const text = await vault.readText(this.ctx.accountsFile());
     const data = parseLenientJson(text);
-    if (!data || !Array.isArray(data.accounts)) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
+    if (!data || !Array.isArray(data.accounts)) throw new UserError('No se pudo leer el archivo de cuentas (accounts.json). No se cambió nada.');
     return data;
   }
 
@@ -146,7 +146,7 @@ class Accounts {
   async findRaw(profileId) {
     const data = await this.rawStrict();
     const acc = (data.accounts || []).find((a) => a.profile && a.profile.id === profileId);
-    if (!acc) throw new UserError('Cuenta no encontrada');
+    if (!acc) throw new UserError('Esa cuenta ya no está en Havi Hub');
     return { data, acc };
   }
 
@@ -271,7 +271,7 @@ class Accounts {
       // (another account added, this one made active) stays
       const merged = await this.edit((data) => {
         const i = data.accounts.findIndex((a) => a.profile && a.profile.id === profileId);
-        if (i < 0) throw new UserError('Cuenta no encontrada');
+        if (i < 0) throw new UserError('Esa cuenta ya no está en Havi Hub');
         data.accounts[i] = { ...data.accounts[i], 'msa-client-id': next['msa-client-id'], msa: next.msa, utoken: next.utoken, 'xrp-mc': next['xrp-mc'], ygg: next.ygg };
         return data.accounts[i];
       });
@@ -320,7 +320,7 @@ class Accounts {
   async token(profileId) {
     const { acc } = await this.findRaw(profileId);
     if (acc.type === 'Offline') {
-      const e = new UserError('Las cuentas offline no pueden cambiar la skin online.');
+      const e = new UserError('Las cuentas offline no pueden cambiar de skin en internet.');
       e.code = 'OFFLINE';
       throw e;
     }
@@ -343,13 +343,13 @@ class Accounts {
     const res = await http.request(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` }, retries: 0 }).catch((e) => {
       // (these two don't come back as an answer)
       if (e.status === 429) throw new UserError('Mojang pide esperar un momento. Prueba de nuevo en un minuto.', undefined, { status: e.status });
-      if (e.status >= 500) throw new UserError('Error {status} del servidor de Minecraft', { status: e.status }, { status: e.status });
+      if (e.status >= 500) throw new UserError('El servidor de Minecraft dio un error ({status}). Prueba en unos minutos.', { status: e.status }, { status: e.status });
       throw e;
     });
     if (res.status === 401) throw tokenError();
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      let err = new UserError('Error {status} del servidor de Minecraft', { status: res.status });
+      let err = new UserError('El servidor de Minecraft dio un error ({status}). Prueba en unos minutos.', { status: res.status });
       try {
         const j = JSON.parse(body);
         if (j.errorMessage || j.error) err = new Error(j.errorMessage || j.error);

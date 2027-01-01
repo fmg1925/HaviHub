@@ -126,7 +126,7 @@ module.exports = { ...base, fetch: async (u, o) => (check(), base.fetch(u, o)), 
       const ip = dlg.locator('input').nth(1);
       const save = dlg.locator('.btn', { hasText: 'Guardar' });
       await ip.fill('181.43.12.200:99999');
-      check(`${layout}: an address that can't be one is said and not saved`, (await save.isDisabled()) && (await dlg.locator('.form-error').innerText()) === 'Dirección no válida');
+      check(`${layout}: an address that can't be one is said and not saved`, (await save.isDisabled()) && (await dlg.locator('.form-error').innerText()) === 'Esa dirección no sirve. Revisa que esté bien escrita.');
       await page.screenshot({ path: path.join(out, `${layout}-address.png`) });
       await ip.fill('https://181.43.12.200:25570/ x');
       await save.click();
@@ -142,7 +142,7 @@ module.exports = { ...base, fetch: async (u, o) => (check(), base.fetch(u, o)), 
       await page.locator('.btn', { hasText: 'Perfil para un servidor con mods' }).click();
       const dlg = modal('Perfil para un servidor con mods');
       const input = dlg.locator('input').first();
-      const ask = dlg.locator('.btn', { hasText: 'Consultar' });
+      const ask = dlg.locator('.btn', { hasText: 'Buscar mods' });
       const make = dlg.locator('.btn', { hasText: 'Crear el perfil' });
       await input.fill('127.0.0.1:1');
       await ask.click();

@@ -102,7 +102,7 @@ function getBlockedDownloads() {
     complete: async (entry) => {
       const r = entry.resume || {};
       if (r.kind === 'pack') {
-        if (!PACK_FOLDERS.includes(r.folder) || !r.version || !r.version.files || !r.version.files[0]) throw new UserError('Archivo de modpack no válido');
+        if (!PACK_FOLDERS.includes(r.folder) || !r.version || !r.version.files || !r.version.files[0]) throw new UserError('Ese archivo no es un modpack');
         r.version.files[0].filename = path.basename(String(r.version.files[0].filename));
         // (a mod the person had turned off, in a pack's update: it stays off)
         const { filename } = r.version.files[0];

@@ -146,7 +146,7 @@ class JavaInstaller {
       .run(`Java ${major} (Eclipse Temurin)`, { kind: 'java' }, async (task) => {
         task.progress(0, tr('Buscando la versión oficial…'));
         const asset = await this.latestAsset(major);
-        if (!asset) throw new UserError('Adoptium no tiene Java {major} para este sistema.', { major });
+        if (!asset) throw new UserError('Adoptium no tiene Java {major} para tu sistema. Instálala por tu cuenta y elígela en Ajustes → Java y memoria.', { major });
         // (a name of its own: what the answer calls it only says which kind it is)
         const archive = path.join(this.dir, 'downloads', `temurin-${major}${/\.tar\.gz$/i.test(asset.name) ? '.tar.gz' : '.zip'}`);
         await http.download(asset.url, archive, {
@@ -162,7 +162,7 @@ class JavaInstaller {
         if (/\.tar\.gz$/i.test(asset.name)) await extractTarGz(archive, tmp);
         else await extractPrefix(archive, '', tmp);
         const home = await findHome(tmp);
-        if (!home) throw new UserError('El archivo descargado no contiene Java.');
+        if (!home) throw new UserError('La descarga no traía Java. Prueba otra vez.');
         if (process.platform !== 'win32') await fsp.chmod(javaBin(home), 0o755).catch(() => {});
         await fsp.rm(target, { recursive: true, force: true });
         await fsp.rename(home, target);

@@ -96,7 +96,7 @@ test('a server that never stops sending is cut off', async () => {
 test('what goes wrong is said in words, not with the system’s error', async () => {
   const says = async (address, text) => assert.rejects(ping(address), (e) => (assert.ok(e.i18n, e.message), assert.match(e.message, text), true));
   await says('127.0.0.1:1', /El servidor no responde/);
-  await says('127.0.0.1:99999', /Dirección no válida/);
+  await says('127.0.0.1:99999', /Esa dirección no sirve/);
   await says('no-such-host.invalid:25565', /No se encontró esa dirección/);
 });
 

@@ -24,7 +24,7 @@ export function CloneDialog({ instance, onResolve }) {
   const [busy, setBusy] = useState(false);
   return (
     <Modal
-      title={t('Clonar como…')}
+      title={t('Duplicar como…')}
       icon="clone"
       closeOnBackdrop={false}
       onClose={() => onResolve(null)}
@@ -41,7 +41,7 @@ export function CloneDialog({ instance, onResolve }) {
               setBusy(true);
               try {
                 const id = await call('instances.clone', instance.id, { name, copyWorlds, copyScreenshots, keepPlaytime });
-                app.toast(t('Perfil clonado'), { type: 'success' });
+                app.toast(t('Perfil duplicado'), { type: 'success' });
                 onResolve(id);
               } catch (e) {
                 app.showError(e);
@@ -49,7 +49,7 @@ export function CloneDialog({ instance, onResolve }) {
               }
             }}
           >
-            {t('Clonar')}
+            {t('Duplicar')}
           </Button>
         </>
       }
@@ -59,7 +59,7 @@ export function CloneDialog({ instance, onResolve }) {
         <Input aria-label={t('Nombre de la copia')} value={name} autoFocus maxLength={LIMITS.instanceName} counter onChange={(e) => setName(e.target.value)} />
         <Checkbox checked={copyWorlds} onChange={setCopyWorlds} label={t('Copiar mundos')} />
         <Checkbox checked={copyScreenshots} onChange={setCopyScreenshots} label={t('Copiar capturas de pantalla')} />
-        <Checkbox checked={keepPlaytime} onChange={setKeepPlaytime} label={t('Conservar el tiempo de juego')} />
+        <Checkbox checked={keepPlaytime} onChange={setKeepPlaytime} label={t('Conservar el tiempo jugado')} />
       </div>
     </Modal>
   );
@@ -68,17 +68,17 @@ export function CloneDialog({ instance, onResolve }) {
 // The name a setting has in Opciones del perfil (keys from launchsettings.js)
 function settingLabel(key) {
   if (key.startsWith('Env ')) return t('variable {name}', { name: key.slice(4) });
-  const names = { PreLoadCommand: t('Antes de cargar el perfil'), PreLaunchCommand: t('Antes de iniciar'), WrapperCommand: t('Comando envoltorio (wrapper)'), PostExitCommand: t('Después de cerrar'), JavaPath: t('Instalación de Java'), JvmArgs: t('Argumentos de la JVM'), CustomGLFWPath: t('Ruta de GLFW'), CustomOpenALPath: t('Ruta de OpenAL') };
+  const names = { PreLoadCommand: t('Antes de cargar el perfil'), PreLaunchCommand: t('Antes de iniciar'), WrapperCommand: t('Comando que abre el juego (wrapper)'), PostExitCommand: t('Después de cerrar'), JavaPath: t('Instalación de Java'), JvmArgs: t('Argumentos de Java'), CustomGLFWPath: t('Dónde está GLFW'), CustomOpenALPath: t('Dónde está OpenAL') };
   return names[key] || key;
 }
 
 // Why a mod goes to the server or stays out (source from serverpack.js classifyMod)
 function serverReason(m) {
-  if (m.source === 'jar') return m.server ? t('El propio mod dice que es de servidor') : t('El propio mod dice que es solo de cliente');
-  if (m.source === 'modrinth') return m.server ? t('Modrinth: funciona en servidores') : t('Modrinth: solo de cliente');
-  if (m.source === 'curseforge') return m.server ? t('CurseForge: funciona en servidores') : t('CurseForge: solo de cliente');
-  if (m.source === 'metadata') return m.server ? t('Datos de la instalación: funciona en servidores') : t('Datos de la instalación: solo de cliente');
-  if (m.source === 'list') return t('Mod conocido como solo de cliente');
+  if (m.source === 'jar') return m.server ? t('El propio mod dice que es de servidor') : t('El propio mod dice que el servidor no lo necesita');
+  if (m.source === 'modrinth') return m.server ? t('Modrinth: funciona en servidores') : t('Modrinth: el servidor no lo necesita');
+  if (m.source === 'curseforge') return m.server ? t('CurseForge: funciona en servidores') : t('CurseForge: el servidor no lo necesita');
+  if (m.source === 'metadata') return m.server ? t('Datos de la instalación: funciona en servidores') : t('Datos de la instalación: el servidor no lo necesita');
+  if (m.source === 'list') return t('Se sabe que el servidor no necesita este mod');
   return t('Nada dice dónde funciona: se incluye por si acaso');
 }
 
@@ -127,7 +127,7 @@ function ServerExport({ preview, chosen, onToggle, onReset }) {
                       {serverReason(m)}
                     </small>
                   </span>
-                  <span className={`server-side ${m.server ? (m.sure ? 'server' : 'unsure') : 'client'}`}>{m.server ? (m.sure ? t('Servidor') : t('Sin confirmar')) : t('Solo cliente')}</span>
+                  <span className={`server-side ${m.server ? (m.sure ? 'server' : 'unsure') : 'client'}`}>{m.server ? (m.sure ? t('Servidor') : t('Sin confirmar')) : t('Solo en tu juego')}</span>
                 </div>
               );
             })}
@@ -142,7 +142,7 @@ function ServerExport({ preview, chosen, onToggle, onReset }) {
           <span>{t('Modrinth no respondió: revisa la lista antes de exportar.')}</span>
         </div>
       ) : null}
-      <p className="muted small">{preview.folders.length ? t('También va la configuración: {list}. No van los mundos, texturas, shaders ni tus opciones.', { list: preview.folders.map((f) => `${f}/`).join(', ') }) : t('No van los mundos, texturas, shaders ni tus opciones.')}</p>
+      <p className="muted small">{preview.folders.length ? t('También va la configuración: {list}. No van los mundos, resource packs, shaders ni tus opciones.', { list: preview.folders.map((f) => `${f}/`).join(', ') }) : t('No van los mundos, resource packs, shaders ni tus opciones.')}</p>
       <div className="info-box">
         <Icon name="info" size={18} />
         <span>{t('Instala {loader} para Minecraft {mc} en el servidor y copia ahí lo del .zip. Los pasos están en LEEME-SERVIDOR.txt.', { loader, mc: preview.mcVersion || '?' })}</span>
@@ -268,14 +268,14 @@ export function ShareDialog({ instance, onResolve }) {
           options={[
             { value: 'launcher', label: t('Archivo'), icon: 'shareBox', title: t('Un archivo para Havi Hub, CurseForge, Modrinth, Prism, ATLauncher, FTB, Technic o el launcher oficial') },
             { value: 'server', label: t('Servidor'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
-            { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro equipo de tu red, con un código') },
+            { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro PC de tu red, con un código') },
           ]}
         />
         {tab === 'lan' ? (
           lan.body
         ) : tab === 'server' ? (
           <>
-            <p className="muted">{t('Un .zip con lo que necesita un servidor: sus mods y su configuración. Los de solo cliente (minimapas, menús…) no van.')}</p>
+            <p className="muted">{t('Un .zip con lo que necesita un servidor: sus mods y su configuración. No van los que solo sirven en tu juego (minimapas, menús…).')}</p>
             <ServerExport preview={serverPv} chosen={serverMods} onToggle={toggleServerMod} onReset={() => serverPv && serverPv.mods && setServerMods(recommended(serverPv))} />
           </>
         ) : (
@@ -417,7 +417,7 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
         ) : null}
         {skipped.length ? (
           <div>
-            <h4>{t('Omitido')}</h4>
+            <h4>{t('No se instaló')}</h4>
             {skipped.map((i, n) => (
               <div key={n} className="result-row">
                 <Icon name="info" size={16} />
@@ -428,7 +428,7 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
         ) : null}
         {blocked.length ? (
           <div>
-            <h4>{t('Descarga manual necesaria')}</h4>
+            <h4>{t('Hay que descargarlos a mano')}</h4>
             <p className="muted small">{t('Sus autores solo permiten bajarlos desde su página. Descárgalos y ponlos en la carpeta indicada.')}</p>
             {blocked.map((b) => (
               <div key={b.fileName} className="result-row warn">

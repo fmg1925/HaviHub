@@ -214,7 +214,7 @@ function PackRequests() {
         const a = ref.current;
         const info = await call('app.takePendingPack').catch(() => null);
         if (!info) return;
-        if (!info.valid) a.toast(t('{file} no es un modpack de Modrinth válido.', { file: info.file }), { type: 'error', duration: 9000 });
+        if (!info.valid) a.toast(t('{file} no es un modpack de Modrinth.', { file: info.file }), { type: 'error', duration: 9000 });
         else if (await a.openDialog(OpenPackDialog, { info })) bring(a, info.path);
       }
     } catch (e) {

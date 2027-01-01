@@ -20,13 +20,13 @@ export function confirmSandboxOff(app, name) {
     `• ${t('Robar tus cuentas de Discord, Steam y otras apps.')}`,
     `• ${t('Vaciar tus billeteras de criptomonedas.')}`,
     `• ${t('Ver, cambiar o borrar tus archivos, fotos y mundos.')}`,
-    `• ${t('Cifrar tus archivos para pedirte un rescate.')}`,
-    `• ${t('Instalar programas que se abren solos, como keyloggers o mineros.')}`,
+    `• ${t('Bloquear tus archivos y pedirte dinero para devolverlos.')}`,
+    `• ${t('Instalar programas que se abren solos, para espiar lo que escribes o minar criptomonedas.')}`,
     `• ${t('Infectar tus otros perfiles y launchers.')}`,
     '',
     t('Ya pasó en 2023: fractureiser robó cuentas y contraseñas con mods de CurseForge infectados.'),
     '',
-    name ? t('Hazlo solo si un mod no funciona aislado y confías por completo en él.') : t('Si un mod no funciona aislado, mejor desactívalo solo en ese perfil: Opciones del perfil → Sandbox.'),
+    name ? t('Hazlo solo si un mod no funciona aislado y confías por completo en él.') : t('Si un mod no funciona aislado, mejor desactívalo solo en ese perfil: Opciones del perfil → Aislamiento.'),
   ];
   return app.confirm({
     title: name ? t('¿Abrir este perfil sin aislamiento?') : t('¿Desactivar el aislamiento del juego?'),
@@ -47,10 +47,10 @@ export const PERM_ORDER = ['mic', 'camera', 'usb', 'disks', 'screen', 'identity'
 const PERM_LOOK = {
   mic: { icon: 'mic', desc: () => t('Para chats de voz. Simple Voice Chat y Plasmo Voice ya lo tienen.') },
   camera: { icon: 'camera', desc: () => t('Para mods que muestran tu cámara en el juego. Ningún mod la necesita para jugar.') },
-  usb: { icon: 'usb', desc: () => t('Para mods que controlan luces RGB, mandos especiales, Arduino u otros aparatos USB.') },
+  usb: { icon: 'usb', desc: () => t('Para mods que usan luces RGB, controles especiales, Arduino u otros aparatos USB.') },
   disks: { icon: 'drive', desc: () => t('Para licencias o anticheats que leen el número de serie de tus discos. No da acceso a tus archivos.') },
   screen: { icon: 'monitor', desc: () => t('Para mods que capturan la pantalla o usan el portapapeles fuera del juego. Copiar y pegar en el juego funciona sin esto.') },
-  identity: { icon: 'id', desc: () => t('Para mods que piden la identidad del equipo (algunas licencias o anticheats).') },
+  identity: { icon: 'id', desc: () => t('Para mods que piden la identidad del PC (algunas licencias o anticheats).') },
 };
 export function permInfo(perm) {
   const look = PERM_LOOK[perm];

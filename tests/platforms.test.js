@@ -173,7 +173,7 @@ test('a mod that is not the one its service published is not installed', async (
   const r = await platforms.install({ source: 'modrinth', projectId: 'gvQqBUqZ', instanceId: '26.2 Vanilla', type: 'mod', title: 'Lithium' }).catch((e) => ({ installed: [], failed: [{ reason: e.message }] }));
   assert.ok(files > 0, 'it was downloaded');
   assert.equal(r.installed.length, 0);
-  assert.match(JSON.stringify(r.failed), /no coincide con su hash/);
+  assert.match(JSON.stringify(r.failed), /llegó dañado/);
   assert.deepEqual(fs.existsSync(mods) ? fs.readdirSync(mods) : [], before);
 });
 

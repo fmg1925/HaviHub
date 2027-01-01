@@ -247,9 +247,14 @@ export function AppProvider({ children }) {
     return s;
   }, [freshConfig]);
 
+  const listAsked = useRef(0);
+  const listShown = useRef(0);
   const refreshInstances = useCallback(async () => {
+    const my = ++listAsked.current;
     try {
       const r = await call('instances.list');
+      if (my < listShown.current) return; // (one asked for later came first: this one is old)
+      listShown.current = my;
       latest.current.instances = r.instances;
       setInstances(r.instances);
       setGroups(r.groups);
@@ -590,7 +595,7 @@ export function AppProvider({ children }) {
           .catch(() => null)
           .then((d) => {
             if (d && inst) openDialog(CrashDoctorDialog, { instance: inst, diagnosis: d });
-            else toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 9000, action: inst && inst.loader ? { label: t('Buscar el mod culpable'), onClick: () => navigate({ page: 'instance', id, tab: 'bench', lab: 'bisect' }) } : undefined });
+            else toast(t('{name} se cerró por un error.', { name }), { type: 'error', duration: 20000, action: inst && inst.loader ? { label: t('Buscar el mod culpable'), onClick: () => navigate({ page: 'instance', id, tab: 'bench', lab: 'bisect' }) } : undefined });
           });
       } else if (failed) {
         // the engine's Java check said no (it says so only in its own console, kept closed)

@@ -29,7 +29,7 @@ import { memoKey, recall, remember } from '../lib/contentMemo.js';
 import { updatesFound } from '../lib/format.js';
 
 const KINDS = ['mods', 'resourcepacks', 'shaderpacks'];
-const KIND_LABEL = () => ({ mods: t('Mods'), resourcepacks: t('Resource Packs'), shaderpacks: t('Shaders'), datapacks: t('Data Packs') });
+const KIND_LABEL = () => ({ mods: t('Mods'), resourcepacks: t('Resource packs'), shaderpacks: t('Shaders'), datapacks: t('Data packs') });
 const KIND_ICON = { mods: 'puzzle', resourcepacks: 'layers', shaderpacks: 'sun', datapacks: 'globe' };
 const TYPE_OF = { mods: 'mod', resourcepacks: 'resourcepack', shaderpacks: 'shader', datapacks: 'datapack' };
 const keyOf = (i) => `${i.kind}|${i.fileName}`;
@@ -39,7 +39,7 @@ const SORTS = () => [
   { value: 'nameDesc', label: t('Nombre (Z-A)') },
   { value: 'date', label: t('Agregados recientemente') },
   { value: 'updated', label: t('Actualizados recientemente') },
-  { value: 'updatedDesc', label: t('Por actualizar primero') },
+  { value: 'updatedDesc', label: t('Con actualización primero') },
   { value: 'size', label: t('Tamaño') },
 ];
 
@@ -341,7 +341,7 @@ export default function MrContent({ instance }) {
         ) : null}
         <button className="mr-btn" onClick={() => addFiles()}>
           <Icon name="folderOpen" size={18} />
-          {t('Subir archivos')}
+          {t('Agregar archivos')}
         </button>
         <button className="mr-btn brand" onClick={browse}>
           <Icon name="compass" size={18} />

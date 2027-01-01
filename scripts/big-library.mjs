@@ -91,7 +91,7 @@ const ROWS = '.ctable-row, .ctile, .clist-row, .mr-tr:not(.mr-th)';
 async function run(work, n) {
   const user = path.join(work, `userdata${n}`);
   const data = path.join(work, 'PrismLauncher');
-  write(path.join(user, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, welcomeDone: true, tourDone: true, layout, seasonNotices: { 'christmas-2026': true }, seasons: { halloween: false, christmas: false, newyear: false, scares: false } }));
+  write(path.join(user, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, welcomeDone: true, tourDone: true, layout, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), seasons: { halloween: false, christmas: false, newyear: false, scares: false } }));
   const r = {};
   const t0 = Date.now();
   const app = await electron.launch({

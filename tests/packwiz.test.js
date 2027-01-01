@@ -80,7 +80,7 @@ test('only the web is asked: not what a profile or a pack.toml says is in a file
   try {
     for (const id of ['file://pc/share/pack.toml', 'http://192.168.1.1/restart']) await assert.rejects(checkUpdate({ type: 'packwiz', id, versionId: 'x' }), /https/, id);
     await assert.rejects(pw.readPack('https://example.com/pack.toml'), /https/);
-    await assert.rejects(http.getBuffer('file:///etc/passwd'), /no válida/);
+    await assert.rejects(http.getBuffer('file:///etc/passwd'), /no es válido/);
     assert.deepEqual(asked, ['https://example.com/pack.toml']);
   } finally {
     http.setFetch(mock.fetch);

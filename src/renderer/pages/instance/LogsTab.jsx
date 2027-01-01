@@ -195,7 +195,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
         <ViewSwitch view={consoleMode ? 'console' : 'logs'} onView={onView} live={live} />
         <span className="logs-toolbar-sep" aria-hidden="true" />
         <IconButton icon="lineNumbers" size={24} active={numbers} title={t('Números de línea')} onClick={() => setNumbers((v) => !v)} />
-        <IconButton icon="wrap" size={24} active={wrap} title={t('Ajustar líneas')} onClick={() => setWrap((v) => !v)} />
+        <IconButton icon="wrap" size={24} active={wrap} title={t('Mostrar completas las líneas largas')} onClick={() => setWrap((v) => !v)} />
         <IconButton icon="copy" size={22} title={t('Copiar todo')} onClick={() => call('logs.copy', text || '').then(() => app.toast(t('Log copiado'), { type: 'success' }), app.showError)} />
         <IconButton
           icon="upload"
@@ -304,7 +304,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           <div className="log-empty console-empty muted">
             <Icon name="terminal" size={36} />
             <strong>{t('La consola está vacía')}</strong>
-            <span>{t('Dale a Jugar y aquí verás el log en vivo.')}</span>
+            <span>{t('Presiona Jugar y aquí verás el log en vivo.')}</span>
             <Button size="sm" variant="secondary" icon="logs" onClick={() => onView('logs')}>
               {t('Ver los logs guardados')}
             </Button>
@@ -313,7 +313,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           <div className="log-empty muted">{t('El log está vacío.')}</div>
         ) : (
           <>
-            {launcherWhich ? <div className="log-note">{t('Los logs de Havi Hub y del motor, por si el juego no llega a abrir. Tus cuentas, claves y usuario van tapados.')}</div> : null}
+            {launcherWhich ? <div className="log-note">{t('Los logs de Havi Hub y del motor, por si el juego no llega a abrir. Se ocultan tus cuentas, claves y usuario.')}</div> : null}
             {truncated ? <div className="log-note">{t('Mostrando solo el final del archivo (es muy grande).')}</div> : null}
             {chunks.map((chunk, ci) => (
               <div key={ci} className="log-chunk" style={{ containIntrinsicHeight: `auto ${chunk.length * 22}px` }}>

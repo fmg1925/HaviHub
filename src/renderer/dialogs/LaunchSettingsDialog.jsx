@@ -11,7 +11,7 @@ import { t } from '../lib/i18n.js';
 export default function LaunchSettingsDialog({ file, settings, onResolve }) {
   return (
     <Modal
-      title={t('Este perfil ejecuta programas al iniciar')}
+      title={t('Este perfil abre otros programas al iniciar')}
       icon="alert"
       width={560}
       onClose={() => onResolve(null)}
@@ -30,7 +30,7 @@ export default function LaunchSettingsDialog({ file, settings, onResolve }) {
       }
     >
       <div className="stack">
-        <p>{t('{file} hace que tu PC ejecute algo más cada vez que juegas:', { file })}</p>
+        <p>{t('{file} hace que tu PC abra algo más cada vez que juegas:', { file })}</p>
         <div className="info-box warn">
           <div className="stack">
             {settings.map((s) => (

@@ -77,7 +77,7 @@ function KeyRows({ binds, conflicts, lang, onSet, onUndo, changedKey }) {
         <KeyCapture value={b.bind && effective === b.bind.def ? '' : effective} def={b.bind ? b.bind.def : effective} conflict={others.join(', ')} onChange={(v) => onSet(`key_${b.id}`, modifier ? `${v}:${modifier}` : v)} />
         <button
           className="icon-btn"
-          data-tip={b.bind ? t('Volver a la tecla predeterminada') : t('Deshacer el cambio')}
+          data-tip={b.bind ? t('Volver a la tecla original') : t('Deshacer el cambio')}
           aria-label={t('Restablecer')}
           disabled={b.bind ? effective === b.bind.def && !changedKey(b.id) : !changedKey(b.id)}
           onClick={() => (b.bind && effective !== b.bind.def ? onSet(`key_${b.id}`, modifier ? `${b.bind.def}:${modifier}` : b.bind.def) : onUndo(`key_${b.id}`))}

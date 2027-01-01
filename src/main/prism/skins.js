@@ -26,7 +26,7 @@ function readSkin(png) {
     // empty, cut half way, or not a picture
   }
   if (!img || img.ext !== 'png' || img.width !== 64 || (img.height !== 64 && img.height !== 32) || !wholePng(img.data)) {
-    const e = new UserError('La imagen no es una skin válida (debe ser PNG de 64×64 o 64×32).');
+    const e = new UserError('Esa imagen no sirve como skin: tiene que ser un PNG de 64×64 o 64×32.');
     e.code = 'INVALID_SKIN';
     throw e;
   }
@@ -55,7 +55,7 @@ class Skins {
       const data = parseLenientJson(await fsp.readFile(file, 'utf8'));
       return Array.isArray(data.skins) ? data.skins : [];
     } catch (e) {
-      if (strict) throw new UserError('No se pudo leer skins/index.json; no se modificó.');
+      if (strict) throw new UserError('No se pudo leer la lista de skins (skins/index.json). No se cambió nada.');
       return [];
     }
   }

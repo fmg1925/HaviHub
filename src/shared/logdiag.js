@@ -104,7 +104,7 @@ function diagnoseLog(text) {
     const known = deps.filter((d) => d !== '?');
     out.push({
       id: 'missing-dependency',
-      title: 'Falta una dependencia',
+      title: 'Falta un mod',
       detail: known.length ? 'Falta un mod que otros necesitan: {list}. Instálalo, o quita el que lo pide.' : 'Falta un mod que otros necesitan. Busca "Missing" en el log para ver cuál.',
       vars: { list: known.join(', ') },
     });
@@ -129,7 +129,7 @@ function diagnoseLog(text) {
     out.push({
       id: 'memory',
       title: 'Falta de memoria (RAM)',
-      detail: mem === 'reserve' || mem === 'system' ? 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java y memoria, sin pasar de la mitad de tu RAM.',
+      detail: mem === 'reserve' || mem === 'system' ? 'Tu PC no tiene tanta memoria libre como pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java y memoria, sin pasar de la mitad de tu RAM.',
       vars: {},
     });
   }

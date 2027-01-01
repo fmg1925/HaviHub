@@ -20,7 +20,7 @@ function Changes({ c }) {
 
 function ChangeList({ c }) {
   const groups = [
-    ['added', t('Se añadirán'), 'plus'],
+    ['added', t('Se agregarán'), 'plus'],
     ['removed', t('Se quitarán'), 'minus'],
     ['changed', t('Volverán a su versión de entonces'), 'history'],
     ['enabled', t('Se activarán'), 'checkCircle'],
@@ -86,7 +86,7 @@ export default function HistoryTab({ instance }) {
   };
 
   const save = async () => {
-    const label = await app.prompt({ title: t('Guardar un punto'), label: t('Nombre'), placeholder: t('Por ejemplo «antes de probar shaders»'), maxLength: 80, confirmLabel: t('Guardar') });
+    const label = await app.prompt({ title: t('Guardar un punto'), label: t('Nombre'), placeholder: t('Por ejemplo "antes de probar shaders"'), maxLength: 80, confirmLabel: t('Guardar') });
     if (label === null || label === undefined) return;
     setBusy(true);
     try {
@@ -143,7 +143,7 @@ export default function HistoryTab({ instance }) {
         <div className="bench-head">
           <p className="bench-text history-lead">
             {t('Si algo falla, vuelve a como estaba el perfil antes de una partida o actualización.')}{' '}
-            <Help text={size ? `${t('Guarda los mods, texturas, shaders y ajustes, no los mundos.')} ${t('El de todos tus perfiles ocupa {size}.', { size: formatSize(size.bytes) })}` : t('Guarda los mods, texturas, shaders y ajustes, no los mundos.')} />
+            <Help text={size ? `${t('Guarda los mods, resource packs, shaders y ajustes, no los mundos.')} ${t('El de todos tus perfiles ocupa {size}.', { size: formatSize(size.bytes) })}` : t('Guarda los mods, resource packs, shaders y ajustes, no los mundos.')} />
           </p>
           <Button icon="plus" loading={busy} disabled={busy} onClick={save}>
             {t('Guardar un punto')}

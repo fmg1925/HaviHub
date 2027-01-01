@@ -289,7 +289,7 @@ export function GameHeader() {
       <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu">
         <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir').catch(showError))} />
         <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), navigate({ page: 'settings', section: 'minecraft' }))} />
-        <MenuItem icon="download" label={t('Actualizar los mods de todos…')} onClick={() => (more.close(), openDialog(UpdateAllDialog, {}))} />
+        <MenuItem icon="download" label={t('Actualizar los mods de todos los perfiles…')} onClick={() => (more.close(), openDialog(UpdateAllDialog, {}))} />
         <MenuItem icon="sparkle" label={t('Tu año en Minecraft')} onClick={() => (more.close(), openDialog(YearDialog, {}))} />
       </Popover>
     </div>

@@ -342,7 +342,7 @@ test('a damaged file, or one that is no modpack, is said in plain words and leav
   for (const file of bad) {
     await assert.rejects(
       s.mp.archiveLaunchSettings(file).then(() => s.mp.importArchive(file, {})),
-      (e) => e instanceof UserError && /dañado|válido/.test(e.message),
+      (e) => e instanceof UserError && /dañado|no es un modpack/.test(e.message),
       path.basename(file),
     );
   }

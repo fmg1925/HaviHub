@@ -284,7 +284,7 @@ class WorldPoints {
   async restore(id, folder, pointId, trashFn) {
     const f = checkFolder(folder);
     const isRunning = () => this.isRunning(id);
-    if (this.goingBack.has(id)) throw new UserError('Espera a que el mundo vuelva a su punto');
+    if (this.goingBack.has(id)) throw new UserError('El mundo está volviendo a un punto anterior. Espera a que termine.');
     this.goingBack.add(id);
     try {
       if (!(await this.read(id, f)).some((p) => p.id === pointId)) throw new UserError('Ese punto ya no está');

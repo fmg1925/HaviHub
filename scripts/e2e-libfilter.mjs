@@ -25,7 +25,7 @@ for (const layout of ['curseforge', 'modrinth']) {
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
   const cfgFile = path.join(work, 'userdata', 'config.json');
-  fs.writeFileSync(cfgFile, JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true } }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) }));
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -87,7 +87,7 @@ for (const layout of ['curseforge', 'modrinth']) {
     await page.waitForTimeout(800);
     await page.locator('[data-tour="settings-downloads"]').click();
     await page.waitForTimeout(400);
-    const sec = page.locator('.set-section, section', { hasText: 'Descargas simultáneas' }).last();
+    const sec = page.locator('.set-section, section', { hasText: 'Descargas a la vez' }).last();
     await sec.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await sec.locator('button', { hasText: 'Conexión lenta' }).click();

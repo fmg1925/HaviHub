@@ -127,10 +127,10 @@ try {
   check('the standard test is the default, with the repeat option', (await startCard.locator('.pill.active, .pill[aria-pressed="true"], .pill[aria-selected="true"]', { hasText: /^Estándar$/ }).count()) === 1 && (await startCard.locator('.checkbox', { hasText: 'Repetir 3 veces' }).count()) === 1, (await startCard.innerText()).replace(/\s+/g, ' ').slice(0, 200));
   await startCard.locator('.pill', { hasText: /^Libre$/ }).click();
   await page.waitForTimeout(200);
-  check('the free test asks for warm-up and length', /Calentamiento/.test(await startCard.innerText()) && /Duración/.test(await startCard.innerText()));
+  check('the free test asks for warm-up and length', /Espera antes de medir/.test(await startCard.innerText()) && /Duración/.test(await startCard.innerText()));
   await startCard.locator('.pill', { hasText: /^Estándar$/ }).click();
   await page.waitForTimeout(200);
-  check('the standard test does not', !/Calentamiento/.test(await startCard.innerText()));
+  check('the standard test does not', !/Espera antes de medir/.test(await startCard.innerText()));
   await page.screenshot({ path: path.join(out, `bench-list-${LAYOUT}.png`) });
 
   // every profile

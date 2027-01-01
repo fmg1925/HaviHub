@@ -136,7 +136,7 @@ async function windowsNoWeb(id) {
   const root = await state.services.instances.locate(id);
   const sid = (await fw.sidsOf(helperExe(), [root])).get(root);
   const fail = (text, vars, code = 'SANDBOX_UNAVAILABLE') => Object.assign(new UserError(text, vars), { code, data: { id } });
-  if (!sid) throw fail('El juego no se inició: no se encontró su AppContainer. Elige otra opción de red o reinstala Havi Hub.');
+  if (!sid) throw fail('El juego no se inició: Windows no pudo preparar su aislamiento (AppContainer). Elige otra opción de red o reinstala Havi Hub.');
   const st = await fw.check([sid]);
   if (!st) throw fail('El juego no se inició: no se pudo comprobar el Firewall de Windows, que le bloquea las páginas web.');
   if (st.firewallOff.length) throw fail('El juego no se inició: el Firewall de Windows está apagado ({list}). Enciéndelo o elige otra opción de red.', { list: st.firewallOff.join(', ') });
@@ -216,7 +216,7 @@ async function checkStart(id, root) {
   const icfg = await IniFile.load(path.join(root, 'instance.cfg'));
   const gcfg = await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg'));
   if (!sandbox.hasSandbox(ownWrapper(ownCommands(icfg) ? icfg : gcfg))) {
-    const e = new UserError('El juego no se inició: los ajustes del perfil cambiaron mientras se preparaba y el Sandbox quedó fuera. Vuelve a iniciarlo.');
+    const e = new UserError('El juego no se inició: los ajustes del perfil cambiaron mientras se preparaba, y se iba a abrir sin aislamiento. Presiona Jugar otra vez.');
     e.code = 'SANDBOX_UNAVAILABLE';
     throw e;
   }
@@ -241,8 +241,8 @@ async function checkJavaAgents(id, root) {
   if (env.length) {
     const vars = { name: env.map((f) => f.key).join(', ') };
     const e = env[0].own
-      ? new UserError('El aislamiento no permite la variable {name}: cambia programas que corren fuera de él. Quítala de las variables de entorno en Opciones del perfil, o desactiva ahí el Sandbox.', vars)
-      : new UserError('El aislamiento no permite la variable {name}: cambia programas que corren fuera de él. Quítala de las variables de entorno en Ajustes, o desactiva el Sandbox en Opciones del perfil.', vars);
+      ? new UserError('El aislamiento no permite la variable {name}: cambia programas que corren fuera de él. Quítala de las variables de entorno en Opciones del perfil, o desactiva ahí el aislamiento.', vars)
+      : new UserError('El aislamiento no permite la variable {name}: cambia programas que corren fuera de él. Quítala de las variables de entorno en Ajustes, o desactiva el aislamiento en Opciones del perfil.', vars);
     e.code = 'SANDBOX_ENV';
     throw e;
   }
@@ -251,8 +251,8 @@ async function checkJavaAgents(id, root) {
   const own = found.some((f) => qtBool(icfg.get(f.key === 'JvmArgs' ? 'OverrideJavaArgs' : 'OverrideEnv', '')));
   const options = [...new Set(found.map((f) => f.value))].join(', ');
   const e = own
-    ? new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Opciones del perfil, o desactiva ahí el Sandbox.', { options })
-    : new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Ajustes, o desactiva el Sandbox en Opciones del perfil.', { options });
+    ? new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Opciones del perfil, o desactiva ahí el aislamiento.', { options })
+    : new UserError('El aislamiento no permite {options}: carga código que no es un mod o ejecuta comandos. Quítalo de los argumentos o variables en Ajustes, o desactiva el aislamiento en Opciones del perfil.', { options });
   e.code = 'JAVA_AGENT';
   throw e;
 }
@@ -310,7 +310,7 @@ function checkFolder(dir, { write = false } = {}) {
   // Compared both as written and through links, so a link to them is no way in.
   const pairs = own.flatMap((o) => [[path.resolve(o), path.resolve(dir)], [real(o), real(dir)]]);
   for (const [o, d] of pairs) {
-    if (o === d || sandbox.isInside(o, d)) throw new UserError('Ahí están tus cuentas y ajustes de Havi Hub: el juego no puede verla.');
+    if (o === d || sandbox.isInside(o, d)) throw new UserError('En esa carpeta están tus cuentas y ajustes de Havi Hub, así que el juego no puede verla.');
   }
   if (write) {
     const { exe } = selfCommand();

@@ -20,8 +20,8 @@ test('plain and textOf take texts, errors and strings', () => {
   assert.equal(plain(tr('Instalando {name}', { name: 'Sodium' })), 'Instalando Sodium');
   assert.equal(plain(new Error('x')), 'x');
   assert.equal(plain(null), '');
-  assert.deepEqual(textOf('Ruta inválida'), { text: 'Ruta inválida' });
-  assert.deepEqual(textOf(new UserError('Ruta inválida')), { text: 'Ruta inválida' });
+  assert.deepEqual(textOf('Ese archivo está fuera del perfil'), { text: 'Ese archivo está fuera del perfil' });
+  assert.deepEqual(textOf(new UserError('Ese archivo está fuera del perfil')), { text: 'Ese archivo está fuera del perfil' });
   assert.deepEqual(textOf(new Error('boom')), { text: 'boom' });
 });
 

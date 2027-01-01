@@ -61,10 +61,10 @@ test('resolveInside / resolveRelInside stay inside the folder', async () => {
   const mods = path.join(tmp, 'inst', 'mods');
   await fsp.mkdir(mods, { recursive: true });
   assert.equal(await resolveInside(mods, 'a.jar'), path.join(mods, 'a.jar'));
-  await assert.rejects(resolveInside(mods, '../../../../'), /Ruta inválida/);
-  await assert.rejects(resolveInside(mods, '..\\..\\..\\..\\'), /Ruta inválida/);
-  await assert.rejects(resolveRelInside(path.join(tmp, 'inst'), '../../../../x'), /Ruta inválida/);
-  await assert.rejects(resolveRelInside(path.join(tmp, 'inst'), '..\\..\\..\\..\\x'), /Ruta inválida/);
+  await assert.rejects(resolveInside(mods, '../../../../'), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
+  await assert.rejects(resolveInside(mods, '..\\..\\..\\..\\'), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
+  await assert.rejects(resolveRelInside(path.join(tmp, 'inst'), '../../../../x'), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
+  await assert.rejects(resolveRelInside(path.join(tmp, 'inst'), '..\\..\\..\\..\\x'), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
 });
 
 test('links inside mods/ that point outside are refused', { skip: process.platform === 'win32' }, async () => {
@@ -75,8 +75,8 @@ test('links inside mods/ that point outside are refused', { skip: process.platfo
   await fsp.symlink(outside, path.join(mods, 'evil'));
   await fsp.writeFile(path.join(outside, 'f.jar'), 'x');
   await fsp.symlink(path.join(outside, 'f.jar'), path.join(mods, 'f.jar'));
-  await assert.rejects(resolveInside(mods, 'f.jar'), /Ruta inválida/);
-  await assert.rejects(resolveRelInside(path.dirname(mods), 'mods/evil/x.jar'), /Ruta inválida/);
+  await assert.rejects(resolveInside(mods, 'f.jar'), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
+  await assert.rejects(resolveRelInside(path.dirname(mods), 'mods/evil/x.jar'), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
 });
 
 test('.pw.toml with a traversal filename is ignored and cannot delete anything', async (t) => {
@@ -94,15 +94,15 @@ test('.pw.toml with a traversal filename is ignored and cannot delete anything',
   const meta = await readMetadata(index);
   assert.deepEqual([...meta.keys()], ['good.jar']);
 
-  await assert.rejects(writeMetadata(index, { filename: '../../../../victim', name: 'x', provider: 'modrinth', projectId: 'x', fileId: 'y' }), /Ruta inválida/);
+  await assert.rejects(writeMetadata(index, { filename: '../../../../victim', name: 'x', provider: 'modrinth', projectId: 'x', fileId: 'y' }), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
 
   const content = new Content({ locate: async () => game }, path.join(tmp, 'cache'));
   // (a cache about to be saved would be written into the folder deleted at the end)
   t.after(() => clearTimeout(content.saveTimer));
   content.folderFor = async () => mods;
   for (const bad of ['../../../../victim', '..\\..\\..\\..\\victim']) {
-    await assert.rejects(content.remove('x', 'mods', bad), /Ruta inválida/);
-    await assert.rejects(content.setEnabled('x', 'mods', bad, false), /Ruta inválida/);
+    await assert.rejects(content.remove('x', 'mods', bad), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
+    await assert.rejects(content.setEnabled('x', 'mods', bad, false), /(Ese nombre o ubicación no se puede usar|fuera del perfil)/);
   }
   assert.equal(fs.readFileSync(path.join(victim, 'keep.txt'), 'utf8'), 'keep');
 });

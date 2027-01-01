@@ -162,7 +162,7 @@ async function needRoom(dest, total, { copying = false } = {}) {
   while (!(disk = await fsp.statfs(dir).catch(() => null)) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   // (some network drives don't say how big they are: 0)
   if (!disk || !(disk.blocks > 0) || total <= disk.bavail * disk.bsize) return;
-  throw copying ? new UserError('No hay espacio suficiente en el disco para copiar el perfil.') : new UserError('No hay espacio suficiente en el disco para extraer ese archivo.');
+  throw copying ? new UserError('No hay espacio suficiente en el disco para copiar el perfil.') : new UserError('No hay espacio suficiente en el disco para descomprimir ese archivo.');
 }
 
 // Extract entries whose name starts with `prefix` into destDir (prefix stripped).

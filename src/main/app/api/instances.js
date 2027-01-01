@@ -174,7 +174,7 @@ const handlers = {
     if (action.kind === 'memory') {
       const total = Math.round(os.totalmem() / 1048576);
       const mb = Math.round(Number(action.mb));
-      if (!Number.isFinite(mb) || mb < 512 || mb > Math.max(1024, total * 0.85)) throw new UserError('Esa cantidad de memoria no se puede usar en este equipo.');
+      if (!Number.isFinite(mb) || mb < 512 || mb > Math.max(1024, total * 0.85)) throw new UserError('Esa cantidad de memoria no se puede usar en este PC.');
       const own = await need('instances').getSettings(inst.id).catch(() => ({}));
       const min = Math.min(Number(own.MinMemAlloc) || 512, mb);
       await need('instances').setSettings(inst.id, { OverrideMemory: true, MaxMemAlloc: mb, MinMemAlloc: min });
@@ -212,7 +212,7 @@ const handlers = {
   },
   'instances.createGroup': async (name) => {
     const n = groupName(name);
-    if (!n) throw new UserError('El grupo necesita un nombre');
+    if (!n) throw new UserError('Ponle un nombre al grupo');
     const extra = new Set(state.config.get().extraGroups || []);
     extra.add(n);
     await state.config.replaceKey('extraGroups', [...extra]);
@@ -220,7 +220,7 @@ const handlers = {
   },
   'instances.renameGroup': async (from, to) => {
     const t = groupName(to);
-    if (!t) throw new UserError('El grupo necesita un nombre');
+    if (!t) throw new UserError('Ponle un nombre al grupo');
     // (both would become one, with no way back)
     if (t !== from && (await need('instances').list()).groups.includes(t)) throw new UserError('Ya existe un grupo con ese nombre');
     await groups.renameGroup(state.ctx, from, t);
@@ -237,7 +237,7 @@ const handlers = {
   // the picture on a group's card: a picture of the user's or an icon made in the editor
   'instances.setGroupImage': async (name, bytes, opts) => {
     const n = groupName(name);
-    if (!n) throw new UserError('El grupo necesita un nombre');
+    if (!n) throw new UserError('Ponle un nombre al grupo');
     await need('instances').setGroupImage(n, toBuffer(bytes), opts || {});
     emit('instances:changed', {});
   },

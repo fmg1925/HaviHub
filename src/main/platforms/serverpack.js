@@ -230,7 +230,7 @@ class ServerPack {
       const left = [];
       for (const m of pv.mods) ((wanted ? wanted.has(m.fileName) : m.server) ? included : left).push(m);
       if (!included.length && !pv.folders.length) throw new UserError('Este perfil no tiene mods ni configuración para un servidor.');
-      task.progress(0.5, tr('Empaquetando…'));
+      task.progress(0.5, tr('Creando el archivo…'));
       const items = included.map((m) => ({ abs: path.join(mods, m.fileName), name: `mods/${m.fileName}`, root, strict: true }));
       for (const folder of pv.folders) {
         const skip = (rel) => {

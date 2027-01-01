@@ -62,7 +62,7 @@ function ServerDialog({ server, instances, onResolve }) {
         <Input aria-label={t('Dirección')} value={ip} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" onChange={(e) => setIp(e.target.value)} />
         {ip.trim() && !valid ? (
           <div className="form-error" role="alert">
-            {t('Dirección no válida')}
+            {t('Esa dirección no sirve. Revisa que esté bien escrita.')}
           </div>
         ) : null}
         {!server ? (
@@ -161,7 +161,7 @@ function PingChip({ ping }) {
   if (ping.error) return <span className="ping-chip off">{t('Sin respuesta')}</span>;
   const level = ping.latency < 80 ? 'good' : ping.latency < 160 ? 'ok' : 'bad';
   return (
-    <span className={`ping-chip ${level}`} title={t('Latencia desde tu computadora')}>
+    <span className={`ping-chip ${level}`} title={t('Ping desde tu PC')}>
       {ping.latency} ms
     </span>
   );

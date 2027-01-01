@@ -144,7 +144,7 @@ export default function WorldsTab({ instance, worlds, reload }) {
           <MenuItem icon="star" label={t('Guardar un punto')} onClick={() => (menu.close(), savePoint(menu.data))} />
           <MenuSeparator />
           <MenuItem icon="folder" label={t('Abrir carpeta')} external onClick={() => (menu.close(), call('app.openPath', menu.data.path).catch(app.showError))} />
-          <MenuItem icon="download" label={t('Crear respaldo (.zip)')} onClick={() => (menu.close(), act('backup', () => call('worlds.backup', instance.id, menu.data.folder)))} />
+          <MenuItem icon="download" label={t('Crear copia (.zip)')} onClick={() => (menu.close(), act('backup', () => call('worlds.backup', instance.id, menu.data.folder)))} />
           <MenuItem icon="clone" label={t('Duplicar')} onClick={() => (menu.close(), act('dup', () => call('worlds.duplicate', instance.id, menu.data.folder)))} />
           <MenuSeparator />
           <MenuItem

@@ -268,7 +268,7 @@ class McAssets {
         const manifest = await this.http.getJson(MANIFEST, { timeout: 20000 });
         const id = manifest.latest && manifest.latest.release;
         const entry = (manifest.versions || []).find((v) => v.id === id);
-        if (!entry) throw new UserError('Mojang no indicó cuál es la última versión del juego.');
+        if (!entry) throw new UserError('Mojang no dijo cuál es la última versión del juego. Prueba más tarde.');
         if (gaps) {
           this.gapsDone = true;
           const installed = path.join(await this.dataDir(), 'libraries', 'com', 'mojang', 'minecraft', id, `minecraft-${id}-client.jar`);
@@ -279,7 +279,7 @@ class McAssets {
         }
         const meta = await this.http.getJson(entry.url, { timeout: 20000 });
         const client = meta.downloads && meta.downloads.client;
-        if (!client || !client.url) throw new UserError('Mojang no indicó dónde descargar el juego.');
+        if (!client || !client.url) throw new UserError('Mojang no dijo de dónde descargar el juego. Prueba más tarde.');
         await fsp.mkdir(this.cacheDir, { recursive: true });
         const dest = path.join(this.cacheDir, `client-${id}.jar`);
         const tmp = `${dest}.part`;

@@ -78,7 +78,7 @@ async function person(name, layout, work) {
   fs.writeFileSync(path.join(data, 'prismlauncher'), '#!/bin/sh\necho "fake prism $@" >> "$(dirname "$0")/launch.log"\ni=0\nwhile [ ! -f "$(dirname "$0")/go-end" ] && [ $i -lt 600 ]; do sleep 0.2; i=$((i+1)); done\n');
   const userdata = path.join(dir, 'userdata');
   fs.mkdirSync(userdata, { recursive: true });
-  fs.writeFileSync(path.join(userdata, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
+  fs.writeFileSync(path.join(userdata, 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }));
   const run = path.join(dir, 'run');
   const discord = fakeDiscord(run);
   const app = await electron.launch({

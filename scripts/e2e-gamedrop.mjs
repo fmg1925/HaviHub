@@ -32,7 +32,7 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
   await writeZip(pack, [{ name: 'pack.mcmeta', buffer: Buffer.from('{}') }, { name: 'assets/minecraft/a.json', buffer: Buffer.from('{}') }]);
   fs.writeFileSync(path.join(data, 'prismlauncher'), `#!/bin/sh\nlog="$(dirname "$0")/instances/26.2 Vanilla/minecraft/logs/latest.log"\nmkdir -p "$(dirname "$log")"\nsleep 2\necho "[12:00:00] [Render thread/WARN]: Path ${pack} does not seem like pack" >> "$log"\ni=0; while [ ! -f "$(dirname "$0")/go-end" ] && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done\n`);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
+  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }));
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -63,7 +63,7 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
       await page.screenshot({ path: path.join(out, `${layout}-${w}.png`) });
     }
     await dlg.locator('.btn', { hasText: 'Agregar a este perfil' }).click();
-    await page.locator('.toast', { hasText: 'Paquete agregado' }).waitFor();
+    await page.locator('.toast', { hasText: 'Resource pack agregado' }).waitFor();
     check(`${layout}: and then it is in the profile`, fs.existsSync(placed));
     check(`${layout}: no errors on the page`, !errors.length, errors.join(' | '));
   } catch (e) {

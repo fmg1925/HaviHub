@@ -61,10 +61,10 @@ function indexOf(format, buf) {
   }
   const fine = isObject(index) && (index.files === undefined || index.files === null || Array.isArray(index.files));
   if (format === 'modrinth') {
-    if (!fine) throw new UserError('El archivo no es un modpack de Modrinth válido');
+    if (!fine) throw new UserError('Ese archivo no es un modpack de Modrinth');
     return { ...index, name: text(index.name), files: objects(index.files), dependencies: Object.fromEntries(Object.entries(isObject(index.dependencies) ? index.dependencies : {}).filter(([, v]) => text(v))) };
   }
-  if (!fine) throw new UserError('El archivo no es un modpack de CurseForge válido');
+  if (!fine) throw new UserError('Ese archivo no es un modpack de CurseForge');
   const mc = isObject(index.minecraft) ? index.minecraft : {};
   // overrides: the folder of its own files, with its "/"
   return { ...index, name: text(index.name), files: objects(index.files), minecraft: { ...mc, version: text(mc.version), modLoaders: objects(mc.modLoaders) }, overrides: String(index.overrides || 'overrides').replace(/\/?$/, '/') };
@@ -115,7 +115,7 @@ async function planOf(pack, { resolve = true } = {}) {
   const files = [];
   let missing = [];
   if (wanted.length && resolve) {
-    if (!curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge para actualizar este modpack');
+    if (!curseforge.hasKey()) throw new UserError('Para actualizar este modpack necesitas una API key de CurseForge (Ajustes → Addons).');
     const found = [];
     for (let i = 0; i < wanted.length; i += 500) found.push(...(await curseforge.filesByIds(wanted.slice(i, i + 500).map((e) => e.fileID))));
     const modIds = [...new Set(found.map((f) => f.projectId))];
@@ -259,7 +259,7 @@ async function versionsOf(managed) {
     return now.current ? [now] : [now, { id: String(managed.versionId), name: managed.versionName || '', date: null, type: 'release', mcVersions: null, current: true }];
   }
   if (sourceOf(managed) === 'curseforge') {
-    if (!curseforge.hasKey()) throw new UserError('Falta la API key de CurseForge para actualizar este modpack');
+    if (!curseforge.hasKey()) throw new UserError('Para actualizar este modpack necesitas una API key de CurseForge (Ajustes → Addons).');
     const list = [];
     for (let index = 0; index < 200; index += 50) {
       const page = await curseforge.files(managed.id, { pageSize: 50, index });

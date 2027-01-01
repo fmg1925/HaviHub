@@ -71,7 +71,7 @@ export default function CrashDoctorDialog({ instance, diagnosis: d, onResolve })
     <Modal
       className="doctor-dialog"
       icon="wrench"
-      width={560}
+      width={660}
       title={t('Por qué se cerró {name}', { name: instance.name })}
       onClose={() => onResolve(null)}
       footer={

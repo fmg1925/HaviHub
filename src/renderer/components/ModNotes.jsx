@@ -61,7 +61,7 @@ function ModNotesDialog({ title, notes, onResolve }) {
       {notes.some((n) => !n.local) ? <p className="muted small">{t('Son solo avisos: puedes instalarlo y usarlo igual.')}</p> : null}
       {local ? (
         <p className="muted small">
-          {t('Los «por revisar» salen de tus partidas y pueden ser normales.')}{' '}
+          {t('Los "por revisar" salen de tus partidas y pueden ser normales.')}{' '}
           <button className="link-btn" onClick={review}>
             {t('Revisar')}
           </button>

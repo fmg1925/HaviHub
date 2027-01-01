@@ -65,7 +65,7 @@ export default function YearDialog({ onResolve }) {
           <div className="year-hero">
             <span className="year-number">{hoursOf(s.ms)}</span>
             <span className="year-unit">{t('horas en Minecraft')}</span>
-            <span className="muted">{s.games === 1 ? t('1 partida en {d} días', { d: s.days }) : t('{n} partidas en {d} días', { n: s.games, d: s.days })}</span>
+            <span className="muted">{s.games === 1 ? t('1 partida en 1 día') : s.days === 1 ? t('{n} partidas en 1 día', { n: s.games }) : t('{n} partidas en {d} días', { n: s.games, d: s.days })}</span>
           </div>
           <div className="year-cards">
             <div className="year-card wide">

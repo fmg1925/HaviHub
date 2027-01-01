@@ -355,7 +355,7 @@ export default function MrHome() {
             <MenuItem icon="cube" label={t('Desde otro launcher…')} hint={t('CurseForge, Modrinth o Prism Launcher')} onClick={() => (importMenu.close(), app.openDialog(ImportLaunchersDialog, {}))} />
             <MenuItem icon="box" label={t('Desde un archivo (.zip / .mrpack)…')} onClick={() => (importMenu.close(), importArchive())} />
           <MenuItem icon="link" label={t('Desde una dirección (packwiz)…')} hint={t('El pack.toml de un modpack')} onClick={() => (importMenu.close(), importArchive('packwiz'))} />
-            <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro equipo con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
+            <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro PC con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
           </Popover>
         </div>
         {!instancesLoaded ? (

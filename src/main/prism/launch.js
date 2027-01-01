@@ -168,7 +168,7 @@ class Launcher {
     const ctx = this.ctxProvider();
     if (!ctx) throw Object.assign(new UserError('La carpeta de datos no está disponible.'), { code: 'NO_DATA' });
     if (this.running.has(id) || this.starting.has(id)) return { already: true };
-    if (this.restoring(id)) throw new UserError('Espera a que el mundo vuelva a su punto');
+    if (this.restoring(id)) throw new UserError('El mundo está volviendo a un punto anterior. Espera a que termine.');
     const busy = this.busy(id);
     if (busy) throw busy;
     this.starting.add(id);

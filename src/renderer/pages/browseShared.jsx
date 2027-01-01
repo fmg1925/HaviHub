@@ -21,9 +21,9 @@ import { loadersRun } from '../../shared/compat.js';
 export const TYPE_TABS = () => [
   { value: 'modpack', label: t('Modpacks') },
   { value: 'mod', label: t('Mods') },
-  { value: 'resourcepack', label: t('Resource Packs') },
+  { value: 'resourcepack', label: t('Resource packs') },
   { value: 'shader', label: t('Shaders') },
-  { value: 'datapack', label: t('Data Packs') },
+  { value: 'datapack', label: t('Data packs') },
   { value: 'world', label: t('Mundos') },
 ];
 

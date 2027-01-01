@@ -113,7 +113,13 @@ function siteOf(url) {
 // A request that got no answer: the logs keep the address and the reason, the
 // person reads who didn't answer and what to do
 const noAnswer = (url, reason, code = 'NETWORK') =>
-  new UserError('No se pudo conectar: {url} ({reason})', { url, reason: reason || '' }, { code, i18n: tr('No se pudo conectar con {site}. Revisa tu internet o prueba en unos minutos.', { site: siteOf(url) }) });
+  new UserError('No se pudo conectar: {url} ({reason})', { url, reason: reason || '' }, {
+    code,
+    // (a secure page is only good between two dates: with the computer's clock wrong, none is)
+    i18n: /CERT_DATE_INVALID|CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|certificate (?:has expired|is not yet valid)/i.test(String(reason))
+      ? tr('No se pudo conectar con {site}. Revisa que la fecha y la hora de tu PC estén bien.', { site: siteOf(url) })
+      : tr('No se pudo conectar con {site}. Revisa tu internet o prueba en unos minutos.', { site: siteOf(url) }),
+  });
 
 class HttpError extends Error {
   constructor(status, url, body) {
@@ -199,7 +205,7 @@ function knownPlace(url) {
 // Addresses come from packs, profiles and servers too. Electron's fetch also opens
 // file: ones, and on Windows file://server/… signs in to that server as the person
 const isWeb = (url) => /^https?:\/\//i.test(String(url));
-const notWeb = () => new UserError('Dirección de descarga no válida');
+const notWeb = () => new UserError('El enlace de descarga no es válido');
 
 async function request(asked, { method = 'GET', headers = {}, body, json, timeout = 30000, retries = 2, signal, redirect } = {}) {
   if (!isWeb(asked)) throw notWeb();
@@ -435,7 +441,7 @@ const DISK = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS', 'EIO', 'EM
 // allowFile: url may be a file: address (only for one Havi Hub itself fetched)
 // as: the file's own path, when dest goes through an open folder (gamefs.js hold)
 async function download(url, dest, opts = {}) {
-  if (!/^https:/i.test(url) && !(opts.allowFile && /^file:/i.test(url))) throw new UserError('Dirección de descarga no válida');
+  if (!/^https:/i.test(url) && !(opts.allowFile && /^file:/i.test(url))) throw new UserError('El enlace de descarga no es válido');
   const signal = opts.signal || currentSignal();
   const task = opts.signal ? null : currentTask();
   if (task && task.markPausable) task.markPausable();
@@ -467,7 +473,7 @@ async function download(url, dest, opts = {}) {
   }
 }
 
-const mismatch = (dest) => new UserError('El archivo descargado no coincide con su hash ({file})', { file: path.basename(dest) }, { code: 'HASH_MISMATCH' });
+const mismatch = (dest) => new UserError('{file} llegó dañado. Prueba otra vez.', { file: path.basename(dest) }, { code: 'HASH_MISMATCH' });
 
 async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', headers, signal, task = null, resume = false, tmp, seen }) {
   const check = () => {

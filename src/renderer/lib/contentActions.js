@@ -182,13 +182,13 @@ export async function removeItems(app, instance, list, scope = {}) {
   }
   if (orphans.length) {
     const more = await app.confirm({
-      title: orphans.length === 1 ? t('¿Quitar también {name}?', { name: orphans[0].name }) : t('¿Quitar también {n} dependencias?', { n: orphans.length }),
+      title: orphans.length === 1 ? t('¿Quitar también {name}?', { name: orphans[0].name }) : t('¿Quitar también {n} mods?', { n: orphans.length }),
       message:
         orphans.length === 1
-          ? t('Ya ningún mod la necesita.')
-          : t('Ya ningún mod las necesita: {list}', { list: namesList(orphans.map((o) => o.name)) }),
+          ? t('Ya ningún otro mod lo necesita.')
+          : t('Ya ningún otro mod los necesita: {list}', { list: namesList(orphans.map((o) => o.name)) }),
       confirmLabel: t('Quitar'),
-      cancelLabel: t('Dejarlas'),
+      cancelLabel: t('No quitar'),
     });
     if (more) {
       await removeFiles(
@@ -260,7 +260,7 @@ export async function openProject(app, instance, i, { kind, world, onLooking } =
 // Each goes where its contents say (main: prism/content.js addFiles); kind and
 // world are the list on screen, if there is one. What couldn't be added, or may
 // not work, is said with the step that fixes it. Returns what was added.
-const PLACE = { mods: () => t('Mods'), resourcepacks: () => t('Resource Packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data Packs'), worlds: () => t('Mundos') };
+const PLACE = { mods: () => t('Mods'), resourcepacks: () => t('Resource packs'), shaderpacks: () => t('Shaders'), datapacks: () => t('Data packs'), worlds: () => t('Mundos') };
 export async function addFiles(app, instance, kind, { world, paths, inside } = {}) {
   let r;
   try {

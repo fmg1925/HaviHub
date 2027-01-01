@@ -73,7 +73,7 @@ function Suggestion({ s, onLink, busy }) {
         </div>
       ))}
       <div className="sync-card-foot">
-        <span className="muted small">{t('Se juntan en una sola carpeta. Lo que choque queda en una copia.')}</span>
+        <span className="muted small">{t('Se juntan en una sola carpeta. Si hay archivos distintos con el mismo nombre, se guarda una copia.')}</span>
         <Button variant="primary" icon="link" loading={busy} disabled={chosen.size < 2 || !chosen.has(main)} onClick={() => onLink(main, [...chosen].filter((d) => d !== main))}>
           {t('Sincronizar')}
         </Button>
@@ -168,7 +168,7 @@ export default function SyncProfilesDialog({ onResolve }) {
     const main = s.profiles.find((p) => p.dir === mainDir);
     const ok = await app.confirm({
       title: t('Sincronizar {name}', { name: s.name }),
-      message: t('Se quedan los mods y ajustes de {launcher}. Los mundos, capturas y texturas se juntan. Nada se borra: lo que choque queda en una copia.', { launcher: main.label }),
+      message: t('Se quedan los mods y ajustes de {launcher}. Los mundos, capturas y resource packs se juntan. Nada se borra: si hay archivos distintos con el mismo nombre, se guarda una copia.', { launcher: main.label }),
       confirmLabel: t('Sincronizar'),
     });
     if (!ok) return;
@@ -210,7 +210,7 @@ export default function SyncProfilesDialog({ onResolve }) {
       }
     >
       <p className="sync-intro">{t('Un perfil sincronizado tiene los mismos mundos, mods y ajustes en todos tus launchers.')}</p>
-      <p className="sync-intro muted">{t('Todavía está a prueba: guarda antes una copia de los mundos que te importen.')}</p>
+      <p className="sync-intro muted">{t('Todavía está en pruebas: guarda antes una copia de los mundos que te importen.')}</p>
       {open.length ? (
         <div className="banner warn">
           <Icon name="alert" size={20} />
@@ -295,7 +295,7 @@ export default function SyncProfilesDialog({ onResolve }) {
                 </div>
               ))
             ) : (
-              <p className="muted small">{t('No hay más perfiles de CurseForge ni de Modrinth en este equipo.')}</p>
+              <p className="muted small">{t('No hay más perfiles de CurseForge ni de Modrinth en este PC.')}</p>
             )}
           </section>
           <p className="muted small sync-note">

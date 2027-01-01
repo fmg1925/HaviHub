@@ -228,7 +228,7 @@ export function ServerReviewList() {
       for (const n of s.notes) await call('serverreview.setStatus', s.key, n.id, 'copied');
     });
   const remove = async (s, n) => {
-    const ok = await app.confirm({ title: t('Borrar tu aviso'), message: t('Es el de {mod}, y no se puede deshacer.', { mod: s.name }), confirmLabel: t('Borrar'), danger: true });
+    const ok = await app.confirm({ title: t('Borrar tu aviso'), message: t('Es tu aviso sobre {mod}. No se puede deshacer.', { mod: s.name }), confirmLabel: t('Borrar'), danger: true });
     if (ok) act(`r:${s.key}:${n.id}`, () => call('serverreview.remove', s.key, n.id));
   };
   return (

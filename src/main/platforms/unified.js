@@ -121,7 +121,7 @@ function withDeadline(p, ms) {
   return Promise.race([
     p,
     new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new UserError('El servicio tarda demasiado en responder', null, { code: 'SLOW' })), ms);
+      timer = setTimeout(() => reject(new UserError('No responde. Prueba en unos minutos.', null, { code: 'SLOW' })), ms);
     }),
   ]).finally(() => clearTimeout(timer));
 }
@@ -213,7 +213,7 @@ class Platforms {
     const cfP = (async () => {
       if (!wantCf && !(type === 'world' && source !== 'modrinth')) return { total: 0, hits: [] };
       if (!curseforge.available()) {
-        errors.curseforge = { code: 'CF_NO_KEY', message: 'Falta la API key de CurseForge' };
+        errors.curseforge = { code: 'CF_NO_KEY', message: 'Necesitas una API key de CurseForge (Ajustes → Addons)' };
         return { total: 0, hits: [] };
       }
       try {
@@ -550,11 +550,11 @@ class Platforms {
 
     const file = version.files.find((f) => f.primary) || version.files[0];
     if (!file) {
-      result.failed.push({ title: title || projectId, reason: tr('La versión no tiene archivos') });
+      result.failed.push({ title: title || projectId, reason: tr('Esa versión no trae archivos. Elige otra.') });
       return;
     }
     if (!isPlainFileName(file.filename)) {
-      result.failed.push({ title: title || projectId, reason: tr('El nombre del archivo no es válido') });
+      result.failed.push({ title: title || projectId, reason: tr('Ese nombre de archivo no se puede usar') });
       return;
     }
 

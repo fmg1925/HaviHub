@@ -178,7 +178,7 @@ export default function Gallery() {
   };
 
   const remove = async (s) => {
-    const ok = await app.confirm({ title: s.video ? t('Eliminar vídeo') : t('Eliminar captura'), message: t('Se moverá a la papelera: {name}', { name: s.name }), confirmLabel: t('Eliminar'), danger: true });
+    const ok = await app.confirm({ title: s.video ? t('Eliminar video') : t('Eliminar captura'), message: t('Se moverá a la papelera: {name}', { name: s.name }), confirmLabel: t('Eliminar'), danger: true });
     if (!ok) return;
     try {
       if (!(await toTrash(app, (opts) => (s.video ? call('videos.remove', s.key) : call('screenshots.remove', s.instanceId, s.name, { ...opts, path: s.path }))))) return;
@@ -201,9 +201,9 @@ export default function Gallery() {
             value={kind}
             onChange={setKind}
             options={[
-              { value: '', label: t('Fotos y vídeos') },
+              { value: '', label: t('Fotos y videos') },
               { value: 'shot', label: t('Solo capturas') },
-              { value: 'video', label: t('Solo vídeos') },
+              { value: 'video', label: t('Solo videos') },
             ]}
           />
         ) : null}

@@ -70,7 +70,7 @@ function SourceCard({ s, on, onToggle, onPick, compact = false }) {
             : s.error
               ? tm(s.error)
               : !s.dir
-                ? t('No se encontró en este equipo')
+                ? t('No se encontró en este PC')
                 : s.count == null
                   ? t('Carpeta elegida')
                   : s.count === 1

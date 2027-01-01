@@ -27,7 +27,7 @@ async function run(layout, old) {
   const data = path.join(work, 'PrismLauncher');
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-  const cfg = { closeToTray: false, importPromptDone: true, layout, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } };
+  const cfg = { closeToTray: false, importPromptDone: true, layout, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } };
   if (!old) Object.assign(cfg, { welcomeDone: true, tourDone: true });
   fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify(cfg));
   const app = await electron.launch({

@@ -238,7 +238,7 @@ export function useInstanceContextMenu() {
       <MenuItem icon="image" label={t('Cambiar ícono…')} onClick={() => (cm.close(), actions.editIcon(app, inst))} />
       <MenuItem icon="groupGrid" label={t('Mover a grupo…')} onClick={() => (cm.close(), actions.moveToGroup(app, inst))} />
       <MenuItem icon="listOptions" label={t('Opciones del perfil')} onClick={() => (cm.close(), actions.profileOptions(app, inst))} />
-      <MenuItem icon="clone" label={t('Clonar como…')} onClick={() => (cm.close(), actions.cloneInstance(app, inst))} />
+      <MenuItem icon="clone" label={t('Duplicar como…')} onClick={() => (cm.close(), actions.cloneInstance(app, inst))} />
       <MenuSeparator />
       <MenuItem icon="share" label={t('Compartir perfil')} onClick={() => (cm.close(), actions.shareInstance(app, inst))} />
       <MenuItem icon="shareBox" label={t('Crear acceso directo')} onClick={() => (cm.close(), actions.createShortcut(app, inst))} />
@@ -486,7 +486,7 @@ export default function Library() {
           <MenuItem icon="cube" label={t('Desde otro launcher…')} hint={t('CurseForge, Modrinth o Prism Launcher')} onClick={() => (importMenu.close(), app.openDialog(ImportLaunchersDialog, {}))} />
           <MenuItem icon="box" label={t('Desde un archivo (.zip / .mrpack)…')} onClick={() => (importMenu.close(), importArchive())} />
           <MenuItem icon="link" label={t('Desde una dirección (packwiz)…')} hint={t('El pack.toml de un modpack')} onClick={() => (importMenu.close(), importArchive('packwiz'))} />
-          <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro equipo con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
+          <MenuItem icon="share" label={t('Desde la red local…')} hint={t('Otro PC con Havi Hub en tu red')} onClick={() => (importMenu.close(), actions.receiveFromLan(app))} />
         </Popover>
         <Button
           variant="flat"

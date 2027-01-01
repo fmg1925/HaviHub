@@ -103,7 +103,7 @@ export function notesOf(idx, item) {
 export const NOTE_KIND = {
   malware: { icon: 'alert', label: () => t('Malware') },
   corruption: { icon: 'alert', label: () => t('Puede dañar mundos') },
-  telemetry: { icon: 'eye', label: () => t('Telemetría') },
+  telemetry: { icon: 'eye', label: () => t('Envía datos') },
   ads: { icon: 'tag', label: () => t('Anuncios') },
   incompatible: { icon: 'xCircle', label: () => t('Incompatible') },
   missingMods: { icon: 'download', label: () => t('Le faltan mods') },
@@ -123,16 +123,16 @@ export function noteText(n) {
 
 // what each kind means, for whoever proposes a note (a mod or a modpack)
 export const NOTE_HINT = {
-  malware: () => t('Su código roba datos, descarga y ejecuta programas o hace daño a propósito.'),
+  malware: () => t('Su código roba datos, descarga y abre programas o hace daño a propósito.'),
   corruption: () => t('Puede romper o borrar mundos o partidas guardadas.'),
   telemetry: () => t('Envía datos tuyos o de tu PC a un servidor.'),
   ads: () => t('Muestra publicidad en el juego o en sus menús.'),
-  incompatible: () => t('El juego no arranca o falla con otro mod concreto.'),
+  incompatible: () => t('El juego no abre o falla cuando también está otro mod.'),
   missingMods: () => t('Para jugarlo hay que descargar aparte mods que el modpack no trae.'),
   bloated: () => t('Trae muchos mods que no son para lo que promete, como un modpack de rendimiento lleno de adornos.'),
   cpu: () => t('Usa mucho procesador.'),
   memory: () => t('Necesita mucha memoria.'),
   abandoned: () => t('Ya no se actualiza ni se arreglan sus fallos.'),
-  needsConfig: () => t('Hay que cambiar sus opciones para que vaya bien.'),
-  other: () => t('Otro aviso, con su fuente.'),
+  needsConfig: () => t('Hay que cambiar sus opciones para que funcione bien.'),
+  other: () => t('Otro aviso, con un enlace que lo pruebe.'),
 };

@@ -67,6 +67,11 @@ test('a request with no answer: the person reads who and what to do, the log the
     assert.ok(!/url|reason/.test(e.i18n.text));
     return true;
   });
+  // (the computer's clock wrong: every secure page looks out of date)
+  http.setFetch(async () => {
+    throw new TypeError('net::ERR_CERT_DATE_INVALID');
+  });
+  await assert.rejects(http.getJson(url, { retries: 0 }), (e) => /fecha y la hora/.test(e.i18n.text));
   // and an answer that is an error, without its number nor its address
   for (const [status, host, site] of [[502, 'api.curseforge.com', 'CurseForge'], [404, 'api.modrinth.com', 'Modrinth'], [500, 'notmodrinth.com', 'notmodrinth.com']]) {
     const err = new http.HttpError(status, `https://${host}/x?y=1`);

@@ -249,7 +249,7 @@ async function run(layout) {
     await page.reload();
     await page.waitForSelector(MR ? '.mr-content' : '.content-tab');
     await page.waitForTimeout(800);
-    if (!MR) check(`${layout}: with no loader its first list is one it has`, (await page.locator('.subtab.active, .subtabs .active').first().textContent()).includes('Resource Packs'), await page.locator('.subtabs .active').first().textContent().catch(() => '-'));
+    if (!MR) check(`${layout}: with no loader its first list is one it has`, (await page.locator('.subtab.active, .subtabs .active').first().textContent()).includes('Resource packs'), await page.locator('.subtabs .active').first().textContent().catch(() => '-'));
     await drop([externo]);
     check(`${layout}: a mod there says it needs a loader`, Boolean(await toast(/Este perfil es vanilla/)) && !has(bare, 'minecraft', 'mods', 'externo.jar'), await said());
     await shot('vanilla');
@@ -263,8 +263,8 @@ async function run(layout) {
     await shot('vanilla-notice');
     await notice.first().locator('button[aria-label="Cerrar"]').click();
     check(`${layout}: a notice can be closed`, await goes(notice));
-    if (MR) await page.locator('.mr-pill', { hasText: 'Data Packs' }).click();
-    else await page.locator('.subtabs button', { hasText: 'Data Packs' }).click();
+    if (MR) await page.locator('.mr-pill', { hasText: 'Data packs' }).click();
+    else await page.locator('.subtabs button', { hasText: 'Data packs' }).click();
     check(`${layout}: with no worlds it says the global folder needs a mod`, await appears(page.getByText('Global Packs o Paxi')));
     await shot('global');
     check(`${layout}: no page errors`, errors.length === 0, errors.slice(0, 3).join(' | '));

@@ -95,9 +95,9 @@ export const SERVER_NOTE_HINT = {
   privacy: () => t('Pide datos personales: correo, teléfono, tu Discord…'),
   noAuth: () => t('No comprueba las cuentas premium: cualquiera puede entrar con tu nombre.'),
   cheating: () => t('Sin un anticheat que funcione: hay muchos tramposos.'),
-  moderation: () => t('Moderación abusiva o inexistente.'),
+  moderation: () => t('Los moderadores abusan o no hay ninguno.'),
   ads: () => t('Publicidad en el chat, carteles o pantallas que no se pueden quitar.'),
-  needsMod: () => t('Para entrar hace falta su propio mod o cliente.'),
+  needsMod: () => t('Para entrar hay que instalar su propio mod o programa.'),
   closed: () => t('Cerró o ya no responde.'),
-  other: () => t('Otro aviso, con su fuente.'),
+  other: () => t('Otro aviso, con un enlace que lo pruebe.'),
 };

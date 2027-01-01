@@ -212,7 +212,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   const starved = () => ({
     kind: 'lowMemory',
     title: tr('A tu PC no le quedaba memoria libre').text,
-    detail: lowerMb ? tr('El perfil reserva {have} GB y al resto del sistema no le alcanzó. Cierra otros programas, o bájalo a {gb} GB.').text : tr('Cierra otros programas (el navegador suele ser el que más usa) y vuelve a jugar.').text,
+    detail: lowerMb ? tr('El perfil usa {have} GB y no quedó suficiente para el resto del PC. Cierra otros programas, o bájalo a {gb} GB.').text : tr('Cierra otros programas (el navegador suele ser el que más usa) y vuelve a jugar.').text,
     vars: { have: gb(memoryMb || 0), gb: gb(lowerMb) },
     mods: [],
     actions: lowerMb ? [{ kind: 'memory', mb: lowerMb }] : [],
@@ -235,7 +235,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
   }
   if (/Could not reserve enough space for (?:\d+KB )?object heap|Invalid maximum heap size|Initial heap size set to a larger value than the maximum/.test(crash.scope)) {
     const mb = totalMemoryMb ? Math.max(1024, Math.min(memoryMb ? memoryMb / 2 : 4096, Math.floor((totalMemoryMb * 0.5) / 512) * 512)) : 2048;
-    return { kind: 'tooMuchMemory', title: tr('Le diste más memoria de la que tu equipo puede dar').text, detail: tr('El perfil pide {have} GB. Con {gb} GB debería abrir.').text, vars: { have: gb(memoryMb || 0), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };
+    return { kind: 'tooMuchMemory', title: tr('Le diste más memoria de la que tu PC puede dar').text, detail: tr('El perfil pide {have} GB. Con {gb} GB debería abrir.').text, vars: { have: gb(memoryMb || 0), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };
   }
   // (which memory ran out decides what helps: with more for the game, the
   // system has less for its threads)
@@ -249,7 +249,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
     const room = totalMemoryMb ? Math.floor((totalMemoryMb * 0.6) / 512) * 512 : 8192;
     const mb = Math.min(room, Math.max(4096, Math.ceil(((memoryMb || 2048) * 1.5) / 512) * 512));
     if (mb > (memoryMb || 0)) return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('El perfil tiene {have} GB y necesitó más.').text, vars: { have: gb(memoryMb || 2048), gb: gb(mb) }, mods: [], actions: [{ kind: 'memory', mb }] };
-    return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('Tu equipo no tiene más memoria libre para darle. Cierra otros programas o quita mods pesados.').text, vars: { have: gb(memoryMb || 0) }, mods: [], actions: [] };
+    return { kind: 'memory', title: tr('Al juego le faltó memoria').text, detail: tr('Tu PC no tiene más memoria libre para darle. Cierra otros programas o quita mods pesados.').text, vars: { have: gb(memoryMb || 0) }, mods: [], actions: [] };
   }
 
   // ---- the computer ----
@@ -257,7 +257,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
     return { kind: 'disk', title: tr('No queda espacio en el disco').text, detail: tr('El juego no pudo guardar sus archivos. Libera espacio y vuelve a jugar.').text, vars: {}, mods: [], actions: [] };
   }
   if (crash.chain.some((e) => /DirectoryLock\$LockException$|SessionLockException$/.test(e.cls)) || /session\.lock: already locked/.test(crash.scope)) {
-    return { kind: 'worldOpen', title: tr('Ese mundo ya está abierto').text, detail: tr('Otro juego lo tiene en uso, o uno que se quedó pegado. Ciérralo y vuelve a entrar.').text, vars: {}, mods: [], actions: [] };
+    return { kind: 'worldOpen', title: tr('Ese mundo ya está abierto').text, detail: tr('Otro juego lo tiene en uso, o uno que no terminó de cerrarse. Ciérralo y vuelve a entrar.').text, vars: {}, mods: [], actions: [] };
   }
 
   // ---- the video card ----
@@ -280,7 +280,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
     const m = of(mixin.id);
     const name = nameOf(mixin.id);
     const into = mixin.target ? who.owner(mixin.target) : null;
-    if (into && into !== m) return { kind: 'mixin', title: tr('{mod} no calza con tu versión de {dep}').text, detail: tr('{mod} cambia código de {dep}, y no lo encontró como lo esperaba. Prueba otra versión de uno de los dos.').text, vars: { mod: name, dep: into.name }, mods: [name, into.name], actions: [...versions(m), ...versions(into), ...disable(m)] };
+    if (into && into !== m) return { kind: 'mixin', title: tr('{mod} no es compatible con tu versión de {dep}').text, detail: tr('{mod} cambia código de {dep}, y no lo encontró como lo esperaba. Prueba otra versión de uno de los dos.').text, vars: { mod: name, dep: into.name }, mods: [name, into.name], actions: [...versions(m), ...versions(into), ...disable(m)] };
     return { kind: 'mixin', title: tr('{mod} chocó con otro mod o con esta versión').text, detail: tr('Prueba otra versión de {mod}, o desactívalo.').text, vars: { mod: name }, mods: [name], actions: [...versions(m), ...disable(m)] };
   }
 
@@ -310,7 +310,7 @@ function diagnose(text, { mods = [], memoryMb = 0, totalMemoryMb = 0, javaMajor 
       : at
         ? tr('Lo causa una criatura o un bloque del mundo, en las coordenadas {at}. Si empezó al agregar un mod, desactívalo.').text
         : tr('Lo causa una criatura o un bloque del mundo. Si empezó al agregar un mod, desactívalo.').text;
-    return { kind: 'world', title: tr('Algo del mundo hace que se cierre').text, detail, vars, mods: m ? [m.name] : [], actions: m ? [...versions(m), ...disable(m)] : [] };
+    return { kind: 'world', title: tr('Algo en el mundo cierra el juego').text, detail, vars, mods: m ? [m.name] : [], actions: m ? [...versions(m), ...disable(m)] : [] };
   }
 
   // ---- a mod that shows up in the error ----
@@ -348,12 +348,12 @@ function jvmCrash(crash, { mods, starved }) {
   if (GPU.test(lib)) return { kind: 'driver', title: tr('Se cerró por el driver de tu tarjeta de video').text, detail: tr('Actualiza el driver desde la página de NVIDIA, AMD o Intel. Si usas shaders, prueba sin ellos.').text, vars: {}, mods: [], actions: [] };
   // (of the stack, only what was right there when it fell)
   const guest = [lib, ...crash.libs.slice(0, 6)].map((l) => INSIDE.find(([re]) => re.test(l))).find(Boolean);
-  if (guest) return { kind: 'overlay', title: tr('Otro programa se metió en el juego y lo cerró').text, detail: tr('Fue {app}. Ciérralo o quítale la superposición en pantalla, y vuelve a jugar.').text, vars: { app: guest[1] }, mods: [], actions: [] };
+  if (guest) return { kind: 'overlay', title: tr('Otro programa se metió en el juego y lo cerró').text, detail: tr('Fue {app}. Ciérralo o apaga lo que muestra encima del juego (overlay), y vuelve a jugar.').text, vars: { app: guest[1] }, mods: [], actions: [] };
   // code of a mod that uses the computer directly
   const blamed = whose(mods, { ...crash, chain: [{ cls: '', msg: '', frames: crash.stack }] }).blamed();
   if (blamed.length) return suspects(blamed);
   if (/^(?:openal|soft_oal|libopenal)/i.test(lib)) return { kind: 'sound', title: tr('Se cerró por el sonido').text, detail: tr('Actualiza el driver de audio, o cambia de salida (audífonos, parlantes) antes de abrir el juego.').text, vars: {}, mods: [], actions: [] };
-  if (java || /^(?:jvm\.dll|libjvm\.so)$/i.test(lib)) return { kind: 'javaCrash', title: tr('Java se cerró por un error suyo').text, detail: tr('Prueba con otra Java. Si te pasa en varios perfiles, puede ser la memoria RAM del equipo o un overclock.').text, vars: {}, mods: [], actions: [{ kind: 'java' }] };
+  if (java || /^(?:jvm\.dll|libjvm\.so)$/i.test(lib)) return { kind: 'javaCrash', title: tr('Java se cerró por un error suyo').text, detail: tr('Prueba con otra Java. Si te pasa en varios perfiles, puede ser la memoria RAM del PC o un overclock.').text, vars: {}, mods: [], actions: [{ kind: 'java' }] };
   return null;
 }
 
@@ -478,13 +478,13 @@ function missingCode(crash, who) {
   const needer = frames.slice(0, 40).map((f) => who.ofFrame(f)).find(Boolean) || null;
   const from = who.owner(cls);
   if (needer && from && needer !== from) {
-    return { kind: 'wrongDep', title: tr('{mod} no calza con tu versión de {dep}').text, detail: tr('{mod} busca algo que {dep} no tiene en la versión instalada. Actualiza los dos, o prueba otra versión de {mod}.').text, vars: { mod: needer.name, dep: from.name }, mods: [needer.name, from.name], actions: [...versions(needer), ...versions(from), ...disable(needer)] };
+    return { kind: 'wrongDep', title: tr('{mod} no es compatible con tu versión de {dep}').text, detail: tr('{mod} busca algo que {dep} no tiene en la versión instalada. Actualiza los dos, o prueba otra versión de {mod}.').text, vars: { mod: needer.name, dep: from.name }, mods: [needer.name, from.name], actions: [...versions(needer), ...versions(from), ...disable(needer)] };
   }
   if (!needer) return null;
   const { loader } = crash;
   const vars = { mod: needer.name };
   if (/^(?:net\.minecraft|com\.mojang)\./.test(cls)) {
-    return { kind: 'wrongGame', title: tr('{mod} no calza con esta versión de Minecraft').text, detail: tr('Busca algo del juego que en esta versión no está. Prueba otra versión de {mod}.').text, vars, mods: [needer.name], actions: [...versions(needer), ...disable(needer)] };
+    return { kind: 'wrongGame', title: tr('{mod} no es compatible con esta versión de Minecraft').text, detail: tr('Busca algo del juego que en esta versión no está. Prueba otra versión de {mod}.').text, vars, mods: [needer.name], actions: [...versions(needer), ...disable(needer)] };
   }
   const other = /^net\.(?:minecraftforge|neoforged)\./.test(cls) ? 'Forge / NeoForge' : /^net\.fabricmc\.(?:api|loader)\./.test(cls) ? 'Fabric' : '';
   if (other && loader && !other.toLowerCase().includes(loader) && !(other === 'Fabric' && loader === 'quilt')) {

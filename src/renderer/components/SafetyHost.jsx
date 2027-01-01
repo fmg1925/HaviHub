@@ -67,7 +67,7 @@ function DroppedPack({ drop, app, onDone }) {
   const answer = async (yes) => {
     onDone();
     const added = await call('gamedrops.answer', drop.req, yes).catch((e) => app.toast(e.message, { type: 'error' }));
-    if (yes && added) app.toast(t('Paquete agregado: elígelo en el juego, en Opciones → Paquetes de recursos.'), { type: 'success' });
+    if (yes && added) app.toast(t('Resource pack agregado: elígelo en el juego, en Opciones → Paquetes de recursos.'), { type: 'success' });
   };
   return (
     <Modal title={t('El juego no puede leer ese archivo')} icon="shield" width={520} onClose={() => answer(false)}>
@@ -75,10 +75,10 @@ function DroppedPack({ drop, app, onDone }) {
         <p className="firewall-host selectable">{drop.file}</p>
         <p className="muted">
           {pack
-            ? t('Lo soltaste en la ventana de {name}, pero el juego aislado solo ve su propia carpeta. ¿Lo copio a sus paquetes de recursos?', { name: drop.name })
+            ? t('Lo soltaste en la ventana de {name}, pero el juego aislado solo ve su propia carpeta. ¿Lo copio a sus resource packs?', { name: drop.name })
             : drop.kind === 'datapack'
-              ? t('Es un paquete de datos, que va dentro de un mundo. Agrégalo desde Havi Hub: en {name}, abre Data packs y elige el mundo.', { name: drop.name })
-              : t('Es una carpeta, y el juego aislado solo ve la suya. Cópiala a la carpeta resourcepacks de {name} (en el juego, el botón Abrir carpeta de paquetes la abre).', { name: drop.name })}
+              ? t('Es un data pack, que va dentro de un mundo. Agrégalo desde Havi Hub: en {name}, abre Data packs y elige el mundo.', { name: drop.name })
+              : t('Es una carpeta, y el juego aislado solo ve la suya. Cópiala a la carpeta resourcepacks de {name} (en el juego la abre el botón de Opciones → Paquetes de recursos).', { name: drop.name })}
         </p>
         <div className="row-end">
           {pack ? (

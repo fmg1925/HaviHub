@@ -97,7 +97,7 @@ for (const layout of LAYOUTS) {
       const r = await page.evaluate((o) => window.havihub.call('platforms.install', o), { source: 'modrinth', projectId, versionId, instanceId: '26.2 Vanilla', type: 'mod' });
       if (!r.ok) throw new Error(r.error.message);
     }
-    await more('Actualizar los mods de todos…');
+    await more('Actualizar los mods de todos los perfiles…');
     await page.waitForFunction(() => document.querySelector('.modal .ua-note'), null, { timeout: 40000 });
     const rows = await page.locator('.ua-row').count();
     check('it finds the mods with a newer version', rows > 0, (await page.locator('.ua-list').innerText()).replace(/\s+/g, ' ').slice(0, 200));
@@ -126,7 +126,7 @@ for (const layout of LAYOUTS) {
     await page.waitForSelector('.gallery-video-mark');
     check('the exported videos are among the screenshots', (await page.locator('.gallery-video-mark').count()) === 2);
     await page.locator('.gf-kind').click();
-    await page.getByText('Solo vídeos', { exact: true }).click();
+    await page.getByText('Solo videos', { exact: true }).click();
     await wait(300);
     check('and can be looked at alone', (await page.locator('.gallery-shot').count()) === 2 && (await page.locator('.gallery-day-count').first().textContent()) === '2 vídeos');
     // and in the profile they are of, next to its own screenshots
@@ -139,7 +139,7 @@ for (const layout of LAYOUTS) {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].loadURL('havihub://app/index.html?all#resume'));
     await page.waitForSelector('.gallery-shot');
     await page.locator('.gf-kind').click();
-    await page.getByText('Solo vídeos', { exact: true }).click();
+    await page.getByText('Solo videos', { exact: true }).click();
     await shot('videos');
     await page.locator('.gallery-shot', { has: page.locator('video') }).first().click();
     await page.waitForFunction(() => document.querySelector('.lightbox video') && document.querySelector('.lightbox video').currentTime > 0.2);
@@ -158,7 +158,7 @@ for (const layout of LAYOUTS) {
     // ---- the disk
     await page.getByRole('button', { name: 'Ajustes', exact: true }).first().click();
     await page.locator('.settings-item', { hasText: 'Descargas' }).click();
-    await page.getByRole('button', { name: 'Calcular' }).click();
+    await page.getByRole('button', { name: 'Ver qué ocupa espacio' }).click();
     await page.waitForFunction(() => document.querySelectorAll('.space-row').length >= 5 && document.querySelector('.space-list').getAttribute('aria-busy') === 'false');
     check('each profile says what it takes', /[KM]B/.test(await page.locator('.space-list').innerText()), (await page.locator('.space-list').innerText()).replace(/\s+/g, ' ').slice(0, 120));
     await page.locator('.space-list').scrollIntoViewIfNeeded();
@@ -169,9 +169,9 @@ for (const layout of LAYOUTS) {
       await page.locator('.modal').getByRole('button', { name: 'Eliminar' }).click();
       await page.waitForFunction((w) => ![...document.querySelectorAll('.settings-content *, .modal *')].some((e) => e.children.length === 0 && e.textContent === w), what);
     };
-    await free('Javas que ningún perfil usa');
+    await free('Versiones de Java que ningún perfil usa');
     check('a Java nobody uses goes', !fs.existsSync(path.join(user, 'java', 'temurin-11')));
-    await free('Registros de hace más de dos semanas');
+    await free('Logs de hace más de dos semanas');
     const trashed = await app.evaluate(() => globalThis.trashed.length);
     check('the old logs go to the trash', trashed === 4 && !fs.readdirSync(path.join(mc(played), 'logs')).some((n) => n.endsWith('.gz')), String(trashed));
     const y = await page.evaluate(async () => (await window.havihub.call('year.get', 2026)).value.stats.ms / 3600000);

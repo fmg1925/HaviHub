@@ -297,7 +297,7 @@ test('a sign-in cancelled while it is prepared opens nothing and leaves nothing;
   assert.ok(!fs.existsSync(path.join(dir, 'ran')));
   assert.ok(!fs.existsSync(tmp));
   fs.writeFileSync(file, '{ "accounts": 3 }');
-  assert.match((await run(async () => {})).error, /formato inesperado/);
+  assert.match((await run(async () => {})).error, /No se pudo leer el archivo de cuentas/);
   fs.rmSync(file);
   assert.deepEqual((await run(async () => {})).added, ['Nn']);
   assert.deepEqual(await ids(file), ['n']);

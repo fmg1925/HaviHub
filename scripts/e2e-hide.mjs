@@ -234,11 +234,11 @@ try {
   });
   check('it scrolls sideways to the end of the line', d.sl > 200 && end.right <= end.areaRight + 1, `scrollLeft ${d.sl}, line end ${end.right.toFixed(0)} / box ${end.areaRight.toFixed(0)}`);
   await cap('07-log-scrolled');
-  await page.locator('.logs-toolbar .icon-btn[title="Ajustar líneas"], .logs-toolbar [data-tip="Ajustar líneas"]').first().click();
+  await page.locator('.logs-toolbar .icon-btn[title="Mostrar completas las líneas largas"], .logs-toolbar [data-tip="Mostrar completas las líneas largas"]').first().click();
   await page.waitForTimeout(300);
   d = await dims();
-  check('with "Ajustar líneas" it does not', d.sw <= d.cw + 1, `${d.sw} / ${d.cw}`);
-  await page.locator('.logs-toolbar .icon-btn[title="Ajustar líneas"], .logs-toolbar [data-tip="Ajustar líneas"]').first().click();
+  check('with "Mostrar completas las líneas largas" it does not', d.sw <= d.cw + 1, `${d.sw} / ${d.cw}`);
+  await page.locator('.logs-toolbar .icon-btn[title="Mostrar completas las líneas largas"], .logs-toolbar [data-tip="Mostrar completas las líneas largas"]').first().click();
 
   // what is copied goes covered, whole or a part of it
   const clip = () => app.evaluate(({ clipboard }) => clipboard.readText());

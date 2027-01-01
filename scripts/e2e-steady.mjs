@@ -30,7 +30,7 @@ async function run(layout, lang = 'es') {
   const data = path.join(work, 'PrismLauncher');
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, language: lang, welcomeDone: true, tourDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
+  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, language: lang, welcomeDone: true, tourDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }));
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -83,7 +83,7 @@ async function run(layout, lang = 'es') {
           vw: document.documentElement.clientWidth,
         };
       }, MR);
-    const tabs = MR ? ['Mods', 'Data Packs', 'Resource Packs', 'Shaders', 'Mods'] : ['Mods', 'Data Packs', 'Resource Packs', 'Shaders', 'Mods'];
+    const tabs = MR ? ['Mods', 'Data packs', 'Resource packs', 'Shaders', 'Mods'] : ['Mods', 'Data packs', 'Resource packs', 'Shaders', 'Mods'];
     let first = null;
     const near = (a, b) => (a === null || b === null ? true : Math.abs(a - b) <= 1);
     for (const name of tabs) {
@@ -129,7 +129,7 @@ async function run(layout, lang = 'es') {
         return { spin: seen.some((x) => x.spin), changes: states.length - 1, n: seen.length };
       });
     };
-    for (const name of ['Data Packs', 'Mods', 'Resource Packs', 'Mods']) {
+    for (const name of ['Data packs', 'Mods', 'Resource packs', 'Mods']) {
       const r = await watch(() => subtab(name).click());
       check(`${layout} ${lang}: back to ${name} without blinking`, !r.spin && r.changes <= 1, `wheel ${r.spin}, list changed ${r.changes}× (${r.n} looks)`);
     }

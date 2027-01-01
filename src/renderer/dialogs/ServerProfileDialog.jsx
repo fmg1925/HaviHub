@@ -84,7 +84,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
       }
     >
       <div className="stack">
-        <p className="muted">{t('Arma un perfil con la versión y los mods del servidor. Solo con servidores Forge hasta la 1.20 que muestran su lista.')}</p>
+        <p className="muted">{t('Crea un perfil con la versión y los mods del servidor. Solo con servidores Forge hasta la 1.20 que muestran su lista.')}</p>
         <div className="row">
           <Input
             value={address}
@@ -98,7 +98,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
             onKeyDown={(e) => e.key === 'Enter' && address.trim() && !busy && look()}
           />
           <Button loading={busy && !plan} disabled={!address.trim() || busy} onClick={look}>
-            {t('Consultar')}
+            {t('Buscar mods')}
           </Button>
         </div>
         {busy && !plan ? (
@@ -150,7 +150,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
               {unasked.length ? (
                 <>
                   <h4>{t('Sin respuesta ({n})', { n: unasked.length })}</h4>
-                  <p className="muted">{t('Modrinth o CurseForge no respondieron por estos. Pulsa Consultar para buscarlos otra vez.')}</p>
+                  <p className="muted">{t('Modrinth o CurseForge no respondieron por estos. Presiona "Buscar mods" para intentarlo otra vez.')}</p>
                   <p className="srvprof-missing">{unasked.map((m) => `${m.id}${m.version ? ` ${m.version}` : ''}`).join(', ')}</p>
                 </>
               ) : null}

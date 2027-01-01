@@ -50,7 +50,7 @@ function parseAddress(address) {
 
 async function resolve(address) {
   const p = parseAddress(address);
-  if (!p) throw new UserError('Dirección no válida');
+  if (!p) throw new UserError('Esa dirección no sirve. Revisa que esté bien escrita.');
   if (p.port || net.isIP(p.host)) return { host: p.host, port: p.port || 25565 };
   try {
     // (a network that drops these questions: not half a minute for each server)
@@ -193,7 +193,7 @@ function forgeMods(status) {
 // the longest answer taken (the game's own limit is 32767 characters; Forge's lists of mods are longer)
 const MAX_PACKET = 2 * 1024 * 1024;
 const MAX_ICON = 128 * 1024;
-const bad = () => new UserError('Respuesta no válida');
+const bad = () => new UserError('El servidor no respondió bien');
 
 // (no such name, or nobody to ask: with no internet it is one or the other)
 const NO_NAME = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_NONAME', 'EAI_FAIL']);
@@ -247,7 +247,7 @@ async function ping(address, { timeout = 3500 } = {}) {
     const timer = setTimeout(() => (status ? answer(statusRtt) : done(new UserError('Sin respuesta'))), timeout);
     const failed = (e) => (NO_NAME.has(e.code) ? new UserError('No se encontró esa dirección. Revisa que esté bien escrita y tu internet.', undefined, { code: e.code }) : new UserError('El servidor no responde.', undefined, { code: e.code }));
     sock.on('error', (e) => (status ? answer(statusRtt) : done(failed(e))));
-    sock.on('close', () => (status ? answer(statusRtt) : done(new UserError('Conexión cerrada'))));
+    sock.on('close', () => (status ? answer(statusRtt) : done(new UserError('Se cortó la conexión'))));
     sock.on('connect', () => {
       const portBuf = Buffer.alloc(2);
       portBuf.writeUInt16BE(port);

@@ -73,7 +73,7 @@ export function useLanShare(instance, onClose) {
   const body = !status ? (
     <>
       <p>{t('Pásalo a otro PC de tu red con un código de 6 cifras.')}</p>
-      <p className="muted">{t('Va sin cifrar, con tus servidores y sin tus datos (Java, comandos): úsalo solo en redes de confianza.')}</p>
+      <p className="muted">{t('No va cifrado: úsalo solo en redes de confianza. Lleva tus servidores, pero no tus datos (Java, comandos).')}</p>
       <Checkbox checked={worlds} onChange={setWorlds} label={t('Incluir los mundos')} />
     </>
   ) : status.preparing ? (
@@ -84,15 +84,15 @@ export function useLanShare(instance, onClose) {
   ) : (
     <div className="stack lan-share">
       <ol className="lan-steps">
-        <li>{t('En el otro equipo, ve a Importar → «Desde la red local».')}</li>
+        <li>{t('En el otro PC, ve a Importar → "Desde la red local".')}</li>
         <li>{t('Elige {name}.', { name: instance.name })}</li>
         <li>{t('Escribe este código:')}</li>
       </ol>
       <div className="lan-code">{status.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
       <p>{t('El mismo código sirve para todos: pueden usarlo varios a la vez, o más tarde.')}</p>
-      {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro equipo, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
+      {status.addresses && status.addresses.length ? <p className="muted">{t('En el otro PC, el perfil tiene que aparecer desde {ip}.', { ip: status.addresses.join(', ') })}</p> : null}
       <p className="muted">
-        {formatSize(status.size)} · {status.downloads === 1 ? t('Recibido 1 vez') : t('Recibido {n} veces', { n: status.downloads })} · {status.active ? <>{status.active === 1 ? t('Enviando a 1 equipo') : t('Enviando a {n} equipos', { n: status.active })} · </> : null}
+        {formatSize(status.size)} · {status.downloads === 1 ? t('Recibido 1 vez') : t('Recibido {n} veces', { n: status.downloads })} · {status.active ? <>{status.active === 1 ? t('Enviando a 1 PC') : t('Enviando a {n} PCs', { n: status.active })} · </> : null}
         {t('Se deja de compartir en {n} min', { n: minutes })}
       </p>
       {status.wrong ? <p className="bench-note bench-warn">{status.wrong === 1 ? t('1 código incorrecto. Con 30, se deja de compartir.') : t('{n} códigos incorrectos. Con 30, se deja de compartir.', { n: status.wrong })}</p> : null}
@@ -203,7 +203,7 @@ export function LanReceiveDialog({ onResolve }) {
         {found === null ? (
           <Spinner />
         ) : !found.length ? (
-          <Empty icon="share" title={t('Buscando…')} text={t('En el otro PC: ⋮ en el perfil → «Compartir perfil» → «Red local». ¿No aparece? Revisa la red y el firewall.')} />
+          <Empty icon="share" title={t('Buscando…')} text={t('En el otro PC: ⋮ en el perfil → "Compartir perfil" → "Red local". ¿No aparece? Revisa la red y el firewall.')} />
         ) : (
           <ul className="lan-list" role="radiogroup" aria-label={t('Perfiles que comparten otros PCs de tu red.')}>
             {found.map((f) => (
@@ -223,8 +223,8 @@ export function LanReceiveDialog({ onResolve }) {
         )}
         {chosen ? (
           <label className="stack">
-            <span className="label">{t('Código del otro equipo')}</span>
-            <Input aria-label={t('Código del otro equipo')} value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
+            <span className="label">{t('Código del otro PC')}</span>
+            <Input aria-label={t('Código del otro PC')} value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
           </label>
         ) : null}
         {progress && progress.waiting ? (

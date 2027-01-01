@@ -59,7 +59,7 @@ export default function WorldPointsDialog({ instance, world, onResolve }) {
   };
 
   const saveNow = async () => {
-    const name = await app.prompt({ title: t('Guardar un punto'), label: t('Nombre (opcional)'), placeholder: t('Antes de la base nueva'), confirmLabel: t('Guardar'), maxLength: 60, optional: true });
+    const name = await app.prompt({ title: t('Guardar un punto'), label: t('Nombre (opcional)'), placeholder: t('Por ejemplo "antes de la base nueva"'), confirmLabel: t('Guardar'), maxLength: 60, optional: true });
     if (name === null || name === undefined) return;
     const p = await run('save', () => call('worlds.savePoint', instance.id, world.folder, name));
     if (p) {

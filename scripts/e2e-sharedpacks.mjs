@@ -33,7 +33,7 @@ async function run(layout) {
   const gameOf = (id) => (fs.existsSync(path.join(instRoot, id, 'minecraft')) ? path.join(instRoot, id, 'minecraft') : path.join(instRoot, id, '.minecraft'));
   const packIn = (id) => path.join(gameOf(id), 'resourcepacks', PACK);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true } }));
+  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))) }));
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -59,12 +59,12 @@ async function run(layout) {
       const tab = page.locator('.mr-tab', { hasText: 'Contenido' });
       if (await tab.count()) await tab.click();
       await page.waitForSelector(ROW);
-      await page.locator('.mr-pill', { hasText: /^Resource Packs/ }).first().click();
+      await page.locator('.mr-pill', { hasText: /^Resource packs/ }).first().click();
     } else {
       await page.locator('.group-card', { hasText: 'Vanilla' }).click();
       await page.locator('.inst-card', { hasText: '[26.2] Vanilla' }).click();
       await page.waitForSelector(ROW);
-      await page.locator('.subtab', { hasText: /^Resource Packs/ }).first().click();
+      await page.locator('.subtab', { hasText: /^Resource packs/ }).first().click();
     }
     await page.waitForSelector(`${ROW}:has-text("Soft Shadows")`);
     const row = (n) => page.locator(ROW, { hasText: n }).first();

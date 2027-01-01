@@ -121,11 +121,11 @@ try {
     await page.locator('.play-drop').click();
     await shot('05-play-dropdown');
     await page.keyboard.press('Escape');
-    await page.locator('.subtab', { hasText: 'Resource Packs' }).click();
+    await page.locator('.subtab', { hasText: 'Resource packs' }).click();
     await shot('06-resourcepacks');
     await page.locator('.subtab', { hasText: 'Mundos' }).click();
     await shot('07-worlds');
-    await page.locator('.subtab', { hasText: 'Data Packs' }).click();
+    await page.locator('.subtab', { hasText: 'Data packs' }).click();
     await shot('07b-datapacks');
     await page.locator('.tab', { hasText: /^Consola$/ }).click();
     await page.locator('.log-views button', { hasText: 'Logs guardados' }).click();
@@ -788,7 +788,7 @@ try {
     const subs = await page.locator('.set-sub').allInnerTexts();
     if (!['Al cerrar la ventana', 'Al iniciar el juego', 'Perfiles'].every((x) => subs.includes(x))) throw new Error(`behavior subsections: ${subs.join(' | ')}`);
     await page.locator('.set-sub:text-is("Al iniciar el juego") + .field .select').click();
-    await page.locator('.select-menu .menu-item', { hasText: 'Se esconde en la bandeja' }).click();
+    await page.locator('.select-menu .menu-item', { hasText: 'Se esconde junto al reloj' }).click();
     await page.waitForTimeout(300);
     await shot('38-behavior-tray');
     const cfgFile = path.join(work, 'userdata', 'config.json');

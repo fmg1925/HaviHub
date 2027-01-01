@@ -93,8 +93,8 @@ test('what changed since a point of the history is counted right', async () => {
   const none = { added: [], removed: [], changed: [], disabled: [], enabled: [], settings: 0 };
   setLanguage('es');
   assert.equal(changesLabel(none), 'Sin cambios');
-  assert.equal(changesLabel({ ...none, added: ['a'], settings: 1 }), '1 añadido · 1 archivo de ajustes');
-  assert.equal(changesLabel({ added: ['a', 'b'], removed: ['a'], changed: ['a'], disabled: ['a'], enabled: ['a'], settings: 2 }), '2 añadidos · 1 quitado · 1 cambiado · 1 desactivado · 1 activado · 2 archivos de ajustes');
+  assert.equal(changesLabel({ ...none, added: ['a'], settings: 1 }), '1 agregado · 1 archivo de ajustes');
+  assert.equal(changesLabel({ added: ['a', 'b'], removed: ['a'], changed: ['a'], disabled: ['a'], enabled: ['a'], settings: 2 }), '2 agregados · 1 quitado · 1 cambiado · 1 desactivado · 1 activado · 2 archivos de ajustes');
   setLanguage('en');
   assert.equal(changesLabel({ ...none, added: ['a'], settings: 1 }), '1 added · 1 settings file');
   setLanguage('es');

@@ -172,7 +172,10 @@ export function packUpdateOf(inst) {
   if (kept && Date.now() - kept.at < 15 * 60 * 1000) return kept.promise;
   const promise = call('modpacks.checkUpdate', inst.id)
     .then((r) => (r && r.latest ? r.latest : null))
-    .catch(() => null);
+    .catch(() => {
+      packChecks.delete(key); // no answer isn't "up to date": asked again the next time
+      return null;
+    });
   packChecks.set(key, { at: Date.now(), promise });
   return promise;
 }
@@ -207,11 +210,11 @@ export async function repairInstance(app, inst) {
     app.toast(t('Reparando {name}…', { name: inst.name }));
     const r = await call('instances.repair', inst.id);
     const lines = [];
-    lines.push(r.ok === 1 ? t('1 archivo verificado correctamente.') : t('{n} archivos verificados correctamente.', { n: r.ok }));
+    lines.push(r.ok === 1 ? t('1 archivo revisado: está bien.') : t('{n} archivos revisados: están bien.', { n: r.ok }));
     if (r.redownloaded.length) lines.push(t('Se volvieron a descargar: {list}', { list: r.redownloaded.join(', ') }));
-    if (r.removedMetadata.length) lines.push(t('Metadatos huérfanos eliminados: {list}', { list: r.removedMetadata.join(', ') }));
+    if (r.removedMetadata.length) lines.push(t('Se borraron datos de mods que ya no están: {list}', { list: r.removedMetadata.join(', ') }));
     if (r.problems.length) lines.push(t('Problemas: {list}', { list: r.problems.map((p) => (typeof p === 'string' ? p : `${p.file}: ${tm(p.error)}`)).join('; ') }));
-    lines.push(t('Las librerías nativas se regenerarán al iniciar.'));
+    lines.push(t('Los archivos de apoyo del juego se preparan de nuevo cuando vuelvas a jugar.'));
     await app.confirm({ title: t('Perfil reparado'), message: lines.join('\n\n'), confirmLabel: t('Listo'), cancelLabel: false, icon: 'wrench' });
     app.bumpContent();
   } catch (e) {
@@ -261,8 +264,8 @@ export async function showInstallResult(app, result, title, { updated = false } 
   if (onlyOk && result.installed.length) {
     const deps = result.installed.filter((i) => i.isDep).length;
     const names = result.installed.filter((i) => !i.isDep).map((i) => i.title).join(', ');
-    if (updated && names) app.toast(!deps ? t('Actualizado {name}', { name: names }) : deps === 1 ? t('Actualizado {name} (+1 dependencia)', { name: names }) : t('Actualizado {name} (+{n} dependencias)', { name: names, n: deps }), { type: 'success' });
-    else app.toast(deps === 1 ? t('Instalado {name} (+1 dependencia)', { name: result.installed[0].title }) : deps ? t('Instalado {name} (+{n} dependencias)', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
+    if (updated && names) app.toast(!deps ? t('Actualizado {name}', { name: names }) : deps === 1 ? t('Actualizado {name} y 1 mod que necesita', { name: names }) : t('Actualizado {name} y {n} mods que necesita', { name: names, n: deps }), { type: 'success' });
+    else app.toast(deps === 1 ? t('Instalado {name} y 1 mod que necesita', { name: result.installed[0].title }) : deps ? t('Instalado {name} y {n} mods que necesita', { name: result.installed[0].title, n: deps }) : t('Instalado {name}', { name: result.installed.map((i) => i.title).join(', ') }), { type: 'success' });
     return;
   }
   return app.openDialog(InstallResultDialog, { result, title, updated });

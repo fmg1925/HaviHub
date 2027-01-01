@@ -192,7 +192,7 @@ try {
     await page.locator('.mr-inst', { hasText: 'Fabric' }).first().click();
     await page.waitForSelector('.mr-tr:not(.mr-th)', { timeout: 15000 });
     await cap('02-instance-content', 1500);
-    await page.locator('.mr-pill', { hasText: 'Resource Packs' }).click();
+    await page.locator('.mr-pill', { hasText: 'Resource packs' }).click();
     await cap('02b-instance-resourcepacks', 600);
     await page.locator('.mr-pill', { hasText: 'Todo' }).click();
     // switch version
@@ -288,7 +288,7 @@ try {
   }
 
   if (want('vanilla')) {
-    // a vanilla profile: no mods or shaders to add
+    // a vanilla profile: no shaders to add, and "Mods" says what it takes to have them
     await page.locator('.mr-navbtn[aria-label="Inicio"]').click();
     await page.locator('.mr-inst', { hasText: 'PVP' }).first().click();
     await page.waitForSelector('.mr-content');
@@ -298,7 +298,10 @@ try {
     await page.waitForSelector('.mr-tabs');
     const tabs = await page.locator('.mr-tab').allTextContents();
     console.log('vanilla add-content tabs:', tabs.join(' | '));
-    if (tabs.some((x) => /^Mods|^Shaders/.test(x.trim()))) throw new Error('vanilla profile offers mods or shaders');
+    if (tabs.some((x) => /^Shaders/.test(x.trim()))) throw new Error('vanilla profile offers shaders');
+    await page.locator('.mr-tab', { hasText: 'Mods' }).click();
+    await page.getByText('Este perfil todavía no usa mods').waitFor();
+    await page.getByRole('button', { name: 'Poner mods' }).waitFor();
     await cap('09-vanilla-add', 900);
   }
 
@@ -361,7 +364,7 @@ try {
     await page.locator('.mr-social.open').scrollIntoViewIfNeeded();
     await cap('14c-socials-twitch', 700);
     await toggle('Instagram');
-    await page.waitForSelector('.mr-social-embed.ready', { timeout: 20000 });
+    await page.waitForSelector('.mr-social.open .mr-social-embed.ready', { timeout: 20000 });
     const guests = await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').map((w) => w.getURL()));
     console.log('instagram guest:', guests.join(', ').replace(socialOrigin, ''), '| asked:', embedsAsked.at(-1));
     if (guests.length !== 1 || !/instagram\.com%2Fhavikunn%2Fembed/.test(guests[0])) throw new Error('the Instagram page did not load as a guest');
@@ -409,7 +412,7 @@ try {
     // takes over by itself; if that is limited too, a clear note with ways out.
     const guestUrl = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() === 'webview').map((w) => decodeURIComponent(w.getURL())).join(','));
     await toggle('X');
-    await page.waitForSelector('.mr-social-embed.ready .mr-social-signin', { timeout: 30000 });
+    await page.waitForSelector('.mr-social.open .mr-social-embed.ready .mr-social-signin', { timeout: 30000 });
     console.log('x limited → normal page:', (await guestUrl()).replace(socialOrigin, ''), '| tries:', xLimited.asked);
     if (!/u=https:\/\/x\.com\/havikun/.test(await guestUrl())) throw new Error("X's normal page should have taken over");
     await page.locator('.mr-social.open').scrollIntoViewIfNeeded();
@@ -425,7 +428,7 @@ try {
     await cap('14f-socials-x-limited', 400);
     xLimited.on = false;
     await page.locator('.mr-social-limited button', { hasText: 'Reintentar' }).click();
-    await page.waitForSelector('.mr-social-embed.ready', { timeout: 20000 });
+    await page.waitForSelector('.mr-social.open .mr-social-embed.ready', { timeout: 20000 });
     if (!/syndication\.twitter\.com/.test(await guestUrl())) throw new Error('retrying starts again from the embeddable page');
     await toggle('X');
   }

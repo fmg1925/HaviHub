@@ -86,7 +86,7 @@ function updateError(e) {
   if (status) return new UserError('GitHub no respondió bien. Prueba en unos minutos.');
   const code = e && e.code;
   if (['NETWORK', 'CUT', 'STALLED'].includes(code)) return new UserError('No hay conexión con GitHub. Revisa tu conexión a internet.');
-  if (code === 'HASH_MISMATCH') return new UserError('La descarga de Havi Hub llegó dañada (su SHA-256 no coincide). Se descartó, y sigues con la versión que tenías.');
+  if (code === 'HASH_MISMATCH') return new UserError('La descarga de Havi Hub llegó dañada. Se descartó, y sigues con la versión que tenías.');
   if (code === 'ENOSPC' || code === 'EDQUOT') return new UserError('No hay espacio en el disco para descargar la versión nueva de Havi Hub.');
   if (e instanceof UserError) return e;
   return new UserError('No se pudo actualizar Havi Hub. Sigues con la versión que tenías.');
@@ -143,7 +143,7 @@ function tryStart(file, version, { env, args = [], timeout = TRY_MS, signal } = 
   });
 }
 
-const cannotStart = (v) => new UserError('Havi Hub {v} no pudo abrirse en este equipo, así que no se instaló. Sigues con la versión que tenías.', { v });
+const cannotStart = (v) => new UserError('Havi Hub {v} no pudo abrirse en este PC, así que no se instaló. Sigues con la versión que tenías.', { v });
 
 class AppUpdater {
   // version: this copy's. channel: how it was installed (app/system.js
@@ -446,7 +446,7 @@ class AppUpdater {
       this.ready = '';
       await this.save();
       this.emitStatus();
-      throw new UserError('La descarga de Havi Hub llegó dañada (su SHA-256 no coincide). Se descartó, y sigues con la versión que tenías.');
+      throw new UserError('La descarga de Havi Hub llegó dañada. Se descartó, y sigues con la versión que tenías.');
     }
     if (this.channel === 'setup') return () => this.way.startSetup(w.file);
     const helper = await this.way.swapHelper(this.dir);
@@ -461,7 +461,7 @@ class AppUpdater {
     this.emitStatus();
     const sums = (await http.getBuffer(releaseFile(version, SUMS), { max: 64 * 1024, timeout: 20000, retries: 1, signal })).toString('utf8');
     const hash = sumOf(sums, name);
-    if (!hash) throw new UserError('Esa versión no trae cómo comprobar su descarga, así que no se instaló.');
+    if (!hash) throw new UserError('No se pudo comprobar que la descarga de esa versión sea segura, así que no se instaló.');
     if (!this.file) await fsp.mkdir(this.dir, { recursive: true, mode: 0o700 });
     const file = path.join(this.folder(), partName(version, ways.EXT[this.channel]));
     let shown = 0;

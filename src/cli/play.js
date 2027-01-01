@@ -348,7 +348,7 @@ function watchAsks(ctx) {
           title: t('{name} quiere conectarse a un sitio', { name: clean(q.name) }),
           lines: [
             `${clean(q.host)}${[80, 443].includes(q.port) ? '' : `:${q.port}`}`,
-            t('El juego quiere abrir esta página web. Puede ser el paquete de texturas de un servidor o la skin de un jugador.'),
+            t('El juego quiere abrir esta página web. Puede ser el resource pack de un servidor o la skin de un jugador.'),
             t('Permítelo solo si conoces el sitio. Si no respondes en un minuto, se bloquea.'),
           ],
           options: [

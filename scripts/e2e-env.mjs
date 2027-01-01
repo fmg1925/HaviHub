@@ -48,14 +48,16 @@ try {
   await page.getByText('Opciones del perfil', { exact: true }).click();
   await page.waitForSelector('.options-layout');
   await page.locator('.options-nav-item', { hasText: 'Avanzado' }).click();
+  await page.waitForTimeout(600); // (closed until asked; open by itself once one of them is in use)
+  if (await page.locator('.options-layout .experts:not([open])').count()) await page.locator('.options-layout .experts > summary').click();
   const block = page.locator('.override', { hasText: 'Variables de entorno' });
   await block.scrollIntoViewIfNeeded();
   check('the profile options have "Variables de entorno", off until asked', (await block.count()) === 1 && !(await block.locator('.override-toggle input, .override-toggle [role="switch"]').first().isChecked().catch(() => false)));
   await block.locator('.override-toggle').click();
-  await block.getByText('Añadir variable').click();
+  await block.getByText('Agregar variable').click();
   await block.locator('.env-name input').nth(0).fill('__NV_PRIME_RENDER_OFFLOAD');
   await block.locator('.env-value input').nth(0).fill('1');
-  await block.getByText('Añadir variable').click();
+  await block.getByText('Agregar variable').click();
   await block.locator('.env-name input').nth(1).fill('MI RUTA');
   await block.locator('.env-value input').nth(1).fill('x');
   check('a name with a space is pointed out', /espacios/.test(await block.locator('.env-problem').innerText()));
@@ -73,6 +75,8 @@ try {
   await page.locator('.kebab').click();
   await page.getByText('Opciones del perfil', { exact: true }).click();
   await page.locator('.options-nav-item', { hasText: 'Avanzado' }).click();
+  await page.waitForTimeout(600); // (closed until asked; open by itself once one of them is in use)
+  if (await page.locator('.options-layout .experts:not([open])').count()) await page.locator('.options-layout .experts > summary').click();
   await block.scrollIntoViewIfNeeded();
   check('opening the options again shows the saved rows', (await block.locator('.env-row').count()) === 2 && (await block.locator('.env-value input').nth(1).inputValue()) === 'C:\\Juegos\\x; "dos", a=b');
   await block.locator('.env-remove').nth(1).click();
@@ -90,9 +94,11 @@ try {
       if (await page.getByText('Variables de entorno', { exact: true }).count()) break;
     }
   }
+  const experts = page.locator('.experts:not([open])', { has: page.locator('.env-vars') });
+  if (await experts.count()) await experts.locator('> summary').click();
   const global = page.locator('.env-vars').last();
   await global.scrollIntoViewIfNeeded();
-  await global.getByText('Añadir variable').click();
+  await global.getByText('Agregar variable').click();
   await global.locator('.env-name input').last().fill('MESA_GL_VERSION_OVERRIDE');
   check('nothing is saved while the name is half written', !/MESA/.test(cfgOf(path.join(data, 'prismlauncher.cfg'))));
   await global.locator('.env-value input').last().fill('4.6');

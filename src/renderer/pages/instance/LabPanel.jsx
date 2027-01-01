@@ -16,7 +16,7 @@ const signed = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '�
 const KIND_NAME = {
   bisect: () => t('Buscando el mod que cierra el juego'),
   fpsCost: () => t('Midiendo cuánto cuesta cada mod'),
-  javaTune: () => t('Probando Javas'),
+  javaTune: () => t('Probando versiones de Java'),
 };
 
 export default function LabPanel({ instance, focus }) {
@@ -122,7 +122,7 @@ export default function LabPanel({ instance, focus }) {
         <div>
           <b>{t('Qué mods bajan los FPS')}</b>
           <p className="bench-note">
-            {t('Mide el perfil sin cada mod, uno a uno: unos 2 minutos por mod.')} <Help text={t('Usa el mundo de prueba. Si no eliges, mide los 8 mods más grandes que no son librerías.')} />
+            {t('Mide el perfil sin cada mod, uno a uno: unos 2 minutos por mod.')} <Help text={t('Usa el mundo de prueba. Si no eliges, mide los 8 mods más grandes, sin contar los que solo ayudan a otros mods.')} />
           </p>
           <Button size="sm" variant="ghost" icon={picking ? 'chevronUp' : 'chevronDown'} onClick={() => setPicking(!picking)}>
             {chosen.length === 1 ? t('1 mod elegido') : chosen.length ? t('{n} mods elegidos', { n: chosen.length }) : t('Elegir los mods')}
@@ -147,7 +147,7 @@ export default function LabPanel({ instance, focus }) {
         <div>
           <b>{t('La mejor Java para este perfil')}</b>
           <p className="bench-note">
-            {t('Prueba cada Java instalada y elige la que da menos tirones.')} <Help text={t('También prueba recolectores de memoria (G1, ZGC, Shenandoah). Gana la de mejor 1% de FPS más bajos.')} />
+            {t('Prueba cada Java instalada y elige la que da menos tirones.')} <Help text={t('También prueba otras formas de limpiar la memoria (G1, ZGC, Shenandoah). Gana la que da menos tirones.')} />
           </p>
         </div>
         <Button variant={focus === 'javaTune' ? 'primary' : 'secondary'} disabled={busy || other} onClick={() => start('javaTune', {})}>
@@ -219,7 +219,7 @@ function LabResult({ instance, status, innerRef }) {
   } else if (r.kind === 'fpsCost') {
     body = (
       <>
-        <p className="bench-text">{t('Con todos los mods: {avg} FPS de media, {low} en el 1% más bajo.', { avg: num(r.base.avg), low: num(r.base.p1) })}</p>
+        <p className="bench-text">{t('Con todos los mods: {avg} FPS de promedio, {low} en los momentos más lentos.', { avg: num(r.base.avg), low: num(r.base.p1) })}</p>
         <table className="bench-table">
           <thead>
             <tr>
@@ -263,7 +263,7 @@ function LabResult({ instance, status, innerRef }) {
             {r.variants.map((v) => (
               <tr key={v.key} className={v.key === r.best ? 'best' : ''}>
                 <td>{v.key === 'current' ? t('Como está ahora') : v.label}</td>
-                <td>{v.stats ? num(v.stats.avg) : t('no arrancó')}</td>
+                <td>{v.stats ? num(v.stats.avg) : t('no abrió')}</td>
                 <td>{v.stats ? num(v.stats.p1) : '—'}</td>
                 <td>
                   {v.cfg && v.stats ? (

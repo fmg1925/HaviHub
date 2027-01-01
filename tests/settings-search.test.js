@@ -16,8 +16,8 @@ test('found by their name, by what they are about and by other words, without ac
   assert.equal(first('RAM'), 'Memoria asignada');
   assert.equal(first('memoria'), 'Memoria asignada');
   assert.equal(first('pantalla comp'), 'Pantalla completa');
-  assert.equal(first('CAMARA'), 'Movimiento de cámara al caminar');
-  assert.equal(first('sandbox'), 'Aislar el juego del resto del equipo');
+  assert.equal(first('CAMARA'), 'Balanceo de cámara al caminar');
+  assert.equal(first('sandbox'), 'Aislar el juego del resto del PC');
   assert.equal(first('cuentas', { pages: [['accounts', 'Cuentas']] }), 'Cuentas');
   assert.deepEqual(searchSettings('   '), []);
   assert.deepEqual(searchSettings('zzzz'), []);

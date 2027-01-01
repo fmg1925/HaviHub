@@ -372,7 +372,7 @@ test('an engine version that waited for the games to close goes in at the next s
 test('a game does not start while one of its worlds goes back to a point', async () => {
   let restoring = true;
   const l = new Launcher(() => ({}), () => {}, { engine: { ensure: async () => Promise.reject(new Error('reached')) }, restoring: () => restoring });
-  await assert.rejects(l.launch('A'), /Espera a que el mundo/);
+  await assert.rejects(l.launch('A'), /El mundo está volviendo a un punto anterior/);
   assert.equal(l.isRunning('A'), false);
   restoring = false;
   await assert.rejects(l.launch('A'), /reached/);

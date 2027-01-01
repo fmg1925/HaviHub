@@ -337,7 +337,7 @@ test('accounts and skins', async () => {
   const sl = await skins.list();
   assert.equal(sl.length, 3);
   assert.equal(sl.find((s) => s.name === 'verde slim').model, 'SLIM');
-  await assert.rejects(() => skins.add(Buffer.from('nope')), /skin válida/);
+  await assert.rejects(() => skins.add(Buffer.from('nope')), /no sirve como skin/);
   const name = await skins.add(fs.readFileSync(path.join(data, 'skins', 'rojo.png')), { name: 'rojo', model: 'SLIM' });
   assert.equal(name, 'rojo (2)');
   await skins.update(name, { newName: 'rojo slim', capeId: 'cape-2' });

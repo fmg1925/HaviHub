@@ -64,7 +64,7 @@ try {
   check('turned off in Settings: back to the fixed size', (await size(Math.round(area.width * 0.7), Math.round(area.height * 0.7))).zoom === 0.8);
   check('changes made behind the scenes show no mark', (await page.locator('.saved-mark').count()) === 0);
   // a setting changed by hand in the page
-  const toggle = page.locator('.settings .toggle').nth(1); // "Al cerrar con la X, dejar Havi Hub en la bandeja"
+  const toggle = page.locator('.settings .toggle').nth(1); // "Al cerrar con la X, dejar Havi Hub abierto junto al reloj"
   await toggle.click();
   const mark = await page.waitForSelector('.saved-mark', { timeout: 4000 }).catch(() => null);
   check('changing a setting shows "Guardado"', Boolean(mark) && /Guardado/.test(await page.locator('.saved-mark').innerText()));

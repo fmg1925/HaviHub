@@ -745,7 +745,7 @@ export default function Skins() {
           {webglError ? (
             <div className="skin-fallback">
               {fallbackFront ? <img src={fallbackFront} alt="" /> : null}
-              <p className="muted small">{t('Tu tarjeta gráfica no pudo mostrar la vista animada (WebGL). Actualizar sus drivers suele arreglarlo.')}</p>
+              <p className="muted small">{t('Tu tarjeta de video no pudo mostrar la vista animada (WebGL). Actualizar su driver suele arreglarlo.')}</p>
             </div>
           ) : !viewerGen ? (
             <div className="skin-loading">

@@ -85,7 +85,7 @@ async function call(url, { form, json, headers = {} }) {
 // as the engine keeps it
 function xboxToken(body, what) {
   const xui = body && body.DisplayClaims && Array.isArray(body.DisplayClaims.xui) ? body.DisplayClaims.xui.find((x) => x && typeof x.uhs === 'string') : null;
-  if (!body || typeof body.Token !== 'string' || !xui) throw new RenewError('network', tr('{what}: respuesta inesperada', { what }));
+  if (!body || typeof body.Token !== 'string' || !xui) throw new RenewError('network', tr('{what} no respondió bien. Prueba en unos minutos.', { what }));
   const extra = {};
   for (const [k, v] of Object.entries(xui)) if (typeof v === 'string') extra[k] = v;
   const out = { token: body.Token, extra };
@@ -112,7 +112,7 @@ async function renewAccount(acc, opts = {}) {
 
 async function renewSteps(acc, { clientId, now }, got) {
   const id = String(acc['msa-client-id'] || clientId || '');
-  if (!canRenew(acc, clientId) || !id) throw new RenewError('signin', tr('Esta cuenta no tiene cómo renovarse sola.'));
+  if (!canRenew(acc, clientId) || !id) throw new RenewError('signin', tr('La sesión de esta cuenta no se puede renovar sola. Inicia sesión de nuevo.'));
 
   // 1. Microsoft
   const t0 = nowSec(now);
@@ -155,7 +155,7 @@ async function renewSteps(acc, { clientId, now }, got) {
   if (xsts.status === 401 || xsts.status === 403) throw new RenewError('signin', `Xbox Live (XSTS): ${(xsts.body && xsts.body.XErr) || `HTTP ${xsts.status}`}`);
   if (xsts.status !== 200) throw new RenewError('network', `Xbox Live (XSTS): HTTP ${xsts.status}`);
   const xrpMc = xboxToken(xsts.body, 'XSTS');
-  if (xrpMc.extra.uhs !== utoken.extra.uhs) throw new RenewError('network', tr('Xbox Live: los tokens no coinciden'));
+  if (xrpMc.extra.uhs !== utoken.extra.uhs) throw new RenewError('network', tr('Xbox Live no respondió bien. Prueba en unos minutos.'));
 
   // 4. Minecraft
   const mc = await call(MC_LOGIN_URL, { json: { xtoken: `XBL3.0 x=${xrpMc.extra.uhs};${xrpMc.token}`, platform: 'PC_LAUNCHER' } });

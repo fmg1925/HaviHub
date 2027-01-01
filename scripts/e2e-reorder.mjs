@@ -37,7 +37,7 @@ async function run(layout) {
   }
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
   const cfgFile = path.join(work, 'userdata', 'config.json');
-  fs.writeFileSync(cfgFile, JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, librarySort: 'name' }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), librarySort: 'name' }));
   const config = () => JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
   const app = await electron.launch({
     executablePath: require('electron'),

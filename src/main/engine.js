@@ -628,7 +628,7 @@ class EngineManager {
         await pipeline(fs.createReadStream(archive), hash);
         if (hash.digest('hex') !== want[1].toLowerCase()) {
           await fsp.rm(archive, { force: true });
-          throw new UserError('La descarga del motor llegó dañada (su SHA-256 no coincide). Se descartó y se intentará de nuevo.');
+          throw new UserError('La descarga del motor llegó dañada. Se descartó y se intentará de nuevo.');
         }
       }
       if (task) task.progress(0.88, tr('Descomprimiendo…'));
@@ -644,7 +644,7 @@ class EngineManager {
         const ents = (await listDir(root)).filter((e) => e.isDirectory());
         if (ents.length === 1 && (await exists(path.join(root, ents[0].name, exeRelPath())))) root = path.join(root, ents[0].name);
       }
-      if (!(await exists(path.join(root, exeRelPath())))) throw new UserError('El archivo descargado no contiene el motor de juego.');
+      if (!(await exists(path.join(root, exeRelPath())))) throw new UserError('La descarga no traía el motor de juego. Prueba otra vez.');
       // Havi Hub handles updates: remove the engine's own updater
       for (const n of ['prismlauncher_updater.exe', 'prismlauncher_updater', path.join('bin', 'prismlauncher_updater')]) await fsp.rm(path.join(root, n), { force: true });
       if (process.platform !== 'win32') await fsp.chmod(path.join(root, exeRelPath()), 0o755).catch(() => {});
@@ -824,7 +824,7 @@ class EngineManager {
     // a chosen version that doesn't work is not chosen any more; a damaged one is installed again
     if (this.state.chosen === failed && ['start', 'game'].includes(res.reason)) this.state.chosen = '';
     const usable = prev && prev !== failed && (await this.checkVersion(prev, { probe: false })).ok;
-    const why = res.reason === 'game' ? 'no logra iniciar el juego' : res.reason === 'start' ? 'no arranca' : res.reason === 'corrupt' ? 'tiene archivos dañados' : 'no está completo';
+    const why = res.reason === 'game' ? 'no logra iniciar el juego' : res.reason === 'start' ? 'no abre' : res.reason === 'corrupt' ? 'tiene archivos dañados' : 'no está completo';
     if (usable) {
       for (const f of (snap && snap.files) || []) {
         if (f.from === this.stateFile) continue;

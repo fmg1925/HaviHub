@@ -55,7 +55,7 @@ async function repairInstance(id) {
           task.progress((k + i / Math.max(1, entries.length)) / kinds.length, tr('Revisando {file}', { file: m.filename }));
           const file = await resolveInside(folder, m.filename).catch(() => null);
           if (!file) {
-            report.problems.push({ file: m.filename, error: tr('ruta inválida') });
+            report.problems.push({ file: m.filename, error: tr('su nombre no es válido') });
             continue;
           }
           const disabled = `${file}.disabled`;
@@ -99,7 +99,7 @@ async function repairInstance(id) {
           } else if (!present && !m.provider && !m.download.url) {
             await fsp.rm(path.join(index, path.basename(m.metaFile)), { force: true });
             report.removedMetadata.push(m.filename);
-          } else problem(present ? tr('no coincide con su hash y no se puede volver a descargar') : tr('No hay un archivo para descargar'));
+          } else problem(present ? tr('está dañado y no se puede volver a descargar') : tr('No hay un archivo para descargar'));
         }
       };
       try {

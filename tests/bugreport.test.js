@@ -41,6 +41,8 @@ test('in English it uses the English form and its options', () => {
   assert.equal(q.get('template'), 'bug_report_en.yml');
   assert.equal(q.get('install'), 'Linux AppImage');
   assert.equal(q.get('layout'), 'CurseForge');
+  const pt = new URL(issueUrl({ ...report, install: 'deb' }, 'pt')).searchParams;
+  assert.deepEqual([pt.get('template'), pt.get('install')], ['bug_report_pt.yml', 'Pacote .deb do Linux']);
 });
 
 test('empty fields are left out of the link', () => {
@@ -51,10 +53,11 @@ test('empty fields are left out of the link', () => {
 // the dropdown is filled only when the text is exactly one of its options
 test('the install options match the GitHub forms word for word', () => {
   const root = path.join(__dirname, '..');
-  const forms = ['bug_report.yml', 'bug_report_en.yml'].map((f) => fs.readFileSync(path.join(root, '.github/ISSUE_TEMPLATE', f), 'utf8'));
-  for (const [es, en] of Object.values(INSTALL)) {
+  const forms = ['bug_report.yml', 'bug_report_en.yml', 'bug_report_pt.yml'].map((f) => fs.readFileSync(path.join(root, '.github/ISSUE_TEMPLATE', f), 'utf8'));
+  for (const [es, en, pt] of Object.values(INSTALL)) {
     assert.ok(forms[0].includes(`- ${es}\n`), es);
     assert.ok(forms[1].includes(`- ${en}\n`), en);
+    assert.ok(forms[2].includes(`- ${pt}\n`), pt);
   }
   for (const id of ['what', 'steps', 'version', 'install', 'os', 'layout', 'profile', 'logs']) {
     for (const f of forms) assert.ok(f.includes(`id: ${id}\n`), id);

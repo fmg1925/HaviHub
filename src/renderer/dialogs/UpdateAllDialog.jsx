@@ -1,4 +1,4 @@
-// "Actualizar los mods de todos": the mods of every profile that have a newer
+// "Actualizar los mods de todos los perfiles": the mods of every profile that have a newer
 // version, looked for one profile at a time and updated together. Each profile
 // gets a point in its history first (without it, it isn't touched). A mod that
 // is pinned is left alone, as is a profile being played.
@@ -77,7 +77,7 @@ export default function UpdateAllDialog({ onResolve }) {
   };
   return (
     <Modal
-      title={t('Actualizar los mods de todos')}
+      title={t('Actualizar los mods de todos los perfiles')}
       icon="download"
       width={640}
       onClose={() => !progress && onResolve(null)}

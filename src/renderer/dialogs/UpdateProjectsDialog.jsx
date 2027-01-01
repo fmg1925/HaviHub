@@ -106,7 +106,7 @@ export default function UpdateProjectsDialog({ instance, kind, world, entries, o
       footer={
         <>
           <span className="up-backup">
-            <Checkbox checked={backup} disabled={Boolean(progress)} onChange={setBackup} label={t('Copia de los mundos')} />
+            <Checkbox checked={backup} disabled={Boolean(progress)} onChange={setBackup} label={t('Hacer copia de los mundos')} />
             <span className="up-backup-tip" tabIndex={0} role="note" data-tip={t('Una actualización puede dañar tus mundos. Las 3 últimas copias quedan en la carpeta backups del perfil.')} aria-label={t('Una actualización puede dañar tus mundos. Las 3 últimas copias quedan en la carpeta backups del perfil.')}>
               <Icon name="info" size={16} />
             </span>

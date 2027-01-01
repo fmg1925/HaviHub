@@ -295,7 +295,7 @@ test('doctor: with no memory left in the computer, the game is given less, never
   assert.equal(threads.kind, 'lowMemory');
   assert.deepEqual(at('# There is insufficient memory for the Java Runtime Environment to continue.\n', { memoryMb: 2048 }).actions, []);
   assert.equal(at(report('x', 'java.lang.OutOfMemoryError: Metaspace\n\tat a.B.c(B.java:1)')).kind, 'metaspace');
-  assert.equal(diagnoseLog('# There is insufficient memory for the Java Runtime Environment to continue.')[0].detail, 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.');
+  assert.equal(diagnoseLog('# There is insufficient memory for the Java Runtime Environment to continue.')[0].detail, 'Tu PC no tiene tanta memoria libre como pide el perfil. Baja la memoria máxima o cierra otros programas.');
 });
 
 test('doctor: what only passes by is not the cause', () => {
@@ -353,7 +353,7 @@ test('doctor: code that is not there: another version, a missing library, anothe
   const old = at(report('Unexpected error', `java.lang.NoSuchMethodError: 'void com.simibubi.create.content.Kinetics.spin(int)'
 	at com.mrh0.createaddon.blocks.Motor.tick(Motor.java:10)`));
   assert.equal(old.kind, 'wrongDep');
-  assert.equal(fill(old.title, old.vars), 'Create Addon no calza con tu versión de Create');
+  assert.equal(fill(old.title, old.vars), 'Create Addon no es compatible con tu versión de Create');
   const lib = at(report('Initializing game', `java.lang.NoClassDefFoundError: software/bernie/geckolib/GeckoLib
 	at net.blay09.mods.waystones.Main.init(Main.java:3)
 Caused by: java.lang.ClassNotFoundException: software.bernie.geckolib.GeckoLib

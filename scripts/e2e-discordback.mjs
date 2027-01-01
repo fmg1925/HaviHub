@@ -108,7 +108,7 @@ while [ $# -gt 0 ]; do [ "$1" = --launch ] && id="$2"; shift; done
   );
   const userdata = path.join(dir, 'userdata');
   fs.mkdirSync(userdata, { recursive: true });
-  fs.writeFileSync(path.join(userdata, 'config.json'), JSON.stringify({ closeToTray: true, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
+  fs.writeFileSync(path.join(userdata, 'config.json'), JSON.stringify({ closeToTray: true, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }));
   const run = path.join(dir, 'run');
   const discord = fakeDiscord(run);
   const log = path.join(instances, PROFILE, 'minecraft', 'logs', 'latest.log');

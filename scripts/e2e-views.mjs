@@ -130,7 +130,7 @@ try {
 
   // a column that is hidden stays hidden
   await page.locator('.content-toolbar .icon-btn[aria-label="Columnas"]').click();
-  await page.locator('.menu-item', { hasText: 'Entorno' }).last().click();
+  await page.locator('.menu-item', { hasText: 'Dónde va' }).last().click();
   await page.waitForFunction(() => !document.querySelector('.ctable-row .cell-env'));
   await page.keyboard.press('Escape');
   await page.locator('.top-tab', { hasText: 'Capturas' }).click();

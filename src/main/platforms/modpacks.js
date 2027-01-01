@@ -37,7 +37,7 @@ const MR_DEP_TO_LOADER = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', f
 // are mirrors, tried in order, and the strongest hash the pack gives decides.
 async function downloadPackFile(f, dest, shared = false) {
   const urls = (Array.isArray(f.downloads) ? f.downloads : []).filter((u) => typeof u === 'string' && /^https:\/\//i.test(u));
-  if (!urls.length) throw new UserError('El modpack no indica una dirección HTTPS para este archivo');
+  if (!urls.length) throw new UserError('El modpack no trae un enlace seguro (https) para este archivo');
   const hashes = f.hashes || {};
   const check = hashes.sha512 ? { hash: hashes.sha512, hashAlgo: 'sha512' } : hashes.sha1 ? { hash: hashes.sha1, hashAlgo: 'sha1' } : {};
   let lastError;
@@ -730,9 +730,9 @@ class Modpacks {
     const entries = manifest.files.filter((f) => f.required !== false && !skip.has(String(f.fileID)));
     if (entries.length) {
       if (!curseforge.hasKey()) {
-        failed.push({ title: entries.length === 1 ? tr('1 archivo') : tr('{n} archivos', { n: entries.length }), reason: tr('Falta la API key de CurseForge para descargar los mods del modpack') });
+        failed.push({ title: entries.length === 1 ? tr('1 archivo') : tr('{n} archivos', { n: entries.length }), reason: tr('Para descargar los mods de este modpack necesitas una API key de CurseForge (Ajustes → Addons).') });
       } else {
-        if (task) task.progress(0.22, tr('Resolviendo archivos…'));
+        if (task) task.progress(0.22, tr('Buscando los archivos…'));
         const files = [];
         for (let i = 0; i < entries.length; i += 500) files.push(...(await curseforge.filesByIds(entries.slice(i, i + 500).map((e) => e.fileID))));
         const mods = [];
@@ -836,7 +836,7 @@ class Modpacks {
         const root = path.join(primaryInstanceDir, id);
         return this.making(id, root, { task, group }, async () => {
           await unfinished.begin(root, { copy: true });
-          task.progress(0.1, tr('Extrayendo…'));
+          task.progress(0.1, tr('Descomprimiendo…'));
           const cfg = await this.archiveCfg(file, cfgEntry);
           // (Havi Hub's own notes about a half done update, its copies… are of
           // the computer they were made on)
@@ -929,7 +929,7 @@ class Modpacks {
   async placeFile({ game, folder, version: fv, mod, url, fileName }) {
     const f = fv.files[0];
     const from = url || f.url || (await alternativeUrl(fv, f));
-    if (!from) throw new UserError('No hay de dónde descargar {file}', { file: f.filename });
+    if (!from) throw new UserError('No hay un enlace para descargar {file}', { file: f.filename });
     const get = store.SHARED_DIRS.includes(folder) ? store.download : http.download;
     const withMeta = folder !== 'saves' && this.appConfig.get().writePrismMetadata;
     // (the folders held open meanwhile: the game may be open, gamefs.js hold)
@@ -1014,7 +1014,7 @@ class Modpacks {
           if (e.code === 'CANCELLED') throw e;
         }
       }
-      task.progress(0.45, tr('Empaquetando…'));
+      task.progress(0.45, tr('Creando el archivo…'));
       const all = await zip.collectFiles(game, 'overrides/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml'), game);
       const overrides = all.filter((it) => it.dir || !handled.has(path.resolve(it.abs)));
       // (CurseForge names NeoForge's first versions with their Minecraft)
@@ -1070,7 +1070,7 @@ class Modpacks {
           }
         }
       }
-      task.progress(0.4, tr('Empaquetando…'));
+      task.progress(0.4, tr('Creando el archivo…'));
       const all = await zip.collectFiles(game, 'overrides/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
       for (const it of all) if (!handled.has(path.resolve(it.abs))) overrideItems.push(it);
       const deps = { minecraft: inst.mcVersion };
@@ -1102,7 +1102,7 @@ class Modpacks {
         if (e.code === 'TECHNIC_LOADER') throw new UserError('Technic no puede abrir perfiles con {loader}.', { loader: inst.loader.name || inst.loader.id });
         throw new UserError('No se pudo descargar lo que Technic necesita para {loader}. Revisa tu internet e inténtalo de nuevo.', { loader: inst.loader.name || inst.loader.id });
       }
-      task.progress(0.4, tr('Empaquetando…'));
+      task.progress(0.4, tr('Creando el archivo…'));
       const files = await zip.collectFiles(game, '', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel === 'bin' || rel.startsWith('bin/') || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled'), game);
       await zip.writeZip(dest, [...bin, ...files]);
       return dest;
@@ -1149,7 +1149,7 @@ class Modpacks {
       } else if (loader.id && loader.id !== 'vanilla') {
         throw new UserError('El launcher de Minecraft no puede abrir perfiles con {loader}.', { loader: label });
       }
-      task.progress(0.4, tr('Empaquetando…'));
+      task.progress(0.4, tr('Creando el archivo…'));
       const own = plainpack.launcherFiles({ name: name || inst.name, mcVersion: inst.mcVersion, loader, memoryMb, versionJson, installer, texts: texts || {} });
       const files = await zip.collectFiles(game, 'game/', (rel, e) => out(rel, Boolean(e && e.isDirectory())) || rel.includes('/.index/') || rel.endsWith('.pw.toml') || rel.endsWith('.disabled') || rel.endsWith('.part'), game);
       await zip.writeZip(dest, [...own.files, ...files]);

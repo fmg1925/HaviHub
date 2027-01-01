@@ -92,7 +92,7 @@ class Logs {
     if (rel === CONSOLE && this.consoleFile) return this.readConsole(id);
     const game = gameDirOf(await this.instances.locate(id));
     const file = path.resolve(game, rel || 'logs/latest.log');
-    if (!isInside(file, game) || file === path.resolve(game)) throw new UserError('Ruta inválida');
+    if (!isInside(file, game) || file === path.resolve(game)) throw new UserError('Ese archivo está fuera del perfil');
     const st = await gamefs.stat(game, file);
     if (!st) return { text: '', truncated: false, size: 0, path: file };
     let buf;

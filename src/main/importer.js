@@ -299,7 +299,7 @@ class Importer {
       // not copied, so the first launch doesn't download them again
       let shared = 0;
       if (opts.shared !== false) {
-        shared = await this.linkShared(src.dataDir, ctx.dataDir, (n) => task.progress(1, tr('Reusando archivos del juego ya descargados… {n}', { n }))).catch(() => 0);
+        shared = await this.linkShared(src.dataDir, ctx.dataDir, (n) => task.progress(1, tr('Usando archivos del juego que ya tenías… {n}', { n }))).catch(() => 0);
       }
       task.progress(1, '');
       this.emit('instances:changed', {});
@@ -534,7 +534,7 @@ class Importer {
       let linked = 0;
       if (opts.shared !== false) {
         for (const [from, name] of shared) {
-          linked += await this.linkInto(from, path.join(ctx.dataDir, name), (n) => task.progress(1, tr('Reusando archivos del juego ya descargados… {n}', { n }))).catch(() => 0);
+          linked += await this.linkInto(from, path.join(ctx.dataDir, name), (n) => task.progress(1, tr('Usando archivos del juego que ya tenías… {n}', { n }))).catch(() => 0);
         }
       }
       task.progress(1, '');

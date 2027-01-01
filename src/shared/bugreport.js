@@ -19,14 +19,14 @@ const DISCORD_HEADER = '🐞 **Havi Hub Report**';
 // What Discord accepts in one message
 const DISCORD_MAX = 2000;
 
-// The options of the "Cómo lo instalaste" list in the two GitHub forms
-// (.github/ISSUE_TEMPLATE/bug_report.yml and bug_report_en.yml), word for word
+// The options of the "Cómo lo instalaste" list in the three GitHub forms
+// (.github/ISSUE_TEMPLATE/bug_report.yml, bug_report_en.yml and bug_report_pt.yml), word for word
 const INSTALL = {
-  setup: ['Instalador de Windows (Setup.exe)', 'Windows installer (Setup.exe)'],
-  portable: ['Windows portable (.exe o .zip)', 'Windows portable (.exe or .zip)'],
-  appimage: ['AppImage de Linux', 'Linux AppImage'],
-  deb: ['Paquete .deb de Linux', 'Linux .deb package'],
-  source: ['Compilado desde el código', 'Built from source'],
+  setup: ['Instalador de Windows (Setup.exe)', 'Windows installer (Setup.exe)', 'Instalador do Windows (Setup.exe)'],
+  portable: ['Windows portable (.exe o .zip)', 'Windows portable (.exe or .zip)', 'Windows portátil (.exe ou .zip)'],
+  appimage: ['AppImage de Linux', 'Linux AppImage', 'AppImage do Linux'],
+  deb: ['Paquete .deb de Linux', 'Linux .deb package', 'Pacote .deb do Linux'],
+  source: ['Compilado desde el código', 'Built from source', 'Compilado a partir do código'],
 };
 const LAYOUT = { curseforge: 'CurseForge', modrinth: 'Modrinth' };
 
@@ -45,8 +45,7 @@ const clean = (s, max) => String(s || '').trim().slice(0, max);
 
 function installLabel(install, l) {
   const o = INSTALL[install];
-  // (GitHub's form is in Spanish or English: its list's own words)
-  return o ? o[lang(l) === 'es' ? 0 : 1] : '';
+  return o ? o[['es', 'en', 'pt'].indexOf(lang(l))] : '';
 }
 
 function layoutLabel(layout) {
@@ -56,9 +55,8 @@ function layoutLabel(layout) {
 // The link that opens the repository's bug form with every field filled in
 function issueUrl(report, l) {
   const r = report || {};
-  const en = lang(l) !== 'es';
   const q = new URLSearchParams();
-  q.set('template', en ? 'bug_report_en.yml' : 'bug_report.yml');
+  q.set('template', { es: 'bug_report.yml', en: 'bug_report_en.yml', pt: 'bug_report_pt.yml' }[lang(l)]);
   const title = clean(r.title, LIMITS.title);
   if (title) q.set('title', title);
   const fields = {

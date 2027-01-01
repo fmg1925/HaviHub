@@ -263,10 +263,10 @@ async function run(layout) {
         };
         await call('instances.rename', 'The Fog', LONG);
         await open({ page: 'instance', id: 'The Fog' }, '.kebab, .mr-inst-actions');
-        await menu('Clonar');
+        await menu('Duplicar');
         const name = await page.locator('.modal input').first().inputValue();
         check(`${layout}: a copy of a long name has another one`, name !== LONG && name.length <= 64, name);
-        for (const item of ['Clonar', 'Compartir perfil']) {
+        for (const item of ['Duplicar', 'Compartir perfil']) {
           if (!(await page.locator('.modal').count())) await menu(item);
           await page.mouse.click(8, 450);
           await wait(300);

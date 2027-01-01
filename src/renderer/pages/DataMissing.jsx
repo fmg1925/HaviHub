@@ -31,7 +31,7 @@ export default function DataMissing() {
     }
   };
   const reason = {
-    missing: t('Si está en un disco externo o de red, conéctalo y presiona «Reintentar». Tus perfiles y mundos siguen ahí.'),
+    missing: t('Si está en un disco externo o de red, conéctalo y presiona "Reintentar". Tus perfiles y mundos siguen ahí.'),
     denied: t('El sistema no da permiso para abrirla.'),
   };
   return (

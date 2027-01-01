@@ -29,7 +29,7 @@ const SECTIONS = [
   { id: 'java', icon: 'java', label: () => t('Java y memoria') },
   { id: 'window', icon: 'window', label: () => t('Ventana del juego') },
   { id: 'game', icon: 'gamepad', label: () => t('Opciones del juego') },
-  { id: 'sandbox', icon: 'shield', label: () => t('Sandbox') },
+  { id: 'sandbox', icon: 'shield', label: () => t('Aislamiento') },
   { id: 'console', icon: 'terminal', label: () => t('Consola') },
   { id: 'advanced', icon: 'sliders', label: () => t('Avanzado') },
 ];
@@ -116,11 +116,11 @@ function ProfileSandbox({ app, id, name }) {
     <div className="override on">
       <div className="override-head">
         <div>
-          <h4>{t('Aislar el juego del resto del equipo')}</h4>
+          <h4>{t('Aislar el juego del resto del PC')}</h4>
           <p className="muted small">{isolated ? t('Sus mods solo ven esta carpeta y lo que permitas en Ajustes → Privacidad.') : t('Sin aislamiento, los mods de este perfil tienen acceso a todo tu PC. Úsalo solo si confías en todos.')}</p>
         </div>
         <Toggle
-          label={t('Aislar el juego del resto del equipo')}
+          label={t('Aislar el juego del resto del PC')}
           checked={isolated}
           onChange={async (v) => {
             if (!v && !(await confirmSandboxOff(app, name))) return;
@@ -359,14 +359,14 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 <Input aria-label={t('Nombre')} value={val('name')} maxLength={LIMITS.instanceName} counter onChange={(e) => set('name', e.target.value)} />
                 <label className="label">{t('Notas')}</label>
                 <TextArea aria-label={t('Notas')} value={val('notes')} onChange={(e) => set('notes', e.target.value)} placeholder={t('Escribe lo que quieras recordar de este perfil…')} />
-                <Field label={t('Registrar tiempo de juego')}>
+                <Field label={t('Registrar el tiempo jugado')}>
                   <Toggle checked={bool('OverrideGameTime') ? bool('RecordGameTime', true) : truthy(gval('RecordGameTime', 'true'))} onChange={(v) => (set('OverrideGameTime', true), set('RecordGameTime', v))} />
                 </Field>
                 {instance.managed ? (
                   <div className="info-box">
                     <BrandLogo brand={instance.managed.type === 'flame' ? 'curseforge' : 'modrinth'} size={20} />
                     <span>
-                      {t('Modpack gestionado')}: <strong>{instance.managed.name}</strong> ({instance.managed.type === 'flame' ? 'CurseForge' : instance.managed.type === 'packwiz' ? 'packwiz' : 'Modrinth'}) — {t('versión')} {instance.managed.versionName || '?'}
+                      {t('Viene del modpack')}: <strong>{instance.managed.name}</strong> ({instance.managed.type === 'flame' ? 'CurseForge' : instance.managed.type === 'packwiz' ? 'packwiz' : 'Modrinth'}) — {t('versión')} {instance.managed.versionName || '?'}
                     </span>
                   </div>
                 ) : null}
@@ -449,10 +449,10 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
             {section === 'console' ? (
               <OverrideBlock title={t('Consola del juego')} enabled={bool('OverrideConsole')} onToggle={(v) => set('OverrideConsole', v)}>
-                <Field label={t('Mostrar la consola al iniciar el juego')}>
+                <Field label={t('Abrir la consola al iniciar el juego')}>
                   <Toggle checked={bool('ShowConsole')} onChange={(v) => set('ShowConsole', v)} disabled={!bool('OverrideConsole')} />
                 </Field>
-                <Field label={t('Cerrar la consola cuando el juego termine')}>
+                <Field label={t('Cerrar la consola al terminar de jugar')}>
                   <Toggle checked={bool('AutoCloseConsole')} onChange={(v) => set('AutoCloseConsole', v)} disabled={!bool('OverrideConsole')} />
                 </Field>
               </OverrideBlock>
@@ -488,7 +488,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                     <Field label="MangoHud">
                       <Toggle checked={bool('EnableMangoHud')} onChange={(v) => set('EnableMangoHud', v)} disabled={!bool('OverridePerformance')} />
                     </Field>
-                    <Field label={t('Usar GPU dedicada')}>
+                    <Field label={t('Usar la tarjeta de video dedicada')}>
                       <Toggle checked={bool('UseDiscreteGpu')} onChange={(v) => set('UseDiscreteGpu', v)} disabled={!bool('OverridePerformance')} />
                     </Field>
                     <Field label="Zink (OpenGL → Vulkan)">
@@ -512,21 +512,21 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                   <OverrideBlock title={t('Comandos personalizados')} enabled={bool('OverrideCommands')} onToggle={(v) => set('OverrideCommands', v)} hint={t('Variables: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
                     <label className="label">{t('Antes de iniciar')}</label>
                     <Input aria-label={t('Antes de iniciar')} className="mono" maxLength={LIMITS.path} value={val('PreLaunchCommand', gval('PreLaunchCommand'))} onChange={(e) => set('PreLaunchCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
-                    <label className="label">{t('Comando envoltorio (wrapper)')}</label>
-                    <Input aria-label={t('Comando envoltorio (wrapper)')} className="mono" maxLength={LIMITS.path} value={val('WrapperCommand', gval('WrapperCommand'))} onChange={(e) => set('WrapperCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                    <label className="label">{t('Comando que abre el juego (wrapper)')}</label>
+                    <Input aria-label={t('Comando que abre el juego (wrapper)')} className="mono" maxLength={LIMITS.path} value={val('WrapperCommand', gval('WrapperCommand'))} onChange={(e) => set('WrapperCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                     <label className="label">{t('Después de cerrar')}</label>
                     <Input aria-label={t('Después de cerrar')} className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                   </OverrideBlock>
                   <EnvFields s={helpers} />
-                  <OverrideBlock title={t('Librerías nativas')} enabled={bool('OverrideNativeWorkarounds')} onToggle={(v) => set('OverrideNativeWorkarounds', v)}>
-                    <Field label={t('Usar GLFW del sistema')}>
+                  <OverrideBlock title={t('Ventana y sonido (GLFW y OpenAL)')} enabled={bool('OverrideNativeWorkarounds')} onToggle={(v) => set('OverrideNativeWorkarounds', v)}>
+                    <Field label={t('Usar el GLFW de tu sistema (ventana)')}>
                       <Toggle checked={bool('UseNativeGLFW')} onChange={(v) => set('UseNativeGLFW', v)} disabled={!bool('OverrideNativeWorkarounds')} />
                     </Field>
-                    <LibraryPath label={t('Ruta de GLFW')} value={val('CustomGLFWPath', gval('CustomGLFWPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeGLFW')} onChange={(v) => set('CustomGLFWPath', v)} />
-                    <Field label={t('Usar OpenAL del sistema')}>
+                    <LibraryPath label={t('Dónde está GLFW')} value={val('CustomGLFWPath', gval('CustomGLFWPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeGLFW')} onChange={(v) => set('CustomGLFWPath', v)} />
+                    <Field label={t('Usar el OpenAL de tu sistema (sonido)')}>
                       <Toggle checked={bool('UseNativeOpenAL')} onChange={(v) => set('UseNativeOpenAL', v)} disabled={!bool('OverrideNativeWorkarounds')} />
                     </Field>
-                    <LibraryPath label={t('Ruta de OpenAL')} value={val('CustomOpenALPath', gval('CustomOpenALPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeOpenAL')} onChange={(v) => set('CustomOpenALPath', v)} />
+                    <LibraryPath label={t('Dónde está OpenAL')} value={val('CustomOpenALPath', gval('CustomOpenALPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeOpenAL')} onChange={(v) => set('CustomOpenALPath', v)} />
                   </OverrideBlock>
                 </Experts>
               </>

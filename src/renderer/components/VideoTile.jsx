@@ -4,10 +4,10 @@ import { useState } from 'react';
 import Icon from './Icon.jsx';
 import { t } from '../lib/i18n.js';
 
-// "3 capturas", "1 vídeo" or both
+// "3 capturas", "1 video" or both
 export const shotsLabel = ({ shots = 0, videos = 0 }) => {
   const s = shots === 1 ? t('1 captura') : t('{n} capturas', { n: shots });
-  const v = videos === 1 ? t('1 vídeo') : t('{n} vídeos', { n: videos });
+  const v = videos === 1 ? t('1 video') : t('{n} videos', { n: videos });
   return !videos ? s : !shots ? v : t('{a} y {b}', { a: s, b: v });
 };
 export const countOf = (list) => {

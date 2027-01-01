@@ -231,7 +231,7 @@ class Worlds {
     };
     const worlds = [...folders].filter((p) => !p || !within(p));
     if (worlds.length > MAX_WORLDS) throw new UserError('Ese archivo trae demasiados mundos ({n}). Descomprímelo e importa los que quieras.', { n: worlds.length });
-    if (!worlds.length) throw new UserError('El zip no contiene un mundo (falta level.dat)');
+    if (!worlds.length) throw new UserError('Ese .zip no trae un mundo (falta level.dat)');
     const made = await this.addWorlds(id, async (stage) => {
       const out = [];
       for (const prefix of worlds) {
@@ -320,7 +320,7 @@ class Worlds {
     const { name, ip } = serverText(server || {});
     await this.changeServers(id, ({ items }) => {
       const item = items[index];
-      if (!item) throw new UserError('Servidor no encontrado');
+      if (!item) throw new UserError('Ese servidor ya no está en la lista');
       sameServer(item, was);
       if (name !== undefined) item.name = nbt.tag.string(name);
       if (ip !== undefined) item.ip = nbt.tag.string(ip);
@@ -330,7 +330,7 @@ class Worlds {
   async removeServer(id, index, was) {
     await this.changeServers(id, ({ items }) => {
       // (one that isn't there: -1 would take out the last one)
-      if (!items[index]) throw new UserError('Servidor no encontrado');
+      if (!items[index]) throw new UserError('Ese servidor ya no está en la lista');
       sameServer(items[index], was);
       items.splice(index, 1);
     });

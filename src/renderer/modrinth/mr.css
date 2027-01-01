@@ -1598,7 +1598,9 @@ html[data-layout='modrinth'] .mr-browse-bar .pills {
   color: var(--text);
   font-size: 1.25rem;
   font-weight: 600;
-  line-height: 1;
+  /* (as tall as the letters that go below the line, without moving what is around) */
+  line-height: 1.3;
+  margin-block: -0.15em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

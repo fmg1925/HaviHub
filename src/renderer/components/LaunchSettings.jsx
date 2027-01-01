@@ -32,7 +32,7 @@ export function OverrideBlock({ title, enabled, onToggle, children, hint }) {
           {hint ? <p className="muted small">{hint}</p> : null}
         </div>
         <label className="override-toggle">
-          <span>{enabled ? t('Personalizado') : t('Usar ajustes globales')}</span>
+          <span>{enabled ? t('Personalizado') : t('Usar los ajustes generales')}</span>
           <Toggle label={title} checked={enabled} onChange={onToggle} />
         </label>
       </div>
@@ -50,7 +50,7 @@ export function JavaFields({ s }) {
   const javaOptions = useMemo(() => [{ value: '', label: t('Elegir automáticamente') }, ...(javas || []).map((j) => ({ value: j.path, label: `Java ${j.major || '?'} — ${j.vendor || j.home}`, hint: j.path }))], [javas]);
   return (
     <>
-      <OverrideBlock title={t('Memoria')} enabled={bool('OverrideMemory')} onToggle={(v) => set('OverrideMemory', v)} hint={t('Global: {min} MB – {max} MB', { min: gval('MinMemAlloc', '512'), max: gval('MaxMemAlloc', '4096') })}>
+      <OverrideBlock title={t('Memoria')} enabled={bool('OverrideMemory')} onToggle={(v) => set('OverrideMemory', v)} hint={t('Para todos los perfiles: {min} MB – {max} MB', { min: gval('MinMemAlloc', '512'), max: gval('MaxMemAlloc', '4096') })}>
         <MemoryFields
           max={Number(val('MaxMemAlloc', gval('MaxMemAlloc', '4096')))}
           min={Number(val('MinMemAlloc', gval('MinMemAlloc', '512')))}
@@ -64,7 +64,7 @@ export function JavaFields({ s }) {
           <Toggle checked={bool('AutomaticJava')} onChange={(v) => set('AutomaticJava', v)} disabled={!bool('OverrideJavaLocation')} />
         </Field>
         <div className="row">
-          <Input className="grow mono" maxLength={LIMITS.path} value={val('JavaPath', '')} placeholder={t('Ruta a java / javaw.exe')} onChange={(e) => set('JavaPath', e.target.value)} disabled={!bool('OverrideJavaLocation') || bool('AutomaticJava')} />
+          <Input className="grow mono" maxLength={LIMITS.path} value={val('JavaPath', '')} placeholder={t('Dónde está java / javaw.exe')} onChange={(e) => set('JavaPath', e.target.value)} disabled={!bool('OverrideJavaLocation') || bool('AutomaticJava')} />
           <Button icon="search" disabled={!bool('OverrideJavaLocation')} onClick={async () => setJavas(await call('prism.findJava'))}>
             {t('Detectar')}
           </Button>
@@ -84,7 +84,7 @@ export function JavaFields({ s }) {
           <Toggle checked={bool('IgnoreJavaCompatibility')} onChange={(v) => set('IgnoreJavaCompatibility', v)} disabled={!bool('OverrideJavaLocation')} />
         </Field>
       </OverrideBlock>
-      <OverrideBlock title={t('Argumentos de la JVM')} enabled={bool('OverrideJavaArgs')} onToggle={(v) => set('OverrideJavaArgs', v)}>
+      <OverrideBlock title={t('Argumentos de Java')} enabled={bool('OverrideJavaArgs')} onToggle={(v) => set('OverrideJavaArgs', v)}>
         <TextArea className="mono" maxLength={LIMITS.javaArgs} value={val('JvmArgs', gval('JvmArgs', ''))} onChange={(e) => set('JvmArgs', e.target.value)} disabled={!bool('OverrideJavaArgs')} placeholder="-XX:+UseG1GC" />
         <JavaArgsWarning args={bool('OverrideJavaArgs') ? val('JvmArgs', '') : gval('JvmArgs', '')} />
       </OverrideBlock>
@@ -95,7 +95,7 @@ export function JavaFields({ s }) {
 export function EnvFields({ s }) {
   const { val, gval, set, bool } = s;
   return (
-    <OverrideBlock title={t('Variables de entorno')} enabled={bool('OverrideEnv')} onToggle={(v) => set('OverrideEnv', v)} hint={t('Con "Personalizado", este perfil usa estas en vez de las globales.')}>
+    <OverrideBlock title={t('Variables de entorno')} enabled={bool('OverrideEnv')} onToggle={(v) => set('OverrideEnv', v)} hint={t('Con "Personalizado", este perfil usa estas en vez de las generales.')}>
       <EnvVarsEditor value={val('Env', gval('Env', '{}'))} onChange={(text) => set('Env', text)} disabled={!bool('OverrideEnv')} />
     </OverrideBlock>
   );
@@ -139,7 +139,7 @@ export function LaunchSettingsCard({ instance, disabled }) {
   // what is in use now, in one line, while the card is closed
   const summary = orig
     ? [
-        !s.bool('OverrideJavaLocation') ? t('Java de los ajustes globales') : s.bool('AutomaticJava') || !s.val('JavaPath') ? t('Java automática') : s.val('JavaPath'),
+        !s.bool('OverrideJavaLocation') ? t('Java de los ajustes generales') : s.bool('AutomaticJava') || !s.val('JavaPath') ? t('Java automática') : s.val('JavaPath'),
         `${s.bool('OverrideMemory') ? s.val('MaxMemAlloc', '4096') : s.gval('MaxMemAlloc', '4096')} MB`,
         s.bool('OverrideJavaArgs') ? t('argumentos propios') : null,
         s.bool('OverrideEnv') ? t('variables propias') : null,

@@ -136,7 +136,7 @@ export function compareVersions(a, b) {
 export function changesLabel(c) {
   const parts = [];
   const say = (n, one, many) => n && parts.push(n === 1 ? one : many);
-  say(c.added.length, t('1 añadido'), t('{n} añadidos', { n: c.added.length }));
+  say(c.added.length, t('1 agregado'), t('{n} agregados', { n: c.added.length }));
   say(c.removed.length, t('1 quitado'), t('{n} quitados', { n: c.removed.length }));
   say(c.changed.length, t('1 cambiado'), t('{n} cambiados', { n: c.changed.length }));
   say(c.disabled.length, t('1 desactivado'), t('{n} desactivados', { n: c.disabled.length }));

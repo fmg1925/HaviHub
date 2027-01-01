@@ -47,7 +47,7 @@ export default function ScreenshotsTab({ instance }) {
   };
 
   const remove = async (s) => {
-    const ok = await app.confirm({ title: s.video ? t('Eliminar vídeo') : t('Eliminar captura'), message: s.name, confirmLabel: t('Eliminar'), danger: true });
+    const ok = await app.confirm({ title: s.video ? t('Eliminar video') : t('Eliminar captura'), message: s.name, confirmLabel: t('Eliminar'), danger: true });
     if (!ok) return;
     try {
       if (!(await toTrash(app, (opts) => (s.video ? call('videos.remove', s.key) : call('screenshots.remove', instance.id, s.name, { ...opts, path: s.path }))))) return;

@@ -64,7 +64,7 @@ try {
   const note = page.locator('.warn-text', { hasText: 'Sin key' });
   await note.waitFor({ timeout: 10000 });
   check('Addons says what works without a key', /puedes buscar en CurseForge/.test(await note.innerText()), (await note.innerText()).trim());
-  const field = page.locator('.field', { hasText: 'Sin key, usar un mirror de CurseForge' });
+  const field = page.locator('.field', { hasText: 'Sin API key, buscar en CurseForge con otro servicio' });
   const sw = field.locator('[role="switch"]');
   check('the mirror switch is on', (await sw.getAttribute('aria-checked')) === 'true');
   await cap('02-addons');

@@ -19,7 +19,7 @@ const OWNER = {
   DiagnosticsSection: 'advanced', AdvancedSection: 'advanced', AccountsSection: 'accounts', KeyBindings: 'minecraft', SpaceSection: 'downloads',
 };
 // said by the page and not settings of their own
-const SKIP = new Set(['Cerrar', 'Elegir…', 'Restablecer', 'Volver a la tecla predeterminada', 'Quitar cuenta', 'Ajustes']);
+const SKIP = new Set(['Cerrar', 'Elegir…', 'Restablecer', 'Volver a la tecla original', 'Quitar cuenta', 'Ajustes']);
 
 const text = (s) => s.replace(/\\(['"`\\])/g, '$1');
 const found = [];

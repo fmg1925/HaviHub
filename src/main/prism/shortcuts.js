@@ -205,7 +205,7 @@ async function createDesktopShortcut({ electron, exe, preArgs = [], instanceId, 
     await fsp.chmod(file, 0o755);
     return { files: [file] };
   }
-  throw new UserError('Plataforma no soportada');
+  throw new UserError('Esto no funciona en tu sistema');
 }
 
 // ---- Havi Hub in the Linux application menu (AppImage / unpacked builds)
@@ -350,7 +350,7 @@ function installSystemMenuEntry({ appImage, iconFile }) {
     execFile('pkexec', ['sh', '-c', script], { timeout: 5 * 60 * 1000 }, (err, stdout, stderr) => {
       if (!err) return resolve({ file: `/usr/share/applications/${APP_DESKTOP}`, exe: target });
       const msg = String(stderr || err.message || '');
-      if (err.code === 126 || /dismissed|Not authorized|cancel/i.test(msg)) return reject(Object.assign(new UserError('Se canceló la contraseña de administrador.'), { code: 'CANCELLED' }));
+      if (err.code === 126 || /dismissed|Not authorized|cancel/i.test(msg)) return reject(Object.assign(new UserError('Se canceló: hace falta la contraseña de administrador.'), { code: 'CANCELLED' }));
       if (err.code === 'ENOENT') return reject(new UserError('Falta pkexec (polkit). Instala Havi Hub con el paquete .deb.'));
       return reject(new Error(msg.trim() || 'No se pudo instalar para todos los usuarios'));
     });

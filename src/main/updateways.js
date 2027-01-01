@@ -57,7 +57,7 @@ async function installDeb(file, sha256, { exec = run } = {}) {
   const r = await exec(PKEXEC, ['/bin/sh', '-c', DEB_SCRIPT, 'havihub', file, sha256], { timeout: 15 * 60 * 1000 });
   if (r.code === 0) return;
   // (126: the person closed the question; 127: nobody could ask it)
-  if (r.code === 126 || /dismissed/i.test(r.err)) throw new UserError('Se canceló la contraseña de administrador.');
+  if (r.code === 126 || /dismissed/i.test(r.err)) throw new UserError('Se canceló: hace falta la contraseña de administrador.');
   if (r.code === 65) throw Object.assign(new Error('changed on the disk'), { code: 'HASH_MISMATCH' });
   console.error('update .deb', r.code, r.err.slice(-2000));
   throw new UserError('El sistema no pudo instalar el paquete nuevo. Sigues con la versión que tenías.');

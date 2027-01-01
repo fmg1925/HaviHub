@@ -32,7 +32,7 @@ export default function EnvVarsEditor({ value, onChange, disabled = false, lazy 
   };
   return (
     <div className={`env-vars ${disabled ? 'disabled' : ''}`}>
-      {rows.length === 0 ? <p className="muted small env-empty">{t('Ejemplo: __NV_PRIME_RENDER_OFFLOAD = 1 usa la gráfica NVIDIA en un portátil con Linux.')}</p> : null}
+      {rows.length === 0 ? <p className="muted small env-empty">{t('Ejemplo: __NV_PRIME_RENDER_OFFLOAD = 1 usa la tarjeta NVIDIA en una laptop con Linux.')}</p> : null}
       {rows.map((r, i) => {
         const bad = envProblem(rows, i);
         return (
@@ -73,7 +73,7 @@ export default function EnvVarsEditor({ value, onChange, disabled = false, lazy 
       })}
       <div>
         <Button variant="secondary" size="sm" icon="plus" disabled={disabled || rows.length >= MAX_VARS} onClick={() => setRows([...rows, { name: '', value: '' }])}>
-          {t('Añadir variable')}
+          {t('Agregar variable')}
         </Button>
       </div>
     </div>

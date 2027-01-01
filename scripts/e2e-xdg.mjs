@@ -55,7 +55,7 @@ fs.mkdirSync(path.join(oldRoot, 'cache'), { recursive: true });
 fs.writeFileSync(path.join(oldRoot, 'cache', 'jarinfo.json'), '{}');
 fs.writeFileSync(
   path.join(oldRoot, 'config.json'),
-  JSON.stringify({ closeToTray: false, importPromptDone: true, layout: 'curseforge', tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }),
+  JSON.stringify({ closeToTray: false, importPromptDone: true, layout: 'curseforge', tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }),
 );
 
 async function launch() {

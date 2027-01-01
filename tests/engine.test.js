@@ -334,7 +334,7 @@ test('engine: a download that does not match the published SHA-256 is thrown awa
   const eng = await new EngineManager({ dir, tasks: new TaskManager(() => {}), testedVersion: '11.2.0' }).load();
   await eng.check({ force: true });
   assert.equal(await eng.exe(), null);
-  assert.match(eng.status().error || '', /SHA-256/);
+  assert.match(eng.status().error || '', /llegó dañada/);
   assert.equal(fs.existsSync(path.join(dir, 'versions', '11.2.0')), false);
   assert.equal(fs.existsSync(path.join(dir, 'downloads', 'PrismLauncher-Linux-Qt6-Portable-11.2.0.tar.gz')), false, 'the bad file is not kept');
   // the right file installs

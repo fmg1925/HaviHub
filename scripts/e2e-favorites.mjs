@@ -31,7 +31,7 @@ async function run(layout) {
   execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
   const cfgFile = path.join(work, 'userdata', 'config.json');
-  fs.writeFileSync(cfgFile, JSON.stringify({ closeToTray: false, importPromptDone: true, layout, welcomeDone: true, tourDone: true, discoverSource: 'modrinth', seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ closeToTray: false, importPromptDone: true, layout, welcomeDone: true, tourDone: true, discoverSource: 'modrinth', seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }));
   const favs = () => (JSON.parse(fs.readFileSync(cfgFile, 'utf8')).favoriteProjects || []).map((f) => f.title);
   const app = await electron.launch({
     executablePath: require('electron'),

@@ -816,6 +816,7 @@
 .card-open {
   all: unset;
   display: block;
+  max-width: 100%; /* (a button is as wide as its text: a long name was cut with no "…") */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: inherit;
@@ -2637,8 +2638,8 @@
   padding: 0 8px 0 14px;
   /* (it gives way first: the buttons after it stay in the same row) */
   max-width: 320px;
-  min-width: 190px;
-  flex: 100 1 190px;
+  min-width: 140px;
+  flex: 100 1 140px;
   color: var(--text-muted);
   margin-right: 12px;
 }
@@ -3566,8 +3567,10 @@
 }
 .proj-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
 }
 .proj-title {
   font-size: 19px;
@@ -3636,6 +3639,7 @@
 .project-titles {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3977,6 +3981,8 @@
 }
 .carousel-head > div {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .carousel-foot {
   position: absolute;
@@ -3991,6 +3997,7 @@
 .carousel-text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .carousel-text h3 {
   font-size: 22px;
@@ -4127,6 +4134,7 @@
   flex-direction: column;
   gap: 4px;
 }
+.disc-card-body > .muted,
 .disc-card-body strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4935,6 +4943,18 @@ body.col-resizing * {
 }
 .preset-name {
   font-weight: 700;
+}
+/* (in a small window "CurseForge" has to fit in a fifth of it) */
+@media (max-width: 1100px) {
+  .preset-grid {
+    gap: 8px;
+  }
+  .preset-grid .preset {
+    padding: 6px;
+  }
+  .preset-grid .preset-name {
+    font-size: 13px;
+  }
 }
 /* the season's theme, above the grid: its preview as wide as one theme's
    preview below (a grid column less the tile's padding and border) */

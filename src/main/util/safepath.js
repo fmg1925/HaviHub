@@ -13,7 +13,7 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 
 class UnsafePathError extends UserError {
   constructor(what) {
-    super('Ruta inválida: {path}', { path: String(what).slice(0, 120) });
+    super('Ese nombre o ubicación no se puede usar: {path}', { path: String(what).slice(0, 120) });
     this.code = 'EUNSAFEPATH';
   }
 }

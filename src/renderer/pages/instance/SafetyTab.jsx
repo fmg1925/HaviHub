@@ -59,7 +59,7 @@ function UnknownMods({ instance }) {
                 <b>{m.name}</b>
                 <small className="muted">{m.file}</small>
               </div>
-              {m.claims ? <p className="muted">{t('Según el perfil viene de {source}, pero el archivo no se reconoció.', { source: m.claims === 'curseforge' ? 'CurseForge' : 'Modrinth' })}</p> : null}
+              {m.claims ? <p className="muted">{t('Según el perfil, viene de {source}, pero el archivo no se reconoció.', { source: m.claims === 'curseforge' ? 'CurseForge' : 'Modrinth' })}</p> : null}
               {m.signs && m.signs.length ? (
                 <ul className="modcheck-signs">
                   {m.signs.map((s) => (

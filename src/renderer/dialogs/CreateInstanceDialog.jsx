@@ -264,7 +264,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
           {loader === 'cleanroom' ? (
             <p className="version-note test">
               <Icon name="alert" size={16} />
-              {t('En alpha. Usa mods de Forge 1.12.2 y Java 25, que se instala sola.')}
+              {t('Todavía está en pruebas (alpha). Usa mods de Forge 1.12.2 y Java 25, que se instala sola.')}
             </p>
           ) : null}
           {loader !== 'vanilla' ? (

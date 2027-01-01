@@ -91,7 +91,7 @@ export default function ReportBugDialog({ onResolve }) {
   const toGitHub = () =>
     run('github', async (r) => {
       await call('app.openExternal', issueUrl(r, lang));
-      app.toast(t('Se abrió GitHub con tu reporte. Revísalo y presiona «Create» para enviarlo.'), { type: 'success', duration: 8000 });
+      app.toast(t('Se abrió GitHub con tu reporte. Revísalo y presiona "Create" para enviarlo.'), { type: 'success', duration: 8000 });
     });
 
   const toDiscord = () =>
@@ -170,7 +170,7 @@ export default function ReportBugDialog({ onResolve }) {
           </span>
         </div>
         <p className="muted small report-note">
-          {t('¿Sin cuenta de GitHub? «Copiar y abrir Discord» y pégalo en {channel}.', { channel: DISCORD_CHANNEL })} {t('El reporte es público: no escribas contraseñas ni datos personales.')}
+          {t('¿Sin cuenta de GitHub? "Copiar y abrir Discord" y pégalo en {channel}.', { channel: DISCORD_CHANNEL })} {t('El reporte es público: no escribas contraseñas ni datos personales.')}
         </p>
       </div>
     </Modal>

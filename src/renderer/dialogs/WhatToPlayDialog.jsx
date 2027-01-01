@@ -24,7 +24,7 @@ const INTEREST = [
   { id: 'vanilla', icon: 'cube', label: () => t('Como el original'), sub: () => t('Más rápido y más bonito, sin cambiar el juego') },
 ];
 const PC = [
-  { id: 'low', icon: 'zap', label: () => t('Gama baja'), sub: () => t('Notebook o PC de oficina') },
+  { id: 'low', icon: 'zap', label: () => t('Gama baja'), sub: () => t('Laptop o PC de oficina') },
   { id: 'mid', icon: 'monitor', label: () => t('Gama media'), sub: () => t('Corre bien juegos actuales') },
   { id: 'high', icon: 'memory', label: () => t('Gama alta'), sub: () => t('Mucha memoria y una buena tarjeta de video') },
 ];

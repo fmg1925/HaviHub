@@ -87,7 +87,7 @@ async function readPack(input, { curseforge, onProgress } = {}) {
   const head = await readHead(packUrl(input));
   if (!head.mcVersion) throw new UserError('El pack.toml no dice para qué versión de Minecraft es');
   const { buf, data } = await fetchToml(head.index.url, 'index.toml');
-  if (head.index.hash && HASHES.has(head.index.format) && hashOf(buf, head.index.format) !== head.index.hash) throw new UserError('El index.toml del modpack no coincide con su pack.toml. Quizá lo están publicando: prueba en un rato.');
+  if (head.index.hash && HASHES.has(head.index.format) && hashOf(buf, head.index.format) !== head.index.hash) throw new UserError('Los archivos del modpack no coinciden entre sí. Quizá su autor lo está actualizando: prueba en un rato.');
   const defAlgo = String(data['hash-format'] || head.index.format || 'sha256').toLowerCase();
   const list = Array.isArray(data.files) ? data.files : [];
   const mods = [];
@@ -123,7 +123,7 @@ async function metaEntry(rel, url, { curseforge }) {
   const { data } = await fetchToml(url, rel);
   if (data.side === 'server') return { server: true };
   const name = safeRelPath(String(data.filename || ''));
-  if (!name || name.includes('/')) throw new UserError('Archivo sin nombre válido', undefined, { lasting: true });
+  if (!name || name.includes('/')) throw new UserError('El modpack trae un archivo con un nombre que no se puede usar', undefined, { lasting: true });
   // (it will be the same the next time)
   const never = (e) => Object.assign(e, { lasting: true, file: name });
   const where = path.posix.join(path.posix.dirname(rel), name);
@@ -134,7 +134,7 @@ async function metaEntry(rel, url, { curseforge }) {
   let downloads = dl.url ? [String(dl.url)] : [];
   const upd = data.update || {};
   if (!downloads.length && String(dl.mode || '') === 'metadata:curseforge' && upd.curseforge) {
-    if (!curseforge || !curseforge.hasKey()) throw never(new UserError('Falta la API key de CurseForge'));
+    if (!curseforge || !curseforge.hasKey()) throw never(new UserError('Necesitas una API key de CurseForge (Ajustes → Addons)'));
     const file = await curseforge.file(String(upd.curseforge['project-id']), String(upd.curseforge['file-id'])).catch((e) => {
       throw e.status === 404 ? never(new UserError('CurseForge ya no tiene este archivo')) : e;
     });

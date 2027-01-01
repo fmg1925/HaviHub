@@ -133,7 +133,7 @@ const handlers = {
   },
   // Advanced: use another folder for Havi Hub's data (files are not moved)
   'app.setDataDir': async (dir) => {
-    if (dir && !wasPicked(dir)) throw new UserError('Elige la carpeta con «Cambiar».');
+    if (dir && !wasPicked(dir)) throw new UserError('Elige la carpeta con "Cambiar".');
     // (an installed copy: a .zip one is only ever replaced by hand)
     if (dir && process.platform === 'win32' && installKind() === 'installed') {
       const [folder, exe] = await Promise.all([dir, process.execPath].map((p) => fsp.realpath(p).catch(() => p)));
@@ -164,8 +164,8 @@ const handlers = {
     return handlers['app.state']();
   },
   'app.setEngineExe': async (exe) => {
-    if (exe && !wasPicked(exe)) throw new UserError('Elige el ejecutable con «Elegir…».');
-    if (exe && !(await exists(exe))) throw new UserError('No se encontró el ejecutable indicado');
+    if (exe && !wasPicked(exe)) throw new UserError('Elige el programa con "Elegir…".');
+    if (exe && !(await exists(exe))) throw new UserError('No se encontró ese programa. Elígelo otra vez.');
     await state.config.update({ engineExe: exe || '' });
     if (!exe) state.engine.check({ force: true });
     return state.engine.status();
@@ -193,9 +193,9 @@ const handlers = {
     return state.win.isMaximized();
   },
   'app.copyImage': async (p) => {
-    if (!safeToDecode(await sizeOf(String(p || '')))) throw new UserError('No se pudo leer la imagen');
+    if (!safeToDecode(await sizeOf(String(p || '')))) throw new UserError('No se pudo leer esa imagen. Prueba con otra.');
     const image = nativeImage.createFromPath(p);
-    if (image.isEmpty()) throw new UserError('No se pudo leer la imagen');
+    if (image.isEmpty()) throw new UserError('No se pudo leer esa imagen. Prueba con otra.');
     // Electron's newer clipboard takes items by type (like the web one); the older one takes the image
     const { ClipboardItem } = require('electron');
     if (typeof ClipboardItem === 'function') {
@@ -209,7 +209,7 @@ const handlers = {
   },
   'app.fetchImage': async (url) => {
     // Remote image -> data URL (avoids CORS issues in the 3D skin viewer)
-    if (!/^https:\/\//.test(url)) throw new UserError('URL inválida');
+    if (!/^https:\/\//.test(url)) throw new UserError('Ese enlace no es válido');
     const { data, ext } = readImage(await http.getBuffer(url, { max: http.MAX_PICTURE }));
     return `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${data.toString('base64')}`;
   },

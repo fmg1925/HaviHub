@@ -43,7 +43,7 @@ const SIDEBAR_PAGES = new Set(['home', 'library', 'instance', 'browse']);
 // ---------------------------------------------------------------- title bar
 function crumbsFor(route, app) {
   const inst = route.instanceId || route.id ? app.instances.find((i) => i.id === (route.instanceId || route.id)) : null;
-  const TYPE = { modpack: t('Modpacks'), mod: t('Mods'), resourcepack: t('Resource Packs'), shader: t('Shaders'), datapack: t('Data Packs'), world: t('Mundos') };
+  const TYPE = { modpack: t('Modpacks'), mod: t('Mods'), resourcepack: t('Resource packs'), shader: t('Shaders'), datapack: t('Data packs'), world: t('Mundos') };
   const TAB = { worlds: t('Mundos'), console: t('Consola'), logs: t('Logs guardados'), screenshots: t('Capturas'), bench: t('Rendimiento'), history: t('Historial'), safety: t('Seguridad') };
   switch (route.page) {
     case 'instance':
@@ -134,7 +134,7 @@ function TitleBar() {
         <Popover anchor={more.anchor} open={more.open} onClose={more.close} align="right" className="menu mr-pop">
           <MenuItem icon="folder" label={t('Abrir carpeta de Havi Hub')} onClick={() => (more.close(), call('app.openDataDir').catch(app.showError))} />
           <MenuItem icon="settings" label={t('Ajustes del juego')} onClick={() => (more.close(), app.navigate({ page: 'settings', section: 'minecraft' }))} />
-          <MenuItem icon="download" label={t('Actualizar los mods de todos…')} onClick={() => (more.close(), app.openDialog(UpdateAllDialog, {}))} />
+          <MenuItem icon="download" label={t('Actualizar los mods de todos los perfiles…')} onClick={() => (more.close(), app.openDialog(UpdateAllDialog, {}))} />
           <MenuItem icon="sparkle" label={t('Tu año en Minecraft')} onClick={() => (more.close(), app.openDialog(YearDialog, {}))} />
           <MenuSeparator />
           <MenuItem icon="help" label={t('Ayuda')} onClick={() => (more.close(), app.navigate({ page: 'help' }))} />

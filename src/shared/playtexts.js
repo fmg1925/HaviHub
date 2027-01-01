@@ -30,8 +30,8 @@ function permTexts(t, perm) {
       label: t('Dispositivos USB'),
       title: t('¿Permitir los dispositivos USB en este perfil?'),
       risks: [
-        t('Controlar lo que tengas conectado: teclados, mandos, teléfonos, memorias, llaves de seguridad o billeteras físicas.'),
-        t('Cambiar su configuración o firmware, o registrar lo que escribes.'),
+        t('Controlar lo que tengas conectado: teclados, controles, teléfonos, memorias USB, llaves de seguridad o billeteras físicas.'),
+        t('Cambiar cómo funcionan esos aparatos, o registrar lo que escribes.'),
         t('Ver el nombre, el fabricante y el número de serie de cada dispositivo que conectes.'),
       ],
     },
@@ -41,7 +41,7 @@ function permTexts(t, perm) {
       risks: [
         t('Ver el modelo y número de serie de tus discos y memorias USB.'),
         t('Rastrearte aunque cambies de cuenta, o banearte "por hardware".'),
-        t('Saber qué particiones tienes, también las cifradas.'),
+        t('Saber cómo está dividido tu disco, también las partes cifradas.'),
         t('Tus archivos siguen protegidos.'),
       ],
     },
@@ -56,11 +56,11 @@ function permTexts(t, perm) {
       ],
     },
     identity: {
-      label: t('Identidad del equipo'),
-      title: t('¿Permitir la identidad del equipo en este perfil?'),
+      label: t('Identidad del PC'),
+      title: t('¿Permitir la identidad del PC en este perfil?'),
       risks: [
-        t('Ver el modelo y número de serie de tu PC y tu dirección MAC.'),
-        t('Leer el ID de tu equipo, tu nombre de usuario y los demás usuarios del sistema.'),
+        t('Ver el modelo y número de serie de tu PC y el número de tu tarjeta de red (MAC).'),
+        t('Leer el número que identifica a tu PC, tu nombre de usuario y los demás usuarios del PC.'),
         t('Identificar tu PC para seguirte entre cuentas y servidores, o banearte "por hardware".'),
       ],
     },
@@ -88,7 +88,7 @@ function permRisk(t, perm, { name, mods = [] }) {
       '',
       ...risks.map((r) => `• ${r}`),
       '',
-      t('Permítelo solo si confías en todos los mods de este perfil. Se quita en Opciones del perfil → Sandbox.'),
+      t('Permítelo solo si confías en todos los mods de este perfil. Se quita en Opciones del perfil → Aislamiento.'),
     ],
   };
 }
@@ -96,17 +96,17 @@ function permRisk(t, perm, { name, mods = [] }) {
 // what the checks of a profile's mods find (src/main/jarinfo.js gives only the sign's id)
 const signTexts = (t) => ({
   netload: t('Descarga código de internet y lo ejecuta'),
-  memload: t('Ejecuta código escondido dentro de sí mismo'),
-  webhook: t('Envía datos a un webhook de Discord o Telegram'),
-  stealer: t('Busca contraseñas, cookies, carteras de criptomonedas o las cuentas de otros launchers'),
-  startup: t('Se abre solo al encender el equipo'),
+  memload: t('Trae código escondido y lo usa'),
+  webhook: t('Envía datos a un chat de Discord o Telegram (webhook)'),
+  stealer: t('Busca contraseñas, cookies, billeteras de criptomonedas o las cuentas de otros launchers'),
+  startup: t('Se abre solo al encender el PC'),
   miner: t('Mina criptomonedas'),
   session: t('Usa la sesión de tu cuenta y la red'),
   exec: t('Puede iniciar otros programas'),
-  native: t('Trae código nativo (fuera de Java)'),
-  attach: t('Puede cambiar el código de Java mientras se ejecuta'),
+  native: t('Trae código que no es de Java (nativo)'),
+  attach: t('Puede cambiar el código de Java mientras juegas'),
   obfuscated: t('Su código está hecho para que no se entienda'),
-  blob: t('Lleva muchos datos codificados'),
+  blob: t('Trae muchos datos que no se pueden leer a simple vista'),
   unreadable: t('No se pudo leer entero'),
 });
 
@@ -114,7 +114,7 @@ const signTexts = (t) => ({
 // shown. answered: false when the platforms could not be asked about them
 const modCheckTexts = (t, { answered = true } = {}) => ({
   changed: { title: t('Cambiaron después de instalarlos'), hint: t('Alguien o algo cambió estos archivos. Si no fuiste tú, puede ser un virus: vuelve atrás en el historial o reinstálalos.') },
-  mismatch: { title: t('No son el archivo que dicen ser'), hint: t('Según el perfil vienen de Modrinth o CurseForge, pero el archivo es otro. Si no los cambiaste tú, reinstálalos.') },
+  mismatch: { title: t('No son el archivo que dicen ser'), hint: t('Según el perfil, vienen de Modrinth o CurseForge, pero el archivo es otro. Si no los cambiaste tú, reinstálalos.') },
   since: { title: t('Distintos de la última vez que jugaste'), hint: t('Mismo nombre, otro contenido. Si los cambiaste tú, puedes jugar.') },
   suspicious: {
     title: t('Con señales de malware o sin poder leerlos'),
@@ -125,7 +125,7 @@ const modCheckTexts = (t, { answered = true } = {}) => ({
   session: {
     title: t('Usan tu sesión de Minecraft'),
     hint: t('No están en Modrinth ni en CurseForge. Algunos mods la necesitan, pero uno malicioso podría entrar a servidores como tú o cambiar tu nombre y tu skin. No da acceso a tu contraseña.'),
-    after: t('Si un mod la tomó, quítalo: esa sesión deja de servir sola en un día como máximo.'),
+    after: t('Si crees que un mod la robó, quítalo. Esa sesión deja de servir sola en un día como máximo.'),
   },
 });
 
@@ -133,11 +133,11 @@ const modCheckTexts = (t, { answered = true } = {}) => ({
 function failedText(t, name, why) {
   const kind = why && why.kind;
   if (kind === 'incompatible') return t('{name} no se pudo iniciar: necesita Java {list} y usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have });
-  if (kind === 'missing' && why.again) return t('A la Java de {name} le faltaban archivos, así que la quité. Vuelve a darle a Jugar y se descarga otra vez.', { name });
+  if (kind === 'missing' && why.again) return t('A la Java de {name} le faltaban archivos, así que la quité. Presiona Jugar otra vez y se descarga de nuevo.', { name });
   if (kind === 'missing') return t('{name} no se pudo iniciar: la Java elegida ya no está.', { name });
-  if (kind === 'forgeFiles') return t('Forge tuvo que preparar {name} la primera vez. Ya está: vuelve a darle a Jugar.', { name });
+  if (kind === 'forgeFiles') return t('Forge tuvo que preparar {name} la primera vez. Ya está: presiona Jugar otra vez.', { name });
   if (kind === 'vmOption') {
-    if (why.removed && why.removed.length) return t('Java {have} no acepta {options}, así que lo quité de los argumentos de {name}. Vuelve a darle a Jugar.', { name, have: why.have, options: why.removed.join(', ') });
+    if (why.removed && why.removed.length) return t('Java {have} no acepta {options}, así que lo quité de los argumentos de {name}. Presiona Jugar otra vez.', { name, have: why.have, options: why.removed.join(', ') });
     if (why.own) return t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos de Java del perfil.', { name, have: why.have, option: why.option });
     return t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos en Ajustes → Java y memoria.', { name, have: why.have, option: why.option });
   }

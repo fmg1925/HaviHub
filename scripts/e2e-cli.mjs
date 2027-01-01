@@ -422,7 +422,7 @@ async function stuck() {
     await t.see('its game', /Vanilla está abierto/, 60000);
     w.quit();
     // (a minute with nothing new in its log, prism/hunggames.js: sooner, it could be saving a world)
-    await t.see('stuck on exit: closed in the end, and told', /se quedó pegado al salir, así que lo cerré/, 110000);
+    await t.see('stuck on exit: closed in the end, and told', /no terminaba de cerrarse, así que lo cerré/, 110000);
     check('it is gone', await until(() => !w.open(), 5000));
     t.type('play\r');
     check('another one', await until(() => t.text().split('Vanilla está abierto').length === 3, 30000), t.text()); // (not the first one's)
@@ -431,7 +431,7 @@ async function stuck() {
     t.type('/exit\r');
     await t.see('left right after: it says what it waits for', /Esperando a que el juego termine de cerrarse/);
     check('and it leaves with code 0', (await t.code) === 0);
-    check('closed before leaving, and told', t.text().split('se quedó pegado al salir').length === 3, t.text());
+    check('closed before leaving, and told', t.text().split('no terminaba de cerrarse').length === 3, t.text());
     check('with nothing left open', !w.open());
     t = terminal(w);
     await t.see('a third terminal', /Vanilla >$/);

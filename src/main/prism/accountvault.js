@@ -75,7 +75,7 @@ async function writeAtomic(file, data) {
 }
 
 // (reason: for the log)
-const sealedError = (reason) => new UserError('Este equipo no puede abrir ahora tus cuentas cifradas. Inicia sesión de nuevo.', null, { code: 'SEALED', reason });
+const sealedError = (reason) => new UserError('Este PC no puede abrir ahora tus cuentas guardadas. Inicia sesión de nuevo.', null, { code: 'SEALED', reason });
 
 // (another key: Electron throws an error with no code of its own, or on Linux,
 // whose encryption has no check of the whole, now and then hands back garbage)
@@ -183,7 +183,7 @@ function edit(file, fn, { create = false, aside = false } = {}) {
     }
     if (text !== null) {
       data = parsed(text);
-      if (!data) throw new UserError('accounts.json tiene un formato inesperado; no se modificó.');
+      if (!data) throw new UserError('No se pudo leer el archivo de cuentas (accounts.json). No se cambió nada.');
     }
     const out = fn(data);
     if (out !== false) await writeNow(file, `${JSON.stringify(data, null, 4)}\n`);

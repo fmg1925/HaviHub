@@ -573,7 +573,7 @@ async function closeHung(grace) {
     const inst = await Promise.resolve()
       .then(() => need('instances').get(c.id))
       .catch(() => null);
-    events.emit('toast', { message: '«{name}» se quedó pegado al salir, así que lo cerré.', vars: { name: (inst && inst.name) || c.id }, type: 'info' });
+    events.emit('toast', { message: '"{name}" no terminaba de cerrarse, así que lo cerré.', vars: { name: (inst && inst.name) || c.id }, type: 'info' });
   }
   return closed;
 }

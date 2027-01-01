@@ -43,7 +43,7 @@ async function isOtherLauncher(dir) {
 
 // A folder the person picked: made, and tried by writing in it
 async function prepareNew(dir) {
-  if (await isOtherLauncher(dir)) throw new UserError('Esa carpeta es de otro launcher, y sus ajustes cambiarían. Para usar esos perfiles, impórtalos o ve a «Sincronizar perfiles».');
+  if (await isOtherLauncher(dir)) throw new UserError('Esa carpeta es de otro launcher, y sus ajustes cambiarían. Para usar esos perfiles, impórtalos o ve a "Sincronizar perfiles".');
   const instances = path.join(dir, 'instances');
   const probe = path.join(dir, `.havihub-${process.pid}-${Date.now()}.tmp`);
   let made;

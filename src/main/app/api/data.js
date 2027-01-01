@@ -133,7 +133,7 @@ const handlers = {
     return o;
   },
   'prism.setSettings': async (patch) => {
-    if (!state.ctx) throw Object.assign(new UserError('Prism no configurado'), { code: 'NO_PRISM' });
+    if (!state.ctx) throw Object.assign(new UserError('El motor de juego todavía no está listo. Espera un momento y prueba otra vez.'), { code: 'NO_PRISM' });
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new UserError('Ajuste no válido');
     for (const [k, v] of Object.entries(patch)) {
       // only the settings the page offers, and plain values

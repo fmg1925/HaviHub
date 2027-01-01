@@ -7,6 +7,6 @@ export function envProblem(rows, i) {
   const n = rows[i].name.trim();
   if (!n) return rows[i].value ? t('Falta el nombre') : '';
   if (!validEnvName(n)) return t('El nombre no puede llevar espacios ni "="');
-  if (rows.findIndex((r) => r.name.trim() === n) !== i) return t('Nombre repetido: vale la última');
+  if (rows.findIndex((r) => r.name.trim() === n) !== i) return t('Nombre repetido: se usa la última');
   return '';
 }

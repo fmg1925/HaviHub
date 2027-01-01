@@ -37,7 +37,7 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
   fs.mkdirSync(pvp, { recursive: true });
   fs.writeFileSync(path.join(pvp, 'options.txt'), 'version:4440\nfov:0.25\nresourcePacks:["vanilla","file/PVP.zip"]\n');
   fs.mkdirSync(path.join(work, 'userdata'), { recursive: true });
-  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: { 'christmas-2026': true }, privacy: { socialAsked: true } }));
+  fs.writeFileSync(path.join(work, 'userdata', 'config.json'), JSON.stringify({ closeToTray: false, importPromptDone: true, layout, tourDone: true, welcomeDone: true, seasonNotices: Object.fromEntries(['halloween', 'christmas', 'newyear'].flatMap((s) => [-1, 0, 1].map((d) => [`${s}-${new Date().getFullYear() + d}`, true]))), privacy: { socialAsked: true } }));
   const cfgFile = path.join(work, 'userdata', 'config.json');
   const store = path.join(work, 'userdata', 'shared-game', 'store.json');
   const app = await electron.launch({

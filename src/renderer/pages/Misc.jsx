@@ -35,7 +35,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo empiezo a jugar?'),
-          a: t('Crea un perfil con la versión que quieras y presiona «Jugar». Si todavía no iniciaste sesión, te lo pide en ese momento. La primera vez tarda más, porque se descarga el juego.'),
+          a: t('Crea un perfil con la versión que quieras y presiona "Jugar". Si todavía no iniciaste sesión, te lo pide en ese momento. La primera vez tarda más, porque se descarga el juego.'),
           go: { label: t('Ir a mis perfiles'), icon: 'cube', run: () => app.navigate({ page: 'library' }) },
         },
         {
@@ -44,7 +44,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo instalo un modpack?'),
-          a: t('Búscalo en Descubrir y presiona «Instalar». Se crea un perfil aparte, con sus mods ya configurados.'),
+          a: t('Búscalo en Descubrir y presiona "Instalar". Se crea un perfil aparte, con sus mods ya configurados.'),
           go: { label: t('Ir a Descubrir'), icon: 'compass', run: () => app.navigate({ page: 'discover' }) },
         },
         {
@@ -58,7 +58,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo agrego mi cuenta de Microsoft?'),
-          a: t('Presiona «Iniciar sesión» y entra en la página de Microsoft. Para agregar otra, abre el menú de tu cuenta y elige «Agregar cuenta».'),
+          a: t('Presiona "Iniciar sesión" y entra en la página de Microsoft. Para agregar otra, abre el menú de tu cuenta y elige "Agregar cuenta".'),
           go: { label: t('Ir a Cuentas'), icon: 'users', run: settings('accounts') },
         },
         {
@@ -74,7 +74,7 @@ function topics(app) {
       items: [
         {
           q: t('El juego se cierra o no abre'),
-          a: t('Al cerrarse verás la causa y, si se puede, un botón para arreglarla. Si no queda claro qué mod fue, ve a Avanzado → Rendimiento → «Encontrar el mod que cierra el juego».'),
+          a: t('Al cerrarse verás la causa y, si se puede, un botón para arreglarla. Si no queda claro qué mod fue, ve a Avanzado → Rendimiento → "Encontrar el mod que cierra el juego".'),
           go: profile('timer', { tab: 'bench' }),
         },
         {
@@ -94,11 +94,11 @@ function topics(app) {
         },
         {
           q: t('El servidor dice que mi versión no sirve'),
-          a: t('Con «Outdated client» u «Outdated server», tu perfil y el servidor usan versiones distintas. Crea un perfil con la versión del servidor y entra desde ahí. Si tiene mods, necesitas los mismos.'),
+          a: t('Si sale "Cliente incompatible" u "Outdated client", tu perfil y el servidor usan versiones distintas. Crea un perfil con la versión del servidor y entra desde ahí. Si tiene mods, necesitas los mismos.'),
           go: { label: t('Ir a Servidores'), icon: 'server', run: () => app.navigate({ page: 'servers', tab: 'saved' }) },
         },
         {
-          q: t('El servidor dice «Sesión no válida»'),
+          q: t('El servidor dice "La sesión no es válida"'),
           a: t('Cierra el juego, renueva la sesión de tu cuenta y vuelve a entrar. Las cuentas offline no entran a servidores premium.'),
           go: { label: t('Ir a Cuentas'), icon: 'users', run: settings('accounts') },
         },
@@ -109,7 +109,7 @@ function topics(app) {
         },
         {
           q: t('Los shaders no funcionan'),
-          a: t('Necesitan Iris (Fabric, Quilt o NeoForge) u Oculus (Forge) en el perfil. Se activan dentro del juego, en los ajustes de video. Si se ven mal, actualiza el driver de tu tarjeta de video.'),
+          a: t('Necesitan Iris (Fabric, Quilt o NeoForge) u Oculus (Forge) en el perfil. Se activan dentro del juego, en Opciones → Gráficos. Si se ven mal, actualiza el driver de tu tarjeta de video.'),
           go: { label: t('Buscar {name}', { name: 'Iris' }), icon: 'search', run: find('Iris') },
         },
         {
@@ -124,7 +124,7 @@ function topics(app) {
         },
         {
           q: t('Las descargas fallan o van muy lentas'),
-          a: t('Elige «Conexión lenta» en Ajustes → Descargas y revisa que tu antivirus no las esté bloqueando.'),
+          a: t('Elige "Conexión lenta" en Ajustes → Descargas y revisa que tu antivirus no las esté bloqueando.'),
           go: { label: t('Ir a Descargas'), icon: 'download', run: settings('downloads') },
         },
       ],
@@ -149,7 +149,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo cambio el ícono de un perfil?'),
-          a: t('Clic derecho en el perfil → «Cambiar ícono». Elige un bloque, objeto o criatura de Minecraft, o una imagen tuya.'),
+          a: t('Clic derecho en el perfil → "Cambiar ícono". Elige un bloque, objeto o criatura de Minecraft, o una imagen tuya.'),
         },
         {
           q: t('¿Cómo configuro variables de entorno?'),
@@ -174,7 +174,7 @@ function topics(app) {
         },
         {
           q: t('¿Cómo entro a un servidor conocido?'),
-          a: t('En Servidores → Descubrir. Con «Agregar» lo guardas en el perfil que quieras.'),
+          a: t('En Servidores → Descubrir. Con "Agregar" lo guardas en el perfil que quieras.'),
           go: { label: t('Ir a Servidores'), icon: 'server', run: () => app.navigate({ page: 'servers' }) },
         },
         {
@@ -351,7 +351,7 @@ export function Help() {
       ) : (
         <div className="help-empty">
           <Icon name="search" size={30} />
-          <p>{t('No encontré nada sobre «{q}». Prueba con otras palabras o envíame un reporte.', { q: query.trim() })}</p>
+          <p>{t('No encontré nada sobre "{q}". Prueba con otras palabras o envíame un reporte.', { q: query.trim() })}</p>
           <Button icon="bug" className="report-bug-btn" onClick={report}>
             {t('Reportar un error')}
           </Button>

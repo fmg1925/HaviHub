@@ -477,9 +477,9 @@ export function ColorInput({ value, onChange }) {
 
 // Where a mod runs: only in the game (client), only on servers, or both.
 export function envInfo(env) {
-  if (env === 'client') return { icon: 'monitor', short: t('Cliente'), label: t('Solo cliente'), tip: t('Solo se instala en el juego; el servidor no lo necesita') };
-  if (env === 'server') return { icon: 'server', short: t('Servidor'), label: t('Solo servidor'), tip: t('Solo se instala en el servidor; el juego no lo necesita') };
-  if (env === 'both') return { icon: 'envBoth', short: t('Cliente y servidor'), label: t('Cliente y servidor'), tip: t('Se instala en el juego y también en el servidor') };
+  if (env === 'client') return { icon: 'monitor', short: t('Tu juego'), label: t('Solo en tu juego'), tip: t('Solo se instala en el juego; el servidor no lo necesita') };
+  if (env === 'server') return { icon: 'server', short: t('Servidor'), label: t('Solo en el servidor'), tip: t('Solo se instala en el servidor; el juego no lo necesita') };
+  if (env === 'both') return { icon: 'envBoth', short: t('Tu juego y el servidor'), label: t('Tu juego y el servidor'), tip: t('Se instala en el juego y también en el servidor') };
   return null;
 }
 

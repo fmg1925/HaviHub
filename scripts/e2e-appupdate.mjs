@@ -167,7 +167,7 @@ try {
   await open();
   await card().getByText('Buscar actualización').click();
   await card().getByText('Actualizar a 9.0.3').click();
-  check('one that does not start is not installed, and it says why', (await until(async () => /no pudo abrirse en este equipo/.test(await page.locator('.modal').textContent()))) && installed() === '9.0.2');
+  check('one that does not start is not installed, and it says why', (await until(async () => /no pudo abrirse en este PC/.test(await page.locator('.modal').textContent()))) && installed() === '9.0.2');
   await shot('4-refused');
   await app.close();
 

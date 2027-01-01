@@ -121,7 +121,7 @@ ${'/'.repeat(2048)}
     await page.locator('.settings-item', { hasText: 'Launcher' }).first().click();
     const field = page.locator('.set-sub:text-is("Al iniciar el juego") + .field');
     await field.scrollIntoViewIfNeeded();
-    check(`${layout}: Ajustes says what it does here`, /Se esconde en la bandeja/.test(await field.innerText()));
+    check(`${layout}: Ajustes says what it does here`, /Se esconde junto al reloj/.test(await field.innerText()));
     await field.locator('.select').click();
     await page.waitForTimeout(300);
     check(`${layout}: …and doesn't offer to minimize`, !(await page.locator('.select-menu').innerText()).includes('Se minimiza'));
