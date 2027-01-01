@@ -137,11 +137,11 @@ export default function ReportBugDialog({ onResolve }) {
       <div className="stack">
         <label className="stack report-field">
           <span className="label">{t('Título')}</span>
-          <Input value={title} maxLength={LIMITS.title} autoFocus placeholder={t('Por ejemplo: el juego se cierra al abrir un mundo')} onChange={(e) => setTitle(e.target.value)} />
+          <Input aria-label={t('Título')} value={title} maxLength={LIMITS.title} autoFocus placeholder={t('Por ejemplo: el juego se cierra al abrir un mundo')} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="stack report-field">
           <span className="label">{t('Qué pasó')}</span>
-          <TextArea value={what} maxLength={LIMITS.what} placeholder={t('Qué hacías, qué pasó y el mensaje de error, si salió uno.')} onChange={(e) => setWhat(e.target.value)} />
+          <TextArea aria-label={t('Qué pasó')} value={what} maxLength={LIMITS.what} placeholder={t('Qué hacías, qué pasó y el mensaje de error, si salió uno.')} onChange={(e) => setWhat(e.target.value)} />
         </label>
         <label className="stack report-field">
           <span className="label">
@@ -151,7 +151,7 @@ export default function ReportBugDialog({ onResolve }) {
         </label>
         <div className="stack report-field">
           <span className="label">{t('Perfil')}</span>
-          <Select value={profileId} options={profileOptions} onChange={setProfileId} icon="gamepad" />
+          <Select label={t('Perfil')} value={profileId} options={profileOptions} onChange={setProfileId} icon="gamepad" />
           {inst ? <Checkbox checked={withLog} onChange={setWithLog} label={t('Adjuntar su último log (se sube a mclo.gs al enviar)')} /> : null}
         </div>
         <div className="report-diag">

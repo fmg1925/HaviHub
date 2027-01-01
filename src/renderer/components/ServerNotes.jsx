@@ -166,12 +166,12 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
     >
       <div className="stack">
         <label className="label">{t('Tipo de aviso')}</label>
-        <Select value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: SERVER_NOTE_KIND[k].label() }))} />
+        <Select label={t('Tipo de aviso')} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: SERVER_NOTE_KIND[k].label() }))} />
         <p className="muted small">{SERVER_NOTE_HINT[kind]()}</p>
         <label className="label">{t('Qué pasa')}</label>
-        <TextArea rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
+        <TextArea aria-label={t('Qué pasa')} rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
         <label className="label">{t('Enlace que lo prueba')}</label>
-        <Input value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
+        <Input aria-label={t('Enlace que lo prueba')} value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
         <p className="muted small">{t('Su tienda, sus reglas o una noticia. Sin prueba no entra en la lista.')}</p>
         <button type="button" className="link-btn modnote-more" aria-expanded={more} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevronUp' : 'chevronDown'} size={16} /> {t('Más opciones')}
@@ -179,9 +179,9 @@ export function ProposeServerNoteDialog({ server, onResolve }) {
         {more ? (
           <>
             <label className="label">{t('Gravedad')}</label>
-            <Select value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
+            <Select label={t('Gravedad')} value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
             <label className="label">{t('En inglés (opcional)')}</label>
-            <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
+            <TextArea aria-label={t('En inglés (opcional)')} rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
           </>
         ) : null}
       </div>

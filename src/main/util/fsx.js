@@ -301,6 +301,34 @@ async function dirSize(p) {
   return total;
 }
 
+// All of a copy (a file or a folder) on the disk for sure: before the original
+// goes, or a power cut a moment later would take both. An error: it isn't.
+const CANT_SYNC = new Set(['EACCES', 'EPERM', 'EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOENT']);
+async function onDisk(p) {
+  const files = [];
+  const look = async (f) => {
+    const st = await fsp.lstat(f);
+    if (st.isFile()) files.push(f);
+    else if (st.isDirectory()) for (const n of await fsp.readdir(f)) await look(path.join(f, n));
+  };
+  await look(p);
+  const one = async (f) => {
+    // (Windows asks for a file open to write; a read-only one can't be)
+    const fh = await fsp.open(f, 'r+').catch((e) => (CANT_SYNC.has(e.code) ? fsp.open(f, 'r').catch(() => null) : Promise.reject(e)));
+    if (!fh) return;
+    try {
+      await fh.sync();
+    } catch (e) {
+      if (!CANT_SYNC.has(e.code)) throw e;
+    } finally {
+      await fh.close();
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (files.length) await one(files.pop());
+  }));
+}
+
 async function copyDir(src, dest, filter) {
   await fsp.cp(src, dest, {
     recursive: true,
@@ -380,6 +408,7 @@ const CRASH_DUMP = /(?:^|\/)(?:(?:hs_err|replay)_pid[^/]*|[^/]+\.(?:hprof|heapdu
 const isCrashDump = (rel) => CRASH_DUMP.test(rel);
 
 module.exports = {
+  onDisk,
   inTurn,
   withFile,
   isMissing,

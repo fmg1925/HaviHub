@@ -58,9 +58,9 @@ function ServerDialog({ server, instances, onResolve }) {
     >
       <div className="stack">
         <label className="label">{t('Nombre')}</label>
-        <Input value={name} autoFocus maxLength={LIMITS.serverName} counter placeholder="Minecraft Server" onChange={(e) => setName(e.target.value)} />
+        <Input aria-label={t('Nombre')} value={name} autoFocus maxLength={LIMITS.serverName} counter placeholder="Minecraft Server" onChange={(e) => setName(e.target.value)} />
         <label className="label">{t('Dirección')}</label>
-        <Input value={ip} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" onChange={(e) => setIp(e.target.value)} />
+        <Input aria-label={t('Dirección')} value={ip} maxLength={LIMITS.serverAddress} placeholder="play.ejemplo.net" onChange={(e) => setIp(e.target.value)} />
         {ip.trim() && !valid ? (
           <div className="form-error" role="alert">
             {t('Dirección no válida')}
@@ -69,7 +69,7 @@ function ServerDialog({ server, instances, onResolve }) {
         {!server ? (
           <>
             <label className="label">{t('Perfil')}</label>
-            <Select value={inst} onChange={setInst} options={instances.map((i) => ({ value: i.id, label: `${i.name} (${i.mcVersion})` }))} />
+            <Select label={t('Perfil')} value={inst} onChange={setInst} options={instances.map((i) => ({ value: i.id, label: `${i.name} (${i.mcVersion})` }))} />
           </>
         ) : null}
       </div>
@@ -504,10 +504,10 @@ function DiscoverServers() {
       <aside className="browse-filters srv-filters">
         <SearchInput value={query} onChange={setQuery} placeholder={t('Buscar servidores…')} />
         <label className="label">{t('Ordenar por')}</label>
-        <Select value={sort} onChange={setSort} options={SERVER_SORTS()} />
+        <Select label={t('Ordenar por')} value={sort} onChange={setSort} options={SERVER_SORTS()} />
         <Checkbox checked={online} onChange={setOnline} label={t('Solo servidores en línea')} />
         <label className="label">{t('Tipo')}</label>
-        <Select
+        <Select label={t('Tipo')}
           value={kind}
           onChange={setKind}
           options={[
@@ -517,11 +517,11 @@ function DiscoverServers() {
           ]}
         />
         <label className="label">{t('Versión del juego')}</label>
-        <Select value={version} onChange={setVersion} options={[{ value: '', label: t('Todas las versiones') }, ...gameVersions.map((v) => ({ value: v, label: v }))]} maxHeight={360} />
+        <Select label={t('Versión del juego')} value={version} onChange={setVersion} options={[{ value: '', label: t('Todas las versiones') }, ...gameVersions.map((v) => ({ value: v, label: v }))]} maxHeight={360} />
         <label className="label">{t('Región')}</label>
-        <Select value={region} onChange={setRegion} options={[{ value: '', label: t('Cualquier región') }, ...REGION_IDS.map((r) => ({ value: r, label: regionLabel(r) }))]} />
+        <Select label={t('Región')} value={region} onChange={setRegion} options={[{ value: '', label: t('Cualquier región') }, ...REGION_IDS.map((r) => ({ value: r, label: regionLabel(r) }))]} />
         <label className="label">{t('Idioma')}</label>
-        <Select value={language} onChange={setLanguage} options={[{ value: '', label: t('Cualquier idioma') }, ...LANGUAGES.map(([v, l]) => ({ value: v, label: l }))]} />
+        <Select label={t('Idioma')} value={language} onChange={setLanguage} options={[{ value: '', label: t('Cualquier idioma') }, ...LANGUAGES.map(([v, l]) => ({ value: v, label: l }))]} />
         {CATEGORY_GROUPS.map((g) => (
           <div key={g.id} className="srv-cat-group">
             <label className="label">{g[lang]}</label>

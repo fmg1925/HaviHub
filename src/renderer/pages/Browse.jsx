@@ -166,13 +166,13 @@ function Explore() {
             {favCount ? <span className="fav-count">{favCount}</span> : null}
           </button>
           <label className="label">{t('Ordenar por')}</label>
-          <Select value={sort} onChange={setSort} options={BROWSE_SORTS()} />
+          <Select label={t('Ordenar por')} value={sort} onChange={setSort} options={BROWSE_SORTS()} />
           <label className="label">{t('Versión del juego')}</label>
-          <Select value={version} onChange={setVersion} options={[{ value: '', label: t('Todas las versiones') }, ...gameVersions.map((v) => ({ value: v, label: v }))]} maxHeight={360} />
+          <Select label={t('Versión del juego')} value={version} onChange={setVersion} options={[{ value: '', label: t('Todas las versiones') }, ...gameVersions.map((v) => ({ value: v, label: v }))]} maxHeight={360} />
           {type === 'mod' || type === 'modpack' ? (
             <>
               <label className="label">{t('Cargador')}</label>
-              <Select
+              <Select label={t('Cargador')}
                 value={loader}
                 onChange={setLoader}
                 options={[

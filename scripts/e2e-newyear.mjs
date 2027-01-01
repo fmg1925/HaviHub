@@ -72,6 +72,14 @@ for (const [i, one] of runs.entries()) {
       if (k === 9 && out) await r.page.screenshot({ path: path.join(out, `midnight-${layout}-${theme}.png`) });
     }
     must(most > 200, `the sky stays empty (${most})`);
+    // Escape closes first what is open: the settings, which are a window in this layout
+    if (layout === 'modrinth') {
+      await r.page.locator('[aria-label="Ajustes"]').first().click();
+      await r.page.waitForSelector('.mr-settings-backdrop');
+      await r.page.keyboard.press('Escape');
+      await r.page.waitForSelector('.mr-settings-backdrop', { state: 'detached', timeout: 3000 });
+      must((await r.page.locator('.fx-canvas').count()) === 1, 'Escape closed the settings and the show');
+    }
     // once: closed with Escape, it doesn't start again
     await r.page.keyboard.press('Escape');
     await r.page.waitForSelector('.fx-canvas', { state: 'detached' });

@@ -50,6 +50,10 @@ Some guidelines:
 - Add or update tests for behavior that can be tested without the game.
 - Do not include images, sounds or other files from Minecraft or from other projects unless their license allows it. The app reads the game's own files from the player's computer instead.
 
+## Releasing a version
+
+Only the maintainer does it, by hand. The steps, and how to go back when a version turns out bad, are in [docs/publicar.md](docs/publicar.md) (in Spanish).
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [GNU General Public License v3.0](LICENSE), the same license as the rest of the project.

@@ -182,7 +182,7 @@ export function OfflineAccountDialog({ onResolve }) {
     >
       <div className="stack">
         <label className="label">{t('Nombre de jugador')}</label>
-        <Input value={name} autoFocus maxLength={16} counter placeholder="Steve" onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <Input aria-label={t('Nombre de jugador')} value={name} autoFocus maxLength={16} counter placeholder="Steve" onChange={(e) => setName(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && save()} />
         <p className="muted small">{t('De 3 a 16 caracteres: letras, números y guion bajo.')}</p>
         <p className="muted">{t('Para jugar sin internet, en LAN o en servidores offline. No entra a servidores premium ni cambia de skin.')}</p>
       </div>

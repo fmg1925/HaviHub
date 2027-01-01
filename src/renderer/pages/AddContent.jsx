@@ -373,12 +373,12 @@ export default function AddContent({ instance }) {
           )}
           <div className="ac-filter-group">
             <span className="label">{t('Versión del juego')}</span>
-            <Select value={version} disabled={type === 'world'} onChange={setVersion} maxHeight={360} options={[{ value: '', label: t('Todas las versiones') }, ...(instance.mcVersion && !gameVersions.includes(instance.mcVersion) ? [{ value: instance.mcVersion, label: instance.mcVersion }] : []), ...gameVersions.map((v) => ({ value: v, label: v, hint: v === instance.mcVersion ? t('la del perfil') : undefined }))]} />
+            <Select label={t('Versión del juego')} value={version} disabled={type === 'world'} onChange={setVersion} maxHeight={360} options={[{ value: '', label: t('Todas las versiones') }, ...(instance.mcVersion && !gameVersions.includes(instance.mcVersion) ? [{ value: instance.mcVersion, label: instance.mcVersion }] : []), ...gameVersions.map((v) => ({ value: v, label: v, hint: v === instance.mcVersion ? t('la del perfil') : undefined }))]} />
           </div>
           {usesLoader ? (
             <div className="ac-filter-group">
               <span className="label">{t('Cargador')}</span>
-              <Select
+              <Select label={t('Cargador')}
                 value={effLoader}
                 onChange={setLoader}
                 options={[

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./ui.jsx";
 import Icon from "./Icon.jsx";
 import { useApp } from "../lib/store.jsx";
-import { t, getLanguage } from "../lib/i18n.js";
+import { t, getLocale } from "../lib/i18n.js";
 import { now, todayKey } from "../lib/clock.js";
 import { useLessMotion } from "../lib/motion.js";
 import { Fireworks } from "../lib/fireworks.js";
@@ -842,12 +842,12 @@ function FireworksLayer({ season, reduce }) {
   useEffect(() => {
     if (reduce) setShow(null);
   }, [reduce, show]);
-  // a show of a minute over the app: Escape ends it (a dialog or a menu goes first)
+  // a show of a minute over the app: Escape ends it (a dialog, a menu or the settings go first)
   const showing = Boolean(show) && !reduce;
   useEffect(() => {
     if (!showing) return undefined;
     const onKey = (e) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".modal-backdrop, .popover, .lightbox")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".modal-backdrop, .popover, .lightbox, .mr-settings-backdrop")) return;
       e.preventDefault();
       setShow(null);
     };
@@ -1128,7 +1128,7 @@ const NOTICE = {
 function SeasonNotice({ season, onClose }) {
   const app = useApp();
   const end = seasonEnd(now(), season);
-  const until = new Intl.DateTimeFormat(getLanguage() === "en" ? "en" : "es", {
+  const until = new Intl.DateTimeFormat(getLocale(), {
     day: "numeric",
     month: "long",
   }).format(end);

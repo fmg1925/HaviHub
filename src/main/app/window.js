@@ -1,6 +1,6 @@
 // The main window: its size, how big everything is drawn in it (Settings →
 // Themes → Interface size, Ctrl +/-), closing it, and the links it opens.
-const { BrowserWindow, screen, shell } = require('electron');
+const { BrowserWindow, dialog, screen, shell } = require('electron');
 const path = require('node:path');
 const state = require('./state');
 const env = require('./env');
@@ -71,6 +71,40 @@ function rezoom() {
   applyZoom();
 }
 
+// The page's process ended by itself (no memory left, the graphics driver):
+// drawn again where it was, as when it comes back from the tray. Downloads and
+// the game live in this process and go on. If it happens again and again, the
+// person is asked, instead of leaving them an empty window.
+const GONE_MAX = 3;
+const GONE_IN = 5 * 60 * 1000;
+let gone = [];
+async function pageGone(win, details) {
+  if (state.quitting || win.isDestroyed() || win !== state.win || (details && details.reason === 'clean-exit')) return;
+  events.holdEvents();
+  const now = Date.now();
+  gone = [...gone.filter((at) => now - at < GONE_IN), now];
+  if (gone.length > GONE_MAX) {
+    gone = [];
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: 'Havi Hub',
+      message: tray.words({ es: 'La ventana de Havi Hub no deja de cerrarse', en: 'The Havi Hub window keeps closing', pt: 'A janela do Havi Hub não para de fechar' }),
+      detail: tray.words({
+        es: 'Suele ser porque al equipo le queda poca memoria o por el controlador de la tarjeta gráfica. El juego y las descargas siguen.',
+        en: 'It is usually because the computer is low on memory, or the graphics card driver. The game and the downloads go on.',
+        pt: 'Geralmente é porque o computador está com pouca memória ou por causa do driver da placa de vídeo. O jogo e os downloads continuam.',
+      }),
+      buttons: [tray.words({ es: 'Volver a abrirla', en: 'Open it again', pt: 'Abrir de novo' }), tray.words({ es: 'Salir de Havi Hub', en: 'Quit Havi Hub', pt: 'Sair do Havi Hub' })],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response === 1) return tray.quitApp();
+    if (win.isDestroyed()) return;
+  }
+  // (not inside the event itself: the process is still ending)
+  setTimeout(() => !win.isDestroyed() && win === state.win && win.loadURL('havihub://app/index.html#resume'), 300);
+}
+
 // resume: the bounds of a window that was put away in the tray (sleep.js)
 function createWindow(resume = null) {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
@@ -111,6 +145,7 @@ function createWindow(resume = null) {
     applog.write('INFO', [`[window] responding again${frozenAt ? ` after ${Math.round((Date.now() - frozenAt) / 1000)} s` : ''}`]);
     frozenAt = 0;
   });
+  win.webContents.on('render-process-gone', (_e, d) => pageGone(win, d));
   // shown once it is drawn; and if Electron doesn't say so (some graphics
   // drivers), a moment after its page is there: never open and out of sight
   let shown = false;

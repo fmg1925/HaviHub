@@ -15,7 +15,7 @@ const gamefs = require('../util/gamefs');
 const { readList, editList, putAside } = require('../util/gamejson');
 const { toTrash } = require('../util/trash');
 const { hashFile, curseFingerprint } = require('../util/hash');
-const { putInPlace } = require('../util/http');
+const { putInPlace, pool } = require('../util/http');
 const { fileUrl } = require('../urls');
 const { gameDirOf, readPack } = require('./instances');
 const { whatIs, jarsInFolder } = require('./whatis');
@@ -333,6 +333,7 @@ class Content {
     this.cacheFile = path.join(cacheDir, 'modinfo-cache.json');
     this.cache = null;
     this.saveTimer = null;
+    this.reading = new Map(); // file being read now → its details, for whoever else asks
   }
 
   async loadCache() {
@@ -416,6 +417,47 @@ class Content {
     return fileUrl(dest);
   }
 
+  // A file's details read from inside it, kept in the cache. The profile page
+  // asks for the same list more than once at a time: each file is read once.
+  details(ck, full, st) {
+    let job = this.reading.get(ck);
+    if (!job) {
+      job = this.readDetails(ck, full, st).finally(() => this.reading.delete(ck));
+      this.reading.set(ck, job);
+    }
+    return job;
+  }
+
+  async readDetails(ck, full, st) {
+    const cache = await this.loadCache();
+    let info;
+    let problem = '';
+    try {
+      const raw = await readModInfo(full);
+      const icon = await this.iconFromJar(full, st, raw.iconPath, raw.iconBuffer);
+      info = {
+        name: raw.name,
+        version: raw.version,
+        authors: raw.authors,
+        description: raw.description,
+        env: raw.env,
+        modId: raw.modId,
+        loaders: raw.loaders,
+        requires: raw.requires,
+        provides: raw.provides,
+        icon,
+      };
+    } catch (e) {
+      info = {};
+      if (e.code === 'EACCES' || e.code === 'EPERM') problem = 'unreadable';
+    }
+    // drop stale entries for this file
+    for (const k of Object.keys(cache)) if (k.startsWith(full + '|')) delete cache[k];
+    if (!problem) cache[ck] = info;
+    this.scheduleSave();
+    return { info, problem };
+  }
+
   async list(id, kind, opts = {}) {
     if (!KINDS[kind]) throw new Error(`Tipo de contenido desconocido: ${kind}`);
     const folder = await this.folderFor(id, kind, opts);
@@ -425,23 +467,24 @@ class Content {
     const cache = await this.loadCache();
     const game = gameDirOf(await this.instances.locate(id));
     const items = [];
-    for (const ent of await readFolder(folder)) {
-      if (ent.name.startsWith('.')) continue;
-      if (ent.name.endsWith('.pw.toml') || ent.name.endsWith('.part')) continue;
+    // a few files at a time: one by one, a few hundred mods take seconds to open
+    await pool(await readFolder(folder), 8, async (ent, at) => {
+      if (ent.name.startsWith('.')) return;
+      if (ent.name.endsWith('.pw.toml') || ent.name.endsWith('.part')) return;
       const full = path.join(folder, ent.name);
       // a link (some file managers' "Crear enlace"): the game only sees where
       // it leads if that is in its folder or in one the person allowed
       const link = ent.isSymbolicLink() ? await gamefs.leadsTo(game, full) : null;
       const isDir = ent.isDirectory();
-      if (isDir && !KINDS[kind].folders) continue;
+      if (isDir && !KINDS[kind].folders) return;
       const enabled = !ent.name.toLowerCase().endsWith('.disabled');
       const baseName = enabled ? ent.name : ent.name.slice(0, -'.disabled'.length);
-      if (!isDir && !KINDS[kind].exts.test(baseName)) continue;
+      if (!isDir && !KINDS[kind].exts.test(baseName)) return;
       // why the game can't load it: 'link' (to: where the file is), 'gone' (a
       // link to nothing), 'unreadable'
       let problem = !link || link.seen ? '' : link.to ? 'link' : 'gone';
       const st = problem ? await fsp.lstat(full).catch(() => null) : await statSafe(full);
-      if (!st || (!isDir && !problem && !st.isFile())) continue;
+      if (!st || (!isDir && !problem && !st.isFile())) return;
       const m = meta.get(baseName.toLowerCase()) || null;
       let info = {};
       if (problem) {
@@ -454,33 +497,13 @@ class Content {
         // (entries from before mods' dependencies were read are read again)
         if (cache[ck] && cache[ck].requires) info = cache[ck];
         else {
-          try {
-            const raw = await readModInfo(full);
-            const icon = await this.iconFromJar(full, st, raw.iconPath, raw.iconBuffer);
-            info = {
-              name: raw.name,
-              version: raw.version,
-              authors: raw.authors,
-              description: raw.description,
-              env: raw.env,
-              modId: raw.modId,
-              loaders: raw.loaders,
-              requires: raw.requires,
-              provides: raw.provides,
-              icon,
-            };
-          } catch (e) {
-            info = {};
-            if (e.code === 'EACCES' || e.code === 'EPERM') problem = 'unreadable';
-          }
-          // drop stale entries for this file
-          for (const k of Object.keys(cache)) if (k.startsWith(full + '|')) delete cache[k];
-          if (!problem) cache[ck] = info;
-          this.scheduleSave();
+          const read = await this.details(ck, full, st);
+          info = read.info;
+          problem = read.problem;
         }
       }
       const env = info.env || (m && m.side === 'client' ? 'client' : m && m.side === 'server' ? 'server' : m ? 'both' : '');
-      items.push({
+      items[at] = {
         fileName: ent.name,
         baseName,
         path: full,
@@ -504,24 +527,26 @@ class Content {
         meta: m
           ? { provider: m.provider, projectId: m.projectId, fileId: m.fileId, slug: m.slug, releaseType: m.releaseType, lockUpdate: m.lockUpdate, mcVersions: m.mcVersions, hash: m.download.hash, hashFormat: m.download['hash-format'] }
           : null,
-      });
-    }
-    items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      };
+    });
+    // (the places of the ones left out, taken away: ties in the sort keep the folder's order)
+    const found = items.filter(Boolean);
+    found.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     // which mods need which, and the ones installed for another that nothing needs now
     if (kind === 'mods') {
-      const rel = deps.relations(items, await deps.readAuto(path.dirname(folder)));
-      items.forEach((it, i) => Object.assign(it, { requiredBy: rel[i].requiredBy, autoFor: rel[i].auto, unused: rel[i].unused }));
+      const rel = deps.relations(found, await deps.readAuto(path.dirname(folder)));
+      found.forEach((it, i) => Object.assign(it, { requiredBy: rel[i].requiredBy, autoFor: rel[i].auto, unused: rel[i].unused }));
     }
     // the folder each one is sorted in (folders.js)
     if (folders.KINDS.includes(kind)) {
       const { of } = folders.forKind(await folders.read(path.dirname(folder)), kind);
-      for (const it of items) {
+      for (const it of found) {
         it.key = deps.keyOf(it);
         // (sorted by its file before its project was known: still there)
         it.folder = of(it.key) || of(deps.fileKey(it));
       }
     }
-    return { folder, items };
+    return { folder, items: found };
   }
 
   async setEnabled(id, kind, fileName, enabled, opts = {}) {

@@ -21,7 +21,7 @@ const store = require('../contentStore');
 const zip = require('../util/zip');
 const http = require('../util/http');
 const { hashFile } = require('../util/hash');
-const { readJson, writeJson, writeFileAtomic, stripBom } = require('../util/fsx');
+const { readJson, writeJson, writeFileAtomic, stripBom, onDisk } = require('../util/fsx');
 const { safeRelPath, resolveRelInside, isInside } = require('../util/safepath');
 const { gameDirOf } = require('../prism/instances');
 const { readMetadata, readLocks } = require('../prism/content');
@@ -194,7 +194,10 @@ async function move(from, to) {
   try {
     const st = await fsp.lstat(from);
     if (st.isSymbolicLink()) await fsp.symlink(await fsp.readlink(from), tmp);
-    else await fsp.copyFile(from, tmp, 1 /* COPYFILE_EXCL */);
+    else {
+      await fsp.copyFile(from, tmp, 1 /* COPYFILE_EXCL */);
+      await onDisk(tmp);
+    }
     await fsp.rename(tmp, to);
   } catch (e) {
     await fsp.rm(tmp, { force: true }).catch(() => {});

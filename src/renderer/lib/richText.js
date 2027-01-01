@@ -2,6 +2,7 @@
 // CurseForge), cleaned before they are shown.
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { t } from './i18n.js';
 
 // A YouTube video's player address, whichever way the description gives it
 // (a link to the video, youtu.be, without https, without "www"): the player
@@ -43,6 +44,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('rel', 'noopener noreferrer');
   }
   if (node.tagName === 'IMG') node.setAttribute('loading', 'lazy');
+  // a player says what it is
+  if (node.tagName === 'IFRAME' && !node.getAttribute('title')) node.setAttribute('title', t('Video de YouTube'));
   // only YouTube's own player, checked by its address (not by text matching,
   // which "data-src=…youtube.com" or "youtube.com.example.net" would fool)
   if (node.tagName === 'IFRAME') {

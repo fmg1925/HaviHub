@@ -12,7 +12,7 @@ const groups = require('./prism/groups');
 const unfinished = require('./prism/unfinished');
 const kept = require('./prism/kept');
 const { IniFile } = require('./util/ini');
-const { exists, listDir, readFolder, isMissing, uniqueDirName, makeUniqueDir, isInside, readJson, writeJson, parseLenientJson, safeName } = require('./util/fsx');
+const { exists, listDir, readFolder, isMissing, uniqueDirName, makeUniqueDir, isInside, readJson, writeJson, parseLenientJson, safeName, onDisk } = require('./util/fsx');
 const { renameOver } = require('./util/gamefs');
 const { needRoom } = require('./util/zip');
 const { mergeAccounts } = require('./engine');
@@ -843,6 +843,7 @@ async function moveTree(from, to, opts = {}) {
     await unfinished.begin(to, { copy: true });
     await copyTree(from, to, opts);
     await sameTree(from, to);
+    await onDisk(to);
     await unfinished.end(to);
     // (it leaves its place in one step, which Windows refuses while a file in it is open)
     await renameOver(from, old);

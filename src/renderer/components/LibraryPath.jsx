@@ -19,7 +19,7 @@ export default function LibraryPath({ label, value, disabled, onChange }) {
       <span className="label">{label}</span>
       <div className="row">
         <div className={`input grow ${disabled ? 'disabled' : ''}`}>
-          <input
+          <input aria-label={label}
             className="mono"
             aria-label={label}
             spellCheck={false}

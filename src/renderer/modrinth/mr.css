@@ -4,6 +4,8 @@
    so every theme works with this layout; "Modrinth (original)" is its own. */
 
 html[data-layout='modrinth'] {
+  /* the accent as text on its own tint (a picked tab): readable there */
+  --accent-on-tint: color-mix(in srgb, var(--accent) 72%, var(--text));
   font-size: 20px;
   --font: 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -18,6 +20,9 @@ html[data-layout='modrinth'] {
   --mr-hl: rgba(var(--accent-rgb), 0.25);
   --mr-tint: rgba(var(--accent-rgb), 0.1);
   --mr-line: var(--border);
+}
+html[data-layout='modrinth'][data-light='1'] {
+  --accent-on-tint: color-mix(in srgb, var(--accent) 58%, var(--text));
 }
 html[data-layout='modrinth'] body {
   font-family: var(--font);
@@ -618,10 +623,10 @@ html[data-layout='modrinth'] .help-go {
 }
 .mr-settings-window .settings-item.active {
   background: var(--mr-hl);
-  color: var(--accent);
+  color: var(--accent-on-tint);
 }
 .mr-settings-window .settings-item.active .icon {
-  color: var(--accent);
+  color: var(--accent-on-tint);
 }
 .mr-settings-window .settings-content {
   padding: 1.5rem 1.75rem 2rem;
@@ -849,7 +854,7 @@ html[data-layout='modrinth'] .help-go {
 }
 .mr-pill.on {
   background: var(--mr-hl);
-  color: var(--accent);
+  color: var(--accent-on-tint);
   border-color: rgba(var(--accent-rgb), 0.45);
 }
 .mr-pill.ghost {
@@ -899,7 +904,7 @@ html[data-layout='modrinth'] .help-go {
 }
 .mr-tab.on {
   background: var(--mr-hl);
-  color: var(--accent);
+  color: var(--accent-on-tint);
 }
 .mr-tab-count {
   font-size: 0.75rem;
@@ -1320,6 +1325,11 @@ html[data-layout='modrinth'] .mr-select {
   min-height: 3.75rem;
   padding: 0.5rem 1rem 0.5rem 0.75rem;
   border-top: 1px solid var(--surface2);
+}
+/* a few hundred mods: the rows out of sight are not laid out nor painted */
+.mr-tr:not(.mr-th) {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 2.75rem;
 }
 .mr-tr:hover {
   background: rgba(255, 255, 255, 0.02);
@@ -2347,7 +2357,7 @@ html[data-layout='modrinth'] .tabs .tab:hover {
 }
 html[data-layout='modrinth'] .tabs .tab.active {
   background: var(--mr-hl);
-  color: var(--accent);
+  color: var(--accent-on-tint);
 }
 /* project page */
 html[data-layout='modrinth'] .project-head {

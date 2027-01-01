@@ -87,7 +87,7 @@ export default function ModNotes({ item, title, compact = false, className = '' 
       {kinds.map((n) => {
         const k = NOTE_KIND[n.kind] || NOTE_KIND.other;
         return (
-          <button key={n.kind} type="button" className={`modnote sev-${n.severity} ${n.local ? 'local' : ''} ${compact ? 'compact' : ''}`} data-tip={n.local ? `${localLabel(n)}: ${noteText(n)}` : noteText(n)} onClick={open} onContextMenu={(e) => e.stopPropagation()}>
+          <button key={n.kind} type="button" className={`modnote sev-${n.severity} ${n.local ? 'local' : ''} ${compact ? 'compact' : ''}`} data-tip={n.local ? `${localLabel(n)}: ${noteText(n)}` : noteText(n)} aria-label={compact ? `${k.label()}: ${noteText(n)}` : undefined} onClick={open} onContextMenu={(e) => e.stopPropagation()}>
             <Icon name={k.icon} size={14} />
             {compact ? null : k.label()}
           </button>
@@ -288,12 +288,12 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
     >
       <div className="stack">
         <label className="label">{t('Tipo de aviso')}</label>
-        <Select value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: NOTE_KIND[k].label() }))} />
+        <Select label={t('Tipo de aviso')} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: NOTE_KIND[k].label() }))} />
         <p className="muted small">{NOTE_HINT[kind]()}</p>
         <label className="label">{t('Qué pasa')}</label>
-        <TextArea rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
+        <TextArea aria-label={t('Qué pasa')} rows={3} maxLength={600} value={es} placeholder={t('En una o dos frases')} onChange={(e) => setEs(e.target.value)} />
         <label className="label">{pack ? t('Enlace que lo prueba (opcional)') : t('Enlace que lo prueba')}</label>
-        <Input value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
+        <Input aria-label={pack ? t('Enlace que lo prueba (opcional)') : t('Enlace que lo prueba')} value={evidence} maxLength={2048} placeholder="https://" onChange={(e) => setEvidence(e.target.value)} />
         <p className="muted small">{pack ? t('Un enlace o un video. Si solo se ve al abrir el modpack, déjalo vacío.') : t('Un enlace a su código o a su página. Sin prueba no entra en la lista.')}</p>
         <button type="button" className="link-btn modnote-more" aria-expanded={more} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevronUp' : 'chevronDown'} size={16} /> {t('Más opciones')}
@@ -301,9 +301,9 @@ export function ProposeModNoteDialog({ item, pack, onResolve }) {
         {more ? (
           <>
             <label className="label">{t('Gravedad')}</label>
-            <Select value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
+            <Select label={t('Gravedad')} value={severity} onChange={setSeverity} options={SEVERITIES.map((x) => ({ value: x, label: SEV[x] }))} />
             <label className="label">{t('En inglés (opcional)')}</label>
-            <TextArea rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
+            <TextArea aria-label={t('En inglés (opcional)')} rows={2} maxLength={600} value={en} onChange={(e) => setEn(e.target.value)} />
           </>
         ) : null}
       </div>

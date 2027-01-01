@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { profileSpace, unused, clean } = require('../src/main/space');
-const { PlayLog, spanOf, yearOf } = require('../src/main/playlog');
+const { PlayLog, spanOf, yearOf, keepsTime } = require('../src/main/playlog');
 const { Videos, rangeOf } = require('../src/main/videos');
 
 const HOUR = 3600000;
@@ -121,4 +121,18 @@ test('videos: only those of the list, by their number, and in parts', async (t) 
   assert.strictEqual((await v.all()).length, 1);
   assert.strictEqual(await v.remove('v:../../etc', async () => assert.fail()), false);
   assert.deepStrictEqual([rangeOf('bytes=0-', 100), rangeOf('bytes=10-19', 100), rangeOf('bytes=-5', 100), rangeOf('bytes=100-', 100), rangeOf('', 100), rangeOf('bytes=5-1', 100)], [[0, 99], [10, 19], [95, 99], 'bad', null, 'bad']);
+});
+
+test('the time played is kept unless the person said no, for all or for one profile', async (t) => {
+  const d = tmp(t);
+  const root = path.join(d, 'P');
+  assert.equal(await keepsTime(d, root), true);
+  put(path.join(d, 'prismlauncher.cfg'), '[General]\nRecordGameTime=false\n');
+  put(path.join(root, 'instance.cfg'), '[General]\nRecordGameTime=true\n');
+  assert.equal(await keepsTime(d, root), false); // (the profile's own isn't in use)
+  put(path.join(root, 'instance.cfg'), '[General]\nOverrideGameTime=true\nRecordGameTime=true\n');
+  assert.equal(await keepsTime(d, root), true);
+  put(path.join(d, 'prismlauncher.cfg'), '[General]\nRecordGameTime=true\n');
+  put(path.join(root, 'instance.cfg'), '[General]\nOverrideGameTime=true\nRecordGameTime=false\n');
+  assert.equal(await keepsTime(d, root), false);
 });

@@ -127,3 +127,20 @@ test('a damaged list is kept next to it before another is written, wherever link
   assert.ok(fs.existsSync(`${locks}.damaged`));
   await s.content.checkPins('A', 'mods');
 });
+
+test('two lists asked at once open each jar only once, and both come out whole', async (t) => {
+  const s = setup(t);
+  for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(s.mods, `m${String(i).padStart(2, '0')}.jar`), `not a zip ${i}`);
+  fs.mkdirSync(path.join(s.mods, 'not a mod'));
+  const opened = t.mock.method(require('../src/main/util/zip'), 'readEntries', async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    return new Map();
+  });
+  const [a, b] = await Promise.all([s.content.list('A', 'mods'), s.content.list('A', 'mods')]);
+  assert.equal(opened.mock.callCount(), 40);
+  assert.deepEqual(
+    a.items.map((i) => i.fileName),
+    Array.from({ length: 40 }, (_, i) => `m${String(i).padStart(2, '0')}.jar`),
+  );
+  assert.deepEqual(b.items, a.items);
+});

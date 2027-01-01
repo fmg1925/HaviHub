@@ -57,16 +57,14 @@ async function recheckSums(id) {
   if (wrong.length) console.warn(`mods that are not what was noted (${id}): ${wrong.map((f) => path.basename(f)).join(', ')}`);
 }
 
-// kept only if the person lets the time played be kept (Ajustes → Privacidad →
-// Tiempo de juego), and not of a measurement's game
+// (not of a measurement's game)
 async function notePlayed(payload) {
   const { playlog, instances } = state.services;
   if (payload.running) return playlog.onRunning(payload, {});
+  const { keepsTime } = require('../playlog');
   const m = require('./bench').status();
   const inst = await instances.get(payload.id).catch(() => null);
-  const { IniFile, asBool } = require('../util/ini');
-  const cfg = state.ctx ? await IniFile.load(path.join(state.ctx.dataDir, 'prismlauncher.cfg')).catch(() => null) : null;
-  const on = asBool(cfg ? cfg.get('RecordGameTime') : undefined, true) && !(m && m.id === payload.id);
+  const on = !(m && m.id === payload.id) && (await keepsTime(state.ctx && state.ctx.dataDir, inst && inst.root));
   return playlog.onRunning(payload, { name: (inst && inst.name) || payload.id, mc: (inst && inst.mcVersion) || '', on });
 }
 

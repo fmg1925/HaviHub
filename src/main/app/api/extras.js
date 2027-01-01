@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { shell } = require('electron');
 const { profileSpace, unused, clean } = require('../../space');
-const { yearOf } = require('../../playlog');
+const { yearOf, keepsTime } = require('../../playlog');
 const { acceptedJavaMajors, effectiveJavaPath } = require('../../prism/javacheck');
 const { requiredJavaMajor } = require('../../javainstall');
 const { compareVersions } = require('../../engine');
@@ -17,7 +17,12 @@ const { emit } = require('../events');
 const state = require('../state');
 
 const profilesNow = async () => (await need('instances').list()).instances;
-const playedProfiles = async () => (await profilesNow()).map((i) => ({ id: i.id, name: i.name, root: i.root, mcVersion: i.mcVersion }));
+// (only the ones whose time played the person lets be kept)
+const playedProfiles = async () => {
+  const out = [];
+  for (const i of await profilesNow()) if (await keepsTime(state.ctx.dataDir, i.root)) out.push({ id: i.id, name: i.name, root: i.root, mcVersion: i.mcVersion });
+  return out;
+};
 
 // what of Havi Hub's own can go, as it is now
 async function unusedOpts() {

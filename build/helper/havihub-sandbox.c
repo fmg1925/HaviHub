@@ -1918,6 +1918,10 @@ static void readyDialogs(const wchar_t *policy, const wchar_t *name, const wchar
     }
   }
   besidePolicy(policy, L"given", g_givenDir, MAX_PATH * 4);
+  // (the engine writes the policy's path with "/", which Windows opens, but its
+  // dialogs take no name that has one)
+  for (wchar_t *c = g_givenDir; *c; c++)
+    if (*c == L'/') *c = L'\\';
   CreateDirectoryW(g_givenDir, NULL);
   size_t n = wcslen(g_givenDir);
   _snwprintf(g_givenDir + n, MAX_PATH * 4 - n - 1, L"\\%ls", name);

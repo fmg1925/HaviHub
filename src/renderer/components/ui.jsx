@@ -362,9 +362,9 @@ export function Empty({ icon = 'box', title, text, children }) {
   );
 }
 
-export function Progress({ value, indeterminate }) {
+export function Progress({ value, indeterminate, label }) {
   return (
-    <div className={`progress ${indeterminate ? 'indeterminate' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={indeterminate ? undefined : Math.round((value || 0) * 100)}>
+    <div className={`progress ${indeterminate ? 'indeterminate' : ''}`} role="progressbar" aria-label={label || t('Progreso')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={indeterminate ? undefined : Math.round((value || 0) * 100)}>
       <div className="progress-bar" style={{ width: indeterminate ? undefined : `${Math.round((value || 0) * 100)}%` }} />
     </div>
   );

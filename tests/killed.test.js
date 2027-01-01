@@ -112,3 +112,29 @@ test('a power cut: what matters is on the disk before it takes its name', async 
     ['modreview.js', /JSON\.stringify\(this\.data\), \{ durable: true \}/],
   ]) assert.match(fs.readFileSync(path.join(SRC, file), 'utf8'), what, file);
 });
+
+test('a copy is on the disk before its original goes', async (t) => {
+  const { onDisk } = require('../src/main/util/fsx');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-ondisk-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'a', 'b'), { recursive: true });
+  for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(dir, 'a', 'b', `${i}.mca`), 'x');
+  fs.writeFileSync(path.join(dir, 'a', 'solo lectura'), 'x', { mode: 0o400 });
+  const fh = await fsp.open(path.join(dir, 'a', 'b', '0.mca'), 'r+');
+  const proto = Object.getPrototypeOf(fh);
+  await fh.close();
+  const sync = proto.sync;
+  t.after(() => (proto.sync = sync));
+  let n = 0;
+  proto.sync = async function counted() {
+    n++;
+    return sync.call(this);
+  };
+  await onDisk(path.join(dir, 'a'));
+  assert.equal(n, 21);
+  // a disk that fails: it is said, and the original stays
+  proto.sync = async () => {
+    throw Object.assign(new Error('EIO'), { code: 'EIO' });
+  };
+  await assert.rejects(onDisk(path.join(dir, 'a')), { code: 'EIO' });
+});

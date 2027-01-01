@@ -447,7 +447,7 @@ export default function Settings() {
               {n.group()}
             </div>
           ) : (
-            <button key={n.id} className={`settings-item ${section === n.id ? 'active' : ''}`} onClick={() => app.patchRoute({ section: n.id })} data-tour={`settings-${n.id}`}>
+            <button key={n.id} aria-current={section === n.id ? 'page' : undefined} className={`settings-item ${section === n.id ? 'active' : ''}`} onClick={() => app.patchRoute({ section: n.id })} data-tour={`settings-${n.id}`}>
               <Icon name={n.icon} size={22} />
               {n.label()}
             </button>
@@ -1157,7 +1157,7 @@ function LauncherSection({ app, pget, pbool, pset, cset }) {
         </EngineStatus>
         <span className="label">{t('Carpeta de datos de Havi Hub')}</span>
         <div className="row">
-          <Input className="grow" value={appState.prism.dataDir || ''} readOnly />
+          <Input aria-label={t('Carpeta de datos de Havi Hub')} className="grow" value={appState.prism.dataDir || ''} readOnly />
           <Button variant="outline" onClick={() => call('app.openDataDir').catch(app.showError)}>
             {t('Abrir')}
           </Button>
@@ -1956,7 +1956,7 @@ function SandboxSection({ app, config, cset }) {
             <div className="sandbox-folders">
               {folders.map((f) => (
                 <div key={f.path} className="row">
-                  <Input className="grow mono" value={f.path} readOnly />
+                  <Input aria-label={t('Otras carpetas permitidas')} className="grow mono" value={f.path} readOnly />
                   <span className="muted small">{f.write ? t('Lectura y escritura') : t('Solo lectura')}</span>
                   <Button variant="ghost" onClick={() => call('sandbox.removeFolder', f.path).catch(app.showError)}>
                     {t('Quitar')}

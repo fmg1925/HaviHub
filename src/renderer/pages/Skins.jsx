@@ -229,6 +229,10 @@ function ViewerResizer({ pageRef, panelRef, width, onDrag, onCommit }) {
       className="skin-resizer"
       role="separator"
       aria-orientation="vertical"
+      // (a separator that takes the keyboard says where it is)
+      aria-valuemin={VIEWER_MIN}
+      aria-valuenow={width || VIEWER_MIN}
+      aria-valuetext={width ? `${width} px` : t('Automático')}
       aria-label={t('Ancho de la vista de la skin')}
       data-tip={t('Arrastra para cambiar el ancho')}
       tabIndex={0}

@@ -118,7 +118,7 @@ export default function ServerProfileDialog({ address: initial = '', onResolve }
               {plan.capped ? <p className="bench-note bench-warn">{t('El servidor tiene más de {n} mods: solo se buscaron los primeros.', { n: plan.capped })}</p> : null}
               <label className="stack">
                 <span className="label">{t('Nombre del perfil')}</span>
-                <Input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+                <Input aria-label={t('Nombre del perfil')} value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
               </label>
               <h4>{t('Encontrados ({n})', { n: found.length })}</h4>
               <div className="srvprof-list">

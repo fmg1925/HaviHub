@@ -11,7 +11,7 @@ const { hashFile } = require('../util/hash');
 const { resolveInside } = require('../util/safepath');
 const { fileError } = require('../util/fileerror');
 const { toTrash } = require('../util/trash');
-const { listDir } = require('../util/fsx');
+const { listDir, onDisk } = require('../util/fsx');
 const { UserError } = require('../../shared/usertext');
 const { gameDirOf, readPack } = require('./instances');
 const { whatIs } = require('./whatis');
@@ -142,6 +142,7 @@ async function moveFile(from, to) {
     const part = path.join(path.dirname(to), `.${crypto.randomBytes(6).toString('hex')}.part`);
     try {
       await fsp.copyFile(from, part, fs.constants.COPYFILE_EXCL);
+      await onDisk(part);
       await gamefs.renameOver(part, to);
     } finally {
       await fsp.rm(part, { force: true }).catch(() => {});

@@ -7,6 +7,9 @@
 //            graphics card, Mesa's DLLs next to java.exe (GLFW loads
 //            opengl32.dll from there first)
 //   node scripts/sandbox-game-test.mjs [download folder]
+// HH_GAME_MODS: mods of Modrinth by their names there, separated by commas (with
+// Fabric, and what they need): the game goes into a world with them, and
+// nothing of theirs may have been refused by the sandbox
 // HH_GAME_VERSION: another Minecraft than 1.21.1 (26.1 and later need Java 25)
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -24,7 +27,8 @@ const win = process.platform === 'win32';
 const VERSION = process.env.HH_GAME_VERSION || '1.21.1';
 // what the person left in the game's own options
 const OPTIONS = process.env.HH_GAME_OPTIONS || '';
-const WAIT = 240_000;
+const MODS = (process.env.HH_GAME_MODS || '').split(',').filter(Boolean);
+const WAIT = MODS.length ? 540_000 : 240_000;
 
 if (!sandbox.supported()) {
   console.log('the sandbox is for Windows and Linux only');
@@ -32,7 +36,7 @@ if (!sandbox.supported()) {
 }
 
 // first, the engine that opens the game: with no window of its own (once)
-if (!process.env.HH_GAME_VERSION) {
+if (!process.env.HH_GAME_VERSION && !MODS.length) {
   // (it needs a package of npm, which CI doesn't install for these checks)
   if (process.env.CI && !fs.existsSync(path.join(root, 'node_modules', 'yauzl'))) {
     const npm = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit', shell: win });
@@ -88,7 +92,9 @@ const assets = path.join(dataDir, 'assets');
 fs.mkdirSync(mc, { recursive: true });
 fs.mkdirSync(path.join(assets, 'skins'), { recursive: true });
 fs.writeFileSync(path.join(inst, 'instance.cfg'), '[General]\nname=Mi perfil\n');
-if (OPTIONS) fs.writeFileSync(path.join(mc, 'options.txt'), `${OPTIONS.split(',').join('\n')}\n`);
+// (with mods it goes straight into a world: the welcome screen would wait for a click)
+const lines = [...(MODS.length ? ['onboardAccessibility:false', 'renderDistance:4'] : []), ...OPTIONS.split(',').filter(Boolean)];
+if (lines.length) fs.writeFileSync(path.join(mc, 'options.txt'), `${lines.join('\n')}\n`);
 fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{"accounts":[{"token":"SECRET"}]}');
 // the libraries are downloaded once, then linked into this computer's "data folder"
 const store = path.join(cache, 'libraries');
@@ -116,6 +122,48 @@ if (Number(VERSION.split('.')[0]) > 1) {
     }),
   );
 }
+let { mainClass } = version;
+let world = '';
+if (MODS.length) {
+  if (process.env.CI && !(await fetch('https://api.modrinth.com/').then((r) => r.ok, () => false))) {
+    console.log('Modrinth does not answer: the mods were not tried');
+    process.exit(0);
+  }
+  // Fabric, as the engine installs it
+  const meta = async (uid, v) => JSON.parse(await get(`https://meta.prismlauncher.org/v1/${uid}/${v}.json`));
+  const loader = (await meta('net.fabricmc.fabric-loader', 'index')).versions.find((v) => v.recommended) || (await meta('net.fabricmc.fabric-loader', 'index')).versions[0];
+  const fabric = await meta('net.fabricmc.fabric-loader', loader.version);
+  const has = new Set(version.libraries.map((l) => l.name.split(':').slice(0, 2).join(':')));
+  for (const lib of [...fabric.libraries, ...(await meta('net.fabricmc.intermediary', VERSION)).libraries]) {
+    const [g, a, v] = lib.name.split(':');
+    if (has.has(`${g}:${a}`)) for (const f of cp.filter((x) => x.includes(path.join(...g.split('.'), a) + path.sep))) cp.splice(cp.indexOf(f), 1);
+    const rel = `${g.replaceAll('.', '/')}/${a}/${v}/${a}-${v}.jar`;
+    cp.push(await get(`${lib.url.replace(/\/?$/, '/')}${rel}`, path.join(store, rel)));
+  }
+  ({ mainClass } = fabric);
+  // its mods, and the ones they need
+  const wanted = [...MODS];
+  const seen = new Set();
+  const names = [];
+  while (wanted.length) {
+    const id = wanted.pop();
+    const project = JSON.parse(await get(`https://api.modrinth.com/v2/project/${id}`));
+    if (seen.has(project.id)) continue;
+    seen.add(project.id);
+    const q = new URLSearchParams({ loaders: '["fabric"]', game_versions: JSON.stringify([VERSION]) });
+    const list = JSON.parse(await get(`https://api.modrinth.com/v2/project/${id}/version?${q}`));
+    const v = list.find((x) => x.version_type === 'release') || list[0];
+    if (!v) throw new Error(`${id} has nothing for ${VERSION}`);
+    const f = v.files.find((x) => x.primary) || v.files[0];
+    fs.mkdirSync(path.join(mc, 'mods'), { recursive: true });
+    fs.copyFileSync(await get(f.url, path.join(cache, 'mods', path.basename(f.filename)), f.hashes.sha1), path.join(mc, 'mods', path.basename(f.filename)));
+    names.push(`${project.slug} ${v.version_number}`);
+    wanted.push(...v.dependencies.filter((d) => d.dependency_type === 'required' && d.project_id).map((d) => d.project_id));
+  }
+  console.log(`with Fabric ${loader.version}: ${names.join(', ')}`);
+  world = await require('../src/main/benchworld.js').writeWorld(mc, { id: 'mods', seconds: 5 }, VERSION);
+  world = typeof world === 'string' ? path.basename(world) : fs.readdirSync(path.join(mc, 'saves'))[0];
+}
 fs.cpSync(store, libs, { recursive: true });
 fs.cpSync(path.join(cache, 'assets'), assets, { recursive: true });
 const inLibs = (f) => path.join(libs, path.relative(store, f));
@@ -140,10 +188,11 @@ const args = [
   '-Xmx2G',
   '-cp',
   cp.map(inLibs).join(path.delimiter),
-  version.mainClass,
+  mainClass,
   '--username', 'Havi', '--version', VERSION, '--gameDir', mc, '--assetsDir', assets, '--assetIndex', index.id,
   '--uuid', '00000000000000000000000000000000', '--accessToken', '0', '--userType', 'legacy', '--versionType', 'release',
   '--width', '854', '--height', '480',
+  ...(world ? ['--quickPlaySingleplayer', world] : []),
 ];
 
 // the key, to the game's window, from another program (the scan code too: it is
@@ -198,7 +247,7 @@ const exited = new Promise((r) => child.on('exit', (code) => r(code)));
 const ready = await Promise.race([
   new Promise((r) => {
     const t = setInterval(() => {
-      if (/Created: \d+x\d+x\d+ minecraft:textures\/atlas\/blocks\.png-atlas/.test(log)) {
+      if (world ? /joined the game/.test(log) : /Created: \d+x\d+x\d+ minecraft:textures\/atlas\/blocks\.png-atlas/.test(log)) {
         clearInterval(t);
         r(true);
       }
@@ -207,7 +256,7 @@ const ready = await Promise.race([
   exited.then(() => false),
   new Promise((r) => setTimeout(() => r(false), WAIT)),
 ]);
-await new Promise((r) => setTimeout(r, ready ? 5000 : 0));
+await new Promise((r) => setTimeout(r, ready ? (world ? 25000 : 5000) : 0));
 // F11 and F2, as the person presses them
 const full = ready ? await fullScreen() : null;
 const alive = child.exitCode === null;
@@ -253,7 +302,13 @@ const expect = (ok, what) => {
   if (!ok) failed++;
 };
 expect(/sandbox/.test(log), 'the game started through the sandbox');
-expect(ready, 'Minecraft loaded its textures: the title screen is up');
+expect(ready, world ? 'with its mods, it went into a world' : 'Minecraft loaded its textures: the title screen is up');
+if (MODS.length) {
+  const text = `${log}\n${fs.existsSync(path.join(mc, 'logs', 'latest.log')) ? fs.readFileSync(path.join(mc, 'logs', 'latest.log'), 'utf8') : ''}`;
+  const refused = [...new Set(text.split(/\r?\n/).filter((l) => /AccessDenied|Permission denied|Operation not permitted|Read-only file system|UnsatisfiedLinkError|Access is denied|acceso denegado/i.test(l)))];
+  expect(!refused.length, 'and nothing of theirs was refused');
+  for (const l of refused.slice(0, 15)) console.log(`     ${l.slice(0, 260)}`);
+}
 expect(alive, 'and kept running until it was closed');
 if (full) expect(full.on && full.off, 'F11 takes it to the whole screen (over the taskbar), and back');
 if (full) expect(full.picture, 'and F2 there leaves a screenshot in its folder');
@@ -279,4 +334,9 @@ if (failed) {
 // on Windows the game's Java can hold its jars a moment after it exits
 try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`note: could not remove ${work}: ${e.code || e.message}`); }
 console.log(failed ? `${failed} failed` : 'all passed');
+// then, on GitHub's Windows, the same with the mods people use the most
+if (!failed && win && process.env.CI && !process.env.HH_GAME_VERSION && !MODS.length) {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, HH_GAME_MODS: 'fabric-api,sodium,iris,lithium,flashback,simple-voice-chat,modmenu,litematica,xaeros-minimap' } });
+  process.exit(r.status === 0 ? 0 : 1);
+}
 process.exit(failed ? 1 : 0);

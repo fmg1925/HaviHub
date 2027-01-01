@@ -203,9 +203,9 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
             </div>
           </div>
           <label className="label">{t('Nombre')}</label>
-          <Input value={name} maxLength={LIMITS.instanceName} counter placeholder={finalName || t('Mi perfil')} onChange={(e) => setName(e.target.value)} />
+          <Input aria-label={t('Nombre')} value={name} maxLength={LIMITS.instanceName} counter placeholder={finalName || t('Mi perfil')} onChange={(e) => setName(e.target.value)} />
           <label className="label">{t('Grupo')}</label>
-          <Select value={group} options={groupOptions} onChange={setGroup} />
+          <Select label={t('Grupo')} value={group} options={groupOptions} onChange={setGroup} />
           {group === '__new' ? <Input value={newGroup} autoFocus placeholder={t('Nombre del grupo')} onChange={(e) => setNewGroup(e.target.value)} /> : null}
         </div>
         <div className="create-right">
@@ -272,7 +272,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
               <span className="label">{t('Versión del cargador')}</span>
               <span className="spacer" />
               {loadingLoader ? <Spinner size={18} /> : null}
-              <Select
+              <Select label={t('Versión del cargador')}
                 value={loaderVersion}
                 className="loader-version-select"
                 onChange={setLoaderVersion}

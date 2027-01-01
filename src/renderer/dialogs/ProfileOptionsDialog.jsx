@@ -340,7 +340,7 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
         <div className="options-layout">
           <div className="options-nav">
             {SECTIONS.filter((s) => s.id !== 'sandbox' || sandboxApplies(app)).map((s) => (
-              <button key={s.id} className={`options-nav-item ${section === s.id ? 'active' : ''}`} onClick={() => setSection(s.id)}>
+              <button key={s.id} aria-current={section === s.id ? 'page' : undefined} className={`options-nav-item ${section === s.id ? 'active' : ''}`} onClick={() => setSection(s.id)}>
                 <Icon name={s.icon} size={20} />
                 {s.label()}
               </button>
@@ -350,9 +350,9 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
             {section === 'general' ? (
               <>
                 <label className="label">{t('Nombre')}</label>
-                <Input value={val('name')} maxLength={LIMITS.instanceName} counter onChange={(e) => set('name', e.target.value)} />
+                <Input aria-label={t('Nombre')} value={val('name')} maxLength={LIMITS.instanceName} counter onChange={(e) => set('name', e.target.value)} />
                 <label className="label">{t('Notas')}</label>
-                <TextArea value={val('notes')} onChange={(e) => set('notes', e.target.value)} placeholder={t('Escribe lo que quieras recordar de este perfil…')} />
+                <TextArea aria-label={t('Notas')} value={val('notes')} onChange={(e) => set('notes', e.target.value)} placeholder={t('Escribe lo que quieras recordar de este perfil…')} />
                 <Field label={t('Registrar tiempo de juego')}>
                   <Toggle checked={bool('OverrideGameTime') ? bool('RecordGameTime', true) : truthy(gval('RecordGameTime', 'true'))} onChange={(v) => (set('OverrideGameTime', true), set('RecordGameTime', v))} />
                 </Field>
@@ -419,9 +419,9 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 </Field>
                 <div className="row">
                   <label className="label">{t('Ancho')}</label>
-                  <Input type="number" value={val('MinecraftWinWidth', gval('MinecraftWinWidth', '854'))} onChange={(e) => set('MinecraftWinWidth', e.target.value)} onBlur={(e) => set('MinecraftWinWidth', inRange('MinecraftWinWidth', e.target.value) || 854)} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
+                  <Input aria-label={t('Ancho')} type="number" value={val('MinecraftWinWidth', gval('MinecraftWinWidth', '854'))} onChange={(e) => set('MinecraftWinWidth', e.target.value)} onBlur={(e) => set('MinecraftWinWidth', inRange('MinecraftWinWidth', e.target.value) || 854)} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
                   <label className="label">{t('Alto')}</label>
-                  <Input type="number" value={val('MinecraftWinHeight', gval('MinecraftWinHeight', '480'))} onChange={(e) => set('MinecraftWinHeight', e.target.value)} onBlur={(e) => set('MinecraftWinHeight', inRange('MinecraftWinHeight', e.target.value) || 480)} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
+                  <Input aria-label={t('Alto')} type="number" value={val('MinecraftWinHeight', gval('MinecraftWinHeight', '480'))} onChange={(e) => set('MinecraftWinHeight', e.target.value)} onBlur={(e) => set('MinecraftWinHeight', inRange('MinecraftWinHeight', e.target.value) || 480)} disabled={!bool('OverrideWindow') || bool('LaunchMaximized')} />
                 </div>
               </OverrideBlock>
             ) : null}
@@ -476,11 +476,11 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                 </div>
                 <OverrideBlock title={t('Comandos personalizados')} enabled={bool('OverrideCommands')} onToggle={(v) => set('OverrideCommands', v)} hint={t('Variables: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
                   <label className="label">{t('Antes de iniciar')}</label>
-                  <Input className="mono" maxLength={LIMITS.path} value={val('PreLaunchCommand', gval('PreLaunchCommand'))} onChange={(e) => set('PreLaunchCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                  <Input aria-label={t('Antes de iniciar')} className="mono" maxLength={LIMITS.path} value={val('PreLaunchCommand', gval('PreLaunchCommand'))} onChange={(e) => set('PreLaunchCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                   <label className="label">{t('Comando envoltorio (wrapper)')}</label>
-                  <Input className="mono" maxLength={LIMITS.path} value={val('WrapperCommand', gval('WrapperCommand'))} onChange={(e) => set('WrapperCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                  <Input aria-label={t('Comando envoltorio (wrapper)')} className="mono" maxLength={LIMITS.path} value={val('WrapperCommand', gval('WrapperCommand'))} onChange={(e) => set('WrapperCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                   <label className="label">{t('Después de cerrar')}</label>
-                  <Input className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                  <Input aria-label={t('Después de cerrar')} className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
                 </OverrideBlock>
                 <EnvFields s={helpers} />
                 <OverrideBlock title={t('Librerías nativas')} enabled={bool('OverrideNativeWorkarounds')} onToggle={(v) => set('OverrideNativeWorkarounds', v)}>

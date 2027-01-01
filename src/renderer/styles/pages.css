@@ -1232,6 +1232,15 @@
 .ctable.compact .ctable-row {
   min-height: 58px;
 }
+/* a few hundred mods: the rows out of sight are not laid out nor painted (`auto`
+   keeps the height each one had once seen, so the scrollbar stays put) */
+.ctable-row {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 95px;
+}
+.ctable.compact .ctable-row {
+  contain-intrinsic-height: auto 58px;
+}
 .ctable.compact .item-icon {
   width: 36px;
   height: 36px;
@@ -1382,6 +1391,8 @@
   gap: 4px;
 }
 .clist-row {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 132px;
   display: grid;
   grid-template-columns: 40px 132px minmax(0, 1fr) auto;
   align-items: stretch;
@@ -5669,7 +5680,7 @@ span.season-preset-state:not(.btn) {
 }
 .src-card-main .src-card-path {
   font-size: 14px;
-  color: var(--text-muted);
+  color: color-mix(in srgb, var(--text-muted) 78%, var(--text));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5754,7 +5765,7 @@ span.season-preset-state:not(.btn) {
 }
 .src-others-text small {
   font-size: 14px;
-  color: var(--text-muted);
+  color: color-mix(in srgb, var(--text-muted) 78%, var(--text));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5855,6 +5866,10 @@ span.season-preset-state:not(.btn) {
 }
 .link-btn:hover {
   text-decoration: underline;
+}
+/* on a light theme the accent alone is too pale for small text */
+:where(:root[data-light='1']) .link-btn {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
 }
 .launchers-list {
   max-height: 420px;
@@ -6814,6 +6829,9 @@ html[data-reduce-motion='1'] .season-found {
   letter-spacing: 0.04em;
   vertical-align: middle;
   white-space: nowrap;
+}
+:root[data-light='1'] .exp-tag {
+  color: color-mix(in srgb, var(--warning) 55%, var(--text));
 }
 /* the box to search in a long list */
 .select-search {

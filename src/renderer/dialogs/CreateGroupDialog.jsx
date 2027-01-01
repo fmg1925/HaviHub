@@ -95,7 +95,7 @@ export default function CreateGroupDialog({ onResolve, groups = [] }) {
           ) : null}
         </div>
         <label className="label">{t('Nombre del grupo')}</label>
-        <Input
+        <Input aria-label={t('Nombre del grupo')}
           value={name}
           maxLength={LIMITS.groupName}
           counter

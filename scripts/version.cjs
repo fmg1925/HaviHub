@@ -13,6 +13,7 @@
 // (a folder downloaded as a .zip) the version is package.json's as it is.
 //
 //   node scripts/version.cjs     prints it
+//   node scripts/version.cjs --notes     whether its release notes are written (docs/publicar.md)
 //   require('./version.cjs').appVersion()
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -68,6 +69,18 @@ function appVersion({ env = process.env, gitPatch = patchFromGit } = {}) {
   return `${v[0]}.${v[1]}.${v[2] + n}`;
 }
 
-if (require.main === module) process.stdout.write(appVersion() + '\n');
+// The notes release.yml puts on this version's page (1.7.0 is 1.7.md)
+function notesOf(version) {
+  return [version, version.replace(/\.0$/, '')].map((v) => `docs/releases/${v}.md`).find((f) => fs.existsSync(path.join(root, f))) || '';
+}
 
-module.exports = { appVersion, tagVersion, parse };
+if (require.main === module) {
+  const v = appVersion();
+  if (process.argv.includes('--notes')) {
+    const notes = notesOf(v);
+    process.stdout.write(notes ? `${v}: ${notes}\n` : `${v} would be released without notes: docs/releases/${v}.md is not there\n`);
+    process.exitCode = notes ? 0 : 1;
+  } else process.stdout.write(v + '\n');
+}
+
+module.exports = { appVersion, tagVersion, parse, notesOf };

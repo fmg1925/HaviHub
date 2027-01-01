@@ -10,6 +10,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { readJson, writeJson } = require('./util/fsx');
 const gamefs = require('./util/gamefs');
+const { IniFile, asBool } = require('./util/ini');
 const { gameDirOf } = require('./prism/instances');
 
 const HOUR = 3600 * 1000;
@@ -69,6 +70,15 @@ async function fromLogs(root, known = {}) {
   return Object.values(known)
     .filter((k) => Array.isArray(k) && k.length === 2 && k[1] > k[0])
     .map(([start, end]) => ({ start, end }));
+}
+
+// Whether the person lets a profile's time played be kept: Ajustes → Privacidad
+// → Tiempo de juego, or the profile's own options, which win
+async function keepsTime(dataDir, root) {
+  const read = (dir, file) => (dir ? IniFile.load(path.join(dir, file)).catch(() => null) : null);
+  const own = await read(root, 'instance.cfg');
+  const cfg = own && asBool(own.get('OverrideGameTime'), false) ? own : await read(dataDir, 'prismlauncher.cfg');
+  return asBool(cfg ? cfg.get('RecordGameTime') : undefined, true);
 }
 
 class PlayLog {
@@ -188,4 +198,4 @@ function yearOf(games, year) {
   };
 }
 
-module.exports = { PlayLog, fromLogs, spanOf, yearOf };
+module.exports = { keepsTime, PlayLog, fromLogs, spanOf, yearOf };

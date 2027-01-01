@@ -223,7 +223,7 @@ export function LanReceiveDialog({ onResolve }) {
         {chosen ? (
           <label className="stack">
             <span className="label">{t('Código del otro equipo')}</span>
-            <Input value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
+            <Input aria-label={t('Código del otro equipo')} value={code} maxLength={7} inputMode="numeric" autoFocus placeholder="123 456" onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => e.key === 'Enter' && !busy && code.replace(/\s/g, '').length === 6 && receive()} />
           </label>
         ) : null}
         {progress && progress.waiting ? (

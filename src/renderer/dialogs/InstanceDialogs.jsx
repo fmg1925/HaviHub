@@ -56,7 +56,7 @@ export function CloneDialog({ instance, onResolve }) {
     >
       <div className="stack">
         <label className="label">{t('Nombre de la copia')}</label>
-        <Input value={name} autoFocus maxLength={LIMITS.instanceName} counter onChange={(e) => setName(e.target.value)} />
+        <Input aria-label={t('Nombre de la copia')} value={name} autoFocus maxLength={LIMITS.instanceName} counter onChange={(e) => setName(e.target.value)} />
         <Checkbox checked={copyWorlds} onChange={setCopyWorlds} label={t('Copiar mundos')} />
         <Checkbox checked={copyScreenshots} onChange={setCopyScreenshots} label={t('Copiar capturas de pantalla')} />
         <Checkbox checked={keepPlaytime} onChange={setKeepPlaytime} label={t('Conservar el tiempo de juego')} />
@@ -289,24 +289,24 @@ export function ShareDialog({ instance, onResolve }) {
               <div className="share-fields">
                 <span className="share-field grow2">
                   <label className="label">{t('Nombre')}</label>
-                  <Input value={name} maxLength={LIMITS.instanceName} onChange={(e) => setName(e.target.value)} />
+                  <Input aria-label={t('Nombre')} value={name} maxLength={LIMITS.instanceName} onChange={(e) => setName(e.target.value)} />
                 </span>
                 {has('version') ? (
                   <span className="share-field">
                     <label className="label">{t('Versión')}</label>
-                    <Input value={version} maxLength={LIMITS.version} onChange={(e) => setVersion(e.target.value)} />
+                    <Input aria-label={t('Versión')} value={version} maxLength={LIMITS.version} onChange={(e) => setVersion(e.target.value)} />
                   </span>
                 ) : null}
                 {has('author') ? (
                   <span className="share-field">
                     <label className="label">{t('Autor')}</label>
-                    <Input value={author} maxLength={64} onChange={(e) => setAuthor(e.target.value)} />
+                    <Input aria-label={t('Autor')} value={author} maxLength={64} onChange={(e) => setAuthor(e.target.value)} />
                   </span>
                 ) : null}
                 {has('summary') ? (
                   <span className="share-field grow2">
                     <label className="label">{t('Descripción (opcional)')}</label>
-                    <Input value={summary} maxLength={LIMITS.summary} onChange={(e) => setSummary(e.target.value)} />
+                    <Input aria-label={t('Descripción (opcional)')} value={summary} maxLength={LIMITS.summary} onChange={(e) => setSummary(e.target.value)} />
                   </span>
                 ) : null}
               </div>

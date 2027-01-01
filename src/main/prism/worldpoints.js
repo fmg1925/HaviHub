@@ -23,7 +23,7 @@ const gamefs = require('../util/gamefs');
 const { WorldStore } = require('./worldstore');
 const stages = require('./worldstage');
 const { toTrash, noTrash } = require('../util/trash');
-const { readJsonState, writeFileAtomic, statSafe, listDir, dirSize, exists } = require('../util/fsx');
+const { readJsonState, writeFileAtomic, statSafe, listDir, dirSize, exists, onDisk } = require('../util/fsx');
 const { safeRelPath } = require('../util/safepath');
 const { gameDirOf } = require('./instances');
 const { UserError } = require('../../shared/usertext');
@@ -305,6 +305,7 @@ class WorldPoints {
           : null;
         await this.extract(id, f, pointId, made);
         if (!(await exists(path.join(made, 'level.dat')))) throw new UserError('Ese punto está dañado');
+        await onDisk(made);
         if (isRunning()) throw stages.closeFirst();
         const old = await stages.swap(stage, made, world, { only: !undo });
         if (old) await this.leave(old, trashFn, game, saves, f, Boolean(undo));

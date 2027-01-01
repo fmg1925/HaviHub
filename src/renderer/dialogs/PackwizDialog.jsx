@@ -52,7 +52,7 @@ export default function PackwizDialog({ group = '', onResolve }) {
     >
       <div className="open-pack packwiz">
         <label className="label">{t('Dirección del pack.toml')}</label>
-        <Input
+        <Input aria-label={t('Dirección del pack.toml')}
           autoFocus
           value={url}
           placeholder="https://…/pack.toml"

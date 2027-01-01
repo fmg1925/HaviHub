@@ -1158,6 +1158,9 @@ img.brand-logo {
   color: color-mix(in srgb, var(--success) 75%, var(--text));
   background: color-mix(in srgb, var(--success) 13%, var(--surface2));
 }
+:root[data-light='1'] .env-badge.env-both {
+  color: color-mix(in srgb, var(--success) 60%, var(--text));
+}
 
 /* ---------------------------------------------------------------- tooltips */
 /* CurseForge style; see components/Tooltip.jsx */

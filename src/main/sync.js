@@ -12,7 +12,7 @@ const fsp = require('node:fs/promises');
 const { execFile } = require('node:child_process');
 const { Instances } = require('./prism/instances');
 const groups = require('./prism/groups');
-const { exists, uniqueDirName, safeName, dirSize } = require('./util/fsx');
+const { exists, uniqueDirName, safeName, dirSize, onDisk } = require('./util/fsx');
 const { needRoom } = require('./util/zip');
 const { sysExe } = require('./util/winsys');
 const { fileUrl } = require('./urls');
@@ -89,6 +89,7 @@ async function move(from, to) {
     await fsp.rm(tmp, { recursive: true, force: true });
     try {
       await fsp.cp(from, tmp, { recursive: true, verbatimSymlinks: true });
+      await onDisk(tmp);
       await fsp.rename(tmp, to);
     } catch (err) {
       await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});

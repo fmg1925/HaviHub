@@ -104,7 +104,7 @@ export default function SharePrismDialog({ onResolve }) {
         {sources === null ? (
           <Spinner size={18} />
         ) : sources.length ? (
-          <Select value={dir} onChange={setDir} options={sources.map((s) => ({ value: s.dataDir, label: `${s.dataDir}${s.count != null ? `  (${s.count})` : ''}` }))} />
+          <Select label={t('Prism Launcher')} value={dir} onChange={setDir} options={sources.map((s) => ({ value: s.dataDir, label: `${s.dataDir}${s.count != null ? `  (${s.count})` : ''}` }))} />
         ) : (
           <span className="muted">{t('No se encontró Prism Launcher en las carpetas habituales.')}</span>
         )}
