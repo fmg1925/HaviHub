@@ -2757,6 +2757,9 @@ static BOOL worthALook(const wchar_t *rel) {
   return !world || !_wcsnicmp(world + 1, L"datapacks\\", 10);
 }
 
+#define SETTLE 400
+
+// (what comes from outside is "added"; "renamed" is what was here already)
 static DWORD WINAPI watchArrivals(LPVOID arg) {
   PSID sid = (PSID)arg;
   HANDLE d = CreateFileW(g_mcReal, FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, NULL);
@@ -2777,11 +2780,15 @@ static DWORD WINAPI watchArrivals(LPVOID arg) {
     }
     // (too many at once: Windows says so with nothing, and the next start sees to them)
     if (!GetOverlappedResult(d, &ov, &got, FALSE) || !got) continue;
+    // Not at once: mods make a file or a folder and give it its real name right
+    // after, and Windows refuses that while anyone has it, or what is in it, open.
+    // (less than the second Minecraft takes to read its packs again)
+    Sleep(SETTLE);
     g_letIn = 0;
     int left = 20000;
     for (FILE_NOTIFY_INFORMATION *e = (FILE_NOTIFY_INFORMATION *)buf;;) {
       size_t n = e->FileNameLength / sizeof(wchar_t), dl = wcslen(g_mcReal);
-      wchar_t *one = (e->Action == FILE_ACTION_ADDED || e->Action == FILE_ACTION_RENAMED_NEW_NAME) ? (wchar_t *)calloc(dl + n + 2, sizeof(wchar_t)) : NULL;
+      wchar_t *one = e->Action == FILE_ACTION_ADDED ? (wchar_t *)calloc(dl + n + 2, sizeof(wchar_t)) : NULL;
       if (one) {
         memcpy(one, g_mcReal, dl * sizeof(wchar_t));
         one[dl] = L'\\';

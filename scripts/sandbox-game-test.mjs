@@ -216,19 +216,37 @@ public static class K {
   [DllImport("user32")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
   public struct PT { public int x, y; }
   public struct R { public int l, t, r, b; }
+  [DllImport("user32")] public static extern bool IsHungAppWindow(IntPtr h);
+  static IntPtr Find(ref string name) {
+    IntPtr w = IntPtr.Zero; string n = "";
+    EnumWindows((h, l) => { var s = new StringBuilder(200); GetWindowText(h, s, 200); if (IsWindowVisible(h) && s.ToString().StartsWith("Minecraft")) { w = h; n = s.ToString(); return false; } return true; }, IntPtr.Zero);
+    name = n;
+    return w;
+  }
+  // (a game busy with its mods can take a while to answer, and its window is looked for
+  // again each time: what counts is how it ends, in 15 seconds)
   public static string Go() {
-    IntPtr w = IntPtr.Zero; string name = "";
-    EnumWindows((h, l) => { var s = new StringBuilder(200); GetWindowText(h, s, 200); if (IsWindowVisible(h) && s.ToString().StartsWith("Minecraft")) { w = h; name = s.ToString(); return false; } return true; }, IntPtr.Zero);
+    string name = "", said = "", last = "";
+    IntPtr w = IntPtr.Zero;
+    for (int i = 0; i < 20 && (w = Find(ref name)) == IntPtr.Zero; i++) System.Threading.Thread.Sleep(500);
     if (w == IntPtr.Zero) return "no window";
     keybd_event(0x12, 0, 0, IntPtr.Zero); SetForegroundWindow(w); keybd_event(0x12, 0, 2, IntPtr.Zero);
     System.Threading.Thread.Sleep(700);
     keybd_event(KEY, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80); keybd_event(KEY, 2, IntPtr.Zero);
     System.Threading.Thread.Sleep(2500);
-    R r; GetWindowRect(w, out r);
-    int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
-    bool all = r.l <= 0 && r.t <= 0 && r.r >= sw && r.b >= sh;
-    foreach (int x in new[] { 40, sw / 2, sw - 40 }) all = all && GetAncestor(WindowFromPoint(new PT { x = x, y = sh - 6 }), 2) == w;
-    return (all ? "covers " : "") + name + (GetForegroundWindow() == w ? " in front " : " NOT in front ") + (r.r - r.l) + "x" + (r.b - r.t);
+    for (int i = 0; ; i++) {
+      R r = new R();
+      w = Find(ref name);
+      bool there = w != IntPtr.Zero && GetWindowRect(w, out r);
+      int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
+      bool all = there && r.l <= 0 && r.t <= 0 && r.r >= sw && r.b >= sh;
+      foreach (int x in new[] { 40, sw / 2, sw - 40 }) all = all && GetAncestor(WindowFromPoint(new PT { x = x, y = sh - 6 }), 2) == w;
+      string now = there ? (all ? "covers " : "") + name + (IsHungAppWindow(w) ? " (busy)" : "") + (GetForegroundWindow() == w ? " in front " : " NOT in front ") + (r.r - r.l) + "x" + (r.b - r.t) : "no window";
+      if (now != last) said += (said == "" ? "" : " -> ") + now;
+      last = now;
+      if (i >= 25 || (there && all == WANT && r.r - r.l >= 200 && r.b - r.t >= 200)) return said;
+      System.Threading.Thread.Sleep(500);
+    }
   }
 }
 '@
@@ -273,11 +291,12 @@ async function fullScreen() {
   if (!win && spawnSync('xdotool', ['version']).error) return null;
   const x = (...a) => String(spawnSync('xdotool', a, { encoding: 'utf8', timeout: 20000 }).stdout || '').trim();
   // presses the key and says { covers, size } a moment later
-  const press = async (key) => {
+  const press = async (key, want) => {
     if (win) {
-      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS.replaceAll('KEY', key === 'F2' ? '0x71, 0x3C' : '0x7A, 0x57'), 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS.replaceAll('KEY', key === 'F2' ? '0x71, 0x3C' : '0x7A, 0x57').replace('WANT', String(want)), 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
       console.log(`${key}: ${(r.stdout || '').trim()}`);
-      return { covers: /\bcovers\b/.test(r.stdout || ''), size: (/(\d+x\d+)\s*$/.exec(r.stdout || '') || [])[1] || '' };
+      const end = (r.stdout || '').trim().split(' -> ').pop();
+      return { covers: /^covers\b/.test(end), size: (/(\d+x\d+)$/.exec(end) || [])[1] || '' };
     }
     const w = x('search', '--onlyvisible', '--name', 'Minecraft').split('\n')[0];
     x('windowfocus', '--sync', w);
@@ -287,15 +306,15 @@ async function fullScreen() {
     console.log(`${key}: ${size} of ${x('getdisplaygeometry')}`);
     return { covers: size === x('getdisplaygeometry').replace(' ', 'x'), size };
   };
-  const on = await press('F11');
+  const on = await press('F11', true);
   const shots = path.join(mc, 'screenshots');
   const count = () => (fs.existsSync(shots) ? fs.readdirSync(shots).filter((n) => n.endsWith('.png')).length : 0);
   const before = count();
-  await press('F2');
+  await press('F2', true);
   for (let i = 0; i < 40 && count() === before; i++) await new Promise((r) => setTimeout(r, 250));
   const picture = count() > before;
-  const off = await press('F11');
-  return { on: on.covers, off: Boolean(off.size) && !off.covers && off.size !== on.size, picture };
+  const off = await press('F11', false);
+  return { on: on.covers, off: /^\d{3,}x\d{3,}$/.test(off.size) && !off.covers && off.size !== on.size, picture };
 }
 
 let failed = 0;

@@ -6,6 +6,8 @@
 // "save:<name>": a "save as" as Flashback asks for it, and a file written there.
 // "savemp4:<name>": the same, for a dialog that says the kind.
 // "pick:<folder>": an "open" that begins there, and what the file says.
+// "churn:<folder>": files and folders made there and given their real name right
+// after, as mods save; says how many times it was refused.
 // "select:<file>": shown in its folder, with Windows' explorer.
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -71,6 +73,27 @@ public class Opener {
           } catch (IOException e) {
             System.out.println("select=" + e.getMessage());
           }
+          continue;
+        }
+        if (args[i].startsWith("churn:")) {
+          java.nio.file.Path at = new File(args[i].substring(6)).toPath();
+          int bad = 0;
+          String why = "";
+          for (int n = 0; n < 300; n++) {
+            try {
+              java.nio.file.Path tmp = at.resolve(n + ".tmp");
+              java.nio.file.Files.createDirectories(tmp);
+              java.nio.file.Files.write(tmp.resolve("a"), new byte[] {1});
+              java.nio.file.Files.write(tmp.resolve("b"), new byte[] {2});
+              java.nio.file.Files.move(tmp, at.resolve("done " + n));
+              java.nio.file.Files.write(at.resolve("config.tmp"), new byte[] {3});
+              java.nio.file.Files.move(at.resolve("config.tmp"), at.resolve("config.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+              bad++;
+              why = e.toString();
+            }
+          }
+          System.out.println("churn=" + (bad == 0 ? "ok" : bad + " of 300: " + why));
           continue;
         }
         boolean ok = SDLMisc.SDL_OpenURL(args[i]);

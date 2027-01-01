@@ -220,7 +220,7 @@ async function openingAndArrivals() {
   const arriving = path.join(packs, 'pack movido.zip');
   const folder = path.join(packs, 'carpeta movida');
   const uris = [pathToFileURL(`${packs}${path.sep}`).href, pathToFileURL(shot).href, pathToFileURL(`${secrets}${path.sep}`).href, pathToFileURL(path.join(mc, 'evil.bat')).href];
-  const main = { cp: classpath.join(path.delimiter), args: ['Opener', path.join(mc, 'logs', 'latest.log'), '12', ...uris, `read:${arriving}`, `read:${path.join(folder, 'pack.mcmeta')}`, ...(win ? [`select:${path.join(mc, 'config', 'mod.json')}`] : [])] };
+  const main = { cp: classpath.join(path.delimiter), args: ['Opener', path.join(mc, 'logs', 'latest.log'), '12', ...uris, `read:${arriving}`, `read:${path.join(folder, 'pack.mcmeta')}`, ...(win ? [`select:${path.join(mc, 'config', 'mod.json')}`] : []), `churn:${path.join(mc, 'replay_recordings')}`] };
   // (moved, not copied: it keeps the permissions of the folder it was in)
   const from = path.join(work, 'de otro lado');
   write(path.join(from, 'pack movido.zip'), 'pack');
@@ -245,6 +245,7 @@ async function openingAndArrivals() {
   const w = await run({ network: false, downloadsOn: false, main: { cp: main.cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '4', 'https://example.com/?robado'] } });
   expect(w.code === 7 && !/opened a link/.test(w.err) && !(fs.existsSync(said) && fs.readFileSync(said, 'utf8').includes('example.com')), 'a game with no network opens no web page');
   if (!win) expect(fs.statSync(path.join(work, 'cache', 'games', 'Mi perfil')).isDirectory(), "the profile's ~/.cache is its own, and kept");
+  expect(o.res.churn === 'ok', `a mod can give what it has just made its real name, 300 times (${o.res.churn})`);
   expect(o.res.read4 === 'read', `a resource pack moved in while it is open can be read (${o.res.read4})`);
   expect(o.res.read5 === 'read', `and a folder moved in, with what is in it (${o.res.read5})`);
   if (win) {

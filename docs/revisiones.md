@@ -20,6 +20,7 @@ Lo último antes de la beta.
 **Aislamiento**
 - Linux: si Java o el motor están en una carpeta personal, un mod ya no puede leer esa carpeta. Tampoco puede cambiar por un enlace el lugar que elegiste para guardar.
 - Windows: el juego no recibe contraseñas ni API keys de las variables de entorno. La pantalla completa aguanta que desconectes una pantalla, y las rutas largas funcionan.
+- Windows: un mod que guarda un archivo y enseguida le cambia el nombre (Replay Mod, por ejemplo) ya no falla de vez en cuando. Havi Hub lo abría en ese mismo instante para darle permisos.
 
 **Pantallas y textos**
 - Los ajustes que casi nadie necesita están cerrados en "Para expertos".
