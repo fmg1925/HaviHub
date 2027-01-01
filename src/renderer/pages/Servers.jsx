@@ -5,7 +5,7 @@ import { KNOWN_SERVERS } from '../../shared/knownServers.js';
 import { orderServers } from '../../shared/serverOrder.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, IconButton, Empty, Spinner, Input, Select, Tabs, Checkbox, SearchInput, useDebounced } from '../components/ui.jsx';
+import { Button, IconButton, Empty, Spinner, Input, Select, Tabs, Checkbox, SearchInput, useDebounced, CardOpen } from '../components/ui.jsx';
 import { Modal } from '../components/Modal.jsx';
 import InstanceImage, { LoaderIcon, loaderLabel } from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
@@ -20,15 +20,14 @@ import { cleanServerAddress, isServerAddress } from '../../shared/serverAddress.
 import RefreshButton from '../components/RefreshButton.jsx';
 import ServerNotes, { ProposeServerNoteDialog, confirmServer } from '../components/ServerNotes.jsx';
 import { useServerNotes } from '../lib/servernotes.js';
-import { onOwnEnter } from '../lib/focus.js';
 import ServerSheet from '../dialogs/ServerSheet.jsx';
 
 // a click on a row (or Enter on it), but not on one of the buttons in it
 const rowOpens = (open) => ({
-  onClick: (e) => !e.target.closest('button, a') && open(),
-  onKeyDown: onOwnEnter(open),
-  role: 'link',
-  tabIndex: 0,
+  onClick: (e) => {
+    const own = e.target.closest('button, a');
+    if (!own || own.classList.contains('card-open')) open();
+  },
 });
 
 function ServerDialog({ server, instances, onResolve }) {
@@ -183,11 +182,13 @@ function ServerRow({ s, ping, busy, onPlay, onAdd, onCopy }) {
   const cats = s.categories || [];
   const icon = s.icon || (ping && ping.favicon);
   return (
-    <div className={`proj-row srv-row ${s.known ? 'known' : ''}`} aria-label={s.name} {...rowOpens(open)}>
+    <div className={`proj-row srv-row ${s.known ? 'known' : ''}`} {...rowOpens(open)}>
       {icon ? <img className="proj-icon" src={icon} alt="" loading="lazy" /> : <span className="proj-icon placeholder"><Icon name="server" size={30} /></span>}
       <div className="proj-main">
         <div className="proj-title-row">
-          <span className="proj-title srv-title">{s.name}</span>
+          <span className="proj-title srv-title">
+            <CardOpen>{s.name}</CardOpen>
+          </span>
           {s.known && s.lang === 'es' ? <span className="known-tag">{t('Español')}</span> : null}
           <ServerNotes server={s} />
         </div>
@@ -767,13 +768,13 @@ function LanWorlds() {
       ) : (
         <div className="server-list">
           {worlds.map((w) => (
-            <div key={`${w.address}:${w.port}`} className="proj-row srv-row lan-world" {...(w.own ? {} : { 'aria-label': w.motd || t('Mundo sin nombre'), ...rowOpens(() => join(w)) })}>
+            <div key={`${w.address}:${w.port}`} className="proj-row srv-row lan-world" {...(w.own ? {} : rowOpens(() => join(w)))}>
               <span className="proj-icon placeholder">
                 <Icon name="globe" size={30} />
               </span>
               <div className="proj-main">
                 <div className="proj-title-row">
-                  <span className="proj-title srv-title">{w.motd || t('Mundo sin nombre')}</span>
+                  <span className="proj-title srv-title">{w.own ? w.motd || t('Mundo sin nombre') : <CardOpen>{w.motd || t('Mundo sin nombre')}</CardOpen>}</span>
                   <span className={`net-chip net-${(w.network && w.network.kind) || 'lan'}`}>{netName(w.network)}</span>
                   {w.own ? <span className="known-tag">{t('Tu mundo')}</span> : null}
                 </div>

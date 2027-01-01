@@ -1,7 +1,7 @@
 // "My Modpacks": group cards + instance cards, like the reference layout.
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Button, IconButton, Spinner, Empty, Checkbox, ExpandingSearch } from '../components/ui.jsx';
+import { Button, IconButton, Spinner, Empty, Checkbox, ExpandingSearch, CardOpen } from '../components/ui.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import ImportLaunchersDialog from '../dialogs/ImportLaunchersDialog.jsx';
 import { Popover, MenuItem, MenuSeparator, MenuHeader, useMenu, useContextMenu } from '../components/Menu.jsx';
@@ -11,7 +11,6 @@ import CreateInstanceDialog from '../dialogs/CreateInstanceDialog.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
 import { t } from '../lib/i18n.js';
-import { pressable } from '../lib/focus.js';
 import { formatPlaytime, timeAgo, compareVersions } from '../lib/format.js';
 import * as actions from '../lib/actions.js';
 import { LIMITS } from '../../shared/limits.js';
@@ -101,8 +100,6 @@ export function InstanceCard({ inst, onContext, view, selected, selecting, onSel
     return (
       <div
         className={`inst-row${dropClass}`}
-        aria-label={inst.name}
-        {...pressable(open)}
         onClick={open}
         onContextMenu={(e) => onContext(e, inst)}
         draggable
@@ -112,7 +109,9 @@ export function InstanceCard({ inst, onContext, view, selected, selecting, onSel
       >
         <InstanceImage instance={inst} size={56} />
         <div className="inst-row-main">
-          <strong>{inst.name}</strong>
+          <strong>
+            <CardOpen>{inst.name}</CardOpen>
+          </strong>
           <span className="muted">{instanceSubtitle(inst)}</span>
         </div>
         <span className="inst-row-meta">
@@ -164,8 +163,6 @@ function GridCard({ inst, onContext, open, running, selected, selecting, onSelec
   return (
     <div
       className={`inst-card ${running ? 'running' : ''} ${inst.broken ? 'broken' : ''} ${play.open ? 'menu-open' : ''} ${selected ? 'selected' : ''} ${selecting ? 'selecting' : ''}${dropClass}`}
-      aria-label={inst.name}
-      {...pressable(selecting ? toggleSelect : open)}
       onClick={selecting ? toggleSelect : open}
       onContextMenu={(e) => onContext(e, inst)}
       draggable
@@ -191,7 +188,9 @@ function GridCard({ inst, onContext, open, running, selected, selecting, onSelec
       </div>
       {launching ? <span className="inst-running starting">{t('Iniciando…')}</span> : running ? <span className="inst-running">{t('Jugando')}</span> : null}
       <div className="inst-card-body">
-        <div className="inst-card-name">{inst.name}</div>
+        <div className="inst-card-name">
+          <CardOpen>{inst.name}</CardOpen>
+        </div>
         <div className="inst-card-sub">{instanceSubtitle(inst)}</div>
       </div>
       <div className="inst-card-actions" onClick={(e) => e.stopPropagation()}>
@@ -302,8 +301,6 @@ function GroupCard({ name, count, image, members, onOpen, onDrop }) {
   return (
     <div
       className={`group-card ${over ? 'drop' : ''} ${m.open ? 'menu-open' : ''}`}
-      aria-label={name}
-      {...pressable(onOpen)}
       onClick={onOpen}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('text/havihub-instance')) {
@@ -321,7 +318,9 @@ function GroupCard({ name, count, image, members, onOpen, onDrop }) {
       <GroupPicture image={image} members={members} />
       <div className="group-card-foot">
         <Icon name="groupGrid" size={22} className="group-icon" />
-        <span className="group-name">{name}</span>
+        <span className="group-name">
+          <CardOpen>{name}</CardOpen>
+        </span>
         <span className="group-count">{count}</span>
         <button
           ref={m.anchor}

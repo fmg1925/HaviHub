@@ -7,10 +7,13 @@ La última antes de la primera versión pública. Esta vez, el proyecto entero c
 | Gravedad | Hallazgo |
 |---|---|
 | Alta | **Mover un perfil a otro disco** borraba el original sin asegurar que la copia ya estuviera escrita. Un corte de luz justo ahí podía llevarse los mundos. Ahora la copia se asegura en el disco antes de borrar nada; lo mismo al sincronizar, al volver a un punto de un mundo y al actualizar un modpack entre dos discos. |
-| Alta | **Windows:** abrir desde un mod un archivo de fuera del perfil fallaba siempre. La ruta de la copia llevaba `/`, que el cuadro de Windows no acepta. |
+| Alta | **Windows:** los dos grupos de mods en 1.21.1, y Sodium, Iris, Lithium y Mod Menu en 26.4.1 | Nada rechazado |
+| **Actualizarse solo, de verdad:** el instalador, el portable y el AppImage encuentran una versión más nueva, la descargan, la comprueban y la abren (`scripts/selfupdate-test.mjs`) | Mundos, mods, skins, idioma, diseño y horas jugadas, iguales |
+| **Windows:** abrir desde un mod un archivo de fuera del perfil fallaba siempre. La ruta de la copia llevaba `/`, que el cuadro de Windows no acepta. |
 | Media | **La ventana podía quedarse en blanco** si su proceso se cerraba (sin memoria, controlador gráfico). Ahora se vuelve a dibujar sola en la misma página; si se repite, pregunta. El juego y las descargas siguen. |
 | Media | El diario de una actualización de modpack, las notas de los mods, los ajustes compartidos, los puntos de los mundos, `options.txt`, `servers.dat` y `level.dat` se guardaban sin esperar al disco: un corte de luz podía dejarlos vacíos. |
 | Media | **Las notas de la primera versión no habrían salido**: se buscan por número exacto y estaban en `1.7.md`. Queda explicado en [publicar.md](publicar.md), con una orden que lo comprueba. |
+| Media | **Windows: F11 no hacía nada con Sodium** en Minecraft 26.3 o más nuevo, la primera vez que se abría el perfil. Sodium activa solo la pantalla completa «exclusiva», que Windows no permite a un juego aislado. Ahora Havi Hub pone la ventana del juego sobre toda la pantalla, y la devuelve. |
 | Baja | «Registrar el tiempo jugado» apagado **solo en un perfil** no se respetaba en «Tu año en Minecraft». |
 | Baja | El 1 de enero, con el diseño de Modrinth, **Escape no cerraba Ajustes** mientras duraban los fuegos artificiales. |
 | Baja | La ventana para iniciar sesión en una red social seguía una redirección a una página sin cifrar. |

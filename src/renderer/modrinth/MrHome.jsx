@@ -3,7 +3,7 @@
 // sort, grouping and drag & drop between groups.
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { Spinner } from '../components/ui.jsx';
+import { CardOpen, Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, useMenu } from '../components/Menu.jsx';
 import InstanceImage, { GeneratedIcon } from '../components/InstanceImage.jsx';
 import { parseRecipe } from '../lib/instance-icons.js';
@@ -37,10 +37,7 @@ export function MrInstanceCard({ inst, onContext, compact = false, onReorder }) 
   return (
     <div
       className={`mr-card mr-inst ${compact ? 'compact' : ''} ${running ? 'running' : ''}${onReorder && side ? ` drop-${side}` : ''}`}
-      role="button"
-      tabIndex={0}
       onClick={open}
-      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open()}
       onContextMenu={(e) => onContext && onContext(e, inst)}
       draggable
       onDragStart={(e) => startInstanceDrag(e, inst)}
@@ -64,7 +61,9 @@ export function MrInstanceCard({ inst, onContext, compact = false, onReorder }) 
         </button>
       </div>
       <div className="mr-inst-text">
-        <strong title={inst.name}>{inst.name}</strong>
+        <strong title={inst.name}>
+          <CardOpen>{inst.name}</CardOpen>
+        </strong>
         <span>
           {loaderText(inst)} {inst.mcVersion}
         </span>
@@ -91,10 +90,12 @@ function JumpBackIn() {
         {recent.map((inst) => {
           const running = app.running.has(inst.id);
           return (
-            <div key={inst.id} className="mr-card mr-jump-item" role="button" tabIndex={0} onClick={() => app.navigate({ page: 'instance', id: inst.id })} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && app.navigate({ page: 'instance', id: inst.id })}>
+            <div key={inst.id} className="mr-card mr-jump-item" onClick={() => app.navigate({ page: 'instance', id: inst.id })}>
               <InstanceImage instance={inst} res={128} />
               <span className="mr-jump-text">
-                <strong>{inst.name}</strong>
+                <strong>
+                  <CardOpen>{inst.name}</CardOpen>
+                </strong>
                 <small>
                   <Icon name="clock" size={14} />
                   {t('Jugado {when}', { when: timeAgo(inst.lastLaunch).toLowerCase() })}

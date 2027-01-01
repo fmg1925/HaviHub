@@ -33,6 +33,17 @@ export function Button({ variant = 'secondary', size = 'md', icon, iconRight, ic
   );
 }
 
+// The name of a card or a row that opens something, as the control a keyboard
+// and a screen reader get: Enter or Space on it is a click, which the card
+// hears. The mouse goes through it to the card (drag and drop, right click).
+export function CardOpen({ children }) {
+  return (
+    <button type="button" className="card-open">
+      {children}
+    </button>
+  );
+}
+
 export function IconButton({ icon, title, size = 20, className = '', active, badge, tipPos, ...rest }) {
   return (
     <button className={`icon-btn ${active ? 'active' : ''} ${className}`} data-tip={title} data-tip-pos={tipPos} aria-label={title} {...rest}>

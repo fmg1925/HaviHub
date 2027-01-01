@@ -21,7 +21,6 @@ export default function LibraryPath({ label, value, disabled, onChange }) {
         <div className={`input grow ${disabled ? 'disabled' : ''}`}>
           <input aria-label={label}
             className="mono"
-            aria-label={label}
             spellCheck={false}
             maxLength={LIMITS.path}
             value={text}

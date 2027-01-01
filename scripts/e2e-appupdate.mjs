@@ -93,8 +93,14 @@ const noteRestart = () =>
 
 try {
   await open();
-  await card().getByText('Buscar actualización').click();
-  check('nothing published yet: it says so', await until(async () => (await page.locator('.toast', { hasText: 'Todavía no hay versiones publicadas' }).count()) === 1));
+  // (again if it did nothing: pressed just as Havi Hub began to look by itself, the button is off)
+  const none = () => until(async () => (await page.locator('.toast', { hasText: 'Todavía no hay versiones publicadas' }).count()) > 0, 5000);
+  let said = false;
+  for (let i = 0; i < 3 && !said; i++) {
+    await card().getByText('Buscar actualización').click();
+    said = await none();
+  }
+  check('nothing published yet: it says so', said);
   await shot('1-none');
   await app.close();
 

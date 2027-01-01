@@ -353,7 +353,8 @@ try {
     await page.keyboard.press('Escape');
   }
 
-  if (want('icons')) {
+  // (its doors and rockets are read from the game: HAVIHUB_MC_ASSETS says its .jar)
+  if (want('icons') && process.env.HAVIHUB_MC_ASSETS) {
     // the new instance gets a generated icon; the editor changes it
     await page.locator('.top-tab', { hasText: 'Mis perfiles' }).click();
     await page.locator('.toolbar .btn', { hasText: 'Crear' }).first().click();
@@ -639,6 +640,8 @@ try {
     await page.locator('.import-list').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await shot('33d-import-chosen');
     await page.locator('.modal-foot .btn-primary').click();
+    // (Modrinth's profile has commands of its own: it asks whether they come too)
+    await page.getByRole('button', { name: 'Importar sin ellos' }).click();
     await page.waitForSelector('.import-dialog', { state: 'detached', timeout: 60000 });
     await page.waitForTimeout(1200);
     await shot('34-after-import');
@@ -658,7 +661,7 @@ try {
     if (await page.locator('.ac-type').count()) {
       await page.locator('.ac-row').nth(1).hover();
       await cap('40b-add-content-hover', 500);
-      await page.locator('.ac-filters-btn:not(.ac-hide-btn)').click();
+      await page.getByRole('button', { name: 'Filtros' }).click();
       await page.waitForTimeout(400);
       await shot('40c-add-content-filters');
       await page.keyboard.press('Escape');

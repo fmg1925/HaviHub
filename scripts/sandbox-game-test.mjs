@@ -307,7 +307,11 @@ if (MODS.length) {
   const text = `${log}\n${fs.existsSync(path.join(mc, 'logs', 'latest.log')) ? fs.readFileSync(path.join(mc, 'logs', 'latest.log'), 'utf8') : ''}`;
   // (not the computer's parts, which Minecraft itself asks Windows for, for its crash reports: the sandbox doesn't tell)
   const refused = [...new Set(text.split(/\r?\n/).filter((l) => !/COM exception querying Win32_/.test(l) && /AccessDenied|Permission denied|Operation not permitted|Read-only file system|UnsatisfiedLinkError|Access is denied|acceso denegado/i.test(l)))];
-  expect(!refused.length, 'and nothing of theirs was refused');
+  // (a file of the profile's own, renamed or deleted while something still has it
+  // open: Windows says the same to any program. What the game may do in its
+  // folder is tried in sandbox-test.mjs)
+  const own = (l) => win && /AccessDeniedException: /.test(l) && l.split('AccessDeniedException: ')[1].split(' -> ').every((f) => f.toLowerCase().startsWith(mc.toLowerCase()));
+  expect(refused.every(own), 'and nothing of theirs was refused');
   for (const l of refused.slice(0, 15)) console.log(`     ${l.slice(0, 260)}`);
 }
 expect(alive, 'and kept running until it was closed');

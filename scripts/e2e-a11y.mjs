@@ -1,6 +1,7 @@
 // For a screen reader and the keyboard: on the main pages and dialogs, in both
 // layouts, every control has a name, nothing is only clickable with the mouse,
-// and a dialog takes the keyboard, lets go with Escape and gives it back.
+// and a dialog takes the keyboard, lets go with Escape and gives it back. The
+// welcome of a first start is looked at once.
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/e2e-a11y.mjs [curseforge|modrinth]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -132,6 +133,24 @@ for (const LAYOUT of process.argv[2] ? [process.argv[2]] : ['curseforge', 'modri
     });
     await step('report', () => dialog('report a bug', page.locator('[aria-label="Reportar errores / bugs"]').first()));
 
+    await step('new group', () => dialog('new group', page.locator('.page button, .mr-page button').filter({ hasText: MR ? 'Nuevo grupo' : 'Crear grupo' }).first()));
+    if (!MR) await step('open a group', () => page.locator('.group-card', { hasText: 'Vanilla' }).locator('.card-open').click({ force: true }));
+    for (const [name, item] of [['move to group', 'Mover a grupo'], ['clone', 'Clonar como'], ['share', 'Compartir perfil'], ['delete', 'Eliminar perfil']]) {
+      await step(name, async () => {
+        const card = page.locator(MR ? '.mr-inst' : '.inst-card').first();
+        await card.click({ button: 'right' });
+        const entry = page.locator('.popover button, .popover [role="menuitem"]').filter({ hasText: item }).first();
+        await entry.waitFor();
+        await dialog(name, entry, { back: false });
+      });
+    }
+    await step('add account', async () => {
+      await page.locator(MR ? '.mr-account' : '.account-btn').first().click();
+      const entry = page.locator('.popover button').filter({ hasText: /^Agregar cuenta$/ }).first();
+      await entry.waitFor();
+      await dialog('add account', entry, { back: false });
+    });
+
     await step('profile', async () => {
       await library();
       if (!MR) await page.locator('.group-card', { hasText: 'Vanilla' }).first().click();
@@ -149,9 +168,18 @@ for (const LAYOUT of process.argv[2] ? [process.argv[2]] : ['curseforge', 'modri
         await audit(label);
       });
     }
+    await step('picture viewer', async () => {
+      await go('Capturas');
+      await page.locator('.gallery-shot').first().click();
+      await page.locator('.lightbox').waitFor();
+      await audit('picture viewer');
+      await page.keyboard.press('Escape');
+      await page.locator('.lightbox').waitFor({ state: 'detached' });
+    });
     await step('help', async () => {
       await page.locator('[aria-label="Ayuda"]').first().click();
       await audit('help');
+      await dialog('tutorial', page.locator('button', { hasText: 'Ver el tutorial' }).first(), { back: false });
     });
     await step('settings', async () => {
       await page.locator('[aria-label="Ajustes"]').first().click();
@@ -164,6 +192,43 @@ for (const LAYOUT of process.argv[2] ? [process.argv[2]] : ['curseforge', 'modri
     });
   } catch (e) {
     check('no error', false, e.stack);
+  } finally {
+    await app.close().catch(() => {});
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+// the welcome of a first start, which covers both layouts
+{
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-a11y-'));
+  const data = path.join(work, 'PrismLauncher');
+  const user = path.join(work, 'userdata');
+  execFileSync(process.execPath, [path.join(root, 'scripts/make-fixtures.mjs'), data]);
+  fs.mkdirSync(user, { recursive: true });
+  fs.writeFileSync(path.join(user, 'config.json'), JSON.stringify({ importPromptDone: true, language: 'es' }));
+  const app = await electron.launch({
+    executablePath: require('electron'),
+    args: [path.join(root, 'dist/main.js'), '--no-sandbox', '--lang=es-CL', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    env: { ...process.env, HAVIHUB_USER_DATA: user, HAVIHUB_PRISM_DIR: data, HAVIHUB_PRISM_EXE: path.join(data, 'prismlauncher'), HAVIHUB_MOCK_NET: path.join(root, 'scripts/mock-net.cjs'), HAVIHUB_TEST_CF_KEY: 'test-key' },
+  });
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(8000);
+    const cdp = await page.context().newCDPSession(page);
+    const box = page.locator('.welcome[role="dialog"]');
+    await box.waitFor({ timeout: 30000 });
+    for (const step of ['welcome', 'welcome, layout']) {
+      await page.waitForTimeout(600);
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      const nameless = nodes.filter((n) => !n.ignored && ROLES.includes(n.role?.value) && !String(n.name?.value || '').trim()).map((n) => n.role.value);
+      const inside = await box.evaluate((m) => m.contains(document.activeElement));
+      const ok = !nameless.length && inside;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${step}: every control named, the keyboard inside${ok ? '' : `  ${nameless.join(', ')}`}`);
+      if (!ok) failed++;
+      if (step === 'welcome') await box.locator('.lp-go').click();
+    }
+  } catch (e) {
+    console.log(`FAIL welcome  ${e.message.split('\n')[0]}`);
+    failed++;
   } finally {
     await app.close().catch(() => {});
     fs.rmSync(work, { recursive: true, force: true });

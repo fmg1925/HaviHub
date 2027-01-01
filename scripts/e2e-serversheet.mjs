@@ -56,7 +56,7 @@ for (const layout of LAYOUTS) {
     await page.locator('.srv-row').nth(1).getByRole('button', { name: 'Agregar a un perfil' }).click();
     check('and its own buttons still do theirs', (await page.locator('.server-sheet').count()) === 0 && (await page.locator('.sid-list').count()) === 1);
     await page.keyboard.press('Escape');
-    await page.locator('.srv-row').nth(1).focus();
+    await page.locator('.srv-row').nth(1).locator('.card-open').focus();
     await page.keyboard.press('Enter');
     await page.waitForSelector('.server-sheet');
     check('Enter opens it too', true);

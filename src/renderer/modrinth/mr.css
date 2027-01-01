@@ -1089,10 +1089,14 @@ html[data-layout='modrinth'] .help-go {
 .mr-inst:hover {
   filter: brightness(1.1);
 }
+html[data-layout='modrinth'] .mr-jump-item:has(.card-open:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .mr-inst:active {
   transform: scale(0.97);
 }
-.mr-inst:focus-visible {
+.mr-inst:is(:focus-visible, :has(> * .card-open:focus-visible)) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -1350,6 +1354,10 @@ html[data-layout='modrinth'] .mr-select {
 .mr-tr.disabled .mr-td-project,
 .mr-tr.disabled .mr-td-version {
   opacity: 0.5;
+}
+/* (dimmed like the name, the small lines have to start brighter to be read) */
+.mr-tr.disabled :is(.mr-td-project, .mr-td-version) small {
+  color: var(--text);
 }
 .mr-td-check {
   display: grid;

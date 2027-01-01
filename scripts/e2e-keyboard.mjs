@@ -115,11 +115,11 @@ for (const LAYOUT of ['curseforge', 'modrinth']) {
     check('a game that was open already leaves no "Iniciando…" behind', !(await play.innerText()).includes('Iniciando') && (await play.locator('.spinner').count()) === 0);
     if (!MR) {
       // it is in a group there
-      await page.locator('.group-card', { hasText: 'Vanilla' }).first().focus();
+      await page.locator('.group-card', { hasText: 'Vanilla' }).locator('.card-open').first().focus();
       await page.keyboard.press('Enter');
       await page.waitForSelector('.group-card', { state: 'detached' });
     }
-    await page.locator(card, { hasText: '[26.2] Vanilla' }).first().focus();
+    await page.locator(card, { hasText: '[26.2] Vanilla' }).locator('.card-open').first().focus();
     await page.keyboard.press('Enter');
     await page.waitForSelector(header);
     check('Enter on the card opens its page', true);

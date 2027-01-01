@@ -127,7 +127,7 @@ export default function WhatToPlayDialog({ onResolve }) {
     >
       <div className="wtp-head">
         <h3>{title}</h3>
-        <span className="wtp-steps" aria-label={t('Paso {n} de {total}', { n: Math.min(step + 1, STEPS), total: STEPS })}>
+        <span className="wtp-steps" role="img" aria-label={t('Paso {n} de {total}', { n: Math.min(step + 1, STEPS), total: STEPS })}>
           {Array.from({ length: STEPS + 1 }, (_, i) => (
             <i key={i} className={i < step ? 'done' : i === step ? 'now' : ''} />
           ))}

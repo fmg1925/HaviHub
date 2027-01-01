@@ -154,6 +154,10 @@ function Welcome({ onDone, only = null }) {
   const [leaving, setLeaving] = useState(false);
   const box = useRef(null);
   useDialogFocus(box);
+  // the button that had the keyboard leaves with its step: the welcome keeps it
+  useEffect(() => {
+    if (box.current && !box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true });
+  }, [step]);
 
   // the tour starts by itself only with profiles to show; with none, the page
   // behind asks how to start (StartPanel), and the tour is a click away there

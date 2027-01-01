@@ -76,7 +76,7 @@ export default function ServerSheet({ server: s, ping: known, shownAddress, prof
             <ServerNotes server={s} />
           </div>
         </div>
-        <button type="button" className="sheet-address" onClick={copy} aria-label={t('Copiar la IP')}>
+        <button type="button" className="sheet-address" onClick={copy}>
           <code>{shownAddress || address}</code>
           <span>
             <Icon name="copy" size={16} />

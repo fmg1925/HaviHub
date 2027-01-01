@@ -392,7 +392,7 @@
 .group-card:hover::after {
   transform: translateY(-4px);
 }
-.group-card:focus-visible {
+.group-card:is(:focus-visible, :has(> * .card-open:focus-visible)) {
   outline-color: var(--accent);
 }
 .group-card.drop {
@@ -812,17 +812,26 @@
   width: 458px;
   padding: 0;
 }
+/* the name of a card or a row, as a control that looks like the text it is */
+.card-open {
+  all: unset;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: inherit;
+  pointer-events: none;
+}
 /* the cards and rows that open something, reached with Tab */
-.inst-card:focus-visible,
-.inst-row:focus-visible,
-.proj-row:focus-visible,
+.inst-card:is(:focus-visible, :has(> * .card-open:focus-visible)),
+.inst-row:is(:focus-visible, :has(> * .card-open:focus-visible)),
+.proj-row:is(:focus-visible, :has(> * .card-open:focus-visible)),
 .ac-row:focus-visible,
 .radio-row:focus-visible,
 .lan-list > li:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.inst-card:focus-visible {
+.inst-card:is(:focus-visible, :has(> * .card-open:focus-visible)) {
   outline-offset: 2px; /* its picture covers the inside */
 }
 .lib-breadcrumb {
@@ -1255,6 +1264,10 @@
 .ctable-row.disabled .cell-name small,
 .ctable-row.disabled .item-icon {
   opacity: 0.5;
+}
+/* (dimmed like the name, the small line has to start brighter to be read) */
+.ctable-row.disabled .cell-name small {
+  color: var(--text);
 }
 .cell-check {
   display: grid;
@@ -6964,6 +6977,10 @@ html[data-reduce-motion='1'] .season-found {
   align-items: center;
   gap: 6px;
   font-size: 14px;
+}
+/* (the picked row is lighter: its grey line needs more) */
+.sid-row.on .sid-meta {
+  color: var(--text2);
 }
 .sid-warn {
   margin-left: 6px;
