@@ -335,9 +335,12 @@ if (failed) {
 // on Windows the game's Java can hold its jars a moment after it exits
 try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`note: could not remove ${work}: ${e.code || e.message}`); }
 console.log(failed ? `${failed} failed` : 'all passed');
-// then, on GitHub's Windows, the same with the mods people use the most
-if (!failed && win && process.env.CI && !process.env.HH_GAME_VERSION && !MODS.length) {
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, HH_GAME_MODS: 'fabric-api,sodium,iris,lithium,flashback,simple-voice-chat,modmenu,litematica,xaeros-minimap' } });
-  process.exit(r.status === 0 ? 0 : 1);
+// then, on GitHub's Windows, the same with the mods people use the most (not the
+// voice chat in the newest: with no sound card, as there, it ends the game)
+if (!failed && win && process.env.CI && !MODS.length) {
+  const sets = process.env.HH_GAME_VERSION
+    ? ['fabric-api,sodium,iris,lithium,modmenu']
+    : ['fabric-api,sodium,iris,lithium,flashback,simple-voice-chat,modmenu,litematica,xaeros-minimap', 'fabric-api,replaymod,distanthorizons,worldedit,jei,journeymap,fancymenu,emotecraft,essential'];
+  for (const mods of sets) if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, HH_GAME_MODS: mods } }).status !== 0) failed++;
 }
 process.exit(failed ? 1 : 0);

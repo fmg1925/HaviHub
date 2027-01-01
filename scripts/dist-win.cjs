@@ -34,7 +34,7 @@ const version = require('./version.cjs').appVersion();
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 const targets = wanted.length ? wanted : ['nsis', 'portable', 'zip'];
 
-build({ targets: Platform.WINDOWS.createTarget(targets, Arch.x64), config: { extraMetadata: { version } } })
+build({ targets: Platform.WINDOWS.createTarget(targets, Arch.x64), config: { extraMetadata: { version }, ...(process.env.HAVIHUB_DIST_OUT ? { directories: { output: process.env.HAVIHUB_DIST_OUT } } : {}) } })
   .then((files) => {
     console.log('\nArtifacts:');
     for (const f of files) console.log('  ' + path.relative(process.cwd(), f));

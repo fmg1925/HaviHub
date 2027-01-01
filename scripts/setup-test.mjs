@@ -211,4 +211,6 @@ try {
   kill('HaviHub.exe');
 }
 console.log(failed ? `${failed} FAILED` : 'all ok');
-process.exit(failed ? 1 : 0);
+// and Havi Hub's own way: from one version to a newer one, downloaded by itself
+const self = failed ? { status: 1 } : spawnSync(process.execPath, [path.resolve('scripts', 'selfupdate-test.mjs'), dir], { stdio: 'inherit' });
+process.exit(self.status === 0 ? 0 : 1);

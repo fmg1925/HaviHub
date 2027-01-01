@@ -1,6 +1,6 @@
 # Publicar una versión, y volver atrás si sale mal
 
-Para quien mantiene Havi Hub. Publicar es un acto a mano: nada sale solo.
+Para quien mantiene Havi Hub. Publicar es un acto a mano: nada sale solo. Antes de la primera, [la beta](beta.md).
 
 ## Antes
 

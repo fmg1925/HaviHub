@@ -115,7 +115,7 @@ function diagnoseLog(text) {
       id: 'java',
       title: 'Java incompatible',
       detail: java.vmOption
-        ? 'Java no aceptó uno de sus argumentos. Revísalos en Opciones del perfil → Java, o vuelve a los predeterminados.'
+        ? 'Java no aceptó uno de sus argumentos. Revísalos en Opciones del perfil → Java y memoria, o vuelve a los predeterminados.'
         : java.need && java.have
           ? 'Este perfil necesita Java {need} y usa Java {have}. Activa la descarga automática en Ajustes → Java y memoria.'
           : java.need
@@ -129,7 +129,7 @@ function diagnoseLog(text) {
     out.push({
       id: 'memory',
       title: 'Falta de memoria (RAM)',
-      detail: mem === 'reserve' || mem === 'system' ? 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java, sin pasar de la mitad de tu RAM.',
+      detail: mem === 'reserve' || mem === 'system' ? 'Tu PC no tiene libre la memoria que pide el perfil. Baja la memoria máxima o cierra otros programas.' : 'El juego se quedó sin memoria. Súbela en Opciones del perfil → Java y memoria, sin pasar de la mitad de tu RAM.',
       vars: {},
     });
   }

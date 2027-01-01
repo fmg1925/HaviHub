@@ -71,8 +71,11 @@ if (require.main === module) {
   const bin = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder');
   // the build's version (scripts/version.cjs): in the files' names and in the program
   const version = require('./version.cjs').appVersion();
-  const r = spawnSync(bin, ['--linux', 'AppImage', 'deb', '--x64', `-c.extraMetadata.version=${version}`], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+  // (scripts/selfupdate-test.mjs: only the AppImage, in a folder of its own)
+  const out = process.env.HAVIHUB_DIST_OUT;
+  const r = spawnSync(bin, ['--linux', 'AppImage', ...(out ? [`-c.directories.output=${out}`] : ['deb']), '--x64', `-c.extraMetadata.version=${version}`], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
   if (r.status !== 0) process.exit(r.status || 1);
+  if (out) process.exit(0);
   const deb = path.join(root, 'release', `HaviHub-${version}-linux-amd64.deb`);
   if (spawnSync('dpkg-deb', ['--version']).status !== 0) {
     console.warn(`dpkg-deb is not available: the .deb installs to "${OLD}" instead of ${NEW}`);

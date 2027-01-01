@@ -89,7 +89,7 @@ const TEXT = {
     whereOwn: 'los argumentos de Java de este perfil',
     whereGlobal: 'los argumentos de Java globales (Ajustes → Java y memoria), que este perfil usa',
     whyUnknown:
-      'El motor se detuvo antes de abrir Java y no dijo por qué. El juego no llegó a correr: el latest.log de la pestaña de registros es de una partida anterior. Para ver el motivo, activa "Abrir la consola al iniciar el juego" en Ajustes → Consola del juego e inícialo otra vez.',
+      'El motor se detuvo antes de abrir Java y no dijo por qué. El juego no llegó a correr: el latest.log de la pestaña de registros es de una partida anterior. Para ver el motivo, activa "Abrir la consola al iniciar el juego" en Ajustes → Minecraft → Consola del juego e inícialo otra vez.',
   },
   en: {
     engine: 'engine',
@@ -136,7 +136,7 @@ const TEXT = {
     whereOwn: "this profile's Java arguments",
     whereGlobal: 'the global Java arguments (Settings → Java and memory), which this profile uses',
     whyUnknown:
-      'The launcher stopped before starting Java and did not say why. The game never ran, so the latest.log in the Logs tab is from an earlier game. To see the reason, turn on "Open the console when the game starts" in Settings → Game console and start it again.',
+      'The launcher stopped before starting Java and did not say why. The game never ran, so the latest.log in the Logs tab is from an earlier game. To see the reason, turn on "Open the console when the game starts" in Settings → Minecraft → Game console and start it again.',
   },
   pt: {
     engine: 'motor',
@@ -183,7 +183,7 @@ const TEXT = {
     whereOwn: 'os argumentos do Java deste perfil',
     whereGlobal: 'os argumentos globais do Java (Configurações → Java e memória), que este perfil usa',
     whyUnknown:
-      'O motor parou antes de abrir o Java e não disse por quê. O jogo não chegou a rodar: o latest.log da aba de registros é de uma partida anterior. Para ver o motivo, ative "Abrir o console ao iniciar o jogo" em Configurações → Console do jogo e inicie de novo.',
+      'O motor parou antes de abrir o Java e não disse por quê. O jogo não chegou a rodar: o latest.log da aba de registros é de uma partida anterior. Para ver o motivo, ative "Abrir o console ao iniciar o jogo" em Configurações → Minecraft → Console do jogo e inicie de novo.',
   },
 };
 
