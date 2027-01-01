@@ -77,7 +77,7 @@ function DroppedPack({ drop, app, onDone }) {
           {pack
             ? t('Lo soltaste en la ventana de {name}, pero el juego aislado solo ve su propia carpeta. ¿Lo copio a sus resource packs?', { name: drop.name })
             : drop.kind === 'datapack'
-              ? t('Es un data pack, que va dentro de un mundo. Agrégalo desde Havi Hub: en {name}, abre Data packs y elige el mundo.', { name: drop.name })
+              ? t('Es un data pack y va dentro de un mundo. En {name}, abre Data packs y elige cuál.', { name: drop.name })
               : t('Es una carpeta, y el juego aislado solo ve la suya. Cópiala a la carpeta resourcepacks de {name} (en el juego la abre el botón de Opciones → Paquetes de recursos).', { name: drop.name })}
         </p>
         <div className="row-end">

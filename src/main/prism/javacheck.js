@@ -1,14 +1,10 @@
-// The engine's Java check. Before it starts the game, the engine compares the
-// profile's Java with the Java versions its components accept
-// (compatibleJavaMajors in the engine's metadata: Minecraft 1.14.2 says [8])
-// and stops when the Java is not on that list, unless "Skip Java compatibility
-// check" is on. It says why only in its own console window, which Havi Hub
-// keeps closed, and then quits: the game never starts and nothing on disk
-// tells why. So Havi Hub makes the same check itself: before the start, to
-// pick a Java the engine accepts (javainstall.js), and after a start that
-// failed, to say why in the console (gameconsole.js). Java itself refusing
-// the Java arguments (an option of a newer Java) says so only there too:
-// after a failed start, that Java is tried with them.
+// The engine stops a start when the profile's Java is not on the list its
+// components accept (compatibleJavaMajors: Minecraft 1.14.2 says [8]), unless
+// "Skip Java compatibility check" is on. It says why only in its own console
+// window, which Havi Hub keeps closed. So the same check is made here: before
+// the start, to pick a Java it accepts (javainstall.js), and after a failed
+// one, to say why (gameconsole.js). Java refusing an argument is also said only
+// there: after a failed start, that Java is tried with them.
 const fsp = require('node:fs/promises');
 const { execFile } = require('node:child_process');
 const path = require('node:path');

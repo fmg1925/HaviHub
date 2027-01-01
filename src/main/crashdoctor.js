@@ -1,14 +1,11 @@
-// The crash doctor: why a game closed, in plain words, from the file that
-// tells why (a crash report, the end of latest.log, or Java's hs_err_pid),
-// with what can be done about it in one click.
+// Why a game closed, in plain words, from the file that tells why (a crash
+// report, the end of latest.log, or Java's hs_err_pid).
 //
 // diagnose(text, { mods, memoryMb, totalMemoryMb, loader }) → null when nothing
 // is recognized, or { kind, title, detail, mods: [names], actions: [...] }.
 // mods: [{ name, modId, provides, fileName, enabled, mtime, packages }]
-// (packages: the Java packages of its code, jarinfo.js: the way to tell whose a
-// line of the error is). The text is taken apart first (crashparse.js): each
-// thing is looked for where it means something. Better no answer than a wrong
-// one: a mod that only passes by is not blamed.
+// (packages: the Java packages of its code, jarinfo.js, to tell whose a line is).
+// crashparse.js takes the text apart first. Better no answer than a wrong one.
 // Titles and details are Spanish source strings with {placeholders} (and
 // `vars`), translated by the page like any other text. Actions:
 //   { kind: 'disable', fileName, name }   turn a mod off

@@ -54,14 +54,12 @@ function engineErrorText(e) {
 const RECHECK_MS = 6 * 3600 * 1000;
 const THEME_ID = 'havihub';
 
-// The newest Prism Launcher this version of Havi Hub was tested with. Havi
-// Hub relies on things Prism does not promise to keep (its command line, its
-// files, lines of its log, the strings engine-brand.js replaces), and the
-// start check before switching engines (checkVersion) cannot see those. So a
-// newer release is not installed until it has been checked: run
-// scripts/engine-smoke.mjs with it, then raise this. On its own Havi Hub
-// installs this one and no other: a release with a lower number that comes out
-// later wasn't tested either. An older one is there for the person to choose.
+// The newest Prism Launcher Havi Hub was tested with, and the only one it
+// installs on its own. It relies on things Prism doesn't promise to keep (its
+// command line, its files, lines of its log, the strings engine-brand.js
+// replaces), and checkVersion can't see those. To raise it, run
+// scripts/engine-smoke.mjs with the new release first. The person can still
+// choose an older one.
 const TESTED_VERSION = '12.0.0';
 
 // Windows antivirus scanners briefly lock freshly extracted files
@@ -628,7 +626,7 @@ class EngineManager {
         await pipeline(fs.createReadStream(archive), hash);
         if (hash.digest('hex') !== want[1].toLowerCase()) {
           await fsp.rm(archive, { force: true });
-          throw new UserError('La descarga del motor llegó dañada. Se descartó y se intentará de nuevo.');
+          throw new UserError('La descarga del motor llegó dañada. Se descarga otra vez.');
         }
       }
       if (task) task.progress(0.88, tr('Descomprimiendo…'));

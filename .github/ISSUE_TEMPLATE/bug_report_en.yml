@@ -1,12 +1,12 @@
 name: Report a bug
-description: Something in Havi Hub does not work as expected.
+description: Something in Havi Hub doesn't work as it should.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for the report. You can write in English, Spanish or Portuguese.
-        If it is a security problem, please do not post it here: follow the [security policy](https://github.com/havihub/HaviHub/security/policy).
+        You can write in English, Spanish or Portuguese.
+        If it's a security problem, don't post it here. Follow the [security policy](https://github.com/havihub/HaviHub/security/policy).
   - type: textarea
     id: what
     attributes:
@@ -69,4 +69,4 @@ body:
     id: logs
     attributes:
       label: Game log
-      description: If the problem happens when starting the game or while playing, open the profile, go to **Console → Saved logs** and press the up arrow, "Upload to mclo.gs and copy the link". Then paste the link here. If the game closed with an error, first pick its crash report under **See recent logs**. Check that it contains nothing you would rather not share.
+      description: If the problem happens when starting the game or while playing, open the profile, go to **Console → Saved logs** and press the up arrow ("Upload to mclo.gs and copy the link"). Paste that link here. If the game closed with an error, first pick its crash report under **See recent logs**. Take a look first in case there's something you don't want to share.

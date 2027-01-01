@@ -104,7 +104,7 @@ function topics(app) {
         },
         {
           q: t('Mi amigo no puede entrar a mi mundo'),
-          a: t('Abre el mundo a LAN en el menú de pausa. En la misma red aparece en Servidores → En tu red. Si está en otra casa, usen Radmin VPN, Hamachi o ZeroTier. Ambos necesitan la misma versión y los mismos mods.'),
+          a: t('Abre el mundo a LAN en el menú de pausa. Tu amigo lo ve en Servidores → En tu red. Si está en otra casa, usen Radmin VPN, Hamachi o ZeroTier. Los dos necesitan la misma versión y los mismos mods.'),
           go: { label: t('Ver mundos en tu red'), icon: 'server', run: () => app.navigate({ page: 'servers', tab: 'lan' }) },
         },
         {
@@ -140,7 +140,7 @@ function topics(app) {
         },
         {
           q: t('Un mod de CurseForge no se descarga'),
-          a: t('Algunos autores solo permiten bajar sus mods desde CurseForge. Se abre su página y la instalación termina sola.'),
+          a: t('Algunos mods solo se pueden bajar desde la página de CurseForge. Se abre y la instalación termina sola.'),
         },
         {
           q: t('¿Por qué CurseForge pide una API key?'),

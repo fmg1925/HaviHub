@@ -1,17 +1,13 @@
-// Benchmarks: a profile's performance measured from inside its own game, to
-// compare modpacks, mods, Java versions (OpenJDK, GraalVM…) and settings.
-// Only statistics, kept on this computer (<userData>/benchmarks); nothing is
-// sent anywhere.
+// Benchmarks: a profile's performance measured from inside its own game. Only
+// statistics, kept in <userData>/benchmarks; nothing is sent anywhere.
 //
-// The measuring is done by a Java agent (build/agent, built into
-// dist/bench/havihub-bench.jar) the game loads for that start only
-// (JDK_JAVA_OPTIONS: Java 9 and newer). It reads, once a second, the FPS Minecraft counts
-// itself, the integrated server's tick times (MSPT, TPS) in singleplayer, and
-// Java's memory, garbage collection, CPU and threads. It and Havi Hub talk
-// through files in <game folder>/havihub-benchmark (see the agent's header).
+// A Java agent (build/agent, built into dist/bench/havihub-bench.jar), loaded
+// for that start only (JDK_JAVA_OPTIONS: Java 9 and newer), reads once a second
+// Minecraft's own FPS count, the integrated server's MSPT and TPS, and Java's
+// memory, garbage collection, CPU and threads. They talk through files in
+// <game folder>/havihub-benchmark (see the agent's header).
 //
-// This file: what doesn't need Electron (the run's files, the statistics, the
-// comparison), so the tests can use it. app/bench.js runs it.
+// This file has what doesn't need Electron, for the tests. app/bench.js runs it.
 const crypto = require('node:crypto');
 
 const DIR = 'havihub-benchmark';
@@ -133,15 +129,10 @@ function pickOptions(lines) {
   return out;
 }
 
-// For a run Minecraft draws as fast as it can: no FPS cap (260 is
-// "Unlimited"), no VSync, and not the cap for nobody touching anything (from
-// 1.21.2, by default: 30 FPS after a minute, 10 after ten), which a test that
-// asks not to touch anything would always hit. And the whole screen, at the
-// screen's own resolution (no fullscreenResolution: a mode of its own would
-// make runs on the same computer differ): a window's size depends on the
-// desktop (a tiling Wayland compositor gives it a tile, half the screen…).
-// Only for a run: Havi Hub puts the profile's own back afterwards
-// (restoreRunOptions).
+// For a run: no FPS cap (260 is "Unlimited"), no VSync, and not the cap for
+// nobody touching anything (from 1.21.2: 30 FPS after a minute, 10 after ten).
+// Full screen at the screen's own resolution, because a window's size depends
+// on the desktop. Afterwards the profile gets its own back (restoreRunOptions).
 const RUN_OPTIONS = { maxFps: '260', enableVsync: 'false', inactivityFpsLimit: '"minimized"', fullscreen: 'true' };
 // settings a run takes out (and puts back afterwards)
 const RUN_REMOVED = ['fullscreenResolution'];

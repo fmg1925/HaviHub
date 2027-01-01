@@ -1119,6 +1119,10 @@ img.brand-logo {
   gap: 10px;
   min-width: 0;
 }
+/* (room for a word: a narrow window cuts between words, not inside them) */
+.field-row .field-label {
+  min-width: 7em;
+}
 .field-row .field-control {
   flex: 0 1 460px;
   justify-content: flex-end;

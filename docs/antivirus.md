@@ -1,6 +1,6 @@
 # Que los antivirus no marquen Havi Hub
 
-Ningún launcher nuevo se libra del todo: Windows y los antivirus desconfían de un programa que nadie ha descargado antes y que no está firmado. No existe una lista a la que apuntarse para que no avisen. Lo que sí existe, y es gratis, está aquí en orden.
+Ningún launcher nuevo se libra del todo: Windows y los antivirus desconfían de un programa que nadie ha descargado antes y que no está firmado. No hay una lista a la que apuntarse para que no avisen. Esto es lo que se puede hacer gratis.
 
 ## Lo que ya está hecho
 
@@ -32,7 +32,7 @@ Cada versión es un archivo distinto, así que conviene no publicar versiones mu
 ## Lo que no hay que hacer
 
 - Pedir a la gente que apague su antivirus.
-- Comprimir u ofuscar los `.exe` para «esconderlos»: es lo que hacen los virus, y empeora las cosas.
+- Comprimir u ofuscar los `.exe` para "esconderlos": es lo que hacen los virus, y empeora las cosas.
 - Pagar un certificado solo para quitar el aviso de SmartScreen: hoy, también con uno caro, la confianza se gana con las descargas.
 
 ## Qué archivo recomendar

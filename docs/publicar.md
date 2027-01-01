@@ -1,6 +1,6 @@
 # Publicar una versión, y volver atrás si sale mal
 
-Para quien mantiene Havi Hub. Publicar es un acto a mano: nada sale solo. Antes de la primera, [la beta](beta.md).
+Nada sale solo: cada versión se publica a mano. Antes de la primera, [la beta](beta.md).
 
 ## Antes
 
@@ -21,10 +21,10 @@ Quien ya tiene Havi Hub recibe el aviso al abrirlo o a las 6 horas, y solo se in
 
 ## Si una versión sale mal
 
-Lo primero es que no le llegue a nadie más. Después, arreglarla.
+Primero que no le llegue a nadie más, y después arreglarla.
 
 1. **Párala** (un minuto). En la versión anterior: *Edit* → **Set as the latest release**. Havi Hub pregunta a GitHub cuál es la última: deja de ofrecer la mala. En la mala, *Edit* → **Set as a pre-release** y una línea arriba que diga qué pasa. No la borres: su etiqueta y sus sumas siguen sirviendo.
-   - Si es la primera versión que se publica, no hay anterior: márcala como *pre-release* y la web vuelve a decir «Muy pronto».
+   - Si es la primera versión que se publica, no hay anterior: márcala como *pre-release* y la web vuelve a decir "Muy pronto".
 2. **Arréglala hacia delante.** Quien ya la instaló no vuelve solo a la anterior: Havi Hub solo ofrece números mayores. Deshaz el cambio (*Revert* en GitHub) o corrígelo en `main`, y publica otra. Esa les llega a todos.
 3. **Quien no pueda esperar** instala encima la versión anterior, desde su página:
    - Windows: su `Setup.exe`. Los perfiles, los mundos y las cuentas se quedan donde están.

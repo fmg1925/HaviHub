@@ -128,7 +128,7 @@ for (const layout of LAYOUTS) {
     await page.locator('.gf-kind').click();
     await page.getByText('Solo videos', { exact: true }).click();
     await wait(300);
-    check('and can be looked at alone', (await page.locator('.gallery-shot').count()) === 2 && (await page.locator('.gallery-day-count').first().textContent()) === '2 vídeos');
+    check('and can be looked at alone', (await page.locator('.gallery-shot').count()) === 2 && (await page.locator('.gallery-day-count').first().textContent()) === '2 videos');
     // and in the profile they are of, next to its own screenshots
     await page.evaluate((id) => window.havihub.call('instances.list').then((r) => localStorage.setItem('havihub.route', JSON.stringify({ page: 'instance', id: (Array.isArray(r.value) ? r.value : r.value.instances).find((x) => x.name === id).id, tab: 'screenshots' }))), played);
     const here = await page.evaluate(() => localStorage.getItem('havihub.route'));

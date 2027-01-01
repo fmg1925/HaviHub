@@ -1,24 +1,16 @@
 // Shared content store: each mod, resource pack or shader file is kept once,
-// by its SHA-1, and every profile that has it holds a hard link to that one
-// copy. Ten profiles with the same 40 mods use the disk of one; installing a
-// file some profile already has needs no download at all.
+// by its SHA-1, and every profile that has it holds a hard link to that copy.
+// Where hard links can't be made (another disk, FAT32/exFAT, a network share)
+// the profile gets its own copy.
 //
-// Hard links need the profile and the store on the same disk, on a file
-// system that has them (NTFS, ext4, btrfs, APFS…). Where they cannot be made
-// (another disk, FAT32/exFAT, a network share) the profile simply gets its
-// own copy, as before: nothing fails because of the store.
+// A file no profile uses any more (link count 1) is cache, removed oldest
+// first over the limit set in Ajustes.
 //
-// A file in the store that no profile uses any more (its link count is 1) is
-// cache: kept for a quick reinstall, and removed oldest first once those go
-// over the limit set in Ajustes.
-//
-// One file for many profiles must not be changed by any of them: in the
-// game sandbox these files are read-only (sandbox.js, Linux; the Windows
-// helper's readOnlyShared). And a copy in the store is trusted only after its
-// SHA-1 is checked again, each time it is given to a profile: one changed
-// somehow is taken out of the store, never handed on. A profile whose game is
-// running gets a copy instead of a link (its sandbox was made before the file
-// arrived).
+// No profile may change a shared file: in the sandbox they are read-only
+// (sandbox.js on Linux, the Windows helper's readOnlyShared). Each time a copy
+// is given to a profile its SHA-1 is checked again; a changed one is taken out.
+// A profile whose game is running gets a copy, because its sandbox was made
+// before the file arrived.
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');

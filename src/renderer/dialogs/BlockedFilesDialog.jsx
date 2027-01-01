@@ -111,7 +111,7 @@ export default function BlockedFilesDialog({ entries, onResolve }) {
       <div className="stack">
         <p className="muted">
           {mode === 'window'
-            ? t('Sus autores solo permiten bajarlos desde CurseForge. Se abre su página y se instalan solos. Si te pide algo (como el captcha), hazlo ahí.')
+            ? t('Solo se pueden bajar desde la página de CurseForge. Se abre y se instalan solos. Si te pide algo (como el captcha), hazlo ahí.')
             : t('Descárgalos en tu navegador: se instalan solos desde tu carpeta Descargas.')}
         </p>
         <div className="blocked-list">

@@ -310,7 +310,7 @@ function checkFolder(dir, { write = false } = {}) {
   // Compared both as written and through links, so a link to them is no way in.
   const pairs = own.flatMap((o) => [[path.resolve(o), path.resolve(dir)], [real(o), real(dir)]]);
   for (const [o, d] of pairs) {
-    if (o === d || sandbox.isInside(o, d)) throw new UserError('En esa carpeta están tus cuentas y ajustes de Havi Hub, así que el juego no puede verla.');
+    if (o === d || sandbox.isInside(o, d)) throw new UserError('El juego no puede ver esa carpeta: ahí están tus cuentas y ajustes de Havi Hub.');
   }
   if (write) {
     const { exe } = selfCommand();

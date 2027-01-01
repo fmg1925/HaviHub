@@ -85,7 +85,7 @@ function PackChanges({ preview }) {
           </span>
         ) : null}
       </div>
-      {nothing ? <p className="muted pc-none">{d.known ? t('No cambia ningún mod: solo su configuración.') : t('No se sabe qué versión tienes, así que no se puede comparar.')}</p> : null}
+      {nothing ? <p className="muted pc-none">{d.known ? t('No cambia ningún mod: solo su configuración.') : t('No se puede comparar: no se sabe qué versión tienes.')}</p> : null}
       <ChangeGroup tone="add" icon="plus" title={t('Se agregan')} items={d.added} />
       <ChangeGroup tone="upd" icon="refresh" title={t('Versión nueva')} items={d.updated} from />
       <ChangeGroup tone="del" icon="minus" title={t('Se quitan')} items={d.removed} />

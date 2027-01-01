@@ -1,21 +1,14 @@
-// Forge and NeoForge start through ForgeWrapper, which, the first time a
-// version starts, runs Forge's installer: its processors make the patched
-// game jar (forge-<version>-client.jar and the files it is made from) in the
-// libraries folder, shared by every profile. In the game's sandbox that
-// folder is read-only (a game must not change what other profiles start),
-// so that first start failed with "Read-only file system".
+// The first time a version of Forge or NeoForge starts, ForgeWrapper runs its
+// installer, which makes the patched game jar in the shared libraries folder.
+// That folder is read-only in the sandbox ("Read-only file system"), so Havi
+// Hub runs that step before the game, outside the sandbox, through a small
+// class of its own (build/forge/HavihubForgeInstall.java, forgerunner.js). No
+// game or mod is loaded. On Linux sandbox.js also does it, for a new profile
+// whose files the engine has just downloaded.
 //
-// Havi Hub runs that same step itself, outside the sandbox, before the game:
-// ForgeWrapper's Installer with Forge's installer jar, through a small class
-// of Havi Hub's (build/forge/HavihubForgeInstall.java, forgerunner.js).
-// Neither the game nor any mod is loaded for it. On Linux the sandbox's
-// script does it too, just before the sandbox, when the engine has just
-// downloaded what it needs (sandbox.js): the first start of a new profile.
-//
-// It runs outside the sandbox, so what it runs is only what the engine's own
-// metadata names, and each file is checked against the SHA-1 written there.
-// Nothing of it comes from the profile: one that brings its own description
-// of the loader starts without this step.
+// It runs only what the engine's own metadata names, each file checked against
+// the SHA-1 written there. A profile with its own description of the loader
+// starts without this step.
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { execFile } = require('node:child_process');

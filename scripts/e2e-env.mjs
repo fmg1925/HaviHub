@@ -94,6 +94,8 @@ try {
       if (await page.getByText('Variables de entorno', { exact: true }).count()) break;
     }
   }
+  await page.locator('.env-vars').last().waitFor({ state: 'attached' });
+  await page.waitForTimeout(600);
   const experts = page.locator('.experts:not([open])', { has: page.locator('.env-vars') });
   if (await experts.count()) await experts.locator('> summary').click();
   const global = page.locator('.env-vars').last();

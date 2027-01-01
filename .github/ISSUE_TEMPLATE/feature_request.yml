@@ -9,7 +9,7 @@ body:
     id: problem
     attributes:
       label: ¿Qué problema resolvería?
-      description: En qué situación lo que hay hoy no alcanza o se vuelve incómodo.
+      description: Cuándo te pasa y por qué no te sirve lo que hay hoy.
     validations:
       required: true
   - type: textarea

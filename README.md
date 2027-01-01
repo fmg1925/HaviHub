@@ -9,7 +9,7 @@
   <a href="https://havihub.github.io">Website</a> · <a href="#download">Download</a> · <a href="LEEME.md">User guide (Spanish)</a> · <a href="README.es.md">Leer en español</a>
 </p>
 
-I make it in my spare time, on top of [Prism Launcher](https://prismlauncher.org), which is its game engine. It is available in English, Spanish and Brazilian Portuguese, and it has two layouts with the same features:
+I make it in my spare time, on top of [Prism Launcher](https://prismlauncher.org), which is its game engine. It's in English, Spanish and Brazilian Portuguese. It can look like the CurseForge app or like the Modrinth app, and does the same things either way:
 
 | CurseForge style | Modrinth style |
 |:---:|:---:|
@@ -19,7 +19,7 @@ I make it in my spare time, on top of [Prism Launcher](https://prismlauncher.org
 
 ### Mods and modpacks from both sites
 
-Havi Hub searches CurseForge and Modrinth at once and shows everything in a single list: mods, modpacks, resource packs, shaders, data packs and worlds. When you install something, it also adds what it needs to work, and later it tells you when there is a new version.
+Search once and the results from CurseForge and Modrinth come in the same list. There are mods, modpacks, resource packs, shaders, data packs and worlds. If a mod needs others, they're installed with it, and you're told when a new version comes out.
 
 | Discover | Browse |
 |:---:|:---:|
@@ -27,15 +27,15 @@ Havi Hub searches CurseForge and Modrinth at once and shows everything in a sing
 
 ### If you don't know what to play
 
-Answer three questions: what you like to do, what your PC is like and who you are playing with. Havi Hub then recommends modpacks that match your answers. Before installing one, you can see which mods it includes.
+It's three questions: what you like to do, what your PC is like and who you're playing with. You get modpacks based on your answers, and you can see which mods each one has before installing it.
 
 <p align="center">
   <img src="docs/screenshots/curseforge/en/quiz.webp" alt="What should I play?" width="720">
 </p>
 
-### A profile for each way of playing
+### Profiles
 
-Each profile has its own Minecraft version, mods, worlds and settings, so what you change in one does not affect the others. Havi Hub installs the version of Java each one needs. You can sort them into groups.
+Each profile has its own Minecraft version, mods, worlds and settings. What you change in one doesn't touch the others. Havi Hub takes care of Java, and if you have many profiles you can sort them into groups.
 
 | Creating a profile | Content |
 |:---:|:---:|
@@ -43,7 +43,7 @@ Each profile has its own Minecraft version, mods, worlds and settings, so what y
 
 ### Bring your profiles and share them
 
-You can bring your profiles from CurseForge, Modrinth, Prism Launcher, ATLauncher, FTB App and Technic, with their worlds and mods. You can also export them for another launcher, save only what a server needs, or send them to another PC on your network with a 6-digit code.
+They can be imported from CurseForge, Modrinth, Prism Launcher, ATLauncher, FTB App and Technic, with their worlds and mods. To take them somewhere else, export them for another launcher, save only what a server needs, or send them to another PC on your network with a 6-digit code.
 
 <p align="center">
   <img src="docs/screenshots/curseforge/en/import.webp" alt="Importing profiles" width="720">
@@ -51,15 +51,13 @@ You can bring your profiles from CurseForge, Modrinth, Prism Launcher, ATLaunche
 
 ### When something goes wrong
 
-- **History.** The profile is saved as it was before each game and each update. If something stops working, you go back.
-- **Restore points.** When you close the game, a point of each world you played is saved, so you can put it back as it was.
-- **Errors explained.** If the game crashes, you see the cause and, when possible, a one-click fix.
-- **Finding the mod that fails.** Havi Hub tests the profile in parts until it finds the mod that crashes the game.
-- **Performance.** Measure the FPS of a profile and compare them with another one.
+Before every session and every update, Havi Hub saves how the profile was. If something stops working, you put it back. Worlds get the same: each time you close the game, a point is saved of the ones you played.
+
+If the game crashes, Havi Hub tells you why, and often there's a button that fixes it. When nobody knows which mod it is, it can look for it on its own, testing the profile in parts. And if the problem is that it runs slowly, you can measure a profile's FPS and compare them with another one's.
 
 ### Servers, friends and skins
 
-The browser brings together the best-known servers and Modrinth's list, with their ping. If a server uses mods, Havi Hub can build the profile from its address. You can also invite your friends through Discord to the server you are playing on or to your world open to LAN.
+Servers has the best-known ones and those on Modrinth's list, with their ping. If one uses mods, type its address and Havi Hub tries to build the profile for you. Through Discord you can invite your friends to the server you're on or to your world open to LAN.
 
 | Servers | Skins |
 |:---:|:---:|
@@ -67,7 +65,7 @@ The browser brings together the best-known servers and Modrinth's list, with the
 
 ### Screenshots, icons and colors
 
-The gallery gathers the screenshots from all your profiles, sorted by day, and the videos you export with mods such as Flashback or Replay Mod. Each profile can have an icon made with blocks, items and creatures from the game, or your own picture. The colors can be changed too, with light, dark and OLED options.
+The screenshots from all your profiles are together and sorted by day, along with the videos you export with Flashback or Replay Mod. You can give each profile an icon with blocks, items and creatures from the game, or a picture of yours. There are light, dark and OLED themes, and you can pick the colors yourself.
 
 | Screenshots | Icons | Themes |
 |:---:|:---:|:---:|
@@ -75,7 +73,9 @@ The gallery gathers the screenshots from all your profiles, sorted by day, and t
 
 ### Security and privacy
 
-The game runs isolated: mods only see their profile's folder and what you allow, not your saved accounts or your browsers. A mod can still use the Minecraft session you are playing with. Before you play, the mods are checked in case any of them was altered. Havi Hub has no ads and no telemetry, and your data stays on your computer. The services it connects to are listed in the [privacy policy](https://havihub.github.io/privacy/).
+The game runs in a sandbox: mods only see their profile's folder and what you allow, not your saved accounts or your browsers. What a mod can still use is the Minecraft session you're playing with. Before each session, Havi Hub checks that no mod has changed.
+
+There are no ads and no telemetry, and your data stays on your computer. The services it connects to are in the [privacy policy](https://havihub.github.io/privacy/).
 
 ### Seasonal themes
 
@@ -117,19 +117,19 @@ They turn on by themselves on their dates, in both layouts.
 
 ## Technical details
 
-- **Terminal.** On Linux, `havihub cli` lists profiles, updates mods and opens the game without a window, with completion for commands and profile names.
+- **Terminal.** On Linux, `havihub cli` lists profiles, updates mods and opens the game without a window, with completion for commands and profile names. Made by [fmg1925](https://github.com/fmg1925).
 - **Sandbox.** It uses [bubblewrap](https://github.com/containers/bubblewrap) on Linux and an AppContainer on Windows. The microphone, camera and USB are allowed per profile, and the network can be full, servers and LAN only or none. Its limits are in the [user guide](LEEME.md).
-- **Mod checks.** Each file is compared with the hash it was installed with, and mods that neither CurseForge nor Modrinth know are searched for signs of malware.
+- **Mod checks.** Each file is compared with the hash it had when installed, and the ones that aren't on CurseForge or Modrinth are searched for signs of malware.
 - **Notes.** Mods and servers can carry hand-written labels (telemetry, ads, pay to win, scams), each with its source.
 - **Performance.** It measures FPS, tick time, memory and CPU inside the game (Java 9 or newer), what each mod costs and which Java stutters the least.
 - **Settings per profile.** Java, memory, environment variables and launch commands. Your default options and keys go to every profile when you play.
-- **Disk space.** Files that several profiles share are kept once. Settings → Downloads shows how much each profile takes and what can safely go.
+- **Disk space.** A file that several profiles use is kept once. How much each profile takes and what can be deleted is in Settings → Downloads.
 - **Offline accounts.** They can be added after signing in with a Microsoft account that owns the game.
-- **Diagnostics.** Settings → Advanced exports the logs without passwords, tokens or account names.
+- **Logs.** They are exported in Settings → Advanced, without passwords, tokens or account names.
 
 ## Download
 
-Installers are published on the [Releases](https://github.com/havihub/HaviHub/releases) page.
+Everything is on the [Releases](https://github.com/havihub/HaviHub/releases) page.
 
 | System | File |
 |---|---|
@@ -137,26 +137,28 @@ Installers are published on the [Releases](https://github.com/havihub/HaviHub/re
 | Linux (x86-64), any distribution | `HaviHub-<version>-linux-x86_64.AppImage` |
 | Debian, Ubuntu and derivatives | `HaviHub-<version>-linux-amd64.deb` |
 
-The Windows builds are not code-signed yet, so SmartScreen may warn about them the first time they run ("More info", then "Run anyway"). Every release lists the SHA-256 checksum of each file. When there is a new version, Havi Hub asks whether to update, and checks that checksum before installing it. How the files are built and will be signed is described in the [Code signing policy](https://havihub.github.io/code-signing-policy/).
+The Windows files aren't signed yet. SmartScreen may show a warning the first time: press "More info" and then "Run anyway". Every release lists the SHA-256 checksum of its files, and Havi Hub checks it before installing an update, which it always asks about first. The [Code signing policy](https://havihub.github.io/code-signing-policy/) says how they're built and how they will be signed.
 
-To play you need a Microsoft account that owns Minecraft Java Edition. On its first start Havi Hub downloads its game engine, which takes about 45 MB.
+To play you need a Microsoft account that owns Minecraft Java Edition. The first start downloads the game engine, about 45 MB.
 
 ## How it works
 
-Prism Launcher is not included in the installers. On its first start, Havi Hub downloads the official portable build from the [Prism Launcher releases](https://github.com/PrismLauncher/PrismLauncher/releases), checks it against the SHA-256 checksum published by GitHub, and keeps it up to date from then on, up to the newest release Havi Hub has been tested with (`TESTED_VERSION` in [`src/main/engine.js`](src/main/engine.js)): a newer Prism Launcher is installed once a Havi Hub update says it works. Settings → Launcher can turn these updates off (nothing is asked then), look for one by hand, or go back to an older version. Before using it, Havi Hub replaces the name, logo and sign-in confirmation page that the engine shows, so that its windows match the rest of the app. That change is entirely contained in [`src/main/engine-brand.js`](src/main/engine-brand.js).
+Prism Launcher isn't in the installers. On its first start, Havi Hub downloads the official portable build from the [Prism Launcher releases](https://github.com/PrismLauncher/PrismLauncher/releases) and checks it against the SHA-256 checksum published by GitHub. After that it keeps it up to date, but only up to the newest release it has been tested with (`TESTED_VERSION` in [`src/main/engine.js`](src/main/engine.js)). Later ones come with a Havi Hub update.
 
-Pictures and sounds from the game (the Minecraft logo, blocks, items, skins) are read from the Minecraft files on your computer. If the game has not been downloaded yet, Havi Hub fetches its client file once from Mojang's servers. None of Mojang's images or sounds are included in this repository or in the installers.
+In Settings → Launcher you can turn these updates off (nothing is asked then), look for one by hand, or go back to an older version. So that the engine's windows don't look like another program's, Havi Hub changes their name, their logo and the page shown after signing in. That whole change is in [`src/main/engine-brand.js`](src/main/engine-brand.js).
 
-Your data is stored in:
+Pictures and sounds from the game are read from the Minecraft files on your computer. If you don't have the game yet, its file is downloaded once from Mojang's servers. There is nothing of Mojang's in this repository or in the installers.
+
+Your data is in:
 
 - Windows: `%APPDATA%\havihub` (profiles, accounts and settings) and `%LOCALAPPDATA%\havihub` (the engine).
 - Linux: `~/.local/share/havihub` (profiles, accounts, Java and the engine), `~/.config/havihub` (settings) and `~/.cache/havihub`.
 
-On Windows, uninstalling Havi Hub removes the app and its engine but keeps your profiles, worlds and settings.
+On Windows, uninstalling deletes the app and its engine. Your profiles, worlds and settings stay.
 
 ## Building from source
 
-You need Node.js 22 or newer. Building the Windows installer also needs [Zig](https://ziglang.org) to compile a small helper program (`pip install ziglang` is the simplest way to get it).
+You need Node.js 22 or newer. The Windows installer also needs [Zig](https://ziglang.org), to compile a small helper program. The simplest way is `pip install ziglang`.
 
 ```sh
 git clone https://github.com/havihub/HaviHub.git
@@ -168,18 +170,18 @@ npm run dist:win     # Windows installer, portable build and zip, in release/
 npm run dist:linux   # AppImage and .deb, in release/ (on Linux)
 ```
 
-Official releases include Havi Hub's own CurseForge API key, which is kept out of the source code. To build with a key of your own, set the `HAVIHUB_CF_KEY` environment variable before building. Builds without a key work with Modrinth, and users can enter their own CurseForge key under Settings → Addons.
+Official releases carry Havi Hub's CurseForge API key, which isn't in the source code. If you have your own, put it in the `HAVIHUB_CF_KEY` environment variable before building. Without one, Modrinth works, and anyone can type in their CurseForge API key in Settings → Addons.
 
 ## Contributing
 
-Bug reports, suggestions and pull requests are welcome, in Spanish, English or Portuguese. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems should be reported privately, as described in [SECURITY.md](SECURITY.md).
+If you find a bug or have an idea, open an issue or a pull request, in Spanish, English or Portuguese. [CONTRIBUTING.md](CONTRIBUTING.md) has what's worth knowing first. If it's a security problem, don't post it: write to me privately as [SECURITY.md](SECURITY.md) says.
 
 ## License
 
 Havi Hub is free software, released under the [GNU General Public License v3.0](LICENSE).
 Copyright © 2026 Havikun.
 
-The third-party components included in the app, with their licenses, are listed in the app under Settings → Licenses.
+The licenses of what it uses from other projects are in the app, in Settings → Licenses.
 
 ## Disclaimer
 

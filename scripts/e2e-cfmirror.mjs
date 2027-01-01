@@ -61,7 +61,7 @@ try {
   // Ajustes → Addons: the mirror said, and turned off
   await page.locator('.side-btn[aria-label="Ajustes"]').click();
   await page.locator('.settings-item', { hasText: 'Addons' }).click();
-  const note = page.locator('.warn-text', { hasText: 'Sin key' });
+  const note = page.locator('.warn-text', { hasText: 'Sin API key' });
   await note.waitFor({ timeout: 10000 });
   check('Addons says what works without a key', /puedes buscar en CurseForge/.test(await note.innerText()), (await note.innerText()).trim());
   const field = page.locator('.field', { hasText: 'Sin API key, buscar en CurseForge con otro servicio' });
@@ -71,7 +71,7 @@ try {
   await sw.click();
   await page.waitForTimeout(800);
   check('turned off, it is saved', JSON.parse(fs.readFileSync(cfgFile, 'utf8')).curseforgeMirror === false);
-  check('turned off, only Modrinth', /solo se usará Modrinth/.test(await page.locator('.warn-text', { hasText: 'Sin key' }).innerText()));
+  check('turned off, only Modrinth', /solo se usará Modrinth/.test(await page.locator('.warn-text', { hasText: 'Sin API key' }).innerText()));
   await cap('03-addons-off');
 
   // with it off, Explorar asks for a key again

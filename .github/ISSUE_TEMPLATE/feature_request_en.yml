@@ -9,7 +9,7 @@ body:
     id: problem
     attributes:
       label: What problem would it solve?
-      description: The situation in which the current behavior falls short or gets in the way.
+      description: When it happens to you and why what's there today isn't enough.
     validations:
       required: true
   - type: textarea

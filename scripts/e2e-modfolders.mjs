@@ -238,7 +238,7 @@ async function run(layout) {
     await page.locator('.modal .btn-danger').click();
     await page.waitForSelector('.modal-title:has-text("¿Quitar también Fabric API?"), .modal h2:has-text("¿Quitar también Fabric API?")', { timeout: 10000 }).catch(() => {});
     const askText = (await page.locator('.modal').allTextContents()).join(' ');
-    check(`${layout}: then it offers to remove the dependency nothing needs now`, /¿Quitar también Fabric API\?/.test(askText) && /Ya ningún mod la necesita/.test(askText), askText.slice(0, 200));
+    check(`${layout}: then it offers to remove the dependency nothing needs now`, /¿Quitar también Fabric API\?/.test(askText) && /Ya ningún otro mod lo necesita/.test(askText), askText.slice(0, 200));
     await page.screenshot({ path: path.join(out, `${layout}-orphan.png`) });
     await page.locator('.modal .btn-primary', { hasText: 'Quitar' }).click();
     await page.waitForTimeout(1000);

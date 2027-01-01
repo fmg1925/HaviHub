@@ -1,27 +1,25 @@
 # Contributing to Havi Hub
 
-Thank you for taking the time to help. Issues and pull requests can be written in Spanish, English or Portuguese.
+You can write issues and pull requests in Spanish, English or Portuguese.
 
 ## Reporting a bug
 
-Before opening an issue, please check that it has not been reported already. A useful report includes:
+First check that nobody has reported it already. What helps me find the problem:
 
 - the Havi Hub version (shown at the bottom left of Settings) and how it was installed (installer, portable, AppImage or .deb);
 - the operating system and its version;
 - the steps that lead to the problem, what you expected and what happened instead;
 - if the game is involved, a link to the profile's log: open the profile, go to Console → Saved logs and press the up arrow ("Upload to mclo.gs and copy the link").
 
-Do not paste passwords, account tokens or API keys in an issue, and check any log for personal information before sharing it.
-
-Security problems must not be reported in public issues. See [SECURITY.md](SECURITY.md).
+Don't paste passwords, account tokens or API keys, and look through a log before you share it. Security problems don't go in public issues: see [SECURITY.md](SECURITY.md).
 
 ## Suggesting a feature
 
-Open an issue describing the problem the feature would solve and how you imagine it working. Features that only make sense for a single setup are less likely to be added, but the discussion is still welcome.
+Open an issue and tell me what problem it would solve and how you imagine it. If it only makes sense for your own setup I probably won't add it, but you can still ask.
 
 ## Working on the code
 
-Requirements: Node.js 22 or newer. To build the Windows installer, also Zig (`pip install ziglang`).
+You need Node.js 22 or newer, and Zig for the Windows installer (`pip install ziglang`).
 
 ```sh
 npm ci
@@ -30,7 +28,7 @@ npm test       # unit tests
 npm run lint
 ```
 
-The project is organized as follows:
+Where things are:
 
 - `src/main`: the Electron main process (engine management, profiles, downloads, CurseForge and Modrinth clients).
   - `src/main/main.js` only says in which order the app starts; the window, the tray, the `havihub://` protocol and the services live in `src/main/app`, and each area of the API the interface calls (`app.*`, `instances.*`, `content.*`…) in its own file in `src/main/app/api`.
@@ -40,7 +38,11 @@ The project is organized as follows:
 - `tests`: unit tests, run with Node's built-in test runner.
 - `scripts`: build, packaging and end-to-end test scripts.
 
-Versions are numbered `MAJOR.MINOR.PATCH`. `MAJOR.MINOR` is set by hand in `package.json` (with `PATCH` written as 0); `PATCH` is counted by `scripts/version.cjs` from git: the commits since `package.json`'s `"version"` line last changed. Each change merged into `main` is one commit, so each one gets the next number. `node scripts/version.cjs` prints the version a build made now would have. Every commit that lands on `main` goes through the checks of `ci.yml` (tests, end-to-end and game sandbox) in `release.yml`, which also builds the installers and leaves them as artifacts of the run, without publishing anything. It can be started by hand too (Actions → Release → Run workflow); with *publish* ticked, on `main`, it publishes them once the checks pass, as a release named after the commit's version (`v1.7.2` for 1.7.2), with `SHA256SUMS.txt` attached. A version that already has a release is not built again. Pushing a tag by hand publishes too, and `release.yml` checks that the tag is the commit's version. Installed copies only see what is published: each one asks its person whether to update to the latest release (`src/main/appupdate.js`), whose file it finds by its name and checks against `SHA256SUMS.txt`, so none of those names can change. A copy built from a fork or a branch does the same once a release has a higher number.
+Versions are numbered `MAJOR.MINOR.PATCH`. `MAJOR.MINOR` is set by hand in `package.json` (with `PATCH` written as 0); `PATCH` is counted by `scripts/version.cjs` from git: the commits since `package.json`'s `"version"` line last changed. Each change merged into `main` is one commit and gets the next number. `node scripts/version.cjs` prints the version a build made now would have.
+
+Every commit that lands on `main` goes through the checks of `ci.yml` (tests, end-to-end and game sandbox) in `release.yml`, which also builds the installers and leaves them as artifacts of the run, without publishing anything. It can be started by hand too (Actions → Release → Run workflow). With *publish* ticked, on `main`, it publishes them once the checks pass, as a release named after the commit's version (`v1.7.2` for 1.7.2), with `SHA256SUMS.txt` attached. A version that already has a release is not built again. Pushing a tag by hand publishes too, and `release.yml` checks that the tag is the commit's version.
+
+Installed copies only see what is published. They ask before updating to the latest release (`src/main/appupdate.js`), find its file by name and check it against `SHA256SUMS.txt`. None of those names can change. A copy built from a fork or a branch does the same once a release has a higher number.
 
 Some guidelines:
 
@@ -53,7 +55,7 @@ Some guidelines:
 
 ## Releasing a version
 
-Only the maintainer does it, by hand. The steps, and how to go back when a version turns out bad, are in [docs/publicar.md](docs/publicar.md) (in Spanish).
+I do it by hand. The steps, and how to go back when a version turns out bad, are in [docs/publicar.md](docs/publicar.md) (in Spanish).
 
 ## License
 

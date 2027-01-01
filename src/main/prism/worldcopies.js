@@ -62,7 +62,7 @@ async function keepCopies({ game, name, dataDir }) {
       await fsp.mkdir(dir, { recursive: true });
       for (const f of files) await move(f, dir);
     } catch (e) {
-      throw new UserError('No se pudieron guardar tus copias de mundos en otra carpeta, así que el perfil no se eliminó: {error}', { error: e.message });
+      throw new UserError('El perfil no se eliminó. Tus copias de mundos no se pudieron guardar en otra carpeta: {error}', { error: e.message });
     }
     return dir;
   });

@@ -2628,6 +2628,13 @@
 .console-empty .btn {
   margin-top: 6px;
 }
+.log-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  flex: 100 1 250px;
+}
 .log-search {
   display: flex;
   align-items: center;
@@ -2639,7 +2646,7 @@
   /* (it gives way first: the buttons after it stay in the same row) */
   max-width: 320px;
   min-width: 140px;
-  flex: 100 1 140px;
+  flex: 1 1 140px;
   color: var(--text-muted);
   margin-right: 12px;
 }
@@ -4020,6 +4027,17 @@
   align-items: center;
   gap: 6px;
 }
+/* over a picture, dark in every theme: the notices there are light ones, whatever the theme */
+.carousel-meta .modnote {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.carousel-meta .modnote.sev-warn {
+  color: #ffc069;
+}
+.carousel-meta .modnote.sev-danger {
+  color: #ff9a9a;
+}
 .carousel-arrow {
   position: absolute;
   z-index: 5;
@@ -4974,6 +4992,15 @@ body.col-resizing * {
 }
 .season-preset .preset-preview {
   flex: 0 0 calc((100% - 36px) / 5 - 20px);
+}
+@media (max-width: 1100px) {
+  .preset.season-preset {
+    padding: 6px;
+  }
+  /* ((W - 4 gaps of 8) / 5 less the tile's 16; 100% is W less the card's own 16) */
+  .season-preset .preset-preview {
+    flex-basis: calc((100% - 16px) / 5 - 16px);
+  }
 }
 .season-preset > :not(.season-preset-text) {
   flex-shrink: 0;

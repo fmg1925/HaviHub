@@ -128,6 +128,7 @@ export function InstanceCard({ inst, onContext, view, selected, selecting, onSel
           variant="primary"
           size="sm"
           icon={running ? 'stop' : 'play'}
+          disabled={Boolean(inst.broken) && !running}
           onClick={(e) => {
             e.stopPropagation();
             running ? actions.stopGame(app, inst.id) : app.launch(inst.id);

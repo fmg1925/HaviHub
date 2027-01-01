@@ -98,7 +98,7 @@ async function run(layout) {
         await page.getByText('Opciones del perfil', { exact: true }).click();
       }
       await page.waitForSelector('.options-layout');
-      await page.locator('.options-nav-item', { hasText: 'Sandbox' }).click();
+      await page.locator('.options-nav-item', { hasText: 'Aislamiento' }).click();
     };
 
     await openProfile();

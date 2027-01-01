@@ -36,7 +36,7 @@ test('why a game could not start', () => {
   assert.equal(say({ kind: 'incompatible', accepted: [21], have: 17 }), 'pvp no se pudo iniciar: necesita Java 21 y usa Java 17.');
   assert.match(say({ kind: 'missing' }), /ya no está/);
   assert.match(say({ kind: 'forgeFiles' }), /Forge tuvo que preparar pvp/);
-  assert.match(say({ kind: 'vmOption', have: 21, option: '-Xx', removed: ['-Xx'] }), /así que lo quité/);
+  assert.match(say({ kind: 'vmOption', have: 21, option: '-Xx', removed: ['-Xx'] }), /Lo quité/);
   assert.match(say({ kind: 'vmOption', have: 21, option: '-Xx', own: true, removed: [] }), /argumentos de Java del perfil/);
   assert.match(say({ kind: 'vmOption', have: 21, option: '-Xx', removed: [] }), /Ajustes → Java y memoria/);
 });

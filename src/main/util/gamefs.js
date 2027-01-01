@@ -101,18 +101,16 @@ async function ownDir(game, dir) {
 }
 
 // ---- a folder held open while it is changed ----
-// A check of where a folder leads is only good for that moment: a mod in an
-// open game can put a link in its place right after it, and what Havi Hub then
-// deletes or writes by its path would be somewhere else. On Linux the folder is
-// opened, looked at where it really is once open, and what is done in it goes
-// through that (/proc/self/fd/<n>/<name>), whatever takes its name meanwhile.
-// On Windows a sandboxed game can only make links to where it may write
-// already, so its path is checked again and used.
+// A mod in an open game can put a link in a folder's place right after it was
+// checked. So on Linux the folder is opened, checked once open, and used through
+// /proc/self/fd/<n>/<name>, whatever takes its name meanwhile. On Windows a
+// sandboxed game can only make links to where it may write already: its path is
+// checked again and used.
 const HOLDS = process.platform === 'linux' && fs.existsSync('/proc/self/fd');
 const FOLDER = fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY || 0);
 const through = (fh) => `/proc/self/fd/${fh.fd}`;
 
-const linkedFolder = (game, dir) => new UserError('La carpeta {folder} de este perfil es un enlace a otro lugar, así que no se cambió nada. Si el enlace es tuyo, agrega el lugar al que lleva en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.', { folder: path.relative(game, dir) || path.basename(dir) }, { code: 'LINKED_FOLDER' });
+const linkedFolder = (game, dir) => new UserError('No se cambió nada: la carpeta {folder} de este perfil es un enlace a otro lugar. Si lo pusiste tú, agrega ese lugar en Ajustes → Privacidad → Otras carpetas permitidas, con lectura y escritura.', { folder: path.relative(game, dir) || path.basename(dir) }, { code: 'LINKED_FOLDER' });
 
 async function mayWrite(game, realGame, real) {
   if (inside(real, realGame)) return true;

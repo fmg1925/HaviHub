@@ -15,7 +15,7 @@ export default [
  ["privacy", "", "Vigilar lo que hacen los mods", ""],
  ["privacy", "Vigilar lo que hacen los mods", "En todos los perfiles con mods", "Cada perfil puede apagarlo en Avanzado → Seguridad."],
  ["privacy", "", "Cuentas", "Tus sesiones quedan cifradas mientras no juegas. Si alguien copia la carpeta, no le sirven."],
- ["privacy", "Cuentas", "Proteger las sesiones con cifrado", "Tu PC no tiene un llavero del sistema (GNOME Keyring o KWallet), así que se guardan sin cifrar."],
+ ["privacy", "Cuentas", "Proteger las sesiones con cifrado", "Se guardan sin cifrar: tu PC no tiene un llavero del sistema (GNOME Keyring o KWallet)."],
  ["privacy", "", "Modo streamer", ""],
  ["privacy", "Modo streamer", "Ocultar las direcciones IP de los servidores", "En el menú Jugar verás 2*.***.**.151 en vez de la IP"],
  ["privacy", "Modo streamer", "Ocultar el nombre de la cuenta", ""],

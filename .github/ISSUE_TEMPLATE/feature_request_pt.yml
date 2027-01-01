@@ -9,7 +9,7 @@ body:
     id: problem
     attributes:
       label: Que problema isso resolveria?
-      description: Em que situação o que existe hoje não basta ou fica incômodo.
+      description: Quando acontece com você e por que o que existe hoje não serve.
     validations:
       required: true
   - type: textarea

@@ -163,7 +163,7 @@ async function run(layout) {
     const at = [hb.x + hb.width / 2, hb.y + 20];
     await drop([await make('uno (1).jar', fabric('uno')), await make('Texturas.zip', { 'pack.mcmeta': '{"pack":{"pack_format":5,"description":"x"}}', 'assets/a/b': 'x' }), await make('BSL.zip', { 'shaders/a.fsh': 'x' })], ...at);
     check(`${layout}: dropped on the header, each goes to its folder`, await until(() => has(mods, 'uno (1).jar') && has(game, 'resourcepacks', 'Texturas.zip') && has(game, 'shaderpacks', 'BSL.zip')));
-    check(`${layout}: and it says where`, Boolean(await toast(/Agregado en Resource Packs: Texturas\.zip/)), await said());
+    check(`${layout}: and it says where`, Boolean(await toast(/Agregado en Resource packs: Texturas\.zip/)), await said());
     check(`${layout}: the mod is in the list`, await appears(row('uno')));
     await shot('dropped');
     await clear();

@@ -143,7 +143,7 @@ function LicensesDialog({ onResolve }) {
   const rows = [
     ['Electron (Chromium, Node.js)', 'MIT', ''],
     ...(bundled || []).map((x) => [x.name, x.license, x.version]),
-    [t('Motor de juego: basado en Prism Launcher (de sus colaboradores), con el nombre y el ícono de Havi Hub'), 'GPL-3.0', ''],
+    [t('El motor de juego es Prism Launcher, de sus colaboradores, con el nombre y el ícono de Havi Hub'), 'GPL-3.0', ''],
   ];
   return (
     <Modal
@@ -160,7 +160,7 @@ function LicensesDialog({ onResolve }) {
       <div className="stack">
         <div className="own-license">
           <strong>Havi Hub © 2026 Havikun</strong>
-          <p>{t('Havi Hub es software libre: puedes usarlo, compartirlo y modificarlo según la licencia GNU GPL 3.0. Viene sin ninguna garantía.')}</p>
+          <p>{t('Havi Hub es software libre, con licencia GNU GPL 3.0. Puedes usarlo, compartirlo y cambiarlo. Viene sin ninguna garantía.')}</p>
           <div>
             <Button variant="secondary" size="sm" icon="file" onClick={() => show('havi')}>
               {shown && shown.which === 'havi' ? t('Ocultar la licencia') : t('Ver la licencia de Havi Hub')}
@@ -586,7 +586,7 @@ export default function Settings() {
               </Section>
               {/* the accounts' sessions, encrypted while no game is open (prism/accountvault.js) */}
               <Section title={t('Cuentas')} desc={t('Tus sesiones quedan cifradas mientras no juegas. Si alguien copia la carpeta, no le sirven.')}>
-                <Field label={t('Proteger las sesiones con cifrado')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Tu PC no tiene un llavero del sistema (GNOME Keyring o KWallet), así que se guardan sin cifrar.') : (appState && appState.accountsProtection) === 'other-folder' ? t('No se puede en la carpeta que usas ahora: puede ser de otro launcher, que las lee sin cifrar.') : undefined}>
+                <Field label={t('Proteger las sesiones con cifrado')} hint={(appState && appState.accountsProtection) === 'unavailable' ? t('Se guardan sin cifrar: tu PC no tiene un llavero del sistema (GNOME Keyring o KWallet).') : (appState && appState.accountsProtection) === 'other-folder' ? t('No se puede en la carpeta que usas ahora: puede ser de otro launcher, que las lee sin cifrar.') : undefined}>
                   <Toggle checked={config.privacy.sealAccounts !== false} onChange={(v) => cset({ privacy: { sealAccounts: v } })} />
                 </Field>
               </Section>

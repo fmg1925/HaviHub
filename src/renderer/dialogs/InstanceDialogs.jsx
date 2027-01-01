@@ -421,7 +421,7 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
             {skipped.map((i, n) => (
               <div key={n} className="result-row">
                 <Icon name="info" size={16} />
-                {i.title} <span className="muted">— {tm(i.reason)}</span>
+                {i.title} <span className="muted">{tm(i.reason)}</span>
               </div>
             ))}
           </div>
@@ -429,7 +429,7 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
         {blocked.length ? (
           <div>
             <h4>{t('Hay que descargarlos a mano')}</h4>
-            <p className="muted small">{t('Sus autores solo permiten bajarlos desde su página. Descárgalos y ponlos en la carpeta indicada.')}</p>
+            <p className="muted small">{t('Solo se pueden bajar desde la página de sus autores. Descárgalos y ponlos en la carpeta indicada.')}</p>
             {blocked.map((b) => (
               <div key={b.fileName} className="result-row warn">
                 <Icon name="alert" size={16} />
@@ -454,7 +454,7 @@ export function InstallResultDialog({ result, title, updated = false, onResolve 
             {failed.map((f, n) => (
               <div key={n} className="result-row err">
                 <Icon name="xCircle" size={16} />
-                {tm(f.title)} <span className="muted">— {tm(f.reason)}</span>
+                {tm(f.title)} <span className="muted">{tm(f.reason)}</span>
               </div>
             ))}
           </div>

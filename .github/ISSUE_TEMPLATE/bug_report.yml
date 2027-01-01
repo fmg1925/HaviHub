@@ -5,13 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Gracias por avisar. Puedes escribir en español, inglés o portugués.
-        Si se trata de un problema de seguridad, no lo publiques aquí: sigue la [política de seguridad](https://github.com/havihub/HaviHub/security/policy).
+        Puedes escribir en español, inglés o portugués.
+        Si es un problema de seguridad, no lo publiques aquí. Sigue la [política de seguridad](https://github.com/havihub/HaviHub/security/policy).
   - type: textarea
     id: what
     attributes:
       label: Qué pasó
-      description: Qué estabas haciendo, qué pasó y qué esperabas que pasara. Si apareció un mensaje de error, cópialo tal cual o adjunta una captura de pantalla.
+      description: Qué estabas haciendo, qué pasó y qué esperabas que pasara. Si salió un mensaje de error, cópialo tal cual o pon una captura.
     validations:
       required: true
   - type: textarea
@@ -26,7 +26,7 @@ body:
     id: version
     attributes:
       label: Versión de Havi Hub
-      description: Aparece en Ajustes, abajo a la izquierda (por ejemplo, «v. 1.7.3 · instalada»).
+      description: Está en Ajustes, abajo a la izquierda. Por ejemplo, "v. 1.7.3 · instalada".
       placeholder: "1.7.3"
     validations:
       required: true
@@ -69,4 +69,4 @@ body:
     id: logs
     attributes:
       label: Log del juego
-      description: Si el problema pasa al abrir el juego o al jugar, abre el perfil, entra a **Consola → Logs guardados** y presiona la flecha hacia arriba, «Subir a mclo.gs y copiar el enlace». Después pega aquí el enlace. Si el juego se cerró con un error, elige antes su informe en **Ver logs recientes**. Revisa que no tenga datos que prefieras no compartir.
+      description: Si el problema pasa al abrir el juego o al jugar, abre el perfil, entra a **Consola → Logs guardados** y presiona la flecha hacia arriba ("Subir a mclo.gs y copiar el enlace"). Pega aquí ese enlace. Si el juego se cerró con un error, elige antes su informe en **Ver logs recientes**. Dale una mirada por si trae algo que no quieras compartir.

@@ -1,18 +1,16 @@
-// Havi Hub's own updates. The version everyone gets is the release marked as
-// latest in Havi Hub's repository (release.yml publishes it, with a
-// SHA256SUMS.txt); a version that is only merged into main is not offered.
+// Havi Hub's own updates: the release marked as latest in its repository
+// (release.yml publishes it with a SHA256SUMS.txt).
 //
-// When there is a newer one, a window asks (renderer/dialogs/UpdateDialog.jsx):
-// nothing is downloaded nor installed until the person says yes. "Ahora no":
-// it is asked again some days later, and it stays in Ajustes → Launcher.
+// A window asks first (renderer/dialogs/UpdateDialog.jsx). After "Ahora no" it
+// asks again some days later, and it stays in Ajustes → Launcher. The new file
+// is downloaded, checked against its SHA-256 and, once no game is open, put in
+// the place of this copy as each kind needs (updateways.js). An AppImage is
+// started once before, to see that it works on this computer. Whatever fails
+// before that step leaves the version there was.
 //
-// Then the new file is downloaded, checked against its SHA-256 and, once no
-// game is open, put in the place of this copy as each kind needs
-// (updateways.js). An AppImage is started once before, to see that it works on
-// this computer. Whatever fails before that step leaves the version there was.
-// While a game is open nothing is looked for, tried or put in place (a download
-// already going on ends). A copy that can't replace itself (the .zip, a file
-// where this person can't write) is only told about: it is updated by hand.
+// With a game open nothing is looked for, tried or put in place; a download
+// already going on ends. A copy that can't replace itself (the .zip, a folder
+// this person can't write in) is only told about.
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -86,7 +84,7 @@ function updateError(e) {
   if (status) return new UserError('GitHub no respondió bien. Prueba en unos minutos.');
   const code = e && e.code;
   if (['NETWORK', 'CUT', 'STALLED'].includes(code)) return new UserError('No hay conexión con GitHub. Revisa tu conexión a internet.');
-  if (code === 'HASH_MISMATCH') return new UserError('La descarga de Havi Hub llegó dañada. Se descartó, y sigues con la versión que tenías.');
+  if (code === 'HASH_MISMATCH') return new UserError('La descarga de Havi Hub llegó dañada. Sigues con la versión que tenías.');
   if (code === 'ENOSPC' || code === 'EDQUOT') return new UserError('No hay espacio en el disco para descargar la versión nueva de Havi Hub.');
   if (e instanceof UserError) return e;
   return new UserError('No se pudo actualizar Havi Hub. Sigues con la versión que tenías.');
@@ -143,7 +141,7 @@ function tryStart(file, version, { env, args = [], timeout = TRY_MS, signal } = 
   });
 }
 
-const cannotStart = (v) => new UserError('Havi Hub {v} no pudo abrirse en este PC, así que no se instaló. Sigues con la versión que tenías.', { v });
+const cannotStart = (v) => new UserError('Havi Hub {v} no se instaló porque no abre en este PC. Sigues con la versión que tenías.', { v });
 
 class AppUpdater {
   // version: this copy's. channel: how it was installed (app/system.js
@@ -446,7 +444,7 @@ class AppUpdater {
       this.ready = '';
       await this.save();
       this.emitStatus();
-      throw new UserError('La descarga de Havi Hub llegó dañada. Se descartó, y sigues con la versión que tenías.');
+      throw new UserError('La descarga de Havi Hub llegó dañada. Sigues con la versión que tenías.');
     }
     if (this.channel === 'setup') return () => this.way.startSetup(w.file);
     const helper = await this.way.swapHelper(this.dir);
@@ -461,7 +459,7 @@ class AppUpdater {
     this.emitStatus();
     const sums = (await http.getBuffer(releaseFile(version, SUMS), { max: 64 * 1024, timeout: 20000, retries: 1, signal })).toString('utf8');
     const hash = sumOf(sums, name);
-    if (!hash) throw new UserError('No se pudo comprobar que la descarga de esa versión sea segura, así que no se instaló.');
+    if (!hash) throw new UserError('Esa versión no se instaló: no se pudo comprobar que la descarga sea segura.');
     if (!this.file) await fsp.mkdir(this.dir, { recursive: true, mode: 0o700 });
     const file = path.join(this.folder(), partName(version, ways.EXT[this.channel]));
     let shown = 0;

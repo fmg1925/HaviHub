@@ -82,7 +82,7 @@ try {
   await page.locator('.mr-inst, .inst-card, .inst-row', { hasText: '[1.21.8] PVP' }).first().click();
   await page.locator('.mr-icon-btn[aria-label="Opciones del perfil"]').click();
   await page.waitForSelector('.options-layout');
-  await page.locator('.options-nav-item', { hasText: 'Sandbox' }).click();
+  await page.locator('.options-nav-item', { hasText: 'Aislamiento' }).click();
   const row = page.locator('.override', { hasText: 'Aislar el juego del resto del PC' });
   await row.waitFor();
   await row.locator('.override-head [role="switch"]').click();

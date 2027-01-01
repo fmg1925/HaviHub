@@ -1,15 +1,12 @@
-// Notes about mods found on this computer, waiting to be reviewed: from what
-// each mod did in a recorded game (activity.js: the sites it reached, the
-// files it read and wrote outside the game, the programs it started) and
-// from the worst signs in its code (jarinfo.js). They stay here, as "en
-// revisión", until the person dismisses them or copies one for Havi Hub's
-// list (shared/mod-notes.json): nothing is sent anywhere by itself.
+// Notes about mods found on this computer, from what each did in a recorded
+// game (activity.js) and the worst signs in its code (jarinfo.js). They wait
+// "en revisión" until the person dismisses them or copies one for Havi Hub's
+// list (shared/mod-notes.json). Nothing is sent by itself.
 //
-// A mod can call itself what it wants (its id, its name, its metadata), and
-// the record of a game is written in the game folder, where a mod can write
-// too. So a note is of one file, by its SHA-1, or of its project when that
-// very file is known to be of it (knownfiles.js), and what comes from a
-// record is never "malware" nor offered to be proposed for the list.
+// A mod can call itself anything, and a game's record is in the game folder,
+// where a mod can write. So a note is of one file, by its SHA-1, or of its
+// project when that very file is known to be of it (knownfiles.js). What comes
+// from a record is never "malware" nor offered for the list.
 //
 // <userData>/mod-review.json
 const fsp = require('node:fs/promises');

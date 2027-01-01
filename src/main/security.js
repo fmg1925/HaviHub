@@ -1,22 +1,16 @@
 // Before a game starts: are its mods still what was installed?
 // A mod is known when its own bytes are a file of Modrinth or CurseForge, or
 // one Havi Hub downloaded from them (knownfiles.js). Its metadata (.pw.toml)
-// is in the game folder, where a mod or a pack can write it: it never makes a
-// mod known. Of the ones that aren't:
-//   - changed: this profile's file of that name was known the last time, and
-//     it is another one now. Something changed it after it was installed: the
-//     way fractureiser spread, writing itself into every jar it found.
-//   - mismatch: its metadata says it is from Modrinth or CurseForge, but it is
-//     of another file (its hash isn't this one's).
-//   - changed since the last game: a mod without metadata whose file is not
-//     the one the last game had (the profile's history, history.js), by the
-//     same name. The person may have replaced it; it is asked.
+// doesn't count: a mod or a pack can write it. Of the ones that aren't known:
+//   - changed: this profile's file of that name was known the last time. It is
+//     how fractureiser spread, writing itself into every jar it found.
+//   - mismatch: its metadata says Modrinth or CurseForge, but is of another file.
+//   - changed since the last game: a mod without metadata that isn't the file
+//     the last game had (history.js). The person may have replaced it.
 //   - suspicious: its code has strong signs of malware (jarinfo.js).
-//   - session: its code takes the Minecraft session of the game and uses the
-//     network: no sandbox can keep it from a mod, the game needs it. Only when
-//     the platforms could be asked: many well-known mods do it.
-// What the person lets through ("Jugar igual") is not asked again for that
-// very file in that profile.
+//   - session: its code takes the Minecraft session and uses the network. Only
+//     when the platforms could be asked: many well-known mods do it.
+// "Jugar igual": not asked again for that very file in that profile.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { hashFile, curseFingerprint } = require('./util/hash');

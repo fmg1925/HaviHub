@@ -133,11 +133,11 @@ const modCheckTexts = (t, { answered = true } = {}) => ({
 function failedText(t, name, why) {
   const kind = why && why.kind;
   if (kind === 'incompatible') return t('{name} no se pudo iniciar: necesita Java {list} y usa Java {have}.', { name, list: why.accepted.join(', '), have: why.have });
-  if (kind === 'missing' && why.again) return t('A la Java de {name} le faltaban archivos, así que la quité. Presiona Jugar otra vez y se descarga de nuevo.', { name });
+  if (kind === 'missing' && why.again) return t('A la Java de {name} le faltaban archivos. Presiona Jugar otra vez y se descarga de nuevo.', { name });
   if (kind === 'missing') return t('{name} no se pudo iniciar: la Java elegida ya no está.', { name });
   if (kind === 'forgeFiles') return t('Forge tuvo que preparar {name} la primera vez. Ya está: presiona Jugar otra vez.', { name });
   if (kind === 'vmOption') {
-    if (why.removed && why.removed.length) return t('Java {have} no acepta {options}, así que lo quité de los argumentos de {name}. Presiona Jugar otra vez.', { name, have: why.have, options: why.removed.join(', ') });
+    if (why.removed && why.removed.length) return t('Java {have} no acepta {options}. Lo quité de los argumentos de {name}: presiona Jugar otra vez.', { name, have: why.have, options: why.removed.join(', ') });
     if (why.own) return t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos de Java del perfil.', { name, have: why.have, option: why.option });
     return t('{name} no se pudo iniciar: Java {have} no acepta {option}. Quítalo de los argumentos en Ajustes → Java y memoria.', { name, have: why.have, option: why.option });
   }

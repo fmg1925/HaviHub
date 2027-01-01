@@ -1,22 +1,17 @@
-// Windows: what keeps a game without web pages (network "Solo servidores y
-// LAN") off them. Each profile's game runs in an AppContainer of its own
-// (build/helper/havihub-sandbox.c), another one without web pages, so the
-// rules don't hold the same profile with the whole network; Windows' firewall gets, for each one:
-//   - a rule that blocks its connections to the web's ports (TCP, and UDP 80
-//     and 443 for QUIC), whatever the address: servers and LAN games, on
-//     their own ports, work as always;
-//   - leave to reach this computer's own address (a loopback exemption),
-//     where Havi Hub's proxy to Mojang and Microsoft is (../gamesproxy.js).
-// Making them needs an administrator, once per profile: Windows asks (UAC)
-// when the game first starts that way, or for every profile at once when
-// "Solo servidores y LAN" becomes the general network. What runs as
-// administrator is a fixed script with only the AppContainers' SIDs in it
-// (checked to be SIDs), passed on its command line, never a file another
-// program could change first.
+// Windows: keeps a game with "Solo servidores y LAN" off web pages. Such a game
+// runs in an AppContainer of its own (build/helper/havihub-sandbox.c), apart
+// from the one the same profile has with the whole network, and gets:
+//   - a firewall rule that blocks the web's ports (TCP, and UDP 80 and 443 for
+//     QUIC), whatever the address;
+//   - a loopback exemption, to reach Havi Hub's proxy to Mojang and Microsoft
+//     (../gamesproxy.js).
+// Making them needs an administrator (UAC), once per profile, or for all at
+// once when it becomes the general network. What runs as administrator is a
+// fixed script with only the AppContainers' SIDs (checked), on its command
+// line: never a file another program could change first.
 //
-// Before every such start, Havi Hub checks that the rules are there and the
-// firewall is on; if not, the game is not started (it never starts with the
-// web open when the person asked for it closed).
+// Before every such start the rules and the firewall are checked; if something
+// is missing, the game doesn't start.
 const { execFile } = require('node:child_process');
 const { sysExe } = require('../util/winsys');
 const { WEB_PORTS, APPCONTAINER } = require('../sandbox');

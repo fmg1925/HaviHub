@@ -162,7 +162,7 @@ test('damaged, cut or without its checksum: the old file stays as it was', { ski
   const cases = [
     [{ sums: { '1.7.132': `${'0'.repeat(64)}  ${appImageName('1.7.132')}\n` } }, /llegó dañada/],
     [{ cut: true }, /llegó dañada/],
-    [{ sums: { '1.7.132': '' } }, /No se pudo comprobar/],
+    [{ sums: { '1.7.132': '' } }, /no se pudo comprobar/],
   ];
   for (const [opts, message] of cases) {
     const c = await setup();
@@ -181,7 +181,7 @@ test('one that does not start here is not installed, nor offered again', { skip:
   for (const bad of [image('1.7.132', { code: 1 }), image('1.7.132', { says: '1.7.100' }), Buffer.from('not a program')]) {
     const c = await setup();
     const asked = github({ '1.7.132': bad });
-    assert.match(text(await yes(c.u)), /no pudo abrirse en este PC/);
+    assert.match(text(await yes(c.u)), /no abre en este PC/);
     assert.equal(c.version(), '1.7.131');
     assert.deepEqual(c.names(), [path.basename(c.file)]);
     // (the next start: only looked for; it is still there to be tried by hand)
@@ -362,7 +362,7 @@ test('ended by the system twice when tried: not offered again', { skip: !linux }
   const c = await setup();
   github({ '1.7.132': Buffer.from('#!/bin/sh\nkill -9 $$\n') });
   for (let i = 0; i < 2; i++) {
-    assert.match(text(await yes(await c.make())), /no pudo abrirse en este PC/);
+    assert.match(text(await yes(await c.make())), /no abre en este PC/);
     c.events.length = 0;
     await (await c.make()).check();
     assert.equal(c.events.length, i ? 0 : 1); // (once: it can happen to a good one)

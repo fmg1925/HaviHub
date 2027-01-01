@@ -51,7 +51,7 @@ const STEPS = (inst, signedIn) =>
       route: { page: 'settings', section: 'themes' },
       targets: ['layout', 'settings-themes'],
       icon: 'layout',
-      title: t('¿No te gusta el layout? ¡Puedes cambiarlo!'),
+      title: t('¿No te gusta este diseño? Puedes cambiarlo.'),
       text: t('Cambia entre CurseForge y Modrinth cuando quieras.'),
     },
     {

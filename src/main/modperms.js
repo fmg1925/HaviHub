@@ -1,19 +1,14 @@
-// What a mod needs from the computer that the game sandbox keeps from it
-// (sandbox.js): the microphone, the camera, USB devices, the disks, the
-// screen and clipboard, the computer's identity. Each profile can be given
-// each of them on its own (Opciones del perfil → Sandbox), and a VERIFIED
-// mod gets what it needs without anyone doing anything.
+// What a mod needs that the sandbox keeps from it (sandbox.js): the microphone,
+// the camera, USB devices, the disks, the screen and clipboard, the computer's
+// identity. Each profile can be given each of them (Opciones del perfil →
+// Aislamiento), and a verified mod gets what it needs by itself.
 //
-//   - what a mod uses: read from its own code (the names of the classes and
-//     functions its .class files refer to, also in the jars it carries
-//     inside: META-INF/jars, META-INF/jarjar). A hint for the person, never a
-//     permission: a mod is only given something by the person, or by being
-//     verified.
-//   - verified: a mod on VERIFIED (well-known, open source projects that
-//     need the microphone for voice chat), and only the exact file its authors
-//     published: its hash is looked up on Modrinth (and on CurseForge) and
-//     must belong to that project. A mod that only calls itself the same
-//     (its mod ID, its name, a .pw.toml written in the game folder) is not.
+//   - what a mod uses: the classes and functions its .class files refer to,
+//     also in the jars inside it (META-INF/jars, META-INF/jarjar). A hint for
+//     the person, never a permission.
+//   - verified: a voice chat mod on VERIFIED, and only the exact file its
+//     authors published, by its hash on Modrinth or CurseForge. Its mod ID, its
+//     name or a .pw.toml don't count: any mod can copy them.
 //
 // Nothing here needs Electron: app/sandbox-perms.js keeps the caches and asks
 // the platforms.

@@ -1,15 +1,12 @@
 // Updating an installed modpack (CurseForge or Modrinth) to another of its
-// versions, only when the person asks for it. What the pack had and no longer
-// has is taken out, what it brings new is downloaded, and its own folders
-// (overrides) are copied again. What the person added by hand, the mods they
-// pinned (they never change) and what they left out when installing it stay
-// as they are; so do their worlds, options.txt and servers.dat. Whatever the
-// update replaces or takes out is moved to <profile>/.havihub-pack-backup/,
-// one copy (the last update's), so nothing is lost.
+// versions. What the pack no longer has is taken out, what is new is downloaded
+// and its overrides are copied again. What the person added, the mods they
+// pinned, what they left out when installing it, their worlds, options.txt and
+// servers.dat stay. What is replaced or taken out goes to
+// <profile>/.havihub-pack-backup/, one copy (the last update's).
 //
-// The game folder is treated as untrusted (a mod can put links in it): files
-// are moved with lstat (a link moves as a link, never what it points to), new
-// files are placed through resolveRelInside and the overrides through
+// The game folder is untrusted: files are moved with lstat (a link moves as a
+// link), new ones are placed through resolveRelInside and the overrides through
 // zip.extractPrefix, which refuses links and paths that lead outside.
 const fsp = require('node:fs/promises');
 const path = require('node:path');

@@ -1,15 +1,12 @@
-// The standard benchmark world: the same test for every profile, so two
-// results can be compared. A new world with a fixed seed, made for one run
-// and deleted after it, with a data pack that fixes everything a player would
-// change (the time, the weather, the game mode, where the camera goes and
-// what it looks at) and gives the server the same work every time (a pen of
-// mobs that stays loaded). The game opens straight into it (quick play,
-// Minecraft 1.20 and newer); the player only watches.
+// The standard benchmark world, the same for every profile so results can be
+// compared: a fixed seed, and a data pack that fixes the time, the weather, the
+// game mode and the camera's path, and keeps a pen of mobs loaded. Made for one
+// run and deleted after it. The game opens straight into it (quick play,
+// Minecraft 1.20 and newer).
 //
-// The world is written as Minecraft 1.12.2 would have: every newer version
-// upgrades such a world when it opens it, so one level.dat serves them all.
-// Mods that change the terrain still change it: the profile is what is being
-// measured.
+// It is written as Minecraft 1.12.2 would: every newer version upgrades such a
+// world, so one level.dat serves them all. Mods that change the terrain still
+// change it.
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const nbt = require('./util/nbt');
@@ -19,13 +16,11 @@ const gamefs = require('./util/gamefs');
 // of different versions aren't the same test (2: a new seed; 1 flew over the
 // sea)
 const SCENARIO_VERSION = 2;
-// The seed: the route goes over land in every version from 1.14 to 1.21.4
-// (worked out with cubiomes, which calculates the biomes of a seed without
-// the game; it knows nothing newer). Over its first 4000 blocks, in a band
-// 160 blocks to each side, no stretch of 400 blocks is more than a fifth
-// water (sea and rivers together); it starts in dark forest, forest and
-// plains in both generators (1.14-1.17 and 1.18 on), and the ground stays
-// between about 50 and 105 high, under the camera.
+// The seed: its route goes over land from 1.14 to 1.21.4 (worked out with
+// cubiomes, which knows nothing newer). In its first 4000 blocks, 160 to each
+// side, no stretch of 400 is more than a fifth water. It starts in dark forest,
+// forest and plains in both generators (1.14-1.17 and 1.18 on), with the ground
+// between about 50 and 105, under the camera.
 const SEED = 3725352390644025221n;
 const PREFIX = 'havihub-bench-';
 const WORLD_NAME = 'HaviHub benchmark';
@@ -165,14 +160,12 @@ function levelDat({ name = WORLD_NAME, seed = SEED, now = Date.now() } = {}) {
   return nbt.serialize({ name: '', value: { Data: tag.compound(data) } }, { gzip: true });
 }
 
-// From 26.1 Minecraft keeps a world in another layout: most of level.dat
-// moved to data/minecraft/*.dat. A world in the old layout must be upgraded
-// first, and Minecraft asks before it does (quick play too), so for 26.1 and
-// newer the world is written in the new one, as 26.3 writes it, and stamped
-// with the newest of these data versions the game is: an older one is brought
-// up to date with no question (a newer one would be a "downgrade"; under
-// 26.2's 4899 too, a file layout upgrade again). Snapshots, whose names we
-// can't read, get the old layout: they ask anyway (a snapshot world).
+// From 26.1 most of level.dat moved to data/minecraft/*.dat, and Minecraft asks
+// before upgrading an old world (quick play too). So for 26.1 and newer it is
+// written in the new layout, as 26.3 does, with the newest of these data
+// versions the game is: an older one is upgraded with no question, a newer one
+// would be a "downgrade" (under 26.2's 4899, a file layout upgrade again).
+// Snapshots, whose names we can't read, get the old layout: they ask anyway.
 const NEW_LAYOUT = [
   ['26.1', 4786],
   ['26.2', 4903],

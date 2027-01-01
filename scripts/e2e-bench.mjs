@@ -139,13 +139,13 @@ try {
   check('"Todos los perfiles" shows the other profile\'s runs too, and the series row', (await page.locator('.bench-table:not(.bench-compare) tbody tr').count()) === 7);
   const seriesRow = page.locator('.bench-table:not(.bench-compare) tbody tr.bench-series');
   const seriesText = (await seriesRow.count()) === 1 ? await seriesRow.innerText() : '';
-  check('the series: its average and spread', /Media de 3/.test(seriesText) && /±/.test(seriesText), seriesText.replace(/\s+/g, ' ').slice(0, 140));
+  check('the series: its average and spread', /Promedio de 3/.test(seriesText) && /±/.test(seriesText), seriesText.replace(/\s+/g, ' ').slice(0, 140));
   const freeRow = page.locator('.bench-table:not(.bench-compare) tbody tr', { has: page.locator('.bench-name', { hasText: /^OpenJDK 21/ }) });
   await seriesRow.locator('.checkbox').click();
   await freeRow.locator('.checkbox').click();
   await page.waitForSelector('.bench-compare', { timeout: 5000 });
   const mixed = await page.locator('.bench-card', { hasText: 'Comparación' }).innerText();
-  check('a series against a free run: warned, not the same test', /pruebas distintas/.test(mixed) && /media de 3/.test(mixed) && /±/.test(mixed), mixed.replace(/\s+/g, ' ').slice(0, 200));
+  check('a series against a free run: warned, not the same test', /pruebas distintas/.test(mixed) && /promedio de 3/.test(mixed) && /±/.test(mixed), mixed.replace(/\s+/g, ' ').slice(0, 200));
   await page.locator('.bench-card', { hasText: 'Comparación' }).screenshot({ path: path.join(out, `bench-series-${LAYOUT}.png`) });
   await seriesRow.locator('.checkbox').click();
   await freeRow.locator('.checkbox').click();
@@ -156,7 +156,7 @@ try {
   await page.locator('.bench-name', { hasText: 'OpenJDK 21' }).click();
   await page.waitForSelector('.bench-detail .bench-chart svg polyline', { timeout: 5000 });
   const detail = await page.locator('.bench-detail').innerText();
-  check('details: FPS, tick, memory, collector, CPU, Java, game, settings, PC', ['mediana', 'TPS', 'MB', 'G1 Young', 'CPU', 'OpenJDK', 'fabric', 'renderDistance: 12', 'RTX 5060', 'controlador nvidia'].every((s) => detail.includes(s)), detail.replace(/\s+/g, ' ').slice(0, 160));
+  check('details: FPS, tick, memory, collector, CPU, Java, game, settings, PC', ['mediana', 'TPS', 'MB', 'G1 Young', 'CPU', 'OpenJDK', 'fabric', 'renderDistance: 12', 'RTX 5060', 'driver nvidia'].every((s) => detail.includes(s)), detail.replace(/\s+/g, ' ').slice(0, 160));
   await page.locator('.bench-detail').screenshot({ path: path.join(out, `bench-detail-${LAYOUT}.png`) });
   await page.locator('.bench-name', { hasText: 'OpenJDK 21' }).click();
 

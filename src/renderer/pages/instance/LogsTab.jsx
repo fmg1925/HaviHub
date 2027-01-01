@@ -210,44 +210,47 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
         <IconButton icon="folder" size={22} title={t('Abrir carpeta de logs')} onClick={() => (launcherWhich ? call('app.openLogsFolder', launcherWhich) : call('instances.openFolder', instance.id, 'logs')).catch(app.showError)} />
         {uploading ? <Spinner size={18} /> : null}
         <span className="spacer" />
-        <div className="log-search">
-          <Icon name="search" size={20} />
-          <input value={query} maxLength={200} placeholder={consoleMode ? t('Buscar en la consola') : t('Buscar en el log')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && matches.length && setMatchIdx((i) => (e.shiftKey ? (i - 1 + matches.length) % matches.length : (i + 1) % matches.length))} />
-          {query ? (
-            <>
-              <span className="muted small">{matches.length ? `${Math.min(matchIdx + 1, matches.length)}/${matches.length}` : '0'}</span>
-              <IconButton icon="chevronUp" size={16} title={t('Anterior')} onClick={() => setMatchIdx((i) => (i - 1 + matches.length) % Math.max(1, matches.length))} />
-              <IconButton icon="chevronDown" size={16} title={t('Siguiente')} onClick={() => setMatchIdx((i) => (i + 1) % Math.max(1, matches.length))} />
-            </>
-          ) : null}
+        {/* together, also when they go to a second row */}
+        <div className="log-find">
+          <div className="log-search">
+            <Icon name="search" size={20} />
+            <input value={query} maxLength={200} placeholder={consoleMode ? t('Buscar en la consola') : t('Buscar en el log')} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && matches.length && setMatchIdx((i) => (e.shiftKey ? (i - 1 + matches.length) % matches.length : (i + 1) % matches.length))} />
+            {query ? (
+              <>
+                <span className="muted small">{matches.length ? `${Math.min(matchIdx + 1, matches.length)}/${matches.length}` : '0'}</span>
+                <IconButton icon="chevronUp" size={16} title={t('Anterior')} onClick={() => setMatchIdx((i) => (i - 1 + matches.length) % Math.max(1, matches.length))} />
+                <IconButton icon="chevronDown" size={16} title={t('Siguiente')} onClick={() => setMatchIdx((i) => (i + 1) % Math.max(1, matches.length))} />
+              </>
+            ) : null}
+          </div>
+          <IconButton
+            icon="sort"
+            size={22}
+            title={follow ? t('Ir al inicio') : t('Ir al final (seguir el log)')}
+            onClick={() => {
+              const el = areaRef.current;
+              if (!el) return;
+              if (follow) {
+                setFollow(false);
+                el.scrollTop = 0;
+              } else {
+                setFollow(true);
+                el.scrollTop = el.scrollHeight;
+              }
+            }}
+          />
+          <button ref={filterMenu.anchor} className={`icon-btn ${Object.values(levels).some((v) => !v) ? 'active' : ''}`} title={t('Filtrar niveles')} onClick={filterMenu.toggle}>
+            <Icon name="filter" size={22} />
+          </button>
+          <Popover anchor={filterMenu.anchor} open={filterMenu.open} onClose={filterMenu.close} align="right" className="menu filter-menu">
+            <MenuHeader>{t('Niveles')}</MenuHeader>
+            {['INFO', 'WARN', 'ERROR', 'DEBUG'].map((l) => (
+              <div key={l} className="menu-check-row">
+                <Checkbox checked={levels[l]} onChange={(v) => setLevels((s) => ({ ...s, [l]: v, ...(l === 'DEBUG' ? { TRACE: v } : {}) }))} label={l} />
+              </div>
+            ))}
+          </Popover>
         </div>
-        <IconButton
-          icon="sort"
-          size={22}
-          title={follow ? t('Ir al inicio') : t('Ir al final (seguir el log)')}
-          onClick={() => {
-            const el = areaRef.current;
-            if (!el) return;
-            if (follow) {
-              setFollow(false);
-              el.scrollTop = 0;
-            } else {
-              setFollow(true);
-              el.scrollTop = el.scrollHeight;
-            }
-          }}
-        />
-        <button ref={filterMenu.anchor} className={`icon-btn ${Object.values(levels).some((v) => !v) ? 'active' : ''}`} title={t('Filtrar niveles')} onClick={filterMenu.toggle}>
-          <Icon name="filter" size={22} />
-        </button>
-        <Popover anchor={filterMenu.anchor} open={filterMenu.open} onClose={filterMenu.close} align="right" className="menu filter-menu">
-          <MenuHeader>{t('Niveles')}</MenuHeader>
-          {['INFO', 'WARN', 'ERROR', 'DEBUG'].map((l) => (
-            <div key={l} className="menu-check-row">
-              <Checkbox checked={levels[l]} onChange={(v) => setLevels((s) => ({ ...s, [l]: v, ...(l === 'DEBUG' ? { TRACE: v } : {}) }))} label={l} />
-            </div>
-          ))}
-        </Popover>
       </div>
       {doctor ? (
         <div className="log-diagnosis doctor-banner" role="status">
@@ -313,7 +316,7 @@ export default function LogsTab({ instance, file, view = 'console', onView = () 
           <div className="log-empty muted">{t('El log está vacío.')}</div>
         ) : (
           <>
-            {launcherWhich ? <div className="log-note">{t('Los logs de Havi Hub y del motor, por si el juego no llega a abrir. Se ocultan tus cuentas, claves y usuario.')}</div> : null}
+            {launcherWhich ? <div className="log-note">{t('Los logs de Havi Hub y del motor, por si el juego no llega a abrir. No muestran tus cuentas, contraseñas ni usuario.')}</div> : null}
             {truncated ? <div className="log-note">{t('Mostrando solo el final del archivo (es muy grande).')}</div> : null}
             {chunks.map((chunk, ci) => (
               <div key={ci} className="log-chunk" style={{ containIntrinsicHeight: `auto ${chunk.length * 22}px` }}>

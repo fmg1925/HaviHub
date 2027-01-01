@@ -824,7 +824,7 @@ async function sameTree(from, to) {
   const there = new Map(b.files.map((f) => [path.relative(to, f.full), f]));
   for (const f of a.files) {
     const c = there.get(path.relative(from, f.full));
-    if (!c || c.size !== f.size || Boolean(c.link) !== Boolean(f.link)) throw new UserError('Algo cambió en el perfil mientras se movía, así que se quedó donde estaba. Cierra los otros programas que lo usan e inténtalo de nuevo.');
+    if (!c || c.size !== f.size || Boolean(c.link) !== Boolean(f.link)) throw new UserError('El perfil no se movió: algo cambió en él mientras se copiaba. Cierra los otros programas que lo usan y prueba otra vez.');
   }
 }
 
