@@ -2791,6 +2791,7 @@
   overflow: hidden;
   background: var(--surface);
   border-radius: 2px;
+  position: relative;
 }
 .shot img {
   width: 100%;
@@ -9003,7 +9004,8 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
 }
 
 /* ---------------------------------------------- videos next to the screenshots */
-.gallery-shot video {
+.gallery-shot video,
+.shot video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -9024,7 +9026,8 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
   color: #fff;
   transition: background 0.15s;
 }
-.gallery-shot:hover .gallery-video-mark {
+.gallery-shot:hover .gallery-video-mark,
+.shot:hover .gallery-video-mark {
   background: var(--accent);
   color: var(--accent-text);
 }

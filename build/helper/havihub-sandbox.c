@@ -1085,6 +1085,19 @@ typedef struct {
   HWND file, over;
 } Dialogs;
 static volatile HWND g_inPlaceOf;  // the game's dialog in whose place ours is (hidden)
+// The game's dialog is on the screen before it can be told what it is for: it is
+// see-through from the moment it is found until it is known whose turn it is
+static volatile HWND g_veiled;
+#define VEIL_MS 900
+static void veil(HWND h) {
+  SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_LAYERED);
+  if (SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA)) g_veiled = h;
+}
+static void unveil(void) {
+  HWND h = g_veiled;
+  g_veiled = NULL;
+  if (h && IsWindow(h)) SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+}
 static BOOL askOutside(HWND file);
 static BOOL CALLBACK findDialogs(HWND h, LPARAM lp) {
   Dialogs *d = (Dialogs *)lp;
@@ -1109,16 +1122,20 @@ static DWORD WINAPI watchDialogs(LPVOID unused) {
       file = d.file;
       since = GetTickCount64();
       handed = NULL;
+      g_veiled = NULL;
+      if (file && g_dialogs && !g_inPlaceOf) veil(file);
     }
     // (its boxes are there a moment after it: looked for again for a while)
     if (file && g_dialogs && handed != file && !g_inPlaceOf && GetTickCount64() - since < JUST_OPENED && askOutside(file)) handed = file;
+    // (one that stays the game's own: a folder to choose, or a kind that isn't known)
+    if (file && g_veiled == file && g_inPlaceOf != file && (handed == file || GetTickCount64() - since > VEIL_MS)) unveil();
     wchar_t title[MAX_PATH] = L"";
     if (file && d.over && d.over != told && GetWindow(d.over, GW_OWNER) == file && GetTickCount64() - since < JUST_OPENED && GetWindowTextW(d.over, title, MAX_PATH) && ownFolderName(title)) {
       PostMessageW(d.over, WM_USER + 102 /* TDM_CLICK_BUTTON */, IDCANCEL, 0);
       told = d.over;
       say(L"Havi Hub: a mod's \"save as\" goes on without looking at %ls.", title);
     }
-    Sleep(file ? 50 : 100);
+    Sleep(file ? 50 : g_dialogs ? 25 : 100);
   }
   CoUninitialize();
   return 0;
@@ -1573,6 +1590,7 @@ static BOOL inFolder(const wchar_t *p, const wchar_t *dir) {
 }
 
 static void showTheirs(void) {
+  unveil();
   if (!IsWindow(g_ask.theirs)) return;
   ShowWindowAsync(g_ask.theirs, SW_SHOW);
   bringUp(g_ask.theirs);
@@ -2423,6 +2441,45 @@ static DWORD WINAPI coverScreen(LPVOID unused) {
   return 0;
 }
 
+// Before 26.3 the game's full screen (GLFW) is the exclusive one too, but it
+// covers the screen all the same when its mode can't be changed. Not when the
+// screen it was in is gone (a monitor unplugged with the game open): its log says
+//   [12:00:00] [Render thread/ERROR]: 65544: Win32: Failed to set video mode: …
+// and its window ends with no size, or where there is no screen any more. It is
+// put over the nearest one; F11 takes it out of there as always.
+static BOOL CALLBACK findLost(HWND h, LPARAM lp) {
+  DWORD pid = 0;
+  wchar_t cls[16] = L"";
+  GetWindowThreadProcessId(h, &pid);
+  if (pid != g_gamePid || !IsWindowVisible(h) || GetWindow(h, GW_OWNER) || !GetClassNameW(h, cls, 16) || wcsncmp(cls, L"GLFW", 4)) return TRUE;
+  *(HWND *)lp = h;
+  return FALSE;
+}
+
+static DWORD WINAPI findScreen(LPVOID unused) {
+  (void)unused;
+  HMODULE u = GetModuleHandleW(L"user32.dll");
+  SetThreadDpiFn setDpi = u ? (SetThreadDpiFn)(void *)GetProcAddress(u, "SetThreadDpiAwarenessContext") : NULL;
+  if (setDpi) setDpi((void *)(INT_PTR)-4);
+  Sleep(400);
+  HWND w = NULL;
+  RECT r;
+  EnumWindows(findLost, (LPARAM)&w);
+  if (w && !IsIconic(w) && GetWindowRect(w, &r) && (r.right - r.left < 64 || r.bottom - r.top < 64 || !MonitorFromRect(&r, MONITOR_DEFAULTTONULL))) {
+    MONITORINFO m;
+    ZeroMemory(&m, sizeof(m));
+    m.cbSize = sizeof(m);
+    if (GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m)) {
+      SetWindowPos(w, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+      say(L"Havi Hub: the game's window had no screen: it is over the nearest one now.");
+    }
+  }
+  InterlockedExchange(&g_coverBusy, 0);
+  return 0;
+}
+
+static BOOL lostItsScreen(char *line) { return saidByGame(line, "/ERROR", ": 65544: Win32: Failed to set video mode: ") != NULL; }
+
 static BOOL refusedFullScreen(char *line) { return saidByGame(line, "/ERROR", ": Couldn't enter fullscreen: ") != NULL; }
 
 // And a text of the server's with line breaks in it could make a whole line of
@@ -2445,10 +2502,11 @@ static void askToOpen(const wchar_t *what) {
 static void askedInLog(char *line) {
   if (strstr(line, "isconnect")) g_quietUntil = GetTickCount64() + QUIET_AFTER;
   if (GetTickCount64() < g_quietUntil) return;
-  if (refusedFullScreen(line)) {
+  BOOL refused = refusedFullScreen(line);
+  if (refused || lostItsScreen(line)) {
     // (one at a time: a second key before the first has been seen to is the same one)
     if (InterlockedExchange(&g_coverBusy, 1)) return;
-    HANDLE t = CreateThread(NULL, 0, coverScreen, NULL, 0, NULL);
+    HANDLE t = CreateThread(NULL, 0, refused ? coverScreen : findScreen, NULL, 0, NULL);
     if (t) CloseHandle(t);
     else InterlockedExchange(&g_coverBusy, 0);
     return;

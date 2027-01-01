@@ -27,6 +27,9 @@ const win = process.platform === 'win32';
 const VERSION = process.env.HH_GAME_VERSION || '1.21.1';
 // what the person left in the game's own options
 const OPTIONS = process.env.HH_GAME_OPTIONS || '';
+// (the same game out of the sandbox: only to see whether something that was
+// refused in it is refused out of it too)
+const BARE = process.env.HH_GAME_BARE === '1';
 const MODS = (process.env.HH_GAME_MODS || '').split(',').filter(Boolean);
 const WAIT = MODS.length ? 540_000 : 240_000;
 
@@ -183,8 +186,7 @@ const prefix = await sandbox.writeSandbox({
 });
 const parts = prefix.match(/"(?:[^"\\]|\\.)*"|\S+/g).map((p) => (p.startsWith('"') ? p.slice(1, -1).replace(/\\(.)/g, '$1') : p));
 const args = [
-  ...parts.slice(1),
-  java,
+  ...(BARE ? [] : [...parts.slice(1), java]),
   '-Xmx2G',
   '-cp',
   cp.map(inLibs).join(path.delimiter),
@@ -233,7 +235,7 @@ public static class K {
 [K]::Go()`;
 
 console.log(`starting Minecraft ${VERSION} in the sandbox`);
-const child = spawn(parts[0], args, {
+const child = spawn(BARE ? java : parts[0], args, {
   cwd: mc,
   env,
   stdio: ['pipe', 'pipe', 'pipe'],
@@ -301,17 +303,22 @@ const expect = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
   if (!ok) failed++;
 };
-expect(/sandbox/.test(log), 'the game started through the sandbox');
+if (!BARE) expect(/sandbox/.test(log), 'the game started through the sandbox');
 expect(ready, world ? 'with its mods, it went into a world' : 'Minecraft loaded its textures: the title screen is up');
 if (MODS.length) {
   const text = `${log}\n${fs.existsSync(path.join(mc, 'logs', 'latest.log')) ? fs.readFileSync(path.join(mc, 'logs', 'latest.log'), 'utf8') : ''}`;
   // (not the computer's parts, which Minecraft itself asks Windows for, for its crash reports: the sandbox doesn't tell)
   const refused = [...new Set(text.split(/\r?\n/).filter((l) => !/COM exception querying Win32_/.test(l) && /AccessDenied|Permission denied|Operation not permitted|Read-only file system|UnsatisfiedLinkError|Access is denied|acceso denegado/i.test(l)))];
-  // (a file of the profile's own, renamed or deleted while something still has it
-  // open: Windows says the same to any program. What the game may do in its
-  // folder is tried in sandbox-test.mjs)
-  const own = (l) => win && /AccessDeniedException: /.test(l) && l.split('AccessDeniedException: ')[1].split(' -> ').every((f) => f.toLowerCase().startsWith(mc.toLowerCase()));
-  expect(refused.every(own), 'and nothing of theirs was refused');
+  // what was refused, without its paths nor its time: to be compared
+  const kind = (l) => l.replace(/^\[[^\]]*\]\s*/, '').replace(/[A-Z]:\\[^>]*|\/\S+/g, 'PATH').replace(/\d+/g, 'N').trim();
+  const kinds = [...new Set(refused.map(kind))];
+  if (BARE) console.log(`BARE ${JSON.stringify(kinds)}`);
+  else if (kinds.length) {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, HH_GAME_BARE: '1' } });
+    const out = JSON.parse((/^BARE (.*)$/m.exec(r.stdout || '') || [])[1] || 'null');
+    console.log(`out of the sandbox, the same mods: ${out ? JSON.stringify(out).slice(0, 600) : `no answer (code ${r.status})`}`);
+    expect(Boolean(out) && kinds.every((k) => out.includes(k)), 'what was refused is refused out of the sandbox too');
+  } else expect(true, 'and nothing of theirs was refused');
   for (const l of refused.slice(0, 15)) console.log(`     ${l.slice(0, 260)}`);
 }
 expect(alive, 'and kept running until it was closed');
@@ -339,6 +346,7 @@ if (failed) {
 // on Windows the game's Java can hold its jars a moment after it exits
 try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch (e) { console.log(`note: could not remove ${work}: ${e.code || e.message}`); }
 console.log(failed ? `${failed} failed` : 'all passed');
+if (BARE) process.exit(0);
 // then, on GitHub's Windows, the same with the mods people use the most (not the
 // voice chat in the newest: with no sound card, as there, it ends the game)
 if (!failed && win && process.env.CI && !MODS.length) {

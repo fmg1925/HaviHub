@@ -43,7 +43,8 @@ async function update() {
   last = key;
   const list = jumpList(recent, { ...selfCommand(), icon: process.execPath, removed: app.getJumpListSettings().removedItems || [], title });
   const r = app.setJumpList(list.length ? list : null);
-  if (r !== 'ok') console.error('jump list', r);
+  // (Windows told not to show what was opened lately: then there is none, and that is no error)
+  if (r !== 'ok' && r !== 'customCategoryAccessDeniedError') console.error('jump list', r);
   return undefined;
 }
 

@@ -11,7 +11,7 @@ import { toTrash } from '../lib/trash.js';
 import { t, getLocale } from '../lib/i18n.js';
 import RefreshButton from '../components/RefreshButton.jsx';
 import { formatTime, shotsChange, wholePicture } from '../lib/format.js';
-import Icon from '../components/Icon.jsx';
+import VideoTile, { shotsLabel, countOf } from '../components/VideoTile.jsx';
 
 const PAGE = 120;
 const pad = (n) => String(n).padStart(2, '0');
@@ -21,16 +21,6 @@ const dayKey = (ms) => {
 };
 const monthKey = (ms) => dayKey(ms).slice(0, 7);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-// "3 capturas", "1 vídeo" or both
-const shotsLabel = ({ shots = 0, videos = 0 }) => {
-  const s = shots === 1 ? t('1 captura') : t('{n} capturas', { n: shots });
-  const v = videos === 1 ? t('1 vídeo') : t('{n} vídeos', { n: videos });
-  return !videos ? s : !shots ? v : t('{a} y {b}', { a: s, b: v });
-};
-const countOf = (list) => {
-  const videos = list.filter((s) => s.video).length;
-  return { videos, shots: list.length - videos };
-};
 
 function startOfToday() {
   const d = new Date();
@@ -56,20 +46,6 @@ function inRange(ms, range) {
   if (range === 'year') return new Date(ms).getFullYear() === new Date().getFullYear();
   if (range.startsWith('m:')) return monthKey(ms) === range.slice(2);
   return true;
-}
-
-// A video in the grid: its first moment (nothing else of it is read), and one
-// the page can't play, only its name
-function VideoTile({ shot }) {
-  const [bad, setBad] = useState(!shot.plays);
-  return (
-    <>
-      {bad ? <span className="gallery-video-name">{shot.name}</span> : <video src={`${shot.url}#t=0.5`} preload="metadata" muted tabIndex={-1} onError={() => setBad(true)} />}
-      <span className="gallery-video-mark">
-        <Icon name="play" size={26} />
-      </span>
-    </>
-  );
 }
 
 // the screenshots, and the videos the mods exported (main/videos.js)

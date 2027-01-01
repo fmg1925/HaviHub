@@ -110,6 +110,13 @@ static void checkLog(const char *line, const char *uri, const char *what) {
 }
 
 // whether a line says that the game's own full screen was refused
+static void checkLost(const char *line, BOOL lost, const char *what) {
+  char copy[512];
+  strncpy(copy, line, 511);
+  copy[511] = 0;
+  expect(lostItsScreen(copy) == lost, what);
+}
+
 static void checkFull(const char *line, BOOL refused, const char *what) {
   char copy[512];
   strncpy(copy, line, 511);
@@ -385,6 +392,8 @@ int main(void) {
   checkDialogs();
   checkPointer();
   checkFront();
+  checkLost("[02:19:33] [Render thread/ERROR]: 65544: Win32: Failed to set video mode: Graphics mode failed", TRUE, "a game whose screen is gone is known by its log");
+  checkLost("[02:19:33] [Render thread/INFO]: [CHAT] <a> 65544: Win32: Failed to set video mode: x", FALSE, "not by the chat");
   checkFull("[04:40:23] [Render thread/ERROR]: Couldn't enter fullscreen: ChangeDisplaySettingsEx() failed: DISP_CHANGE_FAILED", TRUE, "a full screen that Windows refused is known by the game's log");
   checkFull("[04:40:23] [Render thread/ERROR] [minecraft/Window]: Couldn't enter fullscreen: x", TRUE, "also with Forge's logger in the line");
   checkFull("[04:40:23] [Render thread/INFO]: [CHAT] <a> Couldn't enter fullscreen: x", FALSE, "not one that someone writes in the chat");

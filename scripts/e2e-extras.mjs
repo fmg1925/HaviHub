@@ -129,6 +129,17 @@ for (const layout of LAYOUTS) {
     await page.getByText('Solo vídeos', { exact: true }).click();
     await wait(300);
     check('and can be looked at alone', (await page.locator('.gallery-shot').count()) === 2 && (await page.locator('.gallery-day-count').first().textContent()) === '2 vídeos');
+    // and in the profile they are of, next to its own screenshots
+    await page.evaluate((id) => window.havihub.call('instances.list').then((r) => localStorage.setItem('havihub.route', JSON.stringify({ page: 'instance', id: (Array.isArray(r.value) ? r.value : r.value.instances).find((x) => x.name === id).id, tab: 'screenshots' }))), played);
+    const here = await page.evaluate(() => localStorage.getItem('havihub.route'));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].loadURL('havihub://app/index.html?tab#resume'));
+    await page.waitForSelector('.shots-tab .shot', { timeout: 15000 });
+    check("the profile's own tab has its videos too", (await page.locator('.shots-tab .gallery-video-mark').count()) === 2, here);
+    await page.evaluate(() => localStorage.setItem('havihub.route', JSON.stringify({ page: 'screenshots' })));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].loadURL('havihub://app/index.html?all#resume'));
+    await page.waitForSelector('.gallery-shot');
+    await page.locator('.gf-kind').click();
+    await page.getByText('Solo vídeos', { exact: true }).click();
     await shot('videos');
     await page.locator('.gallery-shot', { has: page.locator('video') }).first().click();
     await page.waitForFunction(() => document.querySelector('.lightbox video') && document.querySelector('.lightbox video').currentTime > 0.2);
