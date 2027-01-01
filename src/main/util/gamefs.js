@@ -373,8 +373,10 @@ async function copyTree(root, from, to, { skip = () => false, check = () => {} }
 
 // Write `data` as `file`: a new file in its folder (created, never opened
 // through a link), renamed over the old one. The folder must be inside the
-// game folder; one that's missing is made (each part checked).
-async function writeFile(root, file, data) {
+// game folder; one that's missing is made (each part checked). durable: on the
+// disk before it takes its name, or a power cut would leave it empty (false for
+// what is written by the hundred and can be made again).
+async function writeFile(root, file, data, { durable = true } = {}) {
   const dir = path.dirname(file);
   if (!inside(path.resolve(dir), path.resolve(root))) throw new Error(`outside the game folder: ${file}`);
   const held = await holdDir(root, dir, { make: true });
@@ -388,6 +390,7 @@ async function writeFile(root, file, data) {
     try {
       try {
         await fh.writeFile(data);
+        if (durable) await fh.sync();
       } finally {
         await fh.close();
       }

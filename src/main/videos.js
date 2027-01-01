@@ -34,7 +34,7 @@ class Videos {
     const list = files.filter((f) => VIDEO.test(f));
     if (!list.length) return;
     const was = (await this.noted()).filter((v) => !list.includes(v.path));
-    await writeJson(this.file, [...was, ...list.map((f) => ({ path: f, id }))].slice(-MAX), 0);
+    await writeJson(this.file, [...was, ...list.map((f) => ({ path: f, id }))].slice(-MAX), 0, { durable: true });
   }
 
   async all() {
@@ -64,7 +64,7 @@ class Videos {
     if (!file) return false;
     await trash(file);
     this.byKey.delete(keyOf(file));
-    await writeJson(this.file, (await this.noted()).filter((v) => v.path !== file), 0);
+    await writeJson(this.file, (await this.noted()).filter((v) => v.path !== file), 0, { durable: true });
     return true;
   }
 }

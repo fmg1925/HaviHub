@@ -1,7 +1,8 @@
 // The Windows installer and the portable .exe, as an update uses them
 // (src/main/updateways.js): installed with its wizard, and without questions, updated with the
-// program open, opened again by itself with everything in its place, and
-// uninstalled; and the portable .exe replaced while it is open. On a computer
+// program open, opened again by itself with everything in its place, cut half
+// way and run again, and uninstalled, with the person's profiles, worlds and
+// accounts as they were all along; and the portable .exe replaced while it is open. On a computer
 // that is only for this (it installs and uninstalls Havi Hub):
 //   node scripts/setup-test.mjs release
 import fs from 'node:fs';
@@ -128,6 +129,13 @@ try {
   check('it opens', await until(() => open('Havi Hub.exe').length > 1 && fs.existsSync(path.join(data, 'config.json')), 60000));
   await wait(3000);
   fs.writeFileSync(path.join(data, 'mine.txt'), 'kept');
+  // what a person has: a profile with its world and its mods, accounts, skins
+  const mine = { 'launcher/instances/Mi perfil ñ/instance.cfg': '[General]\r\nname=Mi perfil ñ\r\n', 'launcher/instances/Mi perfil ñ/mmc-pack.json': '{"components":[],"formatVersion":1}', 'launcher/instances/Mi perfil ñ/minecraft/saves/Casa/level.dat': Buffer.alloc(3000, 7), 'launcher/instances/Mi perfil ñ/minecraft/saves/Casa/region/r.0.0.mca': Buffer.alloc(4 << 20, 9), 'launcher/instances/Mi perfil ñ/minecraft/mods/uno.jar': Buffer.alloc(90000, 1), 'launcher/accounts.json.sealed': 'kept as it is', 'launcher/skins/mine.png': 'skin' };
+  for (const [f, what] of Object.entries(mine)) {
+    fs.mkdirSync(path.dirname(path.join(data, f)), { recursive: true });
+    fs.writeFileSync(path.join(data, f), what);
+  }
+  const theirs = () => Object.entries(mine).filter(([f, what]) => !fs.existsSync(path.join(data, f)) || !fs.readFileSync(path.join(data, f)).equals(Buffer.from(what))).map(([f]) => f);
   const before = new Set(open('Havi Hub.exe'));
   const was = fs.statSync(path.join(home, 'resources', 'app.asar'));
 
@@ -141,9 +149,36 @@ try {
   const links = [path.join(os.homedir(), 'Desktop', 'Havi Hub.lnk'), path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Havi Hub.lnk')];
   check('and so do its shortcuts', links.every((f) => fs.existsSync(f)), links.filter((f) => !fs.existsSync(f)).join(', '));
   await wait(3000);
+  check("their profiles, worlds and accounts too", !theirs().length, theirs().join(', '));
+
+  // cut half way (the power, the task manager), as its files are being replaced:
+  // run again, it ends well, and nothing of the person's is missing
+  kill('Havi Hub.exe');
+  await wait(2000);
+  const asar = path.join(home, 'resources', 'app.asar');
+  const mark = fs.statSync(asar).ino;
+  const cut = spawn(setup, SETUP_ARGS, { stdio: 'ignore' });
+  const half = await (async () => {
+    for (const end = Date.now() + 120000; Date.now() < end; await wait(20)) {
+      const st = fs.statSync(asar, { throwIfNoEntry: false });
+      if (!st || st.ino !== mark || !fs.existsSync(exe)) return true;
+    }
+    return false;
+  })();
+  spawnSync('taskkill.exe', ['/F', '/T', '/PID', String(cut.pid)], { stdio: 'ignore' });
+  kill('Havi Hub.exe');
+  await wait(3000);
+  check('an update cut half way', half, `the program ${fs.existsSync(exe) ? 'is' : 'is not'} there`);
+  check("…leaves the person's things alone", !theirs().length, theirs().join(', '));
+  const retry = spawnSync(setup, SETUP_ARGS, { timeout: 180000 });
+  check('…and run again, it ends well', retry.status === 0 && fs.existsSync(exe) && fs.existsSync(path.join(home, 'resources', 'havihub-sandbox.exe')), `code ${retry.status}`);
+  check('…and Havi Hub opens', await until(() => open('Havi Hub.exe').length > 1, 60000));
+  check("…with the person's things in their place", !theirs().length, theirs().join(', '));
+  await wait(3000);
   kill('Havi Hub.exe');
   await wait(2000);
   const gone = spawnSync(path.join(home, 'Uninstall Havi Hub.exe'), ['/S', `_?=${home}`], { timeout: 180000 });
+  check('and everything of the person is still there', !theirs().length, theirs().join(', '));
   check('uninstalled', gone.status === 0 && !fs.existsSync(exe), `code ${gone.status}`);
 
   // the portable .exe

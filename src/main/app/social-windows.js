@@ -63,6 +63,10 @@ function openSocialSignIn(id) {
   w.webContents.on('will-navigate', (e, url) => {
     if (!/^https:\/\//.test(url)) e.preventDefault();
   });
+  // (a server's redirect is not a navigation for Electron)
+  w.webContents.on('will-redirect', (e) => {
+    if (e.isMainFrame && !/^https:\/\//.test(e.url) && !process.env.HAVIHUB_SOCIAL_TEST) e.preventDefault();
+  });
   w.on('page-title-updated', (e) => e.preventDefault());
   w.webContents.on('did-navigate', (_e, url) => !w.isDestroyed() && w.setTitle(titleFor(s.name, url)));
   w.on('closed', () => {

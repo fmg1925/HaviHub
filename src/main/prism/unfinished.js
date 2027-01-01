@@ -11,7 +11,7 @@ const NOTE = '.havihub-installing';
 
 // copy: all of it comes from another place that stays as it was.
 // worlds: the ones the modpack brings, by folder.
-const begin = (root, { copy = false, worlds = [] } = {}) => writeJson(path.join(root, NOTE), { copy, worlds });
+const begin = (root, { copy = false, worlds = [] } = {}) => writeJson(path.join(root, NOTE), { copy, worlds }, 4, { durable: true });
 // (it must go: with it, a whole profile would be taken for half of one)
 const end = (root) => fsp.rm(path.join(root, NOTE), { force: true, maxRetries: 6, retryDelay: 250 });
 const isUnfinished = (root) => exists(path.join(root, NOTE));

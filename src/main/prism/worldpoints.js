@@ -121,7 +121,7 @@ class WorldPoints {
     return out;
   }
   async write(id, folder, points) {
-    await writeFileAtomic(path.join(await this.dir(id, folder), 'points.json'), JSON.stringify({ points }, null, 1));
+    await writeFileAtomic(path.join(await this.dir(id, folder), 'points.json'), JSON.stringify({ points }, null, 1), { durable: true });
   }
 
   // newest first

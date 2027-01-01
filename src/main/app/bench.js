@@ -439,7 +439,7 @@ async function applyCfg(id, cfg, deps) {
   for (const k of keys) before[k] = now[k] === undefined ? null : now[k];
   await fsp.mkdir(resultsDir(), { recursive: true });
   // (one kept from a test that didn't finish stays the one to go back to)
-  if (!(await fsp.stat(cfgFile(id)).catch(() => null))) await fsp.writeFile(cfgFile(id), JSON.stringify({ id, before }));
+  if (!(await fsp.stat(cfgFile(id)).catch(() => null))) await writeFileAtomic(cfgFile(id), JSON.stringify({ id, before }), { durable: true });
   const patch = {};
   for (const k of keys) patch[k] = cfg[k] === null ? undefined : String(cfg[k]);
   await deps.instances.setSettings(id, patch);
@@ -462,7 +462,7 @@ async function restoreCfg(id, deps) {
 
 const runFile = (id) => path.join(resultsDir(), `run-${crypto.createHash('sha1').update(String(id)).digest('hex').slice(0, 16)}.json`);
 async function keepRun(record) {
-  await writeFileAtomic(runFile(record.id), JSON.stringify(record));
+  await writeFileAtomic(runFile(record.id), JSON.stringify(record), { durable: true });
 }
 
 async function keptRun(id) {

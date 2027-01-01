@@ -250,6 +250,7 @@ async function openingAndArrivals() {
   if (win) {
     await saving(main.cp);
     await saving(main.cp, 'savemp4');
+    await opening(main.cp);
   }
   else {
     // (someone who chooses a name in Descargas)
@@ -294,6 +295,29 @@ async function saving(cp, ask = 'save') {
   if (notes[0] && notes[0][1]) expect(path.dirname(to) === path.join(mc, 'exports'), `and the mod saves with the name it was given (${to})`);
   for (const f of at) if (path.basename(f) === 'mi vídeo.mp4') fs.rmSync(f);
   for (const n of fs.existsSync(saves) ? fs.readdirSync(saves) : []) if (n.endsWith('.txt')) fs.rmSync(path.join(saves, n));
+}
+// Windows: a mod's "open", with a file of the person's typed in the dialog
+async function opening(cp) {
+  const picture = path.join(secrets, 'foto ñ.png');
+  fs.writeFileSync(picture, 'the picture');
+  fs.writeFileSync(path.join(mc, 'suya.png'), 'its own');
+  for (const [file, is, what] of [
+    [picture, (x) => x === 'the picture', 'a file the person opens is given to the mod, to read only'],
+    [path.join(mc, 'suya.png'), (x) => String(x).startsWith('its own'), 'one of the profile is opened as it is'],
+    [path.join(secrets, 'id_ed25519'), (x) => x === 'cancelled' || x === '', 'a key is not given'],
+    [path.join(userData, 'config.json'), (x) => x === 'cancelled' || x === '', "nor what is Havi Hub's"],
+  ]) {
+    const press = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PRESS_SAVE, 'utf16le').toString('base64')], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HH_PICK: file } });
+    let pressed = '';
+    press.stdout.on('data', (d) => (pressed += d));
+    const r = await run({ network: true, downloadsOn: false, main: { cp, args: ['Opener', path.join(mc, 'logs', 'latest.log'), '1', `pick:${mc}`] } });
+    press.kill();
+    expect(is(r.res.pick2), `${what} (${r.res.pick2})`);
+    if (!is(r.res.pick2)) console.log(`(the dialog:\n${pressed.trim().slice(0, 1500)})\n--- stderr\n${r.err}`);
+  }
+  const given = path.join(userData, 'sandbox', 'given');
+  const left = fs.existsSync(given) ? fs.readdirSync(given).flatMap((d) => fs.readdirSync(path.join(given, d))) : [];
+  expect(!left.length, `and no copy stays when the game ends (${left})`);
 }
 // Linux: a program in the place of zenity, outside, says what the person chose
 async function choosing(cp) {
@@ -351,7 +375,12 @@ public class P {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   static string Cls(IntPtr h) { var c = new StringBuilder(100); GetClassName(h, c, 100); return c.ToString(); }
   static string Txt(IntPtr h) { var c = new StringBuilder(400); SendMessage(h, 13, (IntPtr)400, c); return c.ToString().Replace((char)13, (char)32).Replace((char)10, (char)32); }
-  public static string Look(bool press) {
+  [DllImport("user32", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] static extern IntPtr Say(IntPtr h, uint m, IntPtr w, string s);
+  // the name typed in an "open", as a person does
+  static void Type(IntPtr dlg, string name) {
+    EnumChildWindows(dlg, (k, x) => { if (Cls(k) != "Edit" || GetDlgCtrlID(k) != 1148) return true; SendMessage(k, 0xB1, IntPtr.Zero, null); Say(k, 0xC, IntPtr.Zero, ""); Say(k, 0xC2, (IntPtr)1, name); return false; }, IntPtr.Zero);
+  }
+  public static string Look(bool press, string pick) {
     var o = new StringBuilder();
     EnumWindows((h, l) => {
       if (Cls(h) != "#32770" || !IsWindowVisible(h)) return true;
@@ -364,7 +393,7 @@ public class P {
         return true;
       }, IntPtr.Zero);
       o.Append(" {" + h + " '" + Txt(h) + "' of " + own + " " + Cls(own) + (file ? " FILES" : "") + (IsWindowEnabled(h) ? "" : " behind") + ": " + kids + "}");
-      if (press && file && IsWindowEnabled(h)) { o.Append(" SAVE"); PostMessage(GetDlgItem(h, 1), 0xF5, IntPtr.Zero, IntPtr.Zero); }
+      if (press && file && IsWindowEnabled(h)) { o.Append(" SAVE"); if (!String.IsNullOrEmpty(pick)) { Type(h, pick); System.Threading.Thread.Sleep(300); } PostMessage(GetDlgItem(h, 1), 0xF5, IntPtr.Zero, IntPtr.Zero); }
       return true;
     }, IntPtr.Zero);
     return o.ToString();
@@ -372,7 +401,7 @@ public class P {
 }
 '@
 $was = ''
-for ($i = 0; $i -lt 80; $i++) { Start-Sleep -Milliseconds 250; $s = [P]::Look($i % 12 -eq 11); if ($s -ne $was) { "$i$s"; $was = $s } }`;
+for ($i = 0; $i -lt 80; $i++) { Start-Sleep -Milliseconds 250; $s = [P]::Look($i % 12 -eq 11, $env:HH_PICK); if ($s -ne $was) { "$i$s"; $was = $s } }`;
 
 function probeFiles() {
   return {

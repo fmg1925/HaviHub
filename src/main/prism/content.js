@@ -139,7 +139,7 @@ async function writeMetadata(indexDir, m) {
   }
   const slug = (m.slug || m.name || m.filename).toString().toLowerCase().replace(/[^a-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '') || 'resource';
   const file = path.join(indexDir, `${slug}.pw.toml`);
-  await gamefs.writeFile(indexDir, file, lines.join('\n') + '\n');
+  await gamefs.writeFile(indexDir, file, lines.join('\n') + '\n', { durable: false });
   return file;
 }
 

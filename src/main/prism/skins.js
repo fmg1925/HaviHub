@@ -63,7 +63,7 @@ class Skins {
   async writeIndex(skins) {
     const dir = await this.dir();
     await fsp.mkdir(dir, { recursive: true });
-    await writeJson(path.join(dir, 'index.json'), { skins }, 4);
+    await writeJson(path.join(dir, 'index.json'), { skins }, 4, { durable: true });
   }
 
   async list() {

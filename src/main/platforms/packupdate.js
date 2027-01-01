@@ -516,7 +516,8 @@ async function update(mp, id, versionId, task) {
     }
     await fsp.mkdir(backup, { recursive: true });
     const journal = { moved: [], added: [], cfg: null, pack: null };
-    const save = () => writeJson(path.join(work, 'journal.json'), journal);
+    // (on the disk before anything moves: after a power cut it is what puts the profile back)
+    const save = () => writeJson(path.join(work, 'journal.json'), journal, 0, { durable: true });
     journal.cfg = await fsp.readFile(path.join(root, 'instance.cfg'), 'utf8').catch(() => null);
     journal.pack = await fsp.readFile(path.join(root, 'mmc-pack.json'), 'utf8').catch(() => null);
     // Everything that will change is written down before anything does: undo()
@@ -690,9 +691,9 @@ async function undo(root, journal) {
   }
   if (typeof journal.cfg === 'string') {
     const file = path.join(root, 'instance.cfg');
-    await attempt(async () => writeFileAtomic(file, restoredSettings(journal.cfg, await IniFile.load(file))));
+    await attempt(async () => writeFileAtomic(file, restoredSettings(journal.cfg, await IniFile.load(file)), { durable: true }));
   }
-  if (typeof journal.pack === 'string') await attempt(() => writeFileAtomic(path.join(root, 'mmc-pack.json'), journal.pack));
+  if (typeof journal.pack === 'string') await attempt(() => writeFileAtomic(path.join(root, 'mmc-pack.json'), journal.pack, { durable: true }));
   if (failed) throw failed;
   await fsp.rm(path.join(root, WORK), { recursive: true, force: true }).catch(() => {});
 }
@@ -779,7 +780,7 @@ async function writeRecord(root, versionId, plan, kept = []) {
     versionId: String(versionId || ''),
     files: [...plan.files, ...kept.filter((f) => !placed.has(fileKey(f.rel)))].map((f) => ({ rel: f.rel, sha1: f.sha1 || '', projectId: f.projectId || '', key: f.key })),
     overrides: plan.overrides,
-  }).catch(() => {});
+  }, 4, { durable: true }).catch(() => {});
 }
 
 module.exports = { indexOf, stemOf, sourceOf, planOf, checkUpdate, versionsOf, update, recover, backupLeftovers, restoreBackup, writeRecord, missingOf, missingFailed, failureOf, withRetry, RECORD, BACKUP, WORK };

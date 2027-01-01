@@ -14,6 +14,7 @@
 // <userData>/mod-review.json
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { writeFileAtomic } = require('./util/fsx');
 const os = require('node:os');
 const { hashFile } = require('./util/hash');
 const { cleanText } = require('../shared/limits');
@@ -217,10 +218,8 @@ class ModReview {
   }
 
   async save() {
-    await fsp.mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(this.data));
-    await fsp.rename(tmp, this.file);
+    // (the notes the person wrote are in it)
+    await writeFileAtomic(this.file, JSON.stringify(this.data), { durable: true });
   }
 
   // one change at a time (games of two profiles can end together)

@@ -130,14 +130,14 @@ class SharedSettings {
   async save(store) {
     if (this.damaged) await setAside(this.storeFile());
     this.damaged = false;
-    await writeJson(this.storeFile(), store, 0);
+    await writeJson(this.storeFile(), store, 0, { durable: true });
   }
   // the shared list; null when it can't be read
   async sharedServers() {
     return serverList(await fsp.readFile(this.serversFile()).catch(() => null));
   }
   async saveServers(list) {
-    await writeFileAtomic(this.serversFile(), serverBytes(list));
+    await writeFileAtomic(this.serversFile(), serverBytes(list), { durable: true });
   }
 
   // The shared list was lost, and this profile's takes its place: what the

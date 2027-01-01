@@ -4,7 +4,7 @@
 // and exported for Havi Hub's list (shared/server-notes.json). The same as
 // modreview.js does for the notes about mods. Nothing is sent by itself.
 const fsp = require('node:fs/promises');
-const path = require('node:path');
+const { writeFileAtomic } = require('./util/fsx');
 const { cleanText } = require('../shared/limits');
 const { cleanServerNotes, hostOf } = require('../shared/servernotes');
 
@@ -35,10 +35,8 @@ class ServerReview {
   }
 
   async save() {
-    await fsp.mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(this.data));
-    await fsp.rename(tmp, this.file);
+    // (the notes the person wrote are in it)
+    await writeFileAtomic(this.file, JSON.stringify(this.data), { durable: true });
   }
 
   serial(fn) {

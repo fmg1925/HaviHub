@@ -87,7 +87,7 @@ class PlayLog {
     return this.data;
   }
   save() {
-    this.turn = this.turn.then(() => writeJson(this.file, this.data, 0)).catch((e) => console.error('play log', e.message));
+    this.turn = this.turn.then(() => writeJson(this.file, this.data, 0, { durable: true })).catch((e) => console.error('play log', e.message));
     return this.turn;
   }
 

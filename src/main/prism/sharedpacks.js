@@ -50,7 +50,7 @@ const read = async (root) => ({ packs: (await load(root)).packs });
 async function write(root, data) {
   if (data.damaged) await setAside(fileOf(root));
   data.damaged = false;
-  await writeJson(fileOf(root), { packs: data.packs }, 2);
+  await writeJson(fileOf(root), { packs: data.packs }, 2, { durable: true });
 }
 
 // read, changed and written as one step

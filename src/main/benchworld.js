@@ -298,7 +298,7 @@ async function writeWorld(gameDir, run, mcVersion) {
   const dir = path.join(saves, worldDir(run));
   const stamp = newLayout(mcVersion);
   const files = stamp ? newLayoutFiles(stamp) : { 'level.dat': levelDat() };
-  for (const [rel, buf] of Object.entries(files)) await gamefs.writeFile(gameDir, path.join(dir, ...rel.split('/')), buf);
+  for (const [rel, buf] of Object.entries(files)) await gamefs.writeFile(gameDir, path.join(dir, ...rel.split('/')), buf, { durable: false });
   for (const [rel, text] of Object.entries(datapack(mcVersion))) await gamefs.writeFile(gameDir, path.join(dir, 'datapacks', 'havihub-bench', ...rel.split('/')), text);
   return worldDir(run);
 }
