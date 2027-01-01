@@ -209,7 +209,7 @@ function Welcome({ onDone, only = null }) {
             setBusy(false);
           }}
         >
-          {t('Continuar')}
+          {t('Usar este diseño')}
         </Go>
       </>
     );

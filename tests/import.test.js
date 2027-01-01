@@ -242,6 +242,8 @@ for (const [label, old] of [
 test('modrinth: the database is read from a copy, also while the app has it open', async () => {
   const root = path.join(fx, 'ModrinthApp');
   const { DatabaseSync } = require('node:sqlite');
+  const copies = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('havihub-mr-'));
+  const before = new Set(copies()); // (another Havi Hub's, on this computer)
   const open = new DatabaseSync(path.join(root, 'app.db'));
   open.exec('BEGIN IMMEDIATE');
   try {
@@ -251,7 +253,7 @@ test('modrinth: the database is read from a copy, also while the app has it open
     open.exec('ROLLBACK');
     open.close();
   }
-  assert.equal(fs.readdirSync(os.tmpdir()).some((n) => n.startsWith('havihub-mr-')), false, 'temporary copy removed');
+  assert.deepEqual(copies().filter((n) => !before.has(n)), [], 'temporary copy removed');
 });
 
 test('detectAll finds the three launchers; a wrong folder is reported clearly', async () => {

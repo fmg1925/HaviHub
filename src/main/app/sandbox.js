@@ -24,8 +24,9 @@ function helperExe() {
 
 const settingsNow = () => sandbox.settingsOf(state.config && state.config.get());
 
-// Whether the sandbox can be made here. Linux: checked once per session (and
-// again when the settings page asks).
+// Whether the sandbox can be made here. Linux: checked once per session, and
+// again while it can't (the person installs what the error says and plays), or
+// when the settings page asks.
 let linuxCheck = null;
 // The AppImage starts without Chromium's own sandbox (the one around the web
 // pages shown inside Havi Hub) where the system doesn't let programs make one
@@ -40,6 +41,7 @@ async function status({ fresh = false } = {}) {
   }
   if (fresh || !linuxCheck) linuxCheck = sandbox.checkLinux();
   const r = await linuxCheck;
+  if (!r.ok) linuxCheck = null;
   return { supported: true, available: r.ok, platform, reason: r.ok ? '' : r.reason, detail: r.detail || '', install: r.ok ? '' : sandbox.bwrapInstallCommand(), pages: !pagesOpen() };
 }
 

@@ -13,6 +13,7 @@ import { sandboxOn, confirmSandboxOff, PERM_ORDER, permInfo, confirmPermOn, NET_
 import NetworkSelect from '../components/NetworkSelect.jsx';
 import { LIMITS, inRange } from '../../shared/limits.js';
 import BrandLogo from '../components/BrandLogo.jsx';
+import Experts from '../components/Experts.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
 import GameOptions from './GameOptions.jsx';
 import VersionChangeDialog from './VersionChangeDialog.jsx';
@@ -204,9 +205,14 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
 
   const { showError } = app;
   useEffect(() => {
-    call('instances.getSettings', instance.id).then(setOrig).catch(showError);
+    call('instances.getSettings', instance.id)
+      .then(setOrig)
+      .catch((e) => {
+        showError(e);
+        onResolve(false); // nothing to show
+      });
     call('prism.getSettings').then(setGlobal).catch(() => {});
-  }, [instance.id, showError]);
+  }, [instance.id, showError]); // eslint-disable-line react-hooks/exhaustive-deps -- once: onResolve is a new function each time
 
   useEffect(() => {
     if (section !== 'game' || gameData) return;
@@ -474,25 +480,6 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                     {toFill && noAccount ? <p className="field-error" role="alert">{t('Elige una cuenta.')}</p> : null}
                   </div>
                 </div>
-                <OverrideBlock title={t('Comandos personalizados')} enabled={bool('OverrideCommands')} onToggle={(v) => set('OverrideCommands', v)} hint={t('Variables: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
-                  <label className="label">{t('Antes de iniciar')}</label>
-                  <Input aria-label={t('Antes de iniciar')} className="mono" maxLength={LIMITS.path} value={val('PreLaunchCommand', gval('PreLaunchCommand'))} onChange={(e) => set('PreLaunchCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
-                  <label className="label">{t('Comando envoltorio (wrapper)')}</label>
-                  <Input aria-label={t('Comando envoltorio (wrapper)')} className="mono" maxLength={LIMITS.path} value={val('WrapperCommand', gval('WrapperCommand'))} onChange={(e) => set('WrapperCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
-                  <label className="label">{t('Después de cerrar')}</label>
-                  <Input aria-label={t('Después de cerrar')} className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
-                </OverrideBlock>
-                <EnvFields s={helpers} />
-                <OverrideBlock title={t('Librerías nativas')} enabled={bool('OverrideNativeWorkarounds')} onToggle={(v) => set('OverrideNativeWorkarounds', v)}>
-                  <Field label={t('Usar GLFW del sistema')}>
-                    <Toggle checked={bool('UseNativeGLFW')} onChange={(v) => set('UseNativeGLFW', v)} disabled={!bool('OverrideNativeWorkarounds')} />
-                  </Field>
-                  <LibraryPath label={t('Ruta de GLFW')} value={val('CustomGLFWPath', gval('CustomGLFWPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeGLFW')} onChange={(v) => set('CustomGLFWPath', v)} />
-                  <Field label={t('Usar OpenAL del sistema')}>
-                    <Toggle checked={bool('UseNativeOpenAL')} onChange={(v) => set('UseNativeOpenAL', v)} disabled={!bool('OverrideNativeWorkarounds')} />
-                  </Field>
-                  <LibraryPath label={t('Ruta de OpenAL')} value={val('CustomOpenALPath', gval('CustomOpenALPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeOpenAL')} onChange={(v) => set('CustomOpenALPath', v)} />
-                </OverrideBlock>
                 {platform === 'linux' ? (
                   <OverrideBlock title={t('Rendimiento (Linux)')} enabled={bool('OverridePerformance')} onToggle={(v) => set('OverridePerformance', v)}>
                     <Field label="Feral GameMode">
@@ -521,6 +508,27 @@ export default function ProfileOptionsDialog({ instance, onResolve, initialSecti
                     <Input value={val('GlobalDataPacksPath')} placeholder="datapacks" disabled={!bool('GlobalDataPacksEnabled')} onChange={(e) => set('GlobalDataPacksPath', e.target.value)} />
                   </div>
                 </div>
+                <Experts what={t('Comandos, variables de entorno y librerías.')} inUse={['OverrideCommands', 'OverrideEnv', 'OverrideNativeWorkarounds'].some((k) => truthy(orig[k]))}>
+                  <OverrideBlock title={t('Comandos personalizados')} enabled={bool('OverrideCommands')} onToggle={(v) => set('OverrideCommands', v)} hint={t('Variables: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
+                    <label className="label">{t('Antes de iniciar')}</label>
+                    <Input aria-label={t('Antes de iniciar')} className="mono" maxLength={LIMITS.path} value={val('PreLaunchCommand', gval('PreLaunchCommand'))} onChange={(e) => set('PreLaunchCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                    <label className="label">{t('Comando envoltorio (wrapper)')}</label>
+                    <Input aria-label={t('Comando envoltorio (wrapper)')} className="mono" maxLength={LIMITS.path} value={val('WrapperCommand', gval('WrapperCommand'))} onChange={(e) => set('WrapperCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                    <label className="label">{t('Después de cerrar')}</label>
+                    <Input aria-label={t('Después de cerrar')} className="mono" maxLength={LIMITS.path} value={val('PostExitCommand', gval('PostExitCommand'))} onChange={(e) => set('PostExitCommand', e.target.value)} disabled={!bool('OverrideCommands')} />
+                  </OverrideBlock>
+                  <EnvFields s={helpers} />
+                  <OverrideBlock title={t('Librerías nativas')} enabled={bool('OverrideNativeWorkarounds')} onToggle={(v) => set('OverrideNativeWorkarounds', v)}>
+                    <Field label={t('Usar GLFW del sistema')}>
+                      <Toggle checked={bool('UseNativeGLFW')} onChange={(v) => set('UseNativeGLFW', v)} disabled={!bool('OverrideNativeWorkarounds')} />
+                    </Field>
+                    <LibraryPath label={t('Ruta de GLFW')} value={val('CustomGLFWPath', gval('CustomGLFWPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeGLFW')} onChange={(v) => set('CustomGLFWPath', v)} />
+                    <Field label={t('Usar OpenAL del sistema')}>
+                      <Toggle checked={bool('UseNativeOpenAL')} onChange={(v) => set('UseNativeOpenAL', v)} disabled={!bool('OverrideNativeWorkarounds')} />
+                    </Field>
+                    <LibraryPath label={t('Ruta de OpenAL')} value={val('CustomOpenALPath', gval('CustomOpenALPath', ''))} disabled={!bool('OverrideNativeWorkarounds') || !bool('UseNativeOpenAL')} onChange={(v) => set('CustomOpenALPath', v)} />
+                  </OverrideBlock>
+                </Experts>
               </>
             ) : null}
           </div>

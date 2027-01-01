@@ -2635,9 +2635,10 @@
   height: 44px;
   border-radius: 3px;
   padding: 0 8px 0 14px;
-  width: 320px;
+  /* (it gives way first: the buttons after it stay in the same row) */
+  max-width: 320px;
   min-width: 190px;
-  flex: 0 1 320px;
+  flex: 100 1 190px;
   color: var(--text-muted);
   margin-right: 12px;
 }
@@ -8456,7 +8457,7 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
 /* ---- Compartir perfil → Otro launcher */
 .share-launchers {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .share-launcher {
@@ -8612,12 +8613,6 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
 .share-item.blocked {
   cursor: default;
   opacity: 0.55;
-}
-/* a narrow window: four launchers a row */
-@media (max-width: 1000px) {
-  .share-launchers {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
 /* "¿Qué quiero jugar?" (dialogs/WhatToPlayDialog.jsx) and its button in Descubrir */
@@ -9284,4 +9279,43 @@ html[lang='es'] :is(.cat-list, .ac-cat, .ac-chip, .ac-cat-grid) {
   .year-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ---------------------------------------------- the settings few people need, closed (Experts.jsx) */
+.experts {
+  margin-top: 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.experts > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.experts > summary::-webkit-details-marker {
+  display: none;
+}
+.experts > summary:hover {
+  background: var(--surface2);
+}
+.experts-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.experts-text small {
+  font-size: 14px;
+}
+.experts-body {
+  padding: 4px 16px 16px;
+}
+.sandbox-fix {
+  display: flex;
+  margin-top: 10px;
 }

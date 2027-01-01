@@ -1,5 +1,5 @@
 // "My Modpacks": group cards + instance cards, like the reference layout.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Button, IconButton, Spinner, Empty, Checkbox, ExpandingSearch, CardOpen } from '../components/ui.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
@@ -338,7 +338,10 @@ function GroupCard({ name, count, image, members, onOpen, onDrop }) {
         <MenuItem icon="arrowRight" label={t('Abrir grupo')} onClick={(e) => (e.stopPropagation(), m.close(), onOpen())} />
         <MenuItem icon="image" label={t('Cambiar imagen…')} onClick={(e) => (e.stopPropagation(), m.close(), actions.editGroupImage(app, name))} />
         {image ? <MenuItem icon="x" label={t('Quitar imagen')} onClick={(e) => (e.stopPropagation(), m.close(), actions.resetGroupImage(app, name))} /> : null}
-        <MenuSeparator />
+        {/* (a click on the line isn't one on the card) */}
+        <div onClick={(e) => e.stopPropagation()}>
+          <MenuSeparator />
+        </div>
         <MenuItem
           icon="edit"
           label={t('Renombrar grupo')}
@@ -388,8 +391,12 @@ export default function Library() {
     return () => window.removeEventListener('havihub:create-instance', onCreate);
   });
 
+  const creating = useRef(false); // its window is open (a double click opens it once)
   const openCreate = async () => {
+    if (creating.current) return;
+    creating.current = true;
     const id = await app.openDialog(CreateInstanceDialog, { defaultGroup: group || '' });
+    creating.current = false;
     if (id) {
       await app.refreshInstances();
       app.navigate({ page: 'instance', id, tab: 'content', sub: 'mods' });

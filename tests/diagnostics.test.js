@@ -36,6 +36,9 @@ test('tokens, accounts, e-mails and IPs are covered; versions stay', () => {
   assert.strictEqual(redact('mail juan.perez@gmail.com ok'), 'mail {EMAIL} ok');
   assert.strictEqual(redact('Connecting to 192.168.1.20, 25565'), 'Connecting to {IPV4_ADDRESS}, 25565');
   assert.strictEqual(redact('server 51.79.4.2:25565'), 'server {IPV4_ADDRESS}:25565');
+  // an IPv6 address with its port, as the Java of older versions writes it
+  assert.strictEqual(redact('Ana[/2001:db8:1f:0:0:0:0:1:51234] logged in'), 'Ana[/{IPV6_ADDRESS}:51234] logged in');
+  assert.strictEqual(redact('Ana[/0:0:0:0:0:0:0:1:51234] logged in'), 'Ana[/0:0:0:0:0:0:0:1:51234] logged in');
   assert.strictEqual(redact('bind 127.0.0.1 and 0.0.0.0'), 'bind 127.0.0.1 and 0.0.0.0');
   assert.strictEqual(redact('Loading Fabric 0.16.9 for 1.21.1 (lib 3.3.3.1.2)'), 'Loading Fabric 0.16.9 for 1.21.1 (lib 3.3.3.1.2)');
   assert.strictEqual(redact('[12:00:01] [main/INFO]: x'), '[12:00:01] [main/INFO]: x');

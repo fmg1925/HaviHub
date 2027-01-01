@@ -1,4 +1,4 @@
-// "Compartir perfil" → "Otro launcher": the same choice of what goes
+// "Compartir perfil" → "Archivo": the same choice of what goes
 // (mods, resource packs, shaders, settings, servers, worlds) for every
 // launcher's file, and Technic's pack with what starts its loader.
 const test = require('node:test');

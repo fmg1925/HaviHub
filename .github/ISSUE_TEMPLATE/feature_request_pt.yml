@@ -1,0 +1,26 @@
+name: Propor uma melhoria
+description: Uma ideia para adicionar ou mudar algo no Havi Hub.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Você pode escrever em português, espanhol ou inglês. Se alguém já propôs o mesmo, é melhor comentar naquela issue.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Que problema isso resolveria?
+      description: Em que situação o que existe hoje não basta ou fica incômodo.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Como você imagina?
+      description: Como funcionaria e em que parte do app ficaria. Uma captura de tela ou um desenho também servem.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Outras opções
+      description: Outras formas de resolver que você pensou, ou como outro launcher faz.

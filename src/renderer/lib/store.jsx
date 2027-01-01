@@ -59,6 +59,7 @@ export function AppProvider({ children }) {
   const [running, setRunning] = useState(new Set());
   latest.current.running = running;
   const launchingNow = useRef(new Set()); // asked for here, until the main process has it under way
+  const askedSignIn = useRef(false); // the window to sign in and play is open
   const notStarted = useRef(new Map()); // and the ones that didn't start: when it was said
   const [launching, setLaunching] = useState(new Set());
   const [engineStatus, setEngineStatus] = useState(null);
@@ -484,7 +485,10 @@ export function AppProvider({ children }) {
         return openDialog(AddAccountDialog, props);
       };
       if (!opts.offline && latest.current.accounts && !latest.current.accounts.length) {
-        if (await signIn({ toPlay: true })) launch(id, opts);
+        if (askedSignIn.current) return; // (a double click opens it once)
+        askedSignIn.current = true;
+        const done = await signIn({ toPlay: true }).finally(() => (askedSignIn.current = false));
+        if (done) launch(id, opts);
         return;
       }
       // said at once: what is checked first can take seconds with many mods
@@ -536,12 +540,14 @@ export function AppProvider({ children }) {
         notStarting();
         if (e.code === 'NO_ENGINE') {
           toast(e.message, { type: 'error', duration: 10000, action: { label: t('Abrir ajustes'), onClick: () => navigate({ page: 'settings', section: 'launcher' }) } });
+        } else if (e.code === 'SANDBOX_UNAVAILABLE') {
+          toast(e.message, { type: 'error', duration: 20000, action: { label: t('Abrir ajustes'), onClick: () => navigate({ page: 'settings', section: 'privacy' }) } });
         } else if (e.code === 'NEEDS_FIREWALL') {
           // Windows: the firewall's rules for a game without web pages (once per profile)
           const ok = await confirm({
             title: t('Dejar a {name} sin páginas web', { name: inst ? inst.name : id }),
             message: t('Para que este perfil entre a servidores y LAN pero no a páginas web, Windows agrega reglas a su firewall. Pide permiso de administrador una sola vez.'),
-            confirmLabel: t('Continuar'),
+            confirmLabel: t('Dar permiso y jugar'),
           });
           if (!ok) return;
           const done = await call('sandbox.setupFirewall', [id]).catch((err) => (showError(err), null));

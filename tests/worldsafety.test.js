@@ -440,3 +440,20 @@ test('files that cannot be opened are noticed when a world is kept', { skip: WIN
   fs.chmodSync(path.join(s.world, 'region', 'r.0.0.mca'), 0);
   await assert.rejects(s.worlds.backup('Pack', 'Mundo'), { code: 'UNREADABLE' });
 });
+
+test('importing: a zip made of thousands of worlds is refused at once', async (t) => {
+  const s = await setup(t);
+  const file = path.join(s.dir, 'worlds.zip');
+  await zip.writeZip(file, Array.from({ length: 20000 }, (_, i) => ({ name: `w${i}/level.dat`, buffer: Buffer.from('x') })));
+  let longest = 0;
+  let last = Date.now();
+  const beat = setInterval(() => {
+    longest = Math.max(longest, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  await assert.rejects(s.worlds.importZip('Pack', file), /demasiados mundos \(20000\)/);
+  clearInterval(beat);
+  longest = Math.max(longest, Date.now() - last);
+  assert.ok(longest < 1500, `stopped for ${longest} ms`);
+  assert.deepEqual(s.saved(), ['Mundo']);
+});

@@ -13,6 +13,7 @@ import { useApp } from '../lib/store.jsx';
 import { call, platform, on } from '../lib/api.js';
 import { t, tm, LANGUAGES, getLanguage } from '../lib/i18n.js';
 import EnvVarsEditor from '../components/EnvVarsEditor.jsx';
+import Experts from '../components/Experts.jsx';
 import MemoryFields from '../components/MemoryFields.jsx';
 import LibraryPath from '../components/LibraryPath.jsx';
 import { BINDS, CATEGORIES } from '../lib/mckeys.js';
@@ -360,6 +361,11 @@ async function showSetting(content, { name, title }) {
     if (!content.current) return;
     const el = find(name) || (i > 10 && title && find(title));
     if (!el) continue;
+    const closed = el.closest('details:not([open])');
+    if (closed) {
+      closed.open = true;
+      await new Promise((r) => setTimeout(r, 50)); // (drawn before it is measured)
+    }
     const box = el.closest('.field, .season-sub, .season-row') || el;
     box.scrollIntoView({ block: 'center' });
     box.classList.remove('found-setting');
@@ -429,7 +435,7 @@ export default function Settings() {
     <div className="settings">
       <nav className="settings-nav">
         <h2>{t('Ajustes')}</h2>
-        <SearchInput className="settings-search" value={looking} onChange={setLooking} placeholder={t('Buscar un ajuste…')} onEnter={() => results[0] && goTo(results[0])} />
+        <SearchInput className="settings-search" value={looking} onChange={setLooking} placeholder={t('Buscar un ajuste…')} onEnter={() => results && results[0] && goTo(results[0])} />
         {results ? (
           <div className="settings-results" role="list">
             {results.length ? null : <p className="muted small">{t('Ningún ajuste se llama así.')}</p>}
@@ -806,32 +812,6 @@ export default function Settings() {
                   </div>
                 ) : null}
               </Section>
-              <Section title={t('Argumentos adicionales por defecto')}>
-                <CommitInput mono area value={pget('JvmArgs', '')} placeholder={t('Ejemplo: -XX:+UseG1GC')} onCommit={(v) => pset('JvmArgs', v)} />
-                <JavaArgsWarning args={pget('JvmArgs', '')} />
-              </Section>
-              <Section title={t('Comandos personalizados')} desc={t('Variables disponibles: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
-                <span className="label">{t('Antes de iniciar')}</span>
-                <CommitInput mono label={t('Antes de iniciar')} value={pget('PreLaunchCommand')} onCommit={(v) => pset('PreLaunchCommand', v)} />
-                <span className="label">{t('Comando envoltorio (wrapper)')}</span>
-                <CommitInput mono label={t('Comando envoltorio (wrapper)')} value={pget('WrapperCommand')} onCommit={(v) => pset('WrapperCommand', v)} />
-                <span className="label">{t('Después de cerrar')}</span>
-                <CommitInput mono label={t('Después de cerrar')} value={pget('PostExitCommand')} onCommit={(v) => pset('PostExitCommand', v)} />
-              </Section>
-              <Section title={t('Variables de entorno')} desc={t('Cada perfil puede tener las suyas en sus opciones.')}>
-                <EnvVarsEditor lazy value={pget('Env', '{}')} onChange={(text) => pset('Env', text)} />
-                <EnvOverrides />
-              </Section>
-              <Section title={t('Librerías nativas')}>
-                <Field label={t('Usar GLFW del sistema')}>
-                  <Toggle checked={pbool('UseNativeGLFW')} onChange={(v) => pset('UseNativeGLFW', v)} />
-                </Field>
-                <LibraryPath label={t('Ruta de GLFW')} value={pget('CustomGLFWPath', '')} disabled={!pbool('UseNativeGLFW')} onChange={(v) => pset('CustomGLFWPath', v)} />
-                <Field label={t('Usar OpenAL del sistema')}>
-                  <Toggle checked={pbool('UseNativeOpenAL')} onChange={(v) => pset('UseNativeOpenAL', v)} />
-                </Field>
-                <LibraryPath label={t('Ruta de OpenAL')} value={pget('CustomOpenALPath', '')} disabled={!pbool('UseNativeOpenAL')} onChange={(v) => pset('CustomOpenALPath', v)} />
-              </Section>
               <Section title={t('Versiones antiguas')}>
                 <Field label={t('Arreglar skins y sonidos')}>
                   <Toggle checked={pbool('OnlineFixes')} onChange={(v) => pset('OnlineFixes', v)} />
@@ -853,6 +833,37 @@ export default function Settings() {
                   </Field>
                 </Section>
               ) : null}
+              <Experts
+                what={t('Argumentos de Java, comandos, variables de entorno y librerías.')}
+                inUse={Boolean(pget('JvmArgs') || pget('PreLaunchCommand') || pget('WrapperCommand') || pget('PostExitCommand') || pbool('UseNativeGLFW') || pbool('UseNativeOpenAL') || (pget('Env') && pget('Env') !== '{}'))}
+              >
+                <Section title={t('Argumentos adicionales por defecto')}>
+                  <CommitInput mono area value={pget('JvmArgs', '')} placeholder={t('Ejemplo: -XX:+UseG1GC')} onCommit={(v) => pset('JvmArgs', v)} />
+                  <JavaArgsWarning args={pget('JvmArgs', '')} />
+                </Section>
+                <Section title={t('Comandos personalizados')} desc={t('Variables disponibles: $INST_NAME, $INST_ID, $INST_DIR, $INST_MC_DIR, $INST_JAVA, $INST_JAVA_ARGS')}>
+                  <span className="label">{t('Antes de iniciar')}</span>
+                  <CommitInput mono label={t('Antes de iniciar')} value={pget('PreLaunchCommand')} onCommit={(v) => pset('PreLaunchCommand', v)} />
+                  <span className="label">{t('Comando envoltorio (wrapper)')}</span>
+                  <CommitInput mono label={t('Comando envoltorio (wrapper)')} value={pget('WrapperCommand')} onCommit={(v) => pset('WrapperCommand', v)} />
+                  <span className="label">{t('Después de cerrar')}</span>
+                  <CommitInput mono label={t('Después de cerrar')} value={pget('PostExitCommand')} onCommit={(v) => pset('PostExitCommand', v)} />
+                </Section>
+                <Section title={t('Variables de entorno')} desc={t('Cada perfil puede tener las suyas en sus opciones.')}>
+                  <EnvVarsEditor lazy value={pget('Env', '{}')} onChange={(text) => pset('Env', text)} />
+                  <EnvOverrides />
+                </Section>
+                <Section title={t('Librerías nativas')}>
+                  <Field label={t('Usar GLFW del sistema')}>
+                    <Toggle checked={pbool('UseNativeGLFW')} onChange={(v) => pset('UseNativeGLFW', v)} />
+                  </Field>
+                  <LibraryPath label={t('Ruta de GLFW')} value={pget('CustomGLFWPath', '')} disabled={!pbool('UseNativeGLFW')} onChange={(v) => pset('CustomGLFWPath', v)} />
+                  <Field label={t('Usar OpenAL del sistema')}>
+                    <Toggle checked={pbool('UseNativeOpenAL')} onChange={(v) => pset('UseNativeOpenAL', v)} />
+                  </Field>
+                  <LibraryPath label={t('Ruta de OpenAL')} value={pget('CustomOpenALPath', '')} disabled={!pbool('UseNativeOpenAL')} onChange={(v) => pset('CustomOpenALPath', v)} />
+                </Section>
+              </Experts>
             </>
           ) : null}
 
@@ -906,6 +917,10 @@ function CommitInput({ value, onCommit, mono, area, className = '', placeholder,
   const name = label ? { 'aria-label': label } : {}; // (in a Field or a Section, theirs)
   const [v, setV] = useState(value || '');
   useEffect(() => setV(value || ''), [value]);
+  // going away with it just typed (the window closed by a click beside it): kept too
+  const last = useRef(null);
+  last.current = v !== (value || '') ? () => onCommit(v) : null;
+  useEffect(() => () => last.current && last.current(), []);
   if (area) return <TextArea {...name} className={`${mono ? 'mono' : ''} ${className}`} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value || '') && onCommit(v)} />;
   return <Input {...name} className={`${mono ? 'mono' : ''} ${className}`} value={v} maxLength={maxLength} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (value || '') && onCommit(v)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
 }
@@ -1913,6 +1928,18 @@ function SandboxSection({ app, config, cset }) {
               : st.reason === 'missing'
                 ? t('Falta bubblewrap, y sin él los perfiles no se abren. Instálalo con: {cmd} y vuelve a esta página.', { cmd: st.install || 'sudo apt install bubblewrap' })
                 : t('Tu sistema no deja aislar el juego con bubblewrap: {detail}', { detail: st.detail || '?' })}
+            {st.platform === 'linux' ? (
+              <span className="row wrap sandbox-fix">
+                {st.reason === 'missing' ? (
+                  <Button size="sm" variant="primary" icon="copy" onClick={() => call('app.copyText', st.install || 'sudo apt install bubblewrap').then(() => app.toast(t('Orden copiada. Pégala en una terminal.'), { type: 'success' }), app.showError)}>
+                    {t('Copiar la orden')}
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="secondary" icon="refresh" onClick={() => call('sandbox.status').then(setSt).catch(app.showError)}>
+                  {t('Comprobar otra vez')}
+                </Button>
+              </span>
+            ) : null}
           </span>
         </div>
       ) : null}
@@ -2095,96 +2122,101 @@ function AdvancedSection({ app, pget, pbool, pset }) {
           ) : null}
         </div>
       </Section>
-      <Section title={t('Motor personalizado')} desc={t('Usa otro motor compatible en vez del que se actualiza solo.')}>
-        <div className="row">
-          <Input className="grow" value={(app.config && app.config.engineExe) || ''} readOnly placeholder={t('Automático (recomendado)')} />
-          <Button
-            variant="outline"
-            onClick={async () => {
-              const f = await call('app.pickFiles', { title: 'prismlauncher', filters: platform === 'win32' ? [{ name: 'Prism Launcher', extensions: ['exe'] }] : undefined });
-              if (!f[0]) return;
-              try {
-                await call('app.setEngineExe', f[0]);
-                await app.refreshState();
-              } catch (e) {
-                app.showError(e);
-              }
-            }}
-          >
-            {t('Elegir…')}
-          </Button>
-          {app.config && app.config.engineExe ? (
+      <DiagnosticsSection app={app} />
+      <Experts
+        what={t('Motor, inicio de sesión, carpetas, proxy y servidores de descarga.')}
+        inUse={Boolean((app.config && (app.config.engineExe || app.config.msaClientId)) || ['SOCKS5', 'HTTP'].includes(pget('ProxyType', 'None')) || pget('MetaURLOverride') || pget('ResourceURLOverride'))}
+      >
+        <Section title={t('Motor personalizado')} desc={t('Usa otro motor compatible en vez del que se actualiza solo.')}>
+          <div className="row">
+            <Input className="grow" value={(app.config && app.config.engineExe) || ''} readOnly placeholder={t('Automático (recomendado)')} />
             <Button
-              variant="ghost"
+              variant="outline"
               onClick={async () => {
-                await call('app.setEngineExe', '');
-                await app.refreshState();
+                const f = await call('app.pickFiles', { title: 'prismlauncher', filters: platform === 'win32' ? [{ name: 'Prism Launcher', extensions: ['exe'] }] : undefined });
+                if (!f[0]) return;
+                try {
+                  await call('app.setEngineExe', f[0]);
+                  await app.refreshState();
+                } catch (e) {
+                  app.showError(e);
+                }
               }}
             >
-              {t('Volver al automático')}
+              {t('Elegir…')}
             </Button>
-          ) : null}
-        </div>
-      </Section>
-      <DiagnosticsSection app={app} />
-      <MicrosoftAppSection />
-      <Section title={t('Carpetas')} desc={t('Rutas completas, o relativas a la carpeta de datos. Cambiarlas no mueve tus archivos.')}>
-        {[
-          ['InstanceDir', 'instances', t('Perfiles')],
-          ['IconsDir', 'icons', t('Imágenes de perfiles')],
-          ['SkinsDir', 'skins', t('Skins')],
-          ['CentralModsDir', 'mods', t('Mods compartidos')],
-          ['JavaDir', 'java', t('Java descargado')],
-        ].map(([k, usual, l]) => (
-          <Field key={k} label={l}>
-            {/* what is saved now, so writing the first folder again changes it back */}
-            <CommitInput value={pget(k, usual)} onCommit={(v) => pset(k, v)} />
+            {app.config && app.config.engineExe ? (
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  await call('app.setEngineExe', '');
+                  await app.refreshState();
+                }}
+              >
+                {t('Volver al automático')}
+              </Button>
+            ) : null}
+          </div>
+        </Section>
+        <MicrosoftAppSection />
+        <Section title={t('Carpetas')} desc={t('Rutas completas, o relativas a la carpeta de datos. Cambiarlas no mueve tus archivos.')}>
+          {[
+            ['InstanceDir', 'instances', t('Perfiles')],
+            ['IconsDir', 'icons', t('Imágenes de perfiles')],
+            ['SkinsDir', 'skins', t('Skins')],
+            ['CentralModsDir', 'mods', t('Mods compartidos')],
+            ['JavaDir', 'java', t('Java descargado')],
+          ].map(([k, usual, l]) => (
+            <Field key={k} label={l}>
+              {/* what is saved now, so writing the first folder again changes it back */}
+              <CommitInput value={pget(k, usual)} onCommit={(v) => pset(k, v)} />
+            </Field>
+          ))}
+        </Section>
+        <Section title={t('Proxy')} desc={t('Solo para el motor, al preparar el juego. Las búsquedas y descargas van por el proxy del sistema.')}>
+          <Field label={t('Tipo')}>
+            <Select
+              value={pget('ProxyType', 'None')}
+              onChange={(v) => pset('ProxyType', v)}
+              options={[
+                { value: 'None', label: t('Sin proxy') },
+                { value: 'Default', label: t('Proxy del sistema') },
+                { value: 'SOCKS5', label: 'SOCKS5' },
+                { value: 'HTTP', label: 'HTTP' },
+              ]}
+            />
           </Field>
-        ))}
-      </Section>
-      <Section title={t('Proxy')} desc={t('Solo para el motor, al preparar el juego. Las búsquedas y descargas van por el proxy del sistema.')}>
-        <Field label={t('Tipo')}>
-          <Select
-            value={pget('ProxyType', 'None')}
-            onChange={(v) => pset('ProxyType', v)}
-            options={[
-              { value: 'None', label: t('Sin proxy') },
-              { value: 'Default', label: t('Proxy del sistema') },
-              { value: 'SOCKS5', label: 'SOCKS5' },
-              { value: 'HTTP', label: 'HTTP' },
-            ]}
-          />
-        </Field>
-        {['SOCKS5', 'HTTP'].includes(pget('ProxyType', 'None')) ? (
-          <>
-            <Field label={t('Dirección')}>
-              <CommitInput value={pget('ProxyAddr', '127.0.0.1')} onCommit={(v) => pset('ProxyAddr', v)} />
-            </Field>
-            <Field label={t('Puerto')}>
-              <CommitInput value={String(pget('ProxyPort', 8080))} onCommit={(v) => pset('ProxyPort', Number(v) || 8080)} />
-            </Field>
-            <Field label={t('Usuario')}>
-              <CommitInput value={pget('ProxyUser', '')} onCommit={(v) => pset('ProxyUser', v)} />
-            </Field>
-          </>
-        ) : null}
-      </Section>
-      <Section title={t('Servidores alternativos')} desc={t('Déjalos vacíos para usar los oficiales.')}>
-        <Field label={t('Servidor de versiones (meta)')}>
-          <CommitInput maxLength={LIMITS.url} value={pget('MetaURLOverride', '')} placeholder="https://meta.prismlauncher.org/v1/" onCommit={(v) => pset('MetaURLOverride', v)} />
-        </Field>
-        <Field label={t('Servidor de recursos del juego')}>
-          <CommitInput maxLength={LIMITS.url} value={pget('ResourceURLOverride', '')} placeholder="https://resources.download.minecraft.net/" onCommit={(v) => pset('ResourceURLOverride', v)} />
-        </Field>
-      </Section>
-      <Section title={t('Consola del motor')}>
-        <Field label={t('Máximo de líneas en la consola')}>
-          <CommitInput value={String(pget('ConsoleMaxLines', 100000))} onCommit={(v) => pset('ConsoleMaxLines', Number(v) || 100000)} />
-        </Field>
-        <Field label={t('Detener el log al llegar al máximo')}>
-          <Toggle checked={pbool('ConsoleOverflowStop', true)} onChange={(v) => pset('ConsoleOverflowStop', v)} />
-        </Field>
-      </Section>
+          {['SOCKS5', 'HTTP'].includes(pget('ProxyType', 'None')) ? (
+            <>
+              <Field label={t('Dirección')}>
+                <CommitInput value={pget('ProxyAddr', '127.0.0.1')} onCommit={(v) => pset('ProxyAddr', v)} />
+              </Field>
+              <Field label={t('Puerto')}>
+                <CommitInput value={String(pget('ProxyPort', 8080))} onCommit={(v) => pset('ProxyPort', Number(v) || 8080)} />
+              </Field>
+              <Field label={t('Usuario')}>
+                <CommitInput value={pget('ProxyUser', '')} onCommit={(v) => pset('ProxyUser', v)} />
+              </Field>
+            </>
+          ) : null}
+        </Section>
+        <Section title={t('Servidores alternativos')} desc={t('Déjalos vacíos para usar los oficiales.')}>
+          <Field label={t('Servidor de versiones (meta)')}>
+            <CommitInput maxLength={LIMITS.url} value={pget('MetaURLOverride', '')} placeholder="https://meta.prismlauncher.org/v1/" onCommit={(v) => pset('MetaURLOverride', v)} />
+          </Field>
+          <Field label={t('Servidor de recursos del juego')}>
+            <CommitInput maxLength={LIMITS.url} value={pget('ResourceURLOverride', '')} placeholder="https://resources.download.minecraft.net/" onCommit={(v) => pset('ResourceURLOverride', v)} />
+          </Field>
+        </Section>
+        <Section title={t('Consola del motor')}>
+          <Field label={t('Máximo de líneas en la consola')}>
+            <CommitInput value={String(pget('ConsoleMaxLines', 100000))} onCommit={(v) => pset('ConsoleMaxLines', Number(v) || 100000)} />
+          </Field>
+          <Field label={t('Detener el log al llegar al máximo')}>
+            <Toggle checked={pbool('ConsoleOverflowStop', true)} onChange={(v) => pset('ConsoleOverflowStop', v)} />
+          </Field>
+        </Section>
+      </Experts>
     </>
   );
 }

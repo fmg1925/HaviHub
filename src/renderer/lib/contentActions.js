@@ -240,8 +240,14 @@ export async function openProject(app, instance, i, { kind, world, onLooking } =
   let target = i.meta && i.meta.projectId ? { source: i.meta.provider, projectId: i.meta.projectId } : null;
   if (!target) {
     if (onLooking) onLooking(true);
-    target = await call('content.projectOf', instance.id, k, i.fileName, optsOf(k, w)).catch(() => null);
-    if (onLooking) onLooking(false);
+    try {
+      target = await call('content.projectOf', instance.id, k, i.fileName, optsOf(k, w));
+    } catch (e) {
+      app.showError(e); // (not "added by hand": nobody answered)
+      return;
+    } finally {
+      if (onLooking) onLooking(false);
+    }
   }
   if (!target) {
     app.toast(t('{name} se agregó a mano: no tiene página en CurseForge ni en Modrinth.', { name: i.name }), { type: 'info' });

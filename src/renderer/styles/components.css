@@ -389,7 +389,7 @@
 /* ---------------------------------------------------------------- menus */
 .popover {
   position: fixed;
-  z-index: 1000;
+  z-index: 1150; /* a menu just opened is not covered by a notice (1100) */
   background: var(--surface2);
   border-radius: 6px;
   box-shadow: var(--shadow);
@@ -899,6 +899,7 @@ img.brand-logo {
 .modal-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 22px 20px;

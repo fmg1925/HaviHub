@@ -224,6 +224,26 @@ async function holdDir(root, dir, { follow = true, make = false } = {}) {
   return { self, at: (name) => `${self}/${name}`, close: () => fh.close().catch(() => {}) };
 }
 
+// A folder the person chose, anywhere, to put a file in: { at(name), close },
+// or null when it isn't there. In the game folder, or in one they let the game
+// write in, a mod can have put a link in its place since: it is held, and null
+// when it leads out of there. Any other is nobody's to change but theirs.
+async function holdChosen(game, dir) {
+  const full = path.resolve(dir);
+  const ok = await linkTargets(path.resolve(game));
+  const roots = ok === null ? [] : (await Promise.all([game, ...ok].map(realOf))).filter(Boolean);
+  const { root: top } = path.parse(full);
+  const parts = path.relative(top, full).split(path.sep).filter(Boolean);
+  for (let i = 0; roots.length && i <= parts.length; i++) {
+    // (from the first folder on the way that the game may write in)
+    const real = await realOf(path.join(top, ...parts.slice(0, i)));
+    const root = real && roots.find((r) => inside(real, r));
+    if (root) return holdDir(root, path.join(real, ...parts.slice(i)));
+  }
+  const st = await fsp.stat(full).catch(() => null);
+  return st && st.isDirectory() ? { self: full, at: (name) => path.join(full, name), close: async () => {} } : null;
+}
+
 // A plain file of the game folder (no link, nothing else): its lstat, or null
 async function stat(root, file) {
   const dir = await holdDir(root, path.dirname(file));
@@ -416,4 +436,4 @@ async function renameOver(from, to) {
   }
 }
 
-module.exports = { configure, ownDir, hold, holding, holdDir, copyTree, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };
+module.exports = { configure, ownDir, hold, holding, holdDir, holdChosen, copyTree, leadsTo, safeDir, stat, stillThere, openRead, openPlain, readPlain, readFile, readText, readdir, writeFile, inside, renameOver };

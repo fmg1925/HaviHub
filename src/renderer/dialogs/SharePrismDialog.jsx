@@ -31,17 +31,22 @@ export default function SharePrismDialog({ onResolve }) {
   }, []);
 
   useEffect(() => {
-    if (!dir) return;
+    if (!dir) return undefined;
+    let alive = true; // (another folder chosen meanwhile: that one's, not this one's)
     setData(null);
     setError('');
     call('share.preview', dir)
       .then((d) => {
+        if (!alive) return;
         setData(d);
         // profiles that only exist in Havi Hub move by default; copies that
         // Prism already has stay put (no duplicates)
         setMove(new Set(d.own.filter((i) => !i.inPrism && !i.running).map((i) => i.id)));
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
   }, [dir]);
 
   const pickFolder = async () => {

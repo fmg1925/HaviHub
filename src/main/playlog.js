@@ -8,7 +8,7 @@
 // and nothing longer than a day counts.
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { readJson, writeJson } = require('./util/fsx');
+const { readJsonState, setAside, writeJson } = require('./util/fsx');
 const gamefs = require('./util/gamefs');
 const { IniFile, asBool } = require('./util/ini');
 const { gameDirOf } = require('./prism/instances');
@@ -89,12 +89,19 @@ class PlayLog {
     this.turn = Promise.resolve();
   }
 
-  async load() {
-    if (!this.data) {
-      const d = await readJson(this.file, null).catch(() => null);
-      this.data = d && Array.isArray(d.games) ? { games: d.games, logs: d.logs && typeof d.logs === 'object' ? d.logs : {} } : { games: [], logs: {} };
+  // Once, whoever asks at the same time. One that can't be read now is an error
+  // (taken as empty, the next save would leave only that game); a copy of a
+  // damaged one stays next to it.
+  load() {
+    if (!this.loading) {
+      this.loading = readJsonState(this.file).then(async ({ state, value: d }) => {
+        if (state === 'damaged') await setAside(this.file);
+        this.data = d && Array.isArray(d.games) ? { games: d.games, logs: d.logs && typeof d.logs === 'object' ? d.logs : {} } : { games: [], logs: {} };
+        return this.data;
+      });
+      this.loading.catch(() => (this.loading = null));
     }
-    return this.data;
+    return this.loading;
   }
   save() {
     this.turn = this.turn.then(() => writeJson(this.file, this.data, 0, { durable: true })).catch((e) => console.error('play log', e.message));

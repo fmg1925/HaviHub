@@ -167,3 +167,18 @@ test("a folder with Havi Hub's own program is only given to read", () => {
     else process.env.PORTABLE_EXECUTABLE_FILE = exe;
   }
 });
+
+test('bubblewrap installed after a start that missed it: the next start finds it', { skip: process.platform !== 'linux' }, async (t) => {
+  const real = require('../src/main/sandbox');
+  const was = real.checkLinux;
+  t.after(() => (real.checkLinux = was));
+  let here = false;
+  let looked = 0;
+  real.checkLinux = async () => (looked++, here ? { ok: true, bwrap: '/usr/bin/bwrap' } : { ok: false, reason: 'missing' });
+  assert.equal((await sandbox.status({ fresh: true })).available, false);
+  here = true; // sudo apt install bubblewrap, as the error says
+  assert.equal((await sandbox.status()).available, true);
+  looked = 0;
+  await sandbox.status();
+  assert.equal(looked, 0, 'looked for once more only while it is missing');
+});

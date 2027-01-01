@@ -266,7 +266,7 @@ export function ShareDialog({ instance, onResolve }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'launcher', label: t('Otro launcher'), icon: 'shareBox', title: t('Un archivo para CurseForge, Modrinth, Prism, ATLauncher, FTB, Technic o el launcher oficial') },
+            { value: 'launcher', label: t('Archivo'), icon: 'shareBox', title: t('Un archivo para Havi Hub, CurseForge, Modrinth, Prism, ATLauncher, FTB, Technic o el launcher oficial') },
             { value: 'server', label: t('Servidor'), icon: 'server', title: t('Solo los mods y la configuración que necesita un servidor') },
             { value: 'lan', label: t('Red local'), icon: 'monitor', title: t('A otro equipo de tu red, con un código') },
           ]}
@@ -373,7 +373,7 @@ export function MoveGroupDialog({ instance, instances, onResolve }) {
           <strong>{t('{n} perfiles seleccionados', { n: list.length })}</strong>
         )}
         <Select value={group} options={options} onChange={setGroup} />
-        {group === '__new' ? <Input value={newGroup} autoFocus placeholder={t('Nombre del grupo')} onChange={(e) => setNewGroup(e.target.value)} /> : null}
+        {group === '__new' ? <Input value={newGroup} autoFocus maxLength={LIMITS.groupName} counter placeholder={t('Nombre del grupo')} onChange={(e) => setNewGroup(e.target.value)} /> : null}
       </div>
     </Modal>
   );

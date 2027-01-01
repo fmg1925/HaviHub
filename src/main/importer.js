@@ -851,7 +851,8 @@ async function moveTree(from, to, opts = {}) {
     await fsp.rm(to, { recursive: true, force: true }).catch(() => {});
     throw e;
   }
-  await fsp.rm(old, { recursive: true, force: true }).catch((e) => console.error('move', e.message));
+  // (cut half way, what is left is no profile)
+  await unfinished.remove(old).catch((e) => console.error('move', e.message));
 }
 
 module.exports = { Importer, walkFiles, copyTree, moveTree, LOADER_INFO };

@@ -313,6 +313,12 @@ class Modpacks {
     if (this.isMaking(id)) throw new UserError('Este perfil todavía se está instalando. Espera a que termine.');
   }
 
+  // Before it is copied or shared whole: it would go with half of its files
+  refuseHalf(id) {
+    this.refuseMaking(id);
+    if (this.updating.has(id)) throw new UserError('Espera a que termine la actualización del modpack');
+  }
+
   // ---------- update an installed modpack (packupdate.js) ----------
   async checkUpdate(id) {
     const inst = await this.instances.get(id);
@@ -526,13 +532,15 @@ class Modpacks {
         prefixes = [manifest.overrides];
       }
       // mods, resource packs and shaders the pack carries in its own folders
+      const keys = new Set(entries.map((e) => e.key));
       for (const n of await pack.names()) {
         const prefix = prefixes.find((p) => n.startsWith(p));
         if (!prefix || /[/\\]$/.test(n)) continue;
         const rel = safeRelPath(n.slice(prefix.length));
         if (!rel || !/^(mods|resourcepacks|shaderpacks)\/[^/]+\.(jar|zip)$/i.test(rel)) continue;
         const base = rel.split('/')[1];
-        if (entries.some((e) => e.key === `o:${rel}`)) continue;
+        if (keys.has(`o:${rel}`)) continue;
+        keys.add(`o:${rel}`);
         entries.push({ key: `o:${rel}`, name: base.replace(/\.(jar|zip)$/i, ''), file: base, folder: rel.split('/')[0], size: 0, optional: false });
       }
       entries.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));

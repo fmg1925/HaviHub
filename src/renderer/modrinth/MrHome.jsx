@@ -1,7 +1,7 @@
 // Modrinth layout home: "Jump back in" (the profiles played last) and the
 // library (no catalog here: the profiles installed come first): every profile as a card, grouped, with search,
 // sort, grouping and drag & drop between groups.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { CardOpen, Spinner } from '../components/ui.jsx';
 import { Popover, MenuItem, MenuHeader, useMenu } from '../components/Menu.jsx';
@@ -210,8 +210,12 @@ export default function MrHome() {
   const sort = (config && config.librarySort) || 'lastPlayed';
   const groupBy = (config && config.libraryGroupBy) || 'group';
 
+  const creating = useRef(false); // its window is open (a double click opens it once)
   const openCreate = async () => {
+    if (creating.current) return;
+    creating.current = true;
     const id = await app.openDialog(CreateInstanceDialog, { defaultGroup: '' });
+    creating.current = false;
     if (id) {
       await app.refreshInstances();
       app.navigate({ page: 'instance', id });

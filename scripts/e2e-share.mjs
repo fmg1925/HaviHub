@@ -1,5 +1,5 @@
 // "Compartir perfil": three ways (another launcher, a server, the local
-// network); "Otro launcher" offers six launchers, each saying how its file
+// network); "Archivo" offers eight launchers, each saying how its file
 // is opened there, and the same choice of what goes for all of them.
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/e2e-share.mjs [outDir]
 import fs from 'node:fs';
@@ -69,9 +69,9 @@ async function run(layout) {
     const dlg = page.locator('.share-dialog');
     await dlg.waitFor();
     const tabs = (await dlg.locator('.pills .pill').allInnerTexts()).map((s) => s.trim());
-    check(`${L} three ways to share`, JSON.stringify(tabs) === JSON.stringify(['Otro launcher', 'Servidor', 'Red local']), tabs.join(' | '));
+    check(`${L} three ways to share`, JSON.stringify(tabs) === JSON.stringify(['Archivo', 'Servidor', 'Red local']), tabs.join(' | '));
     const names = (await dlg.locator('.share-launcher-name').allInnerTexts()).map((s) => s.trim());
-    check(`${L} seven launchers to choose from`, JSON.stringify(names) === JSON.stringify(['CurseForge', 'Modrinth', 'Prism Launcher', 'ATLauncher', 'FTB App', 'Technic', 'Minecraft']), names.join(' | '));
+    check(`${L} eight launchers to choose from, Havi Hub first`, JSON.stringify(names) === JSON.stringify(['Havi Hub', 'CurseForge', 'Modrinth', 'Prism Launcher', 'ATLauncher', 'FTB App', 'Technic', 'Minecraft']), names.join(' | '));
     check(`${L} CurseForge comes chosen`, (await dlg.locator('.share-launcher.active .share-launcher-name').innerText()) === 'CurseForge');
     await dlg.locator('.share-part-row').first().waitFor();
     const parts = (await dlg.locator('.share-part-text strong').allInnerTexts()).map((s) => s.trim());

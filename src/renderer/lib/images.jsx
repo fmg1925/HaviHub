@@ -13,6 +13,14 @@ export function markBad(url) {
   for (const l of listeners) l();
 }
 
+// without internet every picture fails: they are asked for again once it is back
+if (typeof window !== 'undefined')
+  window.addEventListener('online', () => {
+    if (!bad.size) return;
+    bad.clear();
+    for (const l of listeners) l();
+  });
+
 export function isBad(url) {
   return !!url && bad.has(url);
 }

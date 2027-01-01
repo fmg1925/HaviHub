@@ -67,7 +67,7 @@ El buscador reúne los servidores más conocidos y la lista de Modrinth, con su 
 
 ### Capturas, íconos y colores
 
-La galería junta las capturas de todos tus perfiles, ordenadas por día. Cada perfil puede llevar un ícono con bloques, objetos y criaturas del juego, o una imagen tuya. Los colores también se pueden cambiar, con opciones claras, oscuras y OLED.
+La galería junta las capturas de todos tus perfiles, ordenadas por día, y los videos que exportas con mods como Flashback o Replay Mod. Cada perfil puede llevar un ícono con bloques, objetos y criaturas del juego, o una imagen tuya. Los colores también se pueden cambiar, con opciones claras, oscuras y OLED.
 
 | Capturas | Íconos | Temas |
 |:---:|:---:|:---:|
@@ -123,7 +123,7 @@ Se ponen solos en su fecha, en los dos diseños.
 - **Avisos.** Mods y servidores pueden llevar etiquetas escritas a mano (telemetría, anuncios, pagar para ganar, estafas), cada una con su fuente.
 - **Rendimiento.** Mide FPS, tiempo de tick, memoria y CPU dentro del juego (Java 9 o superior), cuánto cuesta cada mod y qué Java da menos tirones.
 - **Ajustes por perfil.** Java, memoria, variables de entorno y comandos de inicio. Tus opciones y teclas por defecto van a todos los perfiles al jugar.
-- **Espacio en disco.** Los archivos que comparten varios perfiles se guardan una sola vez.
+- **Espacio en disco.** Los archivos que comparten varios perfiles se guardan una sola vez. Ajustes → Descargas muestra cuánto ocupa cada perfil y qué se puede borrar sin riesgo.
 - **Cuentas offline.** Se pueden agregar después de iniciar sesión con una cuenta de Microsoft que tenga el juego.
 - **Diagnóstico.** Ajustes → Avanzado exporta los registros sin contraseñas, tokens ni nombres de cuenta.
 
@@ -143,7 +143,7 @@ Para jugar se necesita una cuenta de Microsoft que tenga Minecraft Java Edition.
 
 ## Cómo funciona
 
-Prism Launcher no viene incluido en los instaladores. La primera vez que se abre, Havi Hub descarga la versión portable oficial desde las [releases de Prism Launcher](https://github.com/PrismLauncher/PrismLauncher/releases), la compara con la suma SHA-256 que publica GitHub y desde entonces la mantiene actualizada. En Ajustes → Launcher se pueden apagar estas actualizaciones (entonces no se consulta nada), buscar una a mano o volver a una versión anterior. Antes de usarla, Havi Hub cambia el nombre, el logo y la página de confirmación de inicio de sesión que muestra el motor, para que sus ventanas coincidan con el resto de la aplicación. Ese cambio está completo en [`src/main/engine-brand.js`](src/main/engine-brand.js).
+Prism Launcher no viene incluido en los instaladores. La primera vez que se abre, Havi Hub descarga la versión portable oficial desde las [releases de Prism Launcher](https://github.com/PrismLauncher/PrismLauncher/releases), la compara con la suma SHA-256 que publica GitHub y desde entonces la mantiene actualizada, hasta la versión más nueva con la que se probó Havi Hub (`TESTED_VERSION` en [`src/main/engine.js`](src/main/engine.js)): una más nueva se instala cuando una actualización de Havi Hub dice que funciona. En Ajustes → Launcher se pueden apagar estas actualizaciones (entonces no se consulta nada), buscar una a mano o volver a una versión anterior. Antes de usarla, Havi Hub cambia el nombre, el logo y la página de confirmación de inicio de sesión que muestra el motor, para que sus ventanas coincidan con el resto de la aplicación. Ese cambio está completo en [`src/main/engine-brand.js`](src/main/engine-brand.js).
 
 Las imágenes y los sonidos del juego (el logo de Minecraft, bloques, objetos, skins) se leen de los archivos de Minecraft que están en la computadora. Si el juego todavía no se ha descargado, Havi Hub baja una vez su archivo de cliente desde los servidores de Mojang. Ninguna imagen ni sonido de Mojang se incluye en este repositorio ni en los instaladores.
 
@@ -172,7 +172,7 @@ Las versiones oficiales incluyen la API key de CurseForge propia de Havi Hub, qu
 
 ## Contribuir
 
-Los reportes de errores, las sugerencias y los pull requests son bienvenidos, en español o en inglés. Antes, revisa [CONTRIBUTING.md](CONTRIBUTING.md). Los problemas de seguridad se informan de forma privada, como se explica en [SECURITY.md](SECURITY.md).
+Los reportes de errores, las sugerencias y los pull requests son bienvenidos, en español, inglés o portugués. Antes, revisa [CONTRIBUTING.md](CONTRIBUTING.md). Los problemas de seguridad se informan de forma privada, como se explica en [SECURITY.md](SECURITY.md).
 
 ## Licencia
 

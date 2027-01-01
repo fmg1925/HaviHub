@@ -350,6 +350,99 @@ test('a disk that is not connected one day takes nobody out of the sync, nor emp
   assert.deepEqual(sync.groups().find((g) => g.id === again.group.id).members.map((m) => m.dir), [mine]);
 });
 
+// Havi Hub closed right before each thing it does on the disk, one by one:
+// whatever the moment, the next start leaves the profile with its worlds
+test('Havi Hub closed at any moment while a folder goes to another disk, or comes back: nothing is lost', async (t) => {
+  const OPS = ['rename', 'symlink', 'unlink', 'cp', 'rm', 'mkdir'];
+  const inStore = (p) => String(p).startsWith(path.join(ctx.dataDir, 'synced'));
+  const real = Object.fromEntries(OPS.map((k) => [k, fsp[k]]));
+  // (what it leaves in the temporary folder is not for the other tests)
+  const env = ['TMPDIR', 'TEMP', 'TMP'].map((k) => [k, process.env[k]]);
+  t.after(() => env.forEach(([k, v]) => (v === undefined ? delete process.env[k] : (process.env[k] = v))));
+  const aside = path.join(tmp, 'temporary');
+  await fsp.mkdir(aside);
+  for (const [k] of env) process.env[k] = aside;
+  // the work until the step `at`: from there on that Havi Hub does nothing more. Whether it ended before
+  const until = async (at, work) => {
+    let n = 0;
+    let stop;
+    const stopped = new Promise((r) => (stop = () => r(false)));
+    for (const k of OPS)
+      fsp[k] = (...a) => {
+        if (++n >= at) return stop(), new Promise(() => {});
+        if (k === 'rename' && inStore(a[0]) !== inStore(a[1])) return Promise.reject(fail('EXDEV'));
+        return real[k](...a);
+      };
+    try {
+      return await Promise.race([work().then(() => true), stopped]);
+    } finally {
+      Object.assign(fsp, real);
+    }
+  };
+  let turn = 0;
+  const start = async (ud) => {
+    const config = new AppConfig(ud);
+    await config.load();
+    const s = freshSync(config);
+    s.running = async () => [];
+    await s.resume();
+    await s.check();
+    return s;
+  };
+  for (const coming of ['', 'last', 'with others']) {
+    for (let at = 1, ended = false; !ended; at++) {
+      const ud = path.join(tmp, `cut-${++turn}`);
+      const name = `Corte ${turn}`;
+      const mine = another(name);
+      let s = await start(ud);
+      const link = () => s.link({ main: { dir: mine }, others: [] });
+      let other = null;
+      if (coming) {
+        const { group } = await link();
+        if (coming !== 'last') {
+          other = another(`Otro ${turn}`);
+          await real.rm(other, { recursive: true });
+          await real.symlink(group.store, other, 'junction');
+          await s.changeGroup(group.id, (g) => ({ members: [...g.members, { ...g.members[0], dir: other, name: `Otro ${turn}` }] }));
+        }
+        ended = await until(at, () => s.detach(group.id, mine));
+      } else ended = await until(at, link);
+      // (the settings in another folder: what waits in this process for the other one is not the next start's)
+      if (fs.existsSync(ud)) fs.cpSync(ud, `${ud}-next`, { recursive: true });
+      s = await start(`${ud}-next`);
+      const where = `${coming ? `coming back, ${coming}` : 'going'}, before step ${at}`;
+      assert.deepEqual(worlds(mine), ['A', 'B', 'C'], where);
+      // and it can leave the sync, if it is still in it
+      for (const dir of [mine, other].filter(Boolean)) {
+        assert.deepEqual(worlds(dir), ['A', 'B', 'C'], where);
+        const [g] = s.groups();
+        if (!g || !(await linkTarget(dir))) continue;
+        assert.ok(g.members.some((m) => m.dir === dir), where);
+        await s.detach(g.id, dir);
+        assert.deepEqual([worlds(dir), await linkTarget(dir)], [['A', 'B', 'C'], null], where);
+      }
+      for (const dir of [mine, other].filter(Boolean)) await fsp.rm(dir, { recursive: true });
+    }
+  }
+  assert.ok(turn > 20);
+  // no copies are left behind, whole or half
+  assert.deepEqual(fs.readdirSync(path.dirname(mrDir)).concat(fs.readdirSync(path.dirname(cfDir))).filter((n) => /havihub-(copy|old)/.test(n)), []);
+});
+
+test("a profile can't be played while its folder is on its way", async () => {
+  const id = await new Instances(ctx, cfg).create({ name: 'Ocupado', mcVersion: '1.21.1', loader: 'fabric', loaderVersion: '0.16.5' });
+  const dir = path.join(ctx.dataDir, 'instances', id, 'minecraft');
+  const busy = [];
+  const watch = (real) => (a, b) => (busy.push(sync.busy(id)), real(a, b));
+  const { group } = await withFs('rename', watch, () => sync.link({ main: { dir }, others: [] }));
+  await withFs('rename', watch, () => sync.detach(group.id, dir));
+  assert.ok(busy.length && busy.every(Boolean));
+  assert.equal(sync.busy(id), false);
+  sync.isRunning = () => true;
+  await assert.rejects(sync.link({ main: { dir }, others: [] }), /está abierto en el juego/);
+  sync.isRunning = () => false;
+});
+
 test('Linux: CurseForge and the Modrinth App are seen when they are open', async () => {
   const { linuxLaunchers } = require('../src/main/sync');
   const proc = path.join(tmp, 'proc');

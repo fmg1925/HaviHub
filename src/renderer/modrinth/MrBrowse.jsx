@@ -16,6 +16,7 @@ import { t } from '../lib/i18n.js';
 import { formatCount, timeAgo } from '../lib/format.js';
 import { projectCategory } from '../lib/project-categories.js';
 import { TYPE_TABS, TYPE_ICON, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, LoadFailed, useProjectMenu, useFillPage, packProfile, useFavorites, useFavoriteResults, FavStar, useChanged, useKeptSearch } from '../pages/browseShared.jsx';
+import NoLoader, { NO_LOADER } from '../components/NoLoader.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { SidebarPortal } from './MrShell.jsx';
@@ -75,7 +76,7 @@ function ResultCard({ p, instance, installed, busy, onInstall, onOpen, onContext
         ) : profile ? (
           // a modpack already installed: its profile
           <button className="mr-btn" onClick={onProfile} data-tip={profile.name} data-tip-pos="left">
-            <Icon name="play" size={17} />
+            <Icon name="arrowRight" size={17} />
             {t('Ver perfil')}
           </button>
         ) : (
@@ -178,6 +179,7 @@ export default function MrBrowse() {
   const { route, config } = app;
   const instance = route.instanceId ? app.instances.find((i) => i.id === route.instanceId) : null;
   const allowed = instance ? typesFor(instance) : ['modpack', 'mod', 'resourcepack', 'shader', 'datapack', 'world'];
+  const noLoader = Boolean(instance) && !instance.loader && route.type === NO_LOADER; // "Mods" here: how to have them
   const type = route.type && allowed.includes(route.type) ? route.type : allowed[0];
   // inside a profile each content type starts with the filters that fit it;
   // every one of them can be removed
@@ -221,8 +223,9 @@ export default function MrBrowse() {
     if (type === 'world') setOlderMaps(false);
   };
   const { installed } = useInstalled(instance ? instance.id : null, type, route.world);
-  const { install, busy } = useInstaller();
+  const { install, busy, justIn, forget } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader, categories });
+  useChanged(forget, [search.key, hideInstalled]); // another search: all of what is installed is left out again
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
   const [favOnly, setFavOnly] = useState(Boolean(kept.favOnly));
@@ -235,15 +238,15 @@ export default function MrBrowse() {
     let l = search.results;
     if (!l) return l;
     if (instance && type === 'world' && olderMaps) l = l.filter((p) => versionCompatible(p, instance, 'world'));
-    if (instance && hideInstalled) l = l.filter((p) => !isInstalled(installed, p));
+    if (instance && hideInstalled) l = l.filter((p) => justIn.has(`${p.source}:${p.id}`) || !isInstalled(installed, p));
     return l;
-  }, [search.results, type, instance, hideInstalled, installed, olderMaps, favResults]);
+  }, [search.results, type, instance, hideInstalled, installed, justIn, olderMaps, favResults]);
 
   // all of a page left out (already in the profile): the next pages come by
   // themselves instead of "Sin resultados"
   const filling = useFillPage(favOnly ? null : results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
-    if (route.type !== type) app.patchRoute({ type });
+    if (route.type !== type && !noLoader) app.patchRoute({ type });
   }, [route.type, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only the type matters
   useChanged(() => setQuery(route.query || ''), [route.query]);
   useEffect(() => {
@@ -253,9 +256,13 @@ export default function MrBrowse() {
   }, []);
   useChanged(() => setCategories([]), [type, source]);
   useEffect(() => {
+    let alive = true; // (another kind or site chosen meanwhile: its categories, not these)
     call('platforms.categories', source === 'curseforge' ? 'curseforge' : 'modrinth', type)
-      .then(setCatList)
-      .catch(() => setCatList([]));
+      .then((l) => alive && setCatList(l))
+      .catch(() => alive && setCatList([]));
+    return () => {
+      alive = false;
+    };
   }, [type, source]);
   useEffect(() => {
     const el = sentinel.current;
@@ -285,8 +292,8 @@ export default function MrBrowse() {
     return [...m.entries()];
   }, [catList]);
 
-  return (
-    <div className="mr-page mr-browse">
+  const head = (
+    <>
       {instance ? (
         <div className="mr-install-head">
           <button className="mr-icon-btn round" onClick={() => app.navigate({ page: 'instance', id: instance.id })} aria-label={t('Volver al perfil')} data-tip={t('Volver al perfil')}>
@@ -302,7 +309,25 @@ export default function MrBrowse() {
           </span>
         </div>
       ) : null}
-      <MrTabs tour="types" value={type} onChange={setType} tabs={typeTabs.map((x) => ({ value: x.value, label: x.label, icon: TYPE_ICON[x.value] }))} />
+      <MrTabs
+        tour="types"
+        value={noLoader ? NO_LOADER : type}
+        onChange={setType}
+        tabs={[...(instance && !instance.loader ? [{ value: NO_LOADER, label: t('Mods'), icon: TYPE_ICON.mod }] : []), ...typeTabs.map((x) => ({ value: x.value, label: x.label, icon: TYPE_ICON[x.value] }))]}
+      />
+    </>
+  );
+  if (noLoader)
+    return (
+      <div className="mr-page mr-browse">
+        {head}
+        <NoLoader instance={instance} />
+      </div>
+    );
+
+  return (
+    <div className="mr-page mr-browse">
+      {head}
       <div className="mr-search lg">
         <Icon name="search" size={20} />
         <input autoFocus value={query} maxLength={120} placeholder={t('Buscar {type}…', { type: typeLabel.toLowerCase() })} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />

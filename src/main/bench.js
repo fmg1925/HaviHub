@@ -76,6 +76,7 @@ function parseSamples(text) {
     } catch {
       continue; // a line cut by a game that ended mid-write
     }
+    if (!o) continue;
     if (o.type === 'header') out.header = o;
     else if (o.type === 'end') out.end = o;
     else if (o.type === 's') out.samples.push(o);

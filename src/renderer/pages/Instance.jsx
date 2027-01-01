@@ -13,6 +13,7 @@ import AdvancedTab, { ADVANCED } from './instance/AdvancedTab.jsx';
 import PlayDropdown from '../components/PlayDropdown.jsx';
 import PackUpdateButton from '../components/PackUpdateButton.jsx';
 import { InviteButton } from '../components/PlayTogether.jsx';
+import NoLoader, { NO_LOADER } from '../components/NoLoader.jsx';
 import PackBackupNotice from '../components/PackBackupNotice.jsx';
 import ContentNotices from '../components/ContentNotices.jsx';
 import { instanceSubtitle } from './Library.jsx';
@@ -53,7 +54,7 @@ export function ProfileNotes({ instance }) {
   );
 }
 
-const SUB_TYPE = { mods: 'mod', datapacks: 'datapack', resourcepacks: 'resourcepack', shaderpacks: 'shader', worlds: 'world' };
+const SUB_TYPE = { [NO_LOADER]: NO_LOADER, mods: 'mod', datapacks: 'datapack', resourcepacks: 'resourcepack', shaderpacks: 'shader', worlds: 'world' };
 
 export function InstanceKebab({ instance, anchor, open, onClose }) {
   const app = useApp();
@@ -96,7 +97,9 @@ export default function InstancePage() {
   const modded = Boolean(instance && instance.loader);
   const [counts, setCounts] = useState(null);
   // (a profile with no loader has no list of mods, unless there are some already)
-  const sub = route.sub === 'mods' && instance && !modded && !(counts && counts.mods) ? 'resourcepacks' : route.sub || (modded ? 'mods' : 'resourcepacks');
+  const noMods = Boolean(instance) && !modded && !(counts && counts.mods);
+  const asked = route.sub === NO_LOADER && !noMods ? 'mods' : route.sub;
+  const sub = asked === 'mods' && noMods ? 'resourcepacks' : asked || (modded ? 'mods' : 'resourcepacks');
   const [worlds, setWorlds] = useState(null);
   const [servers, setServers] = useState(null);
   const kebab = useMenu();
@@ -243,18 +246,20 @@ export default function InstancePage() {
             value={sub}
             onChange={(v) => app.patchRoute({ sub: v })}
             tabs={[
-              // vanilla profiles can't load mods or shaders: those tabs only
-              // show up if they already have files
-              ...(modded || (counts && counts.mods) ? [{ value: 'mods', label: t('Mods'), count: counts ? counts.mods : undefined }] : []),
+              // vanilla profiles can't load mods or shaders: Mods says how to
+              // have them, and Shaders only shows up if there are files already
+              noMods ? { value: NO_LOADER, label: t('Mods') } : { value: 'mods', label: t('Mods'), count: counts ? counts.mods : undefined },
               { value: 'datapacks', label: t('Data Packs'), count: counts ? counts.datapacks : undefined },
               { value: 'resourcepacks', label: t('Resource Packs'), count: counts ? counts.resourcepacks : undefined },
               ...(modded || (counts && counts.shaderpacks) ? [{ value: 'shaderpacks', label: t('Shaders'), count: counts ? counts.shaderpacks : undefined }] : []),
               { value: 'worlds', label: t('Mundos'), count: counts ? counts.worlds : undefined },
             ]}
           />
-          {sub === 'worlds' ? null : <ContentNotices instance={instance} />}
+          {sub === 'worlds' || sub === NO_LOADER ? null : <ContentNotices instance={instance} />}
           <div className="sub-content">
-            {sub === 'worlds' ? (
+            {sub === NO_LOADER ? (
+              <NoLoader instance={instance} />
+            ) : sub === 'worlds' ? (
               <WorldsTab key={instance.id} instance={instance} worlds={worlds} reload={() => Promise.all([loadWorlds(), loadCounts()])} />
             ) : sub === 'datapacks' ? (
               worlds ? <DataPacksTab instance={instance} worlds={worlds} onCount={countHandlers.datapacks} /> : <Spinner />
@@ -265,9 +270,9 @@ export default function InstancePage() {
         </>
       ) : null}
       {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
-      {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
+      {tab === 'console' || tab === 'logs' ? <LogsTab key={instance.id} instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
       {tab === 'screenshots' ? <ScreenshotsTab key={instance.id} instance={instance} /> : null}
-      {ADVANCED.includes(tab) ? <AdvancedTab instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} /> : null}
+      {ADVANCED.includes(tab) ? <AdvancedTab key={instance.id} instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} /> : null}
     </div>
   );
 }

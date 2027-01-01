@@ -18,7 +18,7 @@ const { modrinth } = require('./modrinth');
 const { curseforge } = require('./curseforge');
 const zip = require('../util/zip');
 const { hashFile, curseFingerprint } = require('../util/hash');
-const { exists, listDir, isCrashDump } = require('../util/fsx');
+const { exists, listDir, isCrashDump, isInside } = require('../util/fsx');
 const { isPlainFileName } = require('../util/safepath');
 const { gameDirOf } = require('../prism/instances');
 const { readMetadata, readModInfo } = require('../prism/content');
@@ -219,15 +219,19 @@ class ServerPack {
     const inst = await this.instances.get(id);
     return this.tasks.run(tr('Exportando {name} (servidor)', { name: inst.name }), { kind: 'export', instanceId: id }, async (task) => {
       task.progress(0, tr('Buscando qué mods van en el servidor…'));
-      const pv = await this.preview(id);
       const game = gameDirOf(inst.root);
+      // (where it is now: a mod of an open game could change it, or a file in it, for a link)
+      const realGame = await fsp.realpath(game).catch(() => game);
+      const mods = await fsp.realpath(path.join(game, 'mods')).catch(() => path.join(realGame, 'mods'));
+      const root = isInside(mods, realGame) ? realGame : mods; // (the person's own, on another disk)
+      const pv = await this.preview(id);
       const wanted = Array.isArray(chosen) ? new Set(chosen.filter((n) => typeof n === 'string' && isPlainFileName(n))) : null;
       const included = [];
       const left = [];
       for (const m of pv.mods) ((wanted ? wanted.has(m.fileName) : m.server) ? included : left).push(m);
       if (!included.length && !pv.folders.length) throw new UserError('Este perfil no tiene mods ni configuración para un servidor.');
       task.progress(0.5, tr('Empaquetando…'));
-      const items = included.map((m) => ({ abs: path.join(game, 'mods', m.fileName), name: `mods/${m.fileName}` }));
+      const items = included.map((m) => ({ abs: path.join(mods, m.fileName), name: `mods/${m.fileName}`, root, strict: true }));
       for (const folder of pv.folders) {
         const skip = (rel) => {
           const full = `${folder}/${rel}`;

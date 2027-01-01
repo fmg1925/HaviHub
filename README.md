@@ -67,7 +67,7 @@ The browser brings together the best-known servers and Modrinth's list, with the
 
 ### Screenshots, icons and colors
 
-The gallery gathers the screenshots from all your profiles, sorted by day. Each profile can have an icon made with blocks, items and creatures from the game, or your own picture. The colors can be changed too, with light, dark and OLED options.
+The gallery gathers the screenshots from all your profiles, sorted by day, and the videos you export with mods such as Flashback or Replay Mod. Each profile can have an icon made with blocks, items and creatures from the game, or your own picture. The colors can be changed too, with light, dark and OLED options.
 
 | Screenshots | Icons | Themes |
 |:---:|:---:|:---:|
@@ -123,7 +123,7 @@ They turn on by themselves on their dates, in both layouts.
 - **Notes.** Mods and servers can carry hand-written labels (telemetry, ads, pay to win, scams), each with its source.
 - **Performance.** It measures FPS, tick time, memory and CPU inside the game (Java 9 or newer), what each mod costs and which Java stutters the least.
 - **Settings per profile.** Java, memory, environment variables and launch commands. Your default options and keys go to every profile when you play.
-- **Disk space.** Files that several profiles share are kept once.
+- **Disk space.** Files that several profiles share are kept once. Settings → Downloads shows how much each profile takes and what can safely go.
 - **Offline accounts.** They can be added after signing in with a Microsoft account that owns the game.
 - **Diagnostics.** Settings → Advanced exports the logs without passwords, tokens or account names.
 
@@ -172,14 +172,14 @@ Official releases include Havi Hub's own CurseForge API key, which is kept out o
 
 ## Contributing
 
-Bug reports, suggestions and pull requests are welcome, in Spanish or English. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems should be reported privately, as described in [SECURITY.md](SECURITY.md).
+Bug reports, suggestions and pull requests are welcome, in Spanish, English or Portuguese. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems should be reported privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
 Havi Hub is free software, released under the [GNU General Public License v3.0](LICENSE).
 Copyright © 2026 Havikun.
 
-The third-party components included in the app, with their licenses, are listed in the app under Settings → Licences.
+The third-party components included in the app, with their licenses, are listed in the app under Settings → Licenses.
 
 ## Disclaimer
 

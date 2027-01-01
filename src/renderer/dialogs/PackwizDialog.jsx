@@ -32,6 +32,7 @@ export default function PackwizDialog({ group = '', onResolve }) {
       title={t('Modpack de packwiz')}
       icon="package"
       width={600}
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       footer={
         <>
@@ -44,7 +45,7 @@ export default function PackwizDialog({ group = '', onResolve }) {
             </Button>
           ) : (
             <Button variant="primary" loading={busy} disabled={!url.trim()} onClick={look}>
-              {t('Continuar')}
+              {t('Buscar el modpack')}
             </Button>
           )}
         </>

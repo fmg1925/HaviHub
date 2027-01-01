@@ -52,11 +52,11 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     await page.waitForSelector('.packwiz');
     const input = page.locator('.packwiz input');
     await input.fill('http://example.com/pack.toml');
-    await page.locator('.modal button', { hasText: 'Continuar' }).click();
+    await page.locator('.modal button', { hasText: 'Buscar el modpack' }).click();
     await page.waitForSelector('.packwiz .warn-text');
     check(`${layout}: an http address is refused, saying why`, (await page.locator('.packwiz .warn-text').textContent()).includes('https://'));
     await input.fill(URL0);
-    await page.locator('.modal button', { hasText: 'Continuar' }).click();
+    await page.locator('.modal button', { hasText: 'Buscar el modpack' }).click();
     await page.waitForSelector('.packwiz .open-pack-card');
     const card = await page.locator('.packwiz .open-pack-card').innerText();
     check(`${layout}: it shows the pack before installing it`, /Havi Test Pack/.test(card) && /1\.0\.0/.test(card) && /Minecraft 26\.2/.test(card) && /Fabric 0\.20\.1/.test(card), card.replace(/\n/g, ' | '));

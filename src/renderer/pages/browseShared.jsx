@@ -294,6 +294,11 @@ export function useInstaller() {
   const [own, setBusy] = useState(new Set());
   const packs = useSyncExternalStore(watchPacks, () => packsGoing);
   const busy = useMemo(() => new Set([...own, ...packs]), [own, packs]);
+  // what was installed from this list: it stays in its place, as "Instalado",
+  // also with "Ocultar ya descargados". Taken out at once, the next one would
+  // come under the mouse, and a second click installed it
+  const [justIn, setJustIn] = useState(new Set());
+  const forget = useCallback(() => setJustIn(new Set()), []);
   const install = useCallback(
     async (project, { instanceId, versionId, world, version, customize } = {}) => {
       const key = `${project.source}:${project.id}`;
@@ -306,13 +311,16 @@ export function useInstaller() {
           exclude = r.exclude;
         }
         packGoing(key, true);
+        let started;
         try {
-          app.toast(t('Instalando {name}… puedes seguir usando la app.', { name: project.title }));
+          started = app.toast(t('Instalando {name}… puedes seguir usando la app.', { name: project.title }));
           const r = await call('platforms.installModpack', { source: project.source, projectId: project.id, versionId, name: project.title, icon: project.icon && project.icon.startsWith('https') ? project.icon : null, exclude });
           await app.refreshInstances();
+          app.dismissToast(started); // it says what is no longer so
           if (packLeftovers(r)) await showPackResult(app, r, t('Modpack instalado con avisos'));
           else app.toast(t('Modpack instalado: {name}', { name: project.title }), { type: 'success', duration: 20000, action: { label: t('Jugar'), onClick: () => (app.navigate({ page: 'instance', id: r.id, tab: 'content', sub: 'mods' }), app.launch(r.id)) } });
         } catch (e) {
+          app.dismissToast(started);
           app.showError(e);
         } finally {
           packGoing(key, false);
@@ -326,6 +334,7 @@ export function useInstaller() {
       }
       setBusy((s) => new Set(s).add(key));
       try {
+        setJustIn((s) => new Set(s).add(key));
         const r = await call('platforms.install', { source: project.source, projectId: project.id, versionId, instanceId: target, type: project.type, title: project.title, world });
         await showInstallResult(app, r);
         app.bumpContent();
@@ -342,7 +351,7 @@ export function useInstaller() {
     },
     [app],
   );
-  return { install, busy };
+  return { install, busy, justIn, forget };
 }
 
 export function cfKeyMissingBanner(app) {

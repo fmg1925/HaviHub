@@ -4,7 +4,7 @@ labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Puedes escribir en español o en inglés. Si alguien ya propuso lo mismo, es mejor comentar en ese issue.
+      value: Puedes escribir en español, inglés o portugués. Si alguien ya propuso lo mismo, es mejor comentar en ese issue.
   - type: textarea
     id: problem
     attributes:

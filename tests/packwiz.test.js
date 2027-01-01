@@ -8,6 +8,7 @@ const http = require('../src/main/util/http');
 const zip = require('../src/main/util/zip');
 const mock = require('../scripts/mock-net.cjs');
 const pw = require('../src/main/platforms/packwiz');
+const { checkUpdate } = require('../src/main/platforms/packupdate');
 
 http.setFetch(mock.fetch);
 const URL0 = 'https://raw.githubusercontent.com/havi-test/pw-pack/main/pack.toml';
@@ -67,5 +68,21 @@ test('an index that does not match its pack.toml is refused', async () => {
     await assert.rejects(pw.readPack(URL0), /no coincide/);
   } finally {
     http.setFetch(orig);
+  }
+});
+
+test('only the web is asked: not what a profile or a pack.toml says is in a file, on a server of Windows or in the home network', async () => {
+  const asked = [];
+  http.setFetch(async (url) => {
+    asked.push(String(url));
+    return new Response('name = "x"\n[index]\nfile = "file://pc/share/index.toml"\n[versions]\nminecraft = "1.21.1"\n');
+  });
+  try {
+    for (const id of ['file://pc/share/pack.toml', 'http://192.168.1.1/restart']) await assert.rejects(checkUpdate({ type: 'packwiz', id, versionId: 'x' }), /https/, id);
+    await assert.rejects(pw.readPack('https://example.com/pack.toml'), /https/);
+    await assert.rejects(http.getBuffer('file:///etc/passwd'), /no válida/);
+    assert.deepEqual(asked, ['https://example.com/pack.toml']);
+  } finally {
+    http.setFetch(mock.fetch);
   }
 });

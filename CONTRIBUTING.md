@@ -1,12 +1,12 @@
 # Contributing to Havi Hub
 
-Thank you for taking the time to help. Issues and pull requests can be written in Spanish or English.
+Thank you for taking the time to help. Issues and pull requests can be written in Spanish, English or Portuguese.
 
 ## Reporting a bug
 
 Before opening an issue, please check that it has not been reported already. A useful report includes:
 
-- the Havi Hub version (shown at the bottom of Settings) and how it was installed (installer, portable, AppImage or .deb);
+- the Havi Hub version (shown at the bottom left of Settings) and how it was installed (installer, portable, AppImage or .deb);
 - the operating system and its version;
 - the steps that lead to the problem, what you expected and what happened instead;
 - if the game is involved, a link to the profile's log: open the profile, go to Console → Saved logs and press the up arrow ("Upload to mclo.gs and copy the link").
@@ -27,6 +27,7 @@ Requirements: Node.js 22 or newer. To build the Windows installer, also Zig (`pi
 npm ci
 npm start      # build and run
 npm test       # unit tests
+npm run lint
 ```
 
 The project is organized as follows:
@@ -45,7 +46,7 @@ Some guidelines:
 
 - Keep each pull request focused on one change, and describe what it does and how it was tested.
 - Follow the style of the surrounding code. Comments are written in English and explain why something is done, not only what.
-- Interface text is written in Spanish inside `t('…')`. After adding or changing a string, run `node scripts/i18n/gen.mjs` and add the English translation to `src/renderer/lib/i18n-en.js`.
+- Interface text is written in Spanish inside `t('…')`. After adding or changing a string, add its English translation at the end of `src/renderer/lib/i18n-en.js` and its Brazilian Portuguese one at the end of `i18n-pt.js`, and run `node scripts/i18n/gen.mjs`, which says what is missing. If you don't speak one of them, say so in the pull request.
 - Text the main process shows to the person (errors, the downloads panel) is written the same way, with `new UserError('…', { … })` and `tr('…', { … })` from `src/shared/usertext.js`, so the interface can translate it. Use `{name}` placeholders, not template literals.
 - Add or update tests for behavior that can be tested without the game.
 - Do not include images, sounds or other files from Minecraft or from other projects unless their license allows it. The app reads the game's own files from the player's computer instead.

@@ -17,7 +17,7 @@ const stopgame = require('./stopgame');
 const { UserError, textOf, tr } = require('../../shared/usertext');
 
 class Launcher {
-  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, openGame, hasQuit, closing, restoring, hideEngine, onDownload, watching, onTimes, whyWaits, engineDir, stopping, cover, console: gameConsole } = {}) {
+  constructor(ctxProvider, emit, { engine, prepare, gameDir, onEngineStart, ensureJava, beforeStart, lastCheck, whyFailed, closeHung, beforeEngine, engineIdle, gamePid, openGame, hasQuit, closing, restoring, busy, hideEngine, onDownload, watching, onTimes, whyWaits, engineDir, stopping, cover, console: gameConsole } = {}) {
     this.onTimes = onTimes || (() => {});
     // why a hidden engine waits for an answer (services.js): { offline: name } to
     // open the game without internet, { error, signIn } to say it, or null
@@ -63,6 +63,8 @@ class Launcher {
     this.prepare = prepare || (async () => {});
     // a world of the profile is being replaced (prism/worldpoints.js)
     this.restoring = restoring || (() => false);
+    // the error that says why it can't be played now (it is changing of version…), or null
+    this.busy = busy || (() => null);
     this.closeHung = closeHung || (async () => []);
     this.stopping = stopping || {}; // (stopgame.js: the times, shorter in the tests)
     this.running = new Map(); // instanceId -> { child, startedAt, stopped }
@@ -167,6 +169,8 @@ class Launcher {
     if (!ctx) throw Object.assign(new UserError('La carpeta de datos no está disponible.'), { code: 'NO_DATA' });
     if (this.running.has(id) || this.starting.has(id)) return { already: true };
     if (this.restoring(id)) throw new UserError('Espera a que el mundo vuelva a su punto');
+    const busy = this.busy(id);
+    if (busy) throw busy;
     this.starting.add(id);
     this.emit('instance:running', { id, running: true, preparing: true });
     // how long each step took, for Havi Hub's log: a slow start can be told by it

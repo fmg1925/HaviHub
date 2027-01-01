@@ -69,15 +69,30 @@ function appVersion({ env = process.env, gitPatch = patchFromGit } = {}) {
   return `${v[0]}.${v[1]}.${v[2] + n}`;
 }
 
-// The notes release.yml puts on this version's page (1.7.0 is 1.7.md)
-function notesOf(version) {
-  return [version, version.replace(/\.0$/, '')].map((v) => `docs/releases/${v}.md`).find((f) => fs.existsSync(path.join(root, f))) || '';
+// The notes release.yml puts on a version's page: its own, in
+// docs/releases/<version>.md, or for the first release of a minor version
+// (1.7.160) the ones of that minor (1.7.md). The ones after it have their own
+// or none. released: the tags of the releases there are already
+function notesOf(version, released = [], dir = root) {
+  const at = (v) => (fs.existsSync(path.join(dir, 'docs/releases', `${v}.md`)) ? `docs/releases/${v}.md` : '');
+  const minor = version.split('.').slice(0, 2).join('.');
+  const first = !released.some((tag) => tag !== `v${version}` && tag.startsWith(`v${minor}.`));
+  return at(version) || (first ? at(minor) : '');
+}
+
+// The versions already released, as this copy of the repository knows them
+function releasedTags() {
+  try {
+    return git(['tag', '--list', 'v*']).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 if (require.main === module) {
   const v = appVersion();
   if (process.argv.includes('--notes')) {
-    const notes = notesOf(v);
+    const notes = notesOf(v, releasedTags());
     process.stdout.write(notes ? `${v}: ${notes}\n` : `${v} would be released without notes: docs/releases/${v}.md is not there\n`);
     process.exitCode = notes ? 0 : 1;
   } else process.stdout.write(v + '\n');

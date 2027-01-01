@@ -25,6 +25,7 @@ const PORTS = new Set([80, 443]);
 const MAX_CONN = 48;
 const IDLE = 300 * 1000;
 const ASK_WAIT = 60 * 1000;
+const HELLO_WAIT = 30 * 1000;
 const MAX_ASKING = 5;
 const HELLO_MAX = 65536;
 
@@ -182,7 +183,8 @@ class Asker {
   }
 }
 
-// opts: { domains, askDir, allowFile, profile, connect(host, port) → socket (tests), log }
+// opts: { domains, askDir, allowFile, profile, connect(host, port) → socket (tests), log,
+// helloWait (tests): ms for the game to say where it goes }
 function startProxy(opts = {}) {
   const domains = (opts.domains || []).map((d) => String(d).toLowerCase());
   const asker = opts.allowFile ? new Asker(opts) : null;
@@ -207,7 +209,7 @@ function startProxy(opts = {}) {
     };
     c.on('error', end);
     c.on('close', end);
-    c.setTimeout(30000, end);
+    c.setTimeout(opts.helloWait || HELLO_WAIT, end);
 
     let buf = Buffer.alloc(0);
     let stage = 'hello';
@@ -259,6 +261,8 @@ function startProxy(opts = {}) {
         stage = 'deciding';
         c.pause();
         c.removeListener('data', listener);
+        // (the person has a minute to answer, and the game says nothing meanwhile)
+        c.setTimeout(0);
         const ok = allowed(host, domains) || (asker && (await asker.may(host, port).catch(() => false)));
         if (!ok) {
           log(`refused a connection from the game to ${host || '?'}:${port} (only Mojang, Microsoft and what you allowed)`);
@@ -269,7 +273,7 @@ function startProxy(opts = {}) {
         up.on('error', end);
         up.on('close', end);
         up.setTimeout(IDLE, end);
-        c.setTimeout(IDLE, end);
+        c.setTimeout(IDLE);
         up.write(buf);
         buf = Buffer.alloc(0);
         up.pipe(c);

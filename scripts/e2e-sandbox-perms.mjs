@@ -84,7 +84,7 @@ async function run(layout) {
 
     const openProfile = async () => {
       if (layout === 'modrinth') {
-        await page.getByText('[26.2] Vanilla').first().click();
+        await page.locator('.mr-inst, .inst-card, .inst-row', { hasText: '[26.2] Vanilla' }).first().click();
       } else {
         await page.waitForSelector('.inst-card, .group-card', { timeout: 20000 });
         await page.locator('.group-card', { hasText: 'Vanilla' }).click();

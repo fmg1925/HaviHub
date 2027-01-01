@@ -229,6 +229,12 @@ async function initPrism() {
           hasQuit: async (id, started) => (await quitAt(gameDirOf(await need('instances').locate(id)), started)) !== null,
           engine: state.engine,
           restoring: (id) => Boolean(state.services && state.services.worldpoints && state.services.worldpoints.restoring(id)),
+          // (played half way, a world would open without its mods, and lose their blocks)
+          busy: (id) => {
+            const { platforms: p, sync } = state.services || {};
+            if (p && p.changing.has(id)) return new UserError('Este perfil está cambiando de versión: espera a que termine para jugar.');
+            return sync && sync.busy(id) ? new UserError('Este perfil se está sincronizando: espera a que termine para jugar.') : null;
+          },
           prepare: async (exe, id) => {
             if (id) await need('modpacks').beforeStart(id);
             // a world that an earlier Havi Hub left half way (prism/worldstage.js)

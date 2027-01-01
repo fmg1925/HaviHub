@@ -233,6 +233,96 @@ static void checkShared(void) {
   DeleteFileW(file);
 }
 
+// a file brought into the game's folder, with a path longer than Windows' usual 260
+static void checkLong(void) {
+  wchar_t base[MAX_PATH], deep[MAX_PATH * 3], file[MAX_PATH * 3];
+  GetTempPathW(MAX_PATH - 40, base);
+  wcscat(base, L"hh-relay-long");
+  CreateDirectoryW(base, NULL);
+  _snwprintf(deep, MAX_PATH * 3 - 1, L"\\\\?\\%ls", base);
+  for (int i = 0; i < 4; i++) {
+    wcscat(deep, L"\\a folder with a name of fifty letters, more or less..x");
+    CreateDirectoryW(deep, NULL);
+  }
+  _snwprintf(file, MAX_PATH * 3 - 1, L"%ls\\pack brought from somewhere else, that the game has to read.zip", deep);
+  PSID game = NULL;
+  ConvertStringSidToSidW(L"S-1-15-2-1-2-3-4-5-6-7", &game);
+  grant(base, game, TRUE);
+  put(file, "x", 1);
+  // (what it has from where it was: nothing for the game, and it inherits nothing)
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;WD)", 1, &sd, NULL);
+  BOOL has, def;
+  GetSecurityDescriptorDacl(sd, &has, &dacl, &def);
+  SetNamedSecurityInfoW(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, NULL, NULL, dacl, NULL);
+  LocalFree(sd);
+  Sweep w;
+  ZeroMemory(&w, sizeof(w));
+  w.sid = game;
+  w.need = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | FILE_GENERIC_WRITE | DELETE;
+  sweepDir(base, &w, FALSE, 0);
+  dacl = NULL;
+  GetNamedSecurityInfoW(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd);
+  printf("(%d given, %d not, %d letters)\n", w.fixed, w.missing, (int)wcslen(file));
+  // (in Wine nothing inherits)
+  expect(inWine() ? dacl != NULL : !w.missing && aclAllows(dacl, game, w.need), "a file with a very long path is given to the game too");
+  LocalFree(sd);
+  DeleteFileW(file);
+  for (int i = 0; i < 4; i++) {
+    RemoveDirectoryW(deep);
+    *wcsrchr(deep, L'\\') = 0;
+  }
+  RemoveDirectoryW(base);
+}
+
+static BOOL has(const wchar_t *env, const wchar_t *name) {
+  for (; *env; env += wcslen(env) + 1)
+    if (startsWithI(env, name) && env[wcslen(name)] == L'=') return TRUE;
+  return FALSE;
+}
+// what the game's environment doesn't have: the person's keys for other services
+static void checkSecrets(void) {
+  const wchar_t *secret[] = {L"GITHUB_TOKEN", L"Aws_Profile", L"MY_API_KEY", L"DB_PASSWORD", L"PROXY_AUTH", L"npm_config_x"}, *plain[] = {L"AUTHOR", L"HH_PLAIN", L"INST_ID"};
+  for (int i = 0; i < 6; i++) SetEnvironmentVariableW(secret[i], L"x");
+  for (int i = 0; i < 3; i++) SetEnvironmentVariableW(plain[i], L"x");
+  wchar_t tmp[MAX_PATH];
+  GetTempPathW(MAX_PATH - 1, tmp);
+  wchar_t *env = makeEnv(tmp);
+  BOOL none = TRUE, all = TRUE;
+  for (int i = 0; i < 6; i++) none = none && !has(env, secret[i]);
+  for (int i = 0; i < 3; i++) all = all && has(env, plain[i]);
+  expect(none && !has(env, L"GITHUB_TOKEN"), "the game doesn't get the person's keys for other services");
+  expect(all && has(env, L"TEMP") && has(env, L"SystemRoot"), "and gets everything else");
+  free(env);
+}
+
+// a folder with no list of permissions is everyone's: it goes on being so
+static void checkOpenFolder(void) {
+  wchar_t dir[MAX_PATH];
+  GetTempPathW(MAX_PATH - 40, dir);
+  wcscat(dir, L"hh-relay-open");
+  CreateDirectoryW(dir, NULL);
+  SECURITY_DESCRIPTOR none;
+  InitializeSecurityDescriptor(&none, SECURITY_DESCRIPTOR_REVISION);
+  SetSecurityDescriptorDacl(&none, TRUE, NULL, FALSE);
+  SetFileSecurityW(dir, DACL_SECURITY_INFORMATION, &none);
+  PSID game = NULL, world = NULL;
+  ConvertStringSidToSidW(L"S-1-15-2-1-2-3-4-5-6-7", &game);
+  ConvertStringSidToSidW(L"S-1-1-0", &world);
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  GetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd);
+  BOOL open = !dacl;
+  LocalFree(sd);
+  expect(grant(dir, game, TRUE), "a folder open to everyone is given to the game");
+  GetNamedSecurityInfoW(dir, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd);
+  if (open) expect(!dacl || aclAllows(dacl, world, FILE_ALL_ACCESS), "and isn't closed to the person");
+  else printf("(no such folders here)\n");
+  LocalFree(sd);
+  RemoveDirectoryW(dir);
+}
+
 static wchar_t g_shown[8][MAX_PATH * 4];
 static int g_shownCount;
 static HINSTANCE WINAPI slowShell(HWND w, LPCWSTR verb, LPCWSTR what, LPCWSTR args, LPCWSTR dir, INT show) {
@@ -383,6 +473,153 @@ static void checkFront(void) {
   expect(!titleIsFolder(L"minecraft - Explorer", L"resourcepacks") && !titleIsFolder(L"my resourcepacks2", L"resourcepacks") && !titleIsFolder(L"x", L""), "and not another one");
 }
 
+// ---- the game's window over the whole screen, with one of this program's own
+static HWND g_win;
+static DWORD WINAPI windowThread(LPVOID style) {
+  WNDCLASSW c;
+  ZeroMemory(&c, sizeof(c));
+  c.lpfnWndProc = DefWindowProcW;
+  c.hInstance = GetModuleHandleW(NULL);
+  c.lpszClassName = L"SDL_app";
+  RegisterClassW(&c);
+  g_win = CreateWindowExW(0, c.lpszClassName, L"Minecraft", (DWORD)(ULONG_PTR)style | WS_VISIBLE, 100, 90, 800, 500, NULL, NULL, c.hInstance, NULL);
+  MSG m;
+  while (GetMessageW(&m, NULL, 0, 0) > 0) DispatchMessageW(&m);
+  return 0;
+}
+static BOOL covers(HWND w) {
+  MONITORINFO m;
+  RECT r;
+  m.cbSize = sizeof(m);
+  GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m);
+  GetWindowRect(w, &r);
+  return EqualRect(&r, &m.rcMonitor);
+}
+static BOOL hasTitle(HWND w) { return (GetWindowLongPtrW(w, GWL_STYLE) & WS_CAPTION) == WS_CAPTION; }
+static void fullScreenKey(void) {
+  coverScreen(NULL);
+  Sleep(300);
+}
+static void checkCover(void) {
+  g_gamePid = GetCurrentProcessId();
+  HANDLE t = CreateThread(NULL, 0, windowThread, (LPVOID)(ULONG_PTR)WS_OVERLAPPEDWINDOW, 0, NULL);
+  while (!g_win) Sleep(20);
+  Sleep(300);
+  RECT was, now;
+  GetWindowRect(g_win, &was);
+  fullScreenKey();
+  expect(covers(g_win) && !hasTitle(g_win), "the game covers the whole screen, with no title bar");
+  fullScreenKey();
+  GetWindowRect(g_win, &now);
+  expect(EqualRect(&was, &now) && hasTitle(g_win), "and goes back to its window, where it was");
+
+  // the screen it was in goes: Windows puts it in another one, of another size
+  fullScreenKey();
+  SetWindowPos(g_win, NULL, 50, 50, 700, 400, SWP_NOZORDER);
+  fullScreenKey();
+  expect(covers(g_win), "in another screen, the key covers that one");
+  g_covering.was.left -= 20000, g_covering.was.right -= 20000;
+  fullScreenKey();
+  GetWindowRect(g_win, &now);
+  expect(hasTitle(g_win), "and then its window has its title bar again");
+  expect(MonitorFromRect(&now, MONITOR_DEFAULTTONULL) != NULL, "and it is in a screen that is there");
+
+  // full screen asked for while the person has it minimized (it was still opening)
+  ShowWindow(g_win, SW_MINIMIZE);
+  Sleep(300);
+  HANDLE c = CreateThread(NULL, 0, coverScreen, NULL, 0, NULL);
+  Sleep(1000);
+  expect(IsIconic(g_win), "minimized, it stays so");
+  ShowWindow(g_win, SW_RESTORE);
+  WaitForSingleObject(c, 5000);
+  CloseHandle(c);
+  Sleep(300);
+  expect(covers(g_win), "and covers the screen when the person goes back to it");
+  fullScreenKey();
+  GetWindowRect(g_win, &now);
+  expect(hasTitle(g_win) && MonitorFromRect(&now, MONITOR_DEFAULTTONULL) != NULL && now.right - now.left > 300, "from there too, back to a window that can be seen");
+
+  // maximized: so again afterwards
+  ShowWindow(g_win, SW_MAXIMIZE);
+  Sleep(300);
+  fullScreenKey();
+  expect(covers(g_win) && !hasTitle(g_win), "a maximized window covers the whole screen too");
+  fullScreenKey();
+  expect(IsZoomed(g_win) && hasTitle(g_win), "and is maximized again afterwards");
+
+  // (before 26.3, GLFW) a game left with no size, or out of every screen
+  WNDCLASSW k;
+  ZeroMemory(&k, sizeof(k));
+  k.lpfnWndProc = DefWindowProcW;
+  k.hInstance = GetModuleHandleW(NULL);
+  k.lpszClassName = L"GLFW30";
+  RegisterClassW(&k);
+  HWND old = CreateWindowExW(0, k.lpszClassName, L"Minecraft 1.21.1", WS_POPUP | WS_VISIBLE, 100, 100, 0, 0, NULL, NULL, k.hInstance, NULL);
+  findScreen(NULL);
+  expect(covers(old), "a window left with no size covers the nearest screen");
+  SetWindowPos(old, NULL, -20000, 0, 800, 600, SWP_NOZORDER);
+  findScreen(NULL);
+  expect(covers(old), "and one out of every screen too");
+  SetWindowPos(old, NULL, 200, 100, 600, 400, SWP_NOZORDER);
+  findScreen(NULL);
+  expect(!covers(old), "one that is seen is left alone");
+  DestroyWindow(old);
+  PostMessageW(g_win, WM_CLOSE, 0, 0);
+  Sleep(200);
+  PostThreadMessageW(GetThreadId(t), WM_QUIT, 0, 0);
+  WaitForSingleObject(t, 1000);
+  CloseHandle(t);
+}
+
+// a dialog of the game's, see-through until it is known what it is for
+static HWND g_dlg[2];
+static DWORD WINAPI dialogThread(LPVOID unused) {
+  (void)unused;
+  WNDCLASSW c;
+  ZeroMemory(&c, sizeof(c));
+  c.lpfnWndProc = DefWindowProcW;
+  c.hInstance = GetModuleHandleW(NULL);
+  c.lpszClassName = L"DUIViewWndClassName";
+  RegisterClassW(&c);
+  for (int i = 0; i < 2; i++) {
+    HWND h = CreateWindowExW(0, L"#32770", L"Open", WS_POPUP | WS_CAPTION | WS_VISIBLE, 50 + 60 * i, 50, 300, 200, NULL, NULL, c.hInstance, NULL);
+    CreateWindowExW(0, c.lpszClassName, L"", WS_CHILD | WS_VISIBLE, 0, 0, 50, 50, h, NULL, c.hInstance, NULL);
+    g_dlg[i] = h;
+    // (the person goes back to the first one: the second is under it)
+    if (i) SetWindowPos(g_dlg[0], HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    for (int k = 0; k < 20; k++) {
+      MSG m;
+      while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+      Sleep(10);
+    }
+  }
+  MSG m;
+  while (GetMessageW(&m, NULL, 0, 0) > 0) DispatchMessageW(&m);
+  return 0;
+}
+static BOOL seen(HWND h) {
+  BYTE alpha = 0;
+  return !(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_LAYERED) || (GetLayeredWindowAttributes(h, NULL, &alpha, NULL) && alpha == 255);
+}
+static void checkVeil(void) {
+  g_gamePid = GetCurrentProcessId();
+  g_dialogs = TRUE;
+  HANDLE w = CreateThread(NULL, 0, watchDialogs, NULL, 0, NULL);
+  HANDLE t = CreateThread(NULL, 0, dialogThread, NULL, 0, NULL);
+  while (!g_dlg[0]) Sleep(5);
+  Sleep(120);
+  expect(!seen(g_dlg[0]), "a file dialog of the game's isn't seen until it is known what it is for");
+  Sleep(2500);
+  expect(seen(g_dlg[0]) && seen(g_dlg[1]), "one that stays the game's own is, and another one opened meanwhile");
+  InterlockedExchange(&g_gameDone, 1);
+  WaitForSingleObject(w, 2000);
+  InterlockedExchange(&g_gameDone, 0);
+  PostThreadMessageW(GetThreadId(t), WM_QUIT, 0, 0);
+  WaitForSingleObject(t, 1000);
+  CloseHandle(w);
+  CloseHandle(t);
+}
+
 int main(void) {
   int part = playPart();
   if (part >= 0) return part;
@@ -392,6 +629,8 @@ int main(void) {
   checkDialogs();
   checkPointer();
   checkFront();
+  checkCover();
+  checkVeil();
   checkLost("[02:19:33] [Render thread/ERROR]: 65544: Win32: Failed to set video mode: Graphics mode failed", TRUE, "a game whose screen is gone is known by its log");
   checkLost("[02:19:33] [Render thread/INFO]: [CHAT] <a> 65544: Win32: Failed to set video mode: x", FALSE, "not by the chat");
   checkFull("[04:40:23] [Render thread/ERROR]: Couldn't enter fullscreen: ChangeDisplaySettingsEx() failed: DISP_CHANGE_FAILED", TRUE, "a full screen that Windows refused is known by the game's log");
@@ -407,6 +646,9 @@ int main(void) {
   checkAsked();
   checkFolders();
   checkShared();
+  checkLong();
+  checkSecrets();
+  checkOpenFolder();
   g_links[g_linkCount++] = L"minecraft.net";
   checkSite(L"https://www.minecraft.net/es-es", "www.minecraft.net", TRUE, "Mojang's sites open without web pages too");
   checkSite(L"https://evilminecraft.net/", "evilminecraft.net", FALSE, "not one that only ends like them");

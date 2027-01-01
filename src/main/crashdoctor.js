@@ -18,13 +18,13 @@
 //   { kind: 'trashConfig', rel }          move a broken settings file to the trash
 //   { kind: 'java' }                      the profile's Java (Rendimiento)
 // The page adds "Ver el informe" and "Buscar el mod culpable" to every one.
-const fsp = require('node:fs/promises');
 const path = require('node:path');
 // (tr(…).text: the plain template, listed for translation by scripts/i18n/gen.mjs)
 const { tr } = require('../shared/usertext');
 const { refusedMods } = require('../shared/logdiag');
 const { outOfMemoryIn } = require('./gamestate');
 const { parseCrash } = require('./crashparse');
+const gamefs = require('./util/gamefs');
 
 // well-known mod ids → the names people know them by
 const KNOWN = {
@@ -62,17 +62,7 @@ const MAX_READ = 512 * 1024;
 async function readCrash(gameDir, rel) {
   const file = path.resolve(gameDir, rel);
   if (path.relative(gameDir, file).startsWith('..') || path.isAbsolute(path.relative(gameDir, file))) return '';
-  const st = await fsp.stat(file).catch(() => null);
-  if (!st || !st.isFile()) return '';
-  const fh = await fsp.open(file, 'r');
-  try {
-    const len = Math.min(st.size, MAX_READ);
-    const buf = Buffer.alloc(len);
-    await fh.read(buf, 0, len, st.size - len);
-    return buf.toString('utf8');
-  } finally {
-    await fh.close();
-  }
+  return (await gamefs.readText(gameDir, file, { max: MAX_READ, tail: true })) || '';
 }
 
 // The log is the game's, and any mod can write in it: of what it says, only

@@ -84,13 +84,13 @@ async function originals(page) {
   });
 }
 
-// the layout step: chosen, then "Continuar"
+// the layout step: chosen, then "Usar este diseño"
 async function chooseLayout(page, name) {
   await page.waitForSelector('.welcome-hello', { timeout: 30000 });
   await page.locator('.welcome .lp-go', { hasText: 'Empezar' }).click();
   await page.waitForSelector('.welcome-layout .lp-choice');
   await page.locator('.lp-choice', { hasText: name }).click();
-  await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+  await page.locator('.welcome .lp-go', { hasText: 'Usar este diseño' }).click();
 }
 
 // whether the waiting step ("Preparando Minecraft") shows from now on
@@ -130,7 +130,7 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
     await shot('A2-layout');
     check('A: two steps in the bar (the layout, then the game\'s files)', (await page.locator('.welcome-steps span').count()) === 2);
     await page.locator('.lp-choice', { hasText: 'Estilo CurseForge' }).click();
-    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+    await page.locator('.welcome .lp-go', { hasText: 'Usar este diseño' }).click();
     // straight to the game's files: Mojang out of reach first
     await page.waitForSelector('.welcome-prepare');
     check('A: nothing else is asked, nor an instance', (await oldSteps(page)) === 0);
@@ -253,7 +253,7 @@ const oldSteps = (page) => page.locator('.welcome-socials, .welcome-activity, .w
     await run.page.locator('.welcome .lp-go', { hasText: 'Empezar' }).click();
     await run.page.waitForSelector('.welcome-layout .lp-choice');
     await run.page.locator('.lp-choice', { hasText: 'Estilo Modrinth' }).click();
-    await run.page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+    await run.page.locator('.welcome .lp-go', { hasText: 'Usar este diseño' }).click();
     await run.page.waitForSelector('.welcome', { state: 'detached', timeout: 20000 });
     check('B: the game was already there, so no waiting step', !(await run.page.evaluate(() => window.__sawPrepare)));
     await run.page.waitForSelector('.start', { timeout: 10000 });

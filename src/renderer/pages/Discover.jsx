@@ -105,7 +105,7 @@ function Carousel({ items, onOpen, onInstall, onContext, busy }) {
           // a modpack already installed: its profile
           <Button
             size="lg"
-            icon="play"
+            icon="arrowRight"
             tabIndex={cls.startsWith('leave') ? -1 : undefined}
             onClick={(e) => {
               e.stopPropagation();
@@ -246,7 +246,12 @@ export default function Discover() {
   const app = useApp();
   const source = (app.config && app.config.discoverSource) || 'both';
   const mr = app.config && app.config.layout === 'modrinth';
-  const [type, setType] = useState((app.route && app.route.type) || 'modpack');
+  const [type, setKind] = useState((app.route && app.route.type) || 'modpack');
+  // kept in its place of the history: coming back from a project finds the same kind
+  const setType = (v) => {
+    setKind(v);
+    app.patchRoute({ type: v });
+  };
   const [loaded, setData] = useState(null);
   const [again, setAgain] = useState(0);
   const { install, busy } = useInstaller();
@@ -314,7 +319,7 @@ export default function Discover() {
           <Spinner />
         </div>
       ) : !data.featured.length && !data.popular.length ? (
-        <Empty icon="compass" title={t('No se pudo cargar contenido')} text={data.errors && Object.values(data.errors).map((e) => e.message).join(' · ')}>
+        <Empty icon="compass" title={t('No se pudo cargar contenido')}>
           <Button onClick={() => setAgain((n) => n + 1)}>{t('Reintentar')}</Button>
         </Empty>
       ) : (

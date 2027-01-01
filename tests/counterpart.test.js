@@ -43,3 +43,27 @@ test('counterpart: none when only a similar name is there, or CurseForge has no 
     curseforge.available = available;
   }
 });
+
+test('projectOf: nobody answering is an error, not a file that is on no site', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-of-')), 'a.jar');
+  fs.writeFileSync(file, 'x');
+  const p = platforms(null);
+  p.content = { list: async () => ({ items: [{ fileName: 'a.jar', baseName: 'a.jar', path: file }] }) };
+  p.cachedUpdates = async () => null;
+  const [byHash, available] = [modrinth.versionsByHash, curseforge.available];
+  curseforge.available = () => false;
+  try {
+    modrinth.versionsByHash = async () => {
+      throw Object.assign(new Error('offline'), { code: 'NETWORK' });
+    };
+    await assert.rejects(p.projectOf('i', 'mods', 'a.jar'), (e) => e.code === 'NETWORK');
+    modrinth.versionsByHash = async () => ({});
+    assert.equal(await p.projectOf('i', 'mods', 'a.jar'), null);
+  } finally {
+    modrinth.versionsByHash = byHash;
+    curseforge.available = available;
+  }
+});

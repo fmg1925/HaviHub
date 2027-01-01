@@ -38,6 +38,7 @@ test('a shared profile is found by another Havi Hub, refuses a wrong code, arriv
   state.services = {
     instances: { get: async () => ({ name: MINE, mcVersion: '1.20.1', loader: { id: 'fabric', name: 'Fabric', uid: 'net.fabricmc.fabric-loader', version: '0.16.9' } }) },
     modpacks: {
+      refuseHalf() {},
       exportZip: async (id, dest, opts) => {
         assert.equal(opts.personalSettings, 'drop');
         fs.writeFileSync(dest, payload);
@@ -225,6 +226,7 @@ test('a share stopped while it is being prepared is never announced, and leaves 
   state.services = {
     instances: { get: async () => ({ name: 'Mi pack', mcVersion: '1.20.1', loader: { id: 'fabric', name: 'Fabric', uid: 'net.fabricmc.fabric-loader', version: '0.16.9' } }) },
     modpacks: {
+      refuseHalf() {},
       exportZip: async (id, dest) => {
         fs.writeFileSync(dest, 'zip');
         await new Promise((r) => (release = r));
@@ -280,7 +282,7 @@ test('announced to the networks at home and the virtual ones, not to an address 
 });
 
 test('a profile stops being shared at its time, also when the timer comes late', { timeout: 30000 }, async () => {
-  state.services = { instances: { get: async () => ({ name: 'P' }) }, modpacks: { exportZip: async (id, dest) => fs.writeFileSync(dest, 'zip') } };
+  state.services = { instances: { get: async () => ({ name: 'P' }) }, modpacks: { refuseHalf() {}, exportZip: async (id, dest) => fs.writeFileSync(dest, 'zip') } };
   await sender.startShare('p');
   const real = Date.now;
   Date.now = () => real() + 31 * 60000; // (the computer slept)

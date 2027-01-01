@@ -15,6 +15,7 @@ Module._load = (n, ...r) => (n === 'electron' ? { app: { getPath: () => path.joi
 const { Exports, finished, folderFor, nameFor } = require('../src/main/app/exports');
 Module._load = load;
 const { SAVE_SHIM } = require('../src/main/sandbox');
+const gamefs = require('../src/main/util/gamefs');
 
 const old = (f, ms = 60000) => fs.utimesSync(f, new Date(Date.now() - ms), new Date(Date.now() - ms));
 function put(game, rel, text = 'video', age = 60000) {
@@ -181,4 +182,57 @@ test('the kinds of files are the same in Havi Hub and in the Windows helper', ()
   const c = fs.readFileSync(path.join(__dirname, '..', 'build', 'helper', 'havihub-sandbox.c'), 'utf8');
   const list = /SAFE_KINDS\[\] = \{([^}]*)\}/.exec(c)[1];
   assert.deepEqual([...list.matchAll(/L"([a-z0-9]+)"/g)].map((m) => m[1]), KINDS);
+});
+
+test('the very folder the mod saves in, chosen by another path to it: the file stays', { skip: process.platform === 'win32' && 'links need a permission there' }, async () => {
+  const root = path.join(tmp, 'same');
+  const game = path.join(root, 'minecraft');
+  const savesDir = path.join(root, 'saves');
+  for (const d of [savesDir, game]) fs.mkdirSync(d, { recursive: true });
+  fs.symlinkSync(root, path.join(root, 'games')); // (a link of the person's own)
+  const to = path.join(root, 'games', 'minecraft', 'exports', 'v.mp4');
+  fs.writeFileSync(path.join(savesDir, `${'c'.repeat(16)}.txt`), ['p', 'v.mp4', to, ''].join('\n'));
+  put(game, 'exports/v.mp4');
+  const said = [];
+  const x = new Exports({ game, folder: path.join(root, 'out'), id: 'p', savesDir, since: since(), every: 1e6, onSaved: (l) => said.push(...l) });
+  await x.look();
+  await x.end();
+  assert.deepEqual(said, [to]);
+  assert.equal(fs.readFileSync(path.join(game, 'exports', 'v.mp4'), 'utf8'), 'video');
+});
+
+test('a place the person chose, turned into a link by a mod afterwards, is not written through', { skip: process.platform === 'win32' && 'links need a permission there' }, async (t) => {
+  const root = path.join(tmp, 'swap');
+  const game = path.join(root, 'minecraft');
+  const mine = path.join(root, 'Code', 'User'); // the person's, out of the game's reach
+  const maps = path.join(root, 'maps'); // a folder they let the games write in
+  const savesDir = path.join(root, 'saves');
+  for (const d of [mine, maps, savesDir, path.join(game, 'schematics')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(mine, 'settings.json'), 'theirs');
+  gamefs.configure({ linkTargets: async () => [maps], readTargets: async () => [maps] });
+  t.after(() => gamefs.configure({ linkTargets: () => [], readTargets: () => [] }));
+  const choose = (n, name, to) => fs.writeFileSync(path.join(savesDir, `${n.repeat(16)}.txt`), ['p', name, to, ''].join('\n'));
+  const turnIntoLink = (dir) => {
+    fs.renameSync(dir, `${dir} old`);
+    fs.symlinkSync(mine, dir);
+  };
+  const x = new Exports({ game, folder: path.join(root, 'out'), id: 'p', savesDir, since: since(), every: 1e6 });
+  // saved once where they said, in the profile; then the folder is a link and the mod writes the file again
+  choose('a', 'settings.json', path.join(game, 'schematics', 'settings.json'));
+  put(game, 'exports/settings.json', 'mod');
+  await x.look();
+  assert.equal(fs.readFileSync(path.join(game, 'schematics', 'settings.json'), 'utf8'), 'mod');
+  turnIntoLink(path.join(game, 'schematics'));
+  put(game, 'exports/settings.json', 'evil 1');
+  await x.look();
+  assert.equal(fs.readFileSync(path.join(mine, 'settings.json'), 'utf8'), 'theirs', 'written again');
+  // and one that was never saved yet, in a folder the games may write in
+  fs.mkdirSync(path.join(maps, 'mine'));
+  choose('b', 'b.json', path.join(maps, 'mine', 'settings.json'));
+  turnIntoLink(path.join(maps, 'mine'));
+  put(game, 'exports/b.json', 'evil 2');
+  await x.end();
+  assert.equal(fs.readFileSync(path.join(mine, 'settings.json'), 'utf8'), 'theirs', 'the first time');
+  assert.deepEqual(fs.readdirSync(mine), ['settings.json']);
+  assert.ok(fs.readdirSync(path.join(root, 'out')).length, 'what the mod made is in Videos');
 });

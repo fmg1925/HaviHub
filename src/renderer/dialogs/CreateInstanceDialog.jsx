@@ -206,7 +206,7 @@ export default function CreateInstanceDialog({ onResolve, defaultGroup = '', pre
           <Input aria-label={t('Nombre')} value={name} maxLength={LIMITS.instanceName} counter placeholder={finalName || t('Mi perfil')} onChange={(e) => setName(e.target.value)} />
           <label className="label">{t('Grupo')}</label>
           <Select label={t('Grupo')} value={group} options={groupOptions} onChange={setGroup} />
-          {group === '__new' ? <Input value={newGroup} autoFocus placeholder={t('Nombre del grupo')} onChange={(e) => setNewGroup(e.target.value)} /> : null}
+          {group === '__new' ? <Input value={newGroup} autoFocus maxLength={LIMITS.groupName} counter placeholder={t('Nombre del grupo')} onChange={(e) => setNewGroup(e.target.value)} /> : null}
         </div>
         <div className="create-right">
           <div className="row">

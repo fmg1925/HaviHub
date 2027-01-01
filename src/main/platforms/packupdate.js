@@ -21,7 +21,7 @@ const store = require('../contentStore');
 const zip = require('../util/zip');
 const http = require('../util/http');
 const { hashFile } = require('../util/hash');
-const { readJson, writeJson, writeFileAtomic, stripBom, onDisk } = require('../util/fsx');
+const { readJson, readJsonState, writeJson, writeFileAtomic, stripBom, onDisk } = require('../util/fsx');
 const { safeRelPath, resolveRelInside, isInside } = require('../util/safepath');
 const { gameDirOf } = require('../prism/instances');
 const { readMetadata, readLocks } = require('../prism/content');
@@ -52,6 +52,7 @@ const fileKey = (rel) => (process.platform === 'win32' ? low(rel) : rel);
 function indexOf(format, buf) {
   const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   const objects = (l) => (Array.isArray(l) ? l : []).filter(isObject);
+  const text = (v) => (typeof v === 'string' ? v : '');
   let index = null;
   try {
     index = JSON.parse(stripBom(buf.toString('utf8')));
@@ -61,12 +62,12 @@ function indexOf(format, buf) {
   const fine = isObject(index) && (index.files === undefined || index.files === null || Array.isArray(index.files));
   if (format === 'modrinth') {
     if (!fine) throw new UserError('El archivo no es un modpack de Modrinth válido');
-    return { ...index, files: objects(index.files), dependencies: isObject(index.dependencies) ? index.dependencies : {} };
+    return { ...index, name: text(index.name), files: objects(index.files), dependencies: Object.fromEntries(Object.entries(isObject(index.dependencies) ? index.dependencies : {}).filter(([, v]) => text(v))) };
   }
   if (!fine) throw new UserError('El archivo no es un modpack de CurseForge válido');
   const mc = isObject(index.minecraft) ? index.minecraft : {};
   // overrides: the folder of its own files, with its "/"
-  return { ...index, files: objects(index.files), minecraft: { ...mc, modLoaders: objects(mc.modLoaders) }, overrides: String(index.overrides || 'overrides').replace(/\/?$/, '/') };
+  return { ...index, name: text(index.name), files: objects(index.files), minecraft: { ...mc, version: text(mc.version), modLoaders: objects(mc.modLoaders) }, overrides: String(index.overrides || 'overrides').replace(/\/?$/, '/') };
 }
 
 // { format, mcVersion, loader, loaderVersion, files: [{ rel, key, projectId,
@@ -602,7 +603,9 @@ async function update(mp, id, versionId, task) {
       await undo(root, journal).catch((u) => console.error('pack update undo', u.message));
       throw e;
     }
-    // done: nothing to undo any more
+    // done: nothing to undo any more (the journal first, and for sure: with it,
+    // the next start would take all this back, and what was played since)
+    await forgetJournal(work);
     await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
     await writeRecord(root, pack.managed.versionId, next, keptOld);
     // what was left out stays left out (under the new version's names)
@@ -698,14 +701,22 @@ async function undo(root, journal) {
   }
   if (typeof journal.pack === 'string') await attempt(() => writeFileAtomic(path.join(root, 'mmc-pack.json'), journal.pack, { durable: true }));
   if (failed) throw failed;
+  await forgetJournal(path.join(root, WORK));
   await fsp.rm(path.join(root, WORK), { recursive: true, force: true }).catch(() => {});
+}
+
+async function forgetJournal(work) {
+  const file = path.join(work, 'journal.json');
+  // (Windows: one that is open can't be deleted, but it can be written)
+  await fsp.rm(file, { force: true, maxRetries: 6, retryDelay: 250 }).catch(() => fsp.writeFile(file, 'null').catch((e) => console.error('pack update', e.message)));
 }
 
 // An update that Havi Hub could not finish (it was closed in the middle):
 // undone. True when there was one.
 async function recover(root) {
   const work = path.join(root, WORK);
-  const journal = await readJson(path.join(work, 'journal.json'), null);
+  // (one that can't be read now is an error: without it there is no way back)
+  const { value: journal } = await readJsonState(path.join(work, 'journal.json'));
   if (journal && typeof journal === 'object') {
     await undo(root, journal);
     return true;

@@ -53,7 +53,7 @@ export function ProjectRow({ p, installed, busy, onInstall, onOpen, onContext, a
         ) : profile ? (
           // a modpack already installed: its profile
           <Button
-            icon="play"
+            icon="arrowRight"
             title={profile.name}
             onClick={(e) => {
               e.stopPropagation();
@@ -134,9 +134,13 @@ function Explore() {
 
   useChanged(() => setCategories([]), [type, source]);
   useEffect(() => {
+    let alive = true; // (another kind or site chosen meanwhile: its categories, not these)
     call('platforms.categories', source === 'curseforge' || type === 'world' ? 'curseforge' : 'modrinth', type)
-      .then(setCatList)
-      .catch(() => setCatList([]));
+      .then((l) => alive && setCatList(l))
+      .catch(() => alive && setCatList([]));
+    return () => {
+      alive = false;
+    };
   }, [type, source]);
 
   const setType = (v) => app.patchRoute({ type: v });

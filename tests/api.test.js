@@ -148,7 +148,7 @@ test('a group does not take another’s name, and worlds are not copied while th
   state.services = {
     launcher: { isRunning: () => true },
     instances: { list: async () => ({ groups: ['One', 'Two'] }), locate: async () => root, get: async () => ({ id: 'P', name: 'P' }), clone: other, renameGroupImage: async (...a) => done.push(a) },
-    modpacks: { exportMrpack: other },
+    modpacks: { refuseHalf() {}, exportMrpack: other },
   };
   await assert.rejects(api['instances.renameGroup']('One', 'Two'), /Ya existe un grupo/);
   assert.deepEqual(done, []);

@@ -62,9 +62,12 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, dange
       footer={
         <>
           {/* what can't be undone needs a click or a Tab of its own: Enter doesn't do it */}
-          <Button variant="ghost" autoFocus={Boolean(danger) || cautious} onClick={() => onResolve(false)}>
-            {cancelLabel || t('Cancelar')}
-          </Button>
+          {/* (cancelLabel false: it only says something, and one button is enough) */}
+          {cancelLabel === false ? null : (
+            <Button variant="ghost" autoFocus={Boolean(danger) || cautious} onClick={() => onResolve(false)}>
+              {cancelLabel || t('Cancelar')}
+            </Button>
+          )}
           <Button variant={danger ? 'danger' : 'primary'} autoFocus={!danger && !cautious} onClick={() => onResolve(true)}>
             {confirmLabel || t('Aceptar')}
           </Button>

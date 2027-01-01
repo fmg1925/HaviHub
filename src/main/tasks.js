@@ -236,6 +236,15 @@ class TaskManager {
     return true;
   }
 
+  // What is being done in a profile, stopped, before it is deleted: a download
+  // that went on would make its folder again. What can't stop is waited for.
+  async stopIn(instanceId) {
+    const ids = this.running().filter((t) => t.instanceId === instanceId).map((t) => t.id);
+    const ends = ids.map((id) => this.control.get(id).settled);
+    await Promise.all(ids.map((id) => this.cancel(id)));
+    await Promise.all(ends);
+  }
+
   async cancelAll() {
     const ids = this.running()
       .filter((t) => t.cancelable)

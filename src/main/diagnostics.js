@@ -85,8 +85,11 @@ const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]{1,63}\.){1
 // dots (versions such as 1.20.1.2 stay)
 const IPV4 = /(^|[^\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\d)(?!\.\w)/g;
 const IPV6 = /(?<![0-9A-Za-z:.])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,8}(?:(?:\.\d{1,3}){3})?)(?:%[\w.-]{1,16})?(?![0-9A-Za-z:])/g;
+// an older Java's way to write one with its port: /2001:db8:0:0:0:0:0:1:25565
+const IPV6_PORT = /(?<![0-9A-Za-z:.])((?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4})(?=:\d{1,5}(?![0-9A-Za-z:]))/g;
 const coverIps = (text) =>
   text
+    .replace(IPV6_PORT, (m) => (/^(?:0+:){7}0*1$/.test(m) ? m : '{IPV6_ADDRESS}'))
     .replace(IPV6, (m, ip) => (ip === '::' || ip === '::1' || !net.isIPv6(ip) ? m : '{IPV6_ADDRESS}'))
     .replace(IPV4, (m, pre, ip) => (ip.split('.').some((n) => Number(n) > 255) || ip.startsWith('127.') || ip === '0.0.0.0' ? m : `${pre}{IPV4_ADDRESS}`));
 

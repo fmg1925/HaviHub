@@ -137,7 +137,7 @@ function allowedPaths({ dataDir, engineExe, ownEngineDir, downloadsDir, settings
       const rel = path.relative(path.join(ownEngineDir, 'versions'), engineExe).split(path.sep);
       ro.push(path.join(ownEngineDir, 'versions', rel[0]));
     } else {
-      ro.push(path.join(exeDir, 'jars'), path.join(exeDir, 'share', 'PrismLauncher'), path.join(exeDir, '..', 'share', 'PrismLauncher'), path.join(exeDir, '..', 'Resources'));
+      ro.push(path.join(exeDir, 'jars'), ...engineShare(path.join(exeDir, 'share', 'PrismLauncher')), ...engineShare(path.join(exeDir, '..', 'share', 'PrismLauncher')), path.join(exeDir, '..', 'Resources'));
     }
   }
   if (dataDir) {
@@ -147,6 +147,14 @@ function allowedPaths({ dataDir, engineExe, ownEngineDir, downloadsDir, settings
   for (const f of settings.folders) (f.write ? rw : ro).push(f.path);
   const norm = (list) => [...new Set(list.map((p) => path.resolve(p)))];
   return { ro: norm(ro), rw: norm(rw) };
+}
+
+// The engine's share/PrismLauncher. Of one installed in ~/.local (its program in
+// ~/.local/bin), that is also where it keeps the accounts and the profiles: then,
+// its jars and nothing else.
+function engineShare(dir) {
+  if (!['accounts.json', 'prismlauncher.cfg', 'instances'].some((n) => fs.existsSync(path.join(dir, n)))) return [dir];
+  return [path.join(dir, 'jars'), ...safeReaddir(dir).filter((n) => /\.jar$/i.test(n)).sort().map((n) => path.join(dir, n))];
 }
 
 // The home folder, or one it is in: some systems have no Downloads folder of
@@ -959,10 +967,33 @@ case "$java" in
     r=$(readlink -f -- "$jhome" 2>/dev/null) && jhreal="$r"
     ;;
 esac
+# A folder is given only if it is a Java's own, with its classes in it: one that
+# just has a "bin/java" can be the person's (~/bin/java, ~/.local/bin/java: a link
+# to the real one, or a script), with everything they keep there. Of that one,
+# only the program. (The system's folders are in the sandbox already.)
+is_java() {
+  case ${shq(home)}/ in "$1"/*) [ -z "$1" ] || return 1 ;; esac
+  case "$1" in ''|/usr|/usr/*|/opt/*|/nix/*|/gnu/*|/run/*|/nonexistent-havihub) return 0 ;; esac
+  [ -e "$1/lib/modules" ] || [ -e "$1/lib/rt.jar" ] || [ -e "$1/jre/lib/rt.jar" ]
+}
+program=""
+if ! is_java "$jhome"; then
+  program=$(readlink -f -- "$java" 2>/dev/null)
+  jhome=/nonexistent-havihub
+fi
+if ! is_java "$jreal"; then
+  echo "Havi Hub: $java is not in a folder of Java's own, so the game gets only that program and may not start: choose the real Java in Ajustes > Java y memoria." >&2
+  jreal=/nonexistent-havihub
+fi
+is_java "$jhreal" || jhreal=/nonexistent-havihub
 # a Java folder that is a link (like the ones of SDKMAN! or of setup-java):
 # the link is made again in the sandbox, pointing to the folder it leads to
 # (a folder can't be mounted on a link)
-if [ -L "$jhome" ]; then
+if [ -n "$program" ] && [ "$program" != "$java" ]; then
+  set -- --symlink "$program" "$java" -- "$@"
+elif [ -n "$program" ]; then
+  set -- --ro-bind-try "$java" "$java" -- "$@"
+elif [ -L "$jhome" ]; then
   set -- --symlink "$(readlink -- "$jhome")" "$jhome" -- "$@"
 else
   set -- --ro-bind-try "$jhome" "$jhome" -- "$@"
@@ -1212,7 +1243,12 @@ ${savesDir ? `  # (the files the person opens in the game: on the disk, some are
     # desktop with windows (what is refused doesn't count)
     tokens=5
     last=$(date +%s)
-    while IFS= read -r uri; do
+    # (a line that never ends would take the computer's memory, out of the
+    # game's limits: past 1 GB, whoever reads them ends. What is opened has
+    # the memory it always has)
+    room=$(ulimit -S -v)
+    while ulimit -S -v 1048576; IFS= read -r uri; do
+      ulimit -S -v "$room"
       now=$(date +%s)
       add=$(( (now - last) / 3 ))
       if [ "$add" -gt 0 ]; then
@@ -1306,7 +1342,9 @@ if [ -n "$sc" ]; then
   set -- --seccomp 7 "$@"
 fi
 # no network at all: a network of its own, empty
-[ "$netmode" = none ] && set -- --unshare-net "$@"
+# (nor the system's names service, which would look up for it any name, with what
+# it wants to say in it: a socket, and those go past a network of its own)
+[ "$netmode" = none ] && set -- --unshare-net --tmpfs /run/systemd/resolve "$@"
 $scope ${shq(bwrap)} \\
   ${fixed} \\
   --ro-bind "$ireal" "$ireal" \\

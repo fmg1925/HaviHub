@@ -31,7 +31,7 @@ export default function CloseTasksDialog({ tasks: initial, tray, onResolve }) {
       footer={
         <>
           <Button variant="ghost" disabled={stopping} onClick={() => answer('cancel')}>
-            {t('Seguir aquí')}
+            {t('No cerrar')}
           </Button>
           {tray ? (
             <Button variant="secondary" disabled={stopping} onClick={() => answer('background')}>

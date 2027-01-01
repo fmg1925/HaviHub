@@ -138,6 +138,8 @@ static void say(const wchar_t *fmt, ...) {
   if (n > 1 && err && err != INVALID_HANDLE_VALUE) WriteFile(err, u, (DWORD)(n - 1), &wrote, NULL);
 }
 
+static BOOL startsWithI(const wchar_t *s, const wchar_t *p) { return !_wcsnicmp(s, p, wcslen(p)); }
+
 static wchar_t *dupw(const wchar_t *s, size_t n) {
   wchar_t *d = (wchar_t *)calloc(n + 1, sizeof(wchar_t));
   if (d) memcpy(d, s, n * sizeof(wchar_t));
@@ -301,16 +303,23 @@ static BOOL grant(const wchar_t *p, PSID sid, BOOL write) {
     LocalFree(sd);
     return TRUE;
   }
-  EXPLICIT_ACCESSW ea;
-  ZeroMemory(&ea, sizeof(ea));
-  ea.grfAccessPermissions = mask;
-  ea.grfAccessMode = SET_ACCESS;
-  ea.grfInheritance = dir ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
-  ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
-  ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
-  ea.Trustee.ptstrName = (LPWSTR)sid;
+  // (no list at all lets everyone in: one with only this entry would close it
+  // to the person, so everyone goes in it too)
+  BYTE everyone[SECURITY_MAX_SID_SIZE];
+  DWORD size = sizeof(everyone);
+  BOOL open = !dacl && CreateWellKnownSid(WinWorldSid, NULL, everyone, &size);
+  EXPLICIT_ACCESSW ea[2];
+  ZeroMemory(ea, sizeof(ea));
+  for (int i = 0; i < 2; i++) {
+    ea[i].grfAccessPermissions = i ? FILE_ALL_ACCESS : mask;
+    ea[i].grfAccessMode = SET_ACCESS;
+    ea[i].grfInheritance = dir ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
+    ea[i].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[i].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+    ea[i].Trustee.ptstrName = i ? (LPWSTR)everyone : (LPWSTR)sid;
+  }
   PACL next = NULL;
-  r = SetEntriesInAclW(1, &ea, dacl, &next);
+  r = SetEntriesInAclW(open ? 2 : 1, ea, dacl, &next);
   if (r == ERROR_SUCCESS) r = SetNamedSecurityInfoW((LPWSTR)p, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, next, NULL);
   if (next) LocalFree(next);
   LocalFree(sd);
@@ -667,6 +676,21 @@ static int readOnlyShared(const wchar_t *p, PSID sid) {
   return ok ? 2 : 0;
 }
 
+// A path as Windows takes the long ones (past 260 characters: \\?\C:\…), which
+// Java makes and mods' packs bring. Shorter ones stay as they are. Its to free.
+static wchar_t *longPath(wchar_t *p) {
+  size_t n = wcslen(p);
+  if (n < MAX_PATH - 12 || p[0] == L'\\' || p[1] != L':') return p;
+  wchar_t *l = (wchar_t *)calloc(n + 5, sizeof(wchar_t));
+  if (!l) return p;
+  wcscpy(l, L"\\\\?\\");
+  wcscpy(l + 4, p);
+  for (wchar_t *c = l; *c; c++)
+    if (*c == L'/') *c = L'\\';
+  free(p);
+  return l;
+}
+
 typedef struct {
   PSID sid;
   DWORD need;
@@ -697,9 +721,10 @@ static void sweepDir(const wchar_t *dir, Sweep *w, BOOL all, int depth) {
           memcpy(full, dir, dl * sizeof(wchar_t));
           if (dl && full[dl - 1] != L'\\') full[dl++] = L'\\';
           memcpy(full + dl, e->FileName, n * sizeof(wchar_t));
+          BOOL skipped = w->skip && !_wcsicmp(full, w->skip);
+          full = longPath(full);
           BOOL isDir = (e->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
           BOOL link = (e->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-          BOOL skipped = w->skip && !_wcsicmp(full, w->skip);
           BOOL fresh = all || (ULONGLONG)e->ChangeTime.QuadPart > w->since || (ULONGLONG)e->CreationTime.QuadPart > w->since;
           if (!skipped && fresh) {
             // a file with other names (shared with other profiles): read-only
@@ -903,6 +928,24 @@ static void appendArg(wchar_t *cmd, size_t cap, const wchar_t *arg) {
 }
 
 // ---------------------------------------------------------------- environment
+// The person's keys and passwords for other services, which programs keep in
+// the environment (GITHUB_TOKEN, AWS_SECRET_ACCESS_KEY…): not for the game.
+// The same as on Linux (src/main/sandbox.js SECRET_AWK)
+static BOOL isSecret(const wchar_t *entry) {
+  const wchar_t *eq = wcschr(entry + 1, L'=');
+  wchar_t *u = eq ? dupw(entry, (size_t)(eq - entry)) : NULL;
+  if (!u) return FALSE;
+  CharUpperBuffW(u, (DWORD)wcslen(u));
+  static const wchar_t *HAS[] = {L"TOKEN", L"SECRET", L"PASSW", L"APIKEY", L"API_KEY", L"ACCESSKEY", L"ACCESS_KEY", L"PRIVATEKEY", L"PRIVATE_KEY", L"CREDENTIAL", L"_AUTH_"};
+  static const wchar_t *BEGINS[] = {L"AWS_", L"AZURE_", L"GOOGLE_APPLICATION", L"GITHUB_", L"GH_", L"GITLAB_", L"NPM_", L"OPENAI", L"HF_", L"HUGGING", L"BW_SESSION", L"OP_SESSION", L"VAULT_", L"DOCKER_", L"SSH_", L"GPG_", L"HAVIHUB_"};
+  size_t n = wcslen(u);
+  BOOL yes = !wcscmp(u, L"KUBECONFIG") || !wcscmp(u, L"GNUPGHOME") || (n >= 5 && !wcscmp(u + n - 5, L"_AUTH"));
+  for (size_t i = 0; i < sizeof(HAS) / sizeof(HAS[0]); i++) yes = yes || wcsstr(u, HAS[i]);
+  for (size_t i = 0; i < sizeof(BEGINS) / sizeof(BEGINS[0]); i++) yes = yes || startsWithI(u, BEGINS[i]);
+  free(u);
+  return yes;
+}
+
 // Our environment, with the temporary and app data folders moved to ones the
 // AppContainer can write (the person's own are closed to it). LOCALAPPDATA
 // stays: Windows finds an AppContainer's own temporary folder from it.
@@ -916,7 +959,7 @@ static wchar_t *makeEnv(const wchar_t *acFolder) {
   wchar_t *o = env;
   static const wchar_t *moved[] = {L"TMP=", L"TEMP=", L"APPDATA="};
   for (wchar_t *e = cur; *e; e += wcslen(e) + 1) {
-    BOOL skip = FALSE;
+    BOOL skip = isSecret(e);
     for (int i = 0; i < 3; i++)
       if (!_wcsnicmp(e, moved[i], wcslen(moved[i]))) skip = TRUE;
     if (skip) continue;
@@ -1122,7 +1165,7 @@ static DWORD WINAPI watchDialogs(LPVOID unused) {
       file = d.file;
       since = GetTickCount64();
       handed = NULL;
-      g_veiled = NULL;
+      unveil();  // (another one of the game's in its place: the first stays there to be seen)
       if (file && g_dialogs && !g_inPlaceOf) veil(file);
     }
     // (its boxes are there a moment after it: looked for again for a while)
@@ -1151,8 +1194,6 @@ static DWORD WINAPI watchDialogs(LPVOID unused) {
 // game may use, or a picture or text file in its game folder. Nothing else
 // is opened, so a mod can't use it to run a program outside the sandbox.
 static const wchar_t *g_instDir, *g_mcDir;
-
-static BOOL startsWithI(const wchar_t *s, const wchar_t *p) { return !_wcsnicmp(s, p, wcslen(p)); }
 
 // Where an open file or folder really is, past junctions, links and short
 // (8.3) names, as C:\\… ('' if it isn't on a drive of this computer)
@@ -2380,6 +2421,7 @@ typedef struct {
   HWND w;
   LONG_PTR style;
   RECT was;
+  BOOL zoomed;  // it filled the desktop
 } Covering;
 static Covering g_covering;
 static volatile LONG g_coverBusy;
@@ -2410,6 +2452,9 @@ static DWORD WINAPI coverScreen(LPVOID unused) {
     if (w) break;
     Sleep(100);
   }
+  // (minimized while it was opening: when the person goes back to it, or the
+  // place to go back to would be that of a minimized window, out of sight)
+  while (w && IsIconic(w) && !g_gameDone) Sleep(100);
   MONITORINFO m;
   RECT r;
   ZeroMemory(&m, sizeof(m));
@@ -2418,20 +2463,32 @@ static DWORD WINAPI coverScreen(LPVOID unused) {
     BOOL covers = r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom;
     Covering *c = &g_covering;
     if (c->w == w && covers) {
+      // (the screen it was in may be gone: then, in this one)
+      if (!MonitorFromRect(&c->was, MONITOR_DEFAULTTONULL)) OffsetRect(&c->was, m.rcWork.left - c->was.left, m.rcWork.top - c->was.top);
       SetWindowLongPtrW(w, GWL_STYLE, c->style);
       SetWindowPos(w, NULL, c->was.left, c->was.top, c->was.right - c->was.left, c->was.bottom - c->was.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+      if (c->zoomed) {
+        for (int i = 0; i < 20 && !(GetWindowRect(w, &r) && EqualRect(&r, &c->was)); i++) Sleep(50);
+        ShowWindowAsync(w, SW_MAXIMIZE);
+      }
       c->w = NULL;
       say(L"Havi Hub: the game is back in its window.");
     } else {
       // (one that fills the desktop goes back to its own size first, or Windows keeps it so)
-      if (IsZoomed(w)) {
+      BOOL zoomed = IsZoomed(w);
+      if (zoomed) {
         ShowWindowAsync(w, SW_RESTORE);
         for (int i = 0; i < 20 && IsZoomed(w); i++) Sleep(50);
         GetWindowRect(w, &r);
       }
+      // (one that covered another screen, now unplugged, and was put in this one
+      // by Windows has no title bar: what it had is already known)
+      if (c->w != w || (GetWindowLongPtrW(w, GWL_STYLE) & WS_CAPTION)) {
+        c->was = r;
+        c->style = GetWindowLongPtrW(w, GWL_STYLE);
+        c->zoomed = zoomed;
+      }
       c->w = w;
-      c->was = r;
-      c->style = GetWindowLongPtrW(w, GWL_STYLE);
       SetWindowLongPtrW(w, GWL_STYLE, c->style & ~(LONG_PTR)(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU));
       SetWindowPos(w, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
       say(L"Havi Hub: the game covers the whole screen, without changing its mode.");

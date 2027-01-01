@@ -7,6 +7,7 @@ import TrustMark from '../components/TrustMark.jsx';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Button, Select, Checkbox, Pills, Spinner, Empty, SourceBadge, useDebounced, envInfo } from '../components/ui.jsx';
+import NoLoader, { NO_LOADER } from '../components/NoLoader.jsx';
 import InstanceImage from '../components/InstanceImage.jsx';
 import { useApp } from '../lib/store.jsx';
 import { call } from '../lib/api.js';
@@ -14,7 +15,7 @@ import { t } from '../lib/i18n.js';
 import { onOwnEnter } from '../lib/focus.js';
 import { formatCount, formatDate, compareVersions } from '../lib/format.js';
 import { projectCategory } from '../lib/project-categories.js';
-import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, useProjectMenu, LoadFailed, useFillPage, useFavorites, useFavoriteResults, FavStar, useChanged, useKeptSearch } from './browseShared.jsx';
+import { TYPE_TABS, SOURCE_OPTIONS, BROWSE_SORTS, useInstalled, isInstalled, useInstaller, useProjectSearch, cfKeyMissingBanner, ServiceDownNote, useProjectMenu, LoadFailed, useFillPage, useFavorites, useFavoriteResults, FavStar, useChanged, useKeptSearch } from './browseShared.jsx';
 import { typesFor, searchFiltersFor, versionCompatible, compatIssue } from '../../shared/compat.js';
 import { compatText } from '../lib/compatText.js';
 import { GlobalPacksHint } from './instance/ContentTab.jsx';
@@ -168,6 +169,7 @@ export default function AddContent({ instance }) {
   const { route, config } = app;
   // only what can go into this profile: no mods or shaders on vanilla
   const allowed = typesFor(instance);
+  const noLoader = route.type === NO_LOADER && !instance.loader; // "Mods" here: how to have them
   const type = route.type && route.type !== 'modpack' && allowed.includes(route.type) ? route.type : allowed[0];
   // each content type starts with the filters that fit this profile (its
   // version and loader for mods, its version for data packs, this version or
@@ -199,9 +201,10 @@ export default function AddContent({ instance }) {
   const usesLoader = type === 'mod';
   const effLoader = usesLoader ? (pick.loader !== undefined ? pick.loader : profileLoader) : '';
   const { installed } = useInstalled(instance.id, type, type === 'datapack' ? world || undefined : undefined);
-  const { install, busy } = useInstaller();
+  const { install, busy, justIn, forget } = useInstaller();
   const search = useProjectSearch({ type, source, query: dq, sort, version, loader: effLoader, categories });
   const { total, hasMore, loading, errors, failed, loadMore } = search;
+  useChanged(forget, [search.key, hideInstalled]); // another search: all of what is installed is left out again
   const projectMenu = useProjectMenu();
   // only the favorites of this kind (★ Favoritos)
   const [favOnly, setFavOnly] = useState(Boolean(kept.favOnly));
@@ -215,14 +218,14 @@ export default function AddContent({ instance }) {
     let l = search.results;
     if (l && type === 'world' && olderMaps) l = l.filter((p) => versionCompatible(p, instance, 'world'));
     // "Hide already downloaded": only what this profile doesn't have yet
-    if (l && hideInstalled) l = l.filter((p) => !isInstalled(installed, p));
+    if (l && hideInstalled) l = l.filter((p) => justIn.has(`${p.source}:${p.id}`) || !isInstalled(installed, p));
     return l;
-  }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed, favResults]); // eslint-disable-line react-hooks/exhaustive-deps -- only what it reads of the profile
+  }, [search.results, type, instance.mcVersion, olderMaps, hideInstalled, installed, justIn, favResults]); // eslint-disable-line react-hooks/exhaustive-deps -- only what it reads of the profile
   // all of a page left out (already in the profile): the next pages come by
   // themselves instead of "Sin resultados"
   const filling = useFillPage(favOnly ? null : results, search, `${search.key}:${hideInstalled}:${olderMaps}`);
   useEffect(() => {
-    if (route.type && route.type !== type) app.patchRoute({ type });
+    if (route.type && route.type !== type && !noLoader) app.patchRoute({ type });
   }, [route.type, type]); // eslint-disable-line react-hooks/exhaustive-deps -- app changes with everything: only the type matters
 
   useEffect(() => {
@@ -237,9 +240,13 @@ export default function AddContent({ instance }) {
 
   useChanged(() => setCategories([]), [type, source]);
   useEffect(() => {
+    let alive = true; // (another kind or site chosen meanwhile: its categories, not these)
     call('platforms.categories', source === 'curseforge' ? 'curseforge' : 'modrinth', type)
-      .then(setCatList)
-      .catch(() => setCatList([]));
+      .then((l) => alive && setCatList(l))
+      .catch(() => alive && setCatList([]));
+    return () => {
+      alive = false;
+    };
   }, [type, source]);
 
   // data packs go into one world (or the global folder)
@@ -287,19 +294,31 @@ export default function AddContent({ instance }) {
 
   const worldOptions = [...worlds.map((w) => ({ value: w.folder, label: w.levelName || w.folder })), { value: '', label: t('Carpeta global (todas las partidas)') }];
 
+  const typeChoice = <Select className="ac-type" value={noLoader ? NO_LOADER : type} onChange={setType} options={instance.loader ? types : [{ value: NO_LOADER, label: t('Mods') }, ...types]} />;
+  const head = (
+    <div className="ac-head">
+      <InstanceImage instance={instance} size={52} />
+      <div className="ac-head-name">
+        <span className="muted">{t('Agregar contenido a')}</span>
+        <strong>{instance.name}</strong>
+      </div>
+      <span className="spacer" />
+      <button className="icon-btn ac-close" aria-label={t('Cerrar')} data-tip={t('Volver al perfil')} data-tip-pos="left" onClick={close}>
+        <Icon name="x" size={30} />
+      </button>
+    </div>
+  );
+  if (noLoader)
+    return (
+      <div className="page add-content">
+        {head}
+        <div className="ac-toolbar">{typeChoice}</div>
+        <NoLoader instance={instance} />
+      </div>
+    );
   return (
     <div className="page add-content">
-      <div className="ac-head">
-        <InstanceImage instance={instance} size={52} />
-        <div className="ac-head-name">
-          <span className="muted">{t('Agregar contenido a')}</span>
-          <strong>{instance.name}</strong>
-        </div>
-        <span className="spacer" />
-        <button className="icon-btn ac-close" aria-label={t('Cerrar')} data-tip={t('Volver al perfil')} data-tip-pos="left" onClick={close}>
-          <Icon name="x" size={30} />
-        </button>
-      </div>
+      {head}
 
       <div className="ac-search">
         <Icon name="search" size={24} />
@@ -329,7 +348,7 @@ export default function AddContent({ instance }) {
 
       {type === 'datapack' && !world ? <GlobalPacksHint /> : null}
       <div className="ac-toolbar">
-        <Select className="ac-type" value={type} onChange={setType} options={types} />
+        {typeChoice}
         <span className="ac-count">{results === null ? '' : favOnly ? t('{n} en favoritos', { n: results.length }) : total === 1 ? t('1 proyecto encontrado') : t('{n} proyectos encontrados', { n: formatCount(total) })}</span>
         {type === 'datapack' ? (
           <span className="ac-dest">
@@ -410,12 +429,7 @@ export default function AddContent({ instance }) {
           </Button>
         </div>
       ) : null}
-      {errors.modrinth ? (
-        <div className="banner err">
-          <Icon name="xCircle" size={20} />
-          <span>Modrinth: {errors.modrinth.message}</span>
-        </div>
-      ) : null}
+      <ServiceDownNote errors={errors} />
 
       {results === null || (results.length === 0 && filling) ? (
         <div className="center-spinner">

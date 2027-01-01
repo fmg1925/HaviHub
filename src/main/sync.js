@@ -108,6 +108,12 @@ async function move(from, to) {
   }
 }
 
+// what a move() that was cut left: a copy not whole yet, or an original whose
+// copy is whole already
+async function sweep(...places) {
+  for (const p of places) for (const end of ['.havihub-copy', '.havihub-old']) await fsp.rm(`${p}${end}`, { recursive: true, force: true }).catch((e) => console.error('sync', e.message));
+}
+
 // what move() had begun to delete: it is whole in its new place already
 const MOVED = /\.havihub-old(?: \(\d+\))?$/;
 
@@ -194,14 +200,17 @@ async function followProfile(appConfig, from, to, instanceId) {
   const inIt = (p) => norm(p) === base || norm(p).startsWith(base + path.sep);
   const moved = (p) => (p && inIt(p) ? path.join(to, path.relative(from, p)) : p);
   const member = (m) => (m && inIt(m.dir) ? { ...m, dir: moved(m.dir), instanceId } : m);
-  if (!(sync.groups || []).some((g) => [...g.members, ...(g.merging || []).map((x) => x.member)].some((m) => inIt(m.dir)))) return;
-  const groupsNow = sync.groups.map((g) => ({ ...g, members: g.members.map(member), ...(g.merging ? { merging: g.merging.map((x) => ({ ...x, member: member(x.member), tmp: moved(x.tmp) })) } : {}) }));
+  if (!(sync.groups || []).some((g) => [...g.members, ...(g.moving ? [g.moving] : []), ...(g.merging || []).map((x) => x.member)].some((m) => inIt(m.dir)))) return;
+  const groupsNow = sync.groups.map((g) => ({ ...g, members: g.members.map(member), ...(g.moving ? { moving: member(g.moving) } : {}), ...(g.merging ? { merging: g.merging.map((x) => ({ ...x, member: member(x.member), tmp: moved(x.tmp) })) } : {}) }));
   await appConfig.replaceKey('sync', { ...sync, groups: groupsNow });
 }
 
 // the groups being joined now, by id (the services are made again when the
 // data folder changes: not to be taken for ones left half way)
 const joining = new Set();
+// Havi Hub's profiles whose game folder is going to another place now: they
+// can't be played meanwhile (services.js busy)
+const held = new Set();
 
 class SyncManager {
   constructor({ appConfig, tasks, ctxProvider, importer, emit, isRunning, allowRoot }) {
@@ -213,6 +222,23 @@ class SyncManager {
     this.isRunning = isRunning || (() => false);
     this.allowRoot = allowRoot || (() => {});
     this.running = runningLaunchers;
+  }
+
+  busy(instanceId) {
+    return held.has(instanceId);
+  }
+
+  // fn with Havi Hub's profiles among these held, and none of them open
+  async holding(members, fn) {
+    const mine = members.filter((m) => m.launcher === 'havi' && m.instanceId);
+    const open = mine.find((m) => this.isRunning(m.instanceId));
+    if (open) throw new UserError('"{name}" está abierto en el juego.', { name: open.name });
+    for (const m of mine) held.add(m.instanceId);
+    try {
+      return await fn();
+    } finally {
+      for (const m of mine) held.delete(m.instanceId);
+    }
   }
 
   groups() {
@@ -274,7 +300,7 @@ class SyncManager {
     // which group each profile is in
     const list = this.groups();
     for (const p of out) {
-      const g = list.find((x) => x.members.some((m) => samePath(m.dir, p.dir)));
+      const g = list.find((x) => [...x.members, ...(x.moving ? [x.moving] : [])].some((m) => samePath(m.dir, p.dir)));
       p.group = g ? g.id : null;
       p.linked = Boolean(g) && Boolean(await linkTarget(p.dir));
     }
@@ -368,29 +394,35 @@ class SyncManager {
     const real = await Promise.all(all.map((p) => fsp.realpath(p.dir).then(norm, () => null)));
     if (real.some((r, i) => r && real.indexOf(r) !== i)) throw new UserError('Esos perfiles ya usan la misma carpeta.');
     await this.ensureClosed(launchers);
-    return this.tasks.run(tr('Sincronizando {name}', { name: m.name }), { kind: 'sync', cancelable: false }, async (task) => {
+    return this.holding(all, () => this.tasks.run(tr('Sincronizando {name}', { name: m.name }), { kind: 'sync', cancelable: false }, async (task) => {
       const root = this.storeRoot();
       await fsp.mkdir(root, { recursive: true });
       const store = path.join(root, await uniqueDirName(root, safeName(m.name, 'perfil')));
       const backup = path.join(store, '.havihub', `respaldo-${new Date().toISOString().slice(0, 10)}`);
       task.progress(0.05, m.name);
-      // the main profile's folder becomes the shared one
-      if (await lstat(m.dir)) await move(m.dir, store);
-      else await fsp.mkdir(store, { recursive: true });
-      try {
-        await makeLink(store, m.dir);
-      } catch (e) {
-        await move(store, m.dir).catch(() => {});
-        throw e;
-      }
-
       // written down as it goes: if Havi Hub or the computer stops half way,
       // the next start knows where everything is and finishes it (resume)
       const id = `g${Date.now().toString(36)}`;
       const problems = [];
       joining.add(id);
       try {
-        await this.saveGroups([...this.groups(), { id, name: m.name, store, mcVersion: m.mcVersion, loader: m.loader ? m.loader.id : '', created: Date.now(), members: [asMember(m)] }]);
+        await this.saveGroups([...this.groups(), { id, name: m.name, store, mcVersion: m.mcVersion, loader: m.loader ? m.loader.id : '', created: Date.now(), members: [], moving: asMember(m) }]);
+        try {
+          // the main profile's folder becomes the shared one
+          if (await lstat(m.dir)) await move(m.dir, store);
+          else await fsp.mkdir(store, { recursive: true });
+          try {
+            await makeLink(store, m.dir);
+          } catch (e) {
+            await move(store, m.dir).catch(() => {});
+            throw e;
+          }
+        } catch (e) {
+          // (not back in its place: still written down, for the next start)
+          if (await lstat(m.dir)) await this.saveGroups(this.groups().filter((g) => g.id !== id));
+          throw e;
+        }
+        await this.changeGroup(id, () => ({ members: [asMember(m)], moving: null }));
         let i = 0;
         for (const p of rest) {
           i++;
@@ -424,13 +456,14 @@ class SyncManager {
       task.progress(1, '');
       this.emit('instances:changed', {});
       return { group, problems };
-    });
+    }));
   }
 
   // When Havi Hub starts, before check(): what joining the profiles of a
   // group left half way (it was closed, or the computer went off) is finished.
   // Each step can be done again: what already moved isn't there to move.
   async resume() {
+    for (const g of this.groups()) if (g.moving && !joining.has(g.id)) await this.settleMove(g).catch((e) => console.error('sync resume', e.message));
     for (const { id, store, name, merging } of this.groups()) {
       if (!merging || !merging.length || joining.has(id) || !(await exists(store))) continue;
       joining.add(id);
@@ -457,6 +490,23 @@ class SyncManager {
         .catch((e) => console.error('sync resume', e.message))
         .finally(() => joining.delete(id));
     }
+  }
+
+  // A member's folder was on its way to the shared place, or back from it, when
+  // Havi Hub closed: what is whole is used, where it is, and nothing is deleted
+  // but the half of a copy.
+  async settleMove({ id, store, moving, members }) {
+    if ((await absent(moving)) === 'away') return; // (its disk isn't connected now)
+    const there = Boolean(await lstat(moving.dir));
+    if (await lstat(store)) {
+      // (not there: the shared one is the whole one)
+      if (!there) await makeLink(store, moving.dir);
+      const known = members.some((m) => samePath(m.dir, moving.dir));
+      await this.changeGroup(id, () => ({ members: known ? members : [...members, moving], moving: null }));
+    } else if (there) await this.saveGroups(this.groups().filter((g) => g.id !== id));
+    else return;
+    await sweep(store, moving.dir);
+    this.emit('instances:changed', {});
   }
 
   // Moves what `from` has into `store`; returns the files that could not move.
@@ -548,21 +598,21 @@ class SyncManager {
     if (this.appConfig.forgetProfile) await this.appConfig.forgetProfile(id);
     const dest = path.join(dirs.primaryInstanceDir, id);
     await fsp.mkdir(dest, { recursive: true });
-    await this.importer.writeConverted(dest, p.raw || p, p.launcher);
-    if (p.raw && p.raw.image) {
-      const img = await fsp.readFile(p.raw.image).catch(() => null);
-      if (img && img.length) await instances.setImage(id, img).catch(() => {});
-    }
-    if (p.raw && p.raw.group) await groups.setInstanceGroup(ctx, id, p.raw.group).catch(() => {});
-    const havi = { launcher: 'havi', dir: path.join(dest, 'minecraft') };
-    const g = this.groups().find((x) => x.members.some((m) => samePath(m.dir, p.dir)));
-    if (g) {
-      await makeLink(g.store, havi.dir);
-      await this.changeGroup(g.id, (x) => ({ members: [...x.members, { launcher: 'havi', label: LAUNCHERS.havi, dir: havi.dir, name: p.name, instanceId: id }] }));
-      this.emit('instances:changed', {});
-      return { id, group: this.groups().find((x) => x.id === g.id) };
-    }
     try {
+      await this.importer.writeConverted(dest, p.raw || p, p.launcher);
+      if (p.raw && p.raw.image) {
+        const img = await fsp.readFile(p.raw.image).catch(() => null);
+        if (img && img.length) await instances.setImage(id, img).catch(() => {});
+      }
+      if (p.raw && p.raw.group) await groups.setInstanceGroup(ctx, id, p.raw.group).catch(() => {});
+      const havi = { launcher: 'havi', dir: path.join(dest, 'minecraft') };
+      const g = this.groups().find((x) => x.members.some((m) => samePath(m.dir, p.dir)));
+      if (g) {
+        await makeLink(g.store, havi.dir);
+        await this.changeGroup(g.id, (x) => ({ members: [...x.members, { launcher: 'havi', label: LAUNCHERS.havi, dir: havi.dir, name: p.name, instanceId: id }] }));
+        this.emit('instances:changed', {});
+        return { id, group: this.groups().find((x) => x.id === g.id) };
+      }
       const r = await this.link({ main: { dir: p.dir, name: p.name }, others: [havi] });
       return { id, group: r.group, problems: r.problems };
     } catch (e) {
@@ -582,7 +632,7 @@ class SyncManager {
     if (!member) throw new UserError('Ese perfil ya no está sincronizado.');
     if (member.launcher === 'havi' && member.instanceId && this.isRunning(member.instanceId)) throw new UserError('"{name}" está abierto en el juego.', { name: member.name });
     await this.ensureClosed(g.members.map((m) => m.launcher));
-    return this.tasks.run(tr('Dejando de sincronizar {name}', { name: member.name }), { kind: 'sync', cancelable: false }, async (task) => {
+    return this.holding(g.members, () => this.tasks.run(tr('Dejando de sincronizar {name}', { name: member.name }), { kind: 'sync', cancelable: false }, async (task) => {
       const rest = g.members.filter((m) => m !== member);
       const alive = [];
       // (its disk is not connected: the shared folder stays for it)
@@ -600,8 +650,7 @@ class SyncManager {
       if (!alive.length && !away.length) {
         // the last one: the shared folder goes back to it
         if (!linked && (await lstat(member.dir))) throw new UserError('"{name}" ya tiene su propia carpeta. La compartida sigue en {dir}.', { name: member.name, dir: g.store });
-        await this.giveBack(g.store, member.dir, linked);
-        await this.saveGroups(this.groups().filter((x) => x.id !== g.id));
+        await this.giveBack(g, member, linked);
       } else {
         // (whole and beside it first, with the link still there: a full disk
         // half way leaves everything as it was)
@@ -611,11 +660,14 @@ class SyncManager {
           try {
             await needRoom(path.dirname(member.dir), await dirSize(g.store), { copying: true });
             await fsp.cp(g.store, tmp, { recursive: true, verbatimSymlinks: true, filter: (src) => !samePath(src, path.join(g.store, '.havihub')) });
+            // (written down, as in giveBack: for a moment it has no folder)
+            if (linked) await this.changeGroup(g.id, () => ({ moving: member }));
             if (linked) await removeLink(member.dir);
             await fsp.rename(tmp, member.dir);
           } catch (e) {
             await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
             if (linked && !(await lstat(member.dir))) await makeLink(g.store, member.dir).catch(() => {});
+            if (linked && (await lstat(member.dir))) await this.changeGroup(g.id, () => ({ moving: null }));
             throw e;
           }
         }
@@ -623,25 +675,30 @@ class SyncManager {
         if (alive.length === 1 && !away.length) {
           // (this one is out already, whatever happens with the other)
           await this.saveGroups(this.groups().map((x) => (x.id === g.id ? { ...g, members: alive } : x)));
-          await this.giveBack(g.store, alive[0].dir, true);
-          await this.saveGroups(this.groups().filter((x) => x.id !== g.id));
+          await this.giveBack(g, alive[0], true);
         } else await this.saveGroups(this.groups().map((x) => (x.id === g.id ? { ...g, members } : x)));
       }
       task.progress(1, '');
       this.emit('instances:changed', {});
       return { ok: true };
-    });
+    }));
   }
 
-  // The shared folder back in the place of a member's link; if it can't be, the link stays
-  async giveBack(store, dir, linked) {
-    if (linked) await removeLink(dir);
+  // The shared folder back in the place of its last member's link, and the
+  // group is over; if it can't be, the link stays. (Written down before: until
+  // it is back, that profile has no folder, and would count as deleted.)
+  async giveBack({ id, store }, member, linked) {
+    const { dir } = member;
+    await this.changeGroup(id, () => ({ moving: member }));
     try {
+      if (linked) await removeLink(dir);
       await move(store, dir);
     } catch (e) {
       if (linked && !(await lstat(dir))) await makeLink(store, dir).catch(() => {});
+      if (await lstat(dir)) await this.changeGroup(id, () => ({ moving: null }));
       throw e;
     }
+    await this.saveGroups(this.groups().filter((x) => x.id !== id));
   }
 
   // Before Havi Hub deletes one of its synced instances: remove its link
@@ -657,7 +714,7 @@ class SyncManager {
     for (const g of this.groups()) {
       for (const m of g.members) {
         // (one whose folder is still waiting to be joined stays, for resume())
-        if ((await absent(m)) === 'deleted' && !(g.merging || []).some((x) => samePath(x.member.dir, m.dir))) gone.push(m.dir);
+        if ((await absent(m)) === 'deleted' && ![g.moving, ...(g.merging || []).map((x) => x.member)].some((x) => x && samePath(x.dir, m.dir))) gone.push(m.dir);
       }
     }
     await this.dropMembers((m) => gone.some((d) => samePath(d, m.dir)));
@@ -670,7 +727,7 @@ class SyncManager {
     const list = this.groups();
     if (!list.some((g) => g.members.some(out))) return;
     const next = list.map((g) => ({ ...g, members: g.members.filter((m) => !out(m)) }));
-    await this.saveGroups(emptyToo ? next.filter((g) => g.members.length) : next);
+    await this.saveGroups(emptyToo ? next.filter((g) => g.members.length || g.moving) : next);
   }
 }
 

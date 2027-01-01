@@ -36,6 +36,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       publish: ${{ steps.plan.outputs.publish }}
       build: ${{ steps.plan.outputs.build }}
+      notes: ${{ steps.plan.outputs.notes }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -53,6 +54,7 @@ jobs:
           v="$(GITHUB_REF= node scripts/version.cjs)"
           publish=false
           build=true
+          notes=
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::The tag $GITHUB_REF_NAME is on a commit whose version is v$v."; exit 1; }
             git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tag $GITHUB_REF_NAME is not on main."; exit 1; }
@@ -68,13 +70,19 @@ jobs:
               echo "::notice::v$v is already released: nothing to build."
               build=false
             fi
+            # its written notes: its own or, for the first release of a minor
+            # version, that minor's (notesOf in scripts/version.cjs)
+            released="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName')"
+            notes="$(V="$v" RELEASED="$released" node -p "require('./scripts/version.cjs').notesOf(process.env.V, process.env.RELEASED.split('\n'))")"
+            [ -n "$notes" ] || echo "::warning::v$v has no written notes (docs/releases/$v.md): its page only lists the changes."
           elif [ -z "$HAVIHUB_CF_KEY" ]; then
             echo "The CURSEFORGE_API_KEY secret is not set: these installers need a key of one's own (Ajustes → Addons) to download from CurseForge."
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "version $v, publish $publish, build $build"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+          echo "version $v, publish $publish, build $build, notes ${notes:-none}"
 
   # the same checks a pull request goes through, on what will be published
   checks:
@@ -87,6 +95,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -149,6 +158,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -208,24 +218,22 @@ jobs:
       - name: Checksums
         working-directory: files
         run: sha256sum HaviHub-* > SHA256SUMS.txt && cat SHA256SUMS.txt
-      # the notes written for this version (docs/releases/<version>.md: 1.7.0
-      # is 1.7.md), if there are any, then the checksums and the policy links,
-      # which SignPath asks for on every download page; GitHub appends the
-      # merged changes
+      # the notes written for this version, if there are any (the plan looked
+      # for them), then the checksums and the policy links, which SignPath asks
+      # for on every download page; GitHub appends the merged changes
       - name: Release notes
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
+          WRITTEN: ${{ needs.plan.outputs.notes }}
         run: |
-          written="docs/releases/$VERSION.md"
-          [ -f "$written" ] || written="docs/releases/${VERSION%.0}.md"
           {
-            if [ -f "$written" ]; then
-              cat "$written"
+            if [ -n "$WRITTEN" ]; then
+              cat "$WRITTEN"
               printf '\n---\n\n'
             fi
             cat <<'EOF'
           Los archivos para Windows y Linux están más abajo, y la suma SHA-256 de cada uno en `SHA256SUMS.txt`.
           The Windows and Linux files are below, and the SHA-256 checksum of each one is in `SHA256SUMS.txt`.
+          Os arquivos para Windows e Linux estão mais abaixo, e a soma SHA-256 de cada um em `SHA256SUMS.txt`.
 
           - [Code signing policy](https://havihub.github.io/code-signing-policy/)
           - [Privacidad / Privacy](https://havihub.github.io/privacy/)

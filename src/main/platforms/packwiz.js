@@ -41,6 +41,8 @@ function packUrl(input) {
 }
 
 async function fetchToml(url, what) {
+  // (also the one a profile says it was made from, and where its pack.toml says the index is)
+  if (!/^https:\/\//i.test(url)) throw new UserError('La dirección del modpack tiene que empezar con https://');
   let buf;
   try {
     buf = await http.getBuffer(url, { max: MAX_TOML });

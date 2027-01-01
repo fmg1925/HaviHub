@@ -93,6 +93,19 @@ test("a game reaches the engine's version folder, the shared libraries and asset
   assert.ok(!byDefault.ro.includes(path.resolve('/x')));
 });
 
+test('an engine installed in ~/.local gives its jars, not the accounts and profiles it keeps beside them', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-engine-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const share = path.join(home, '.local', 'share', 'PrismLauncher');
+  fs.mkdirSync(share, { recursive: true });
+  fs.writeFileSync(path.join(share, 'NewLaunch.jar'), '');
+  const given = () => sb.allowedPaths({ dataDir: '', engineExe: path.join(home, '.local', 'bin', 'prismlauncher'), downloadsDir: '', settings: sb.settingsOf({}) }).ro;
+  assert.ok(given().includes(share), 'only jars there: the folder');
+  fs.writeFileSync(path.join(share, 'accounts.json'), '{}');
+  assert.ok(!given().includes(share) && !given().some((p) => p.includes('accounts')));
+  assert.ok(given().includes(path.join(share, 'NewLaunch.jar')));
+});
+
 test('the Linux sandbox: an empty home and /tmp, no session bus, network only when allowed', () => {
   const env = { XDG_RUNTIME_DIR: '/run/user/1000', WAYLAND_DISPLAY: 'wayland-0', XAUTHORITY: '/run/user/1000/xauth', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' };
   const args = sb.linuxArgs({ ro: ['/data/libraries'], rw: [], network: true, assetsDir: '/data/assets', env, home: '/home/ana', lstat: () => null, readdir: () => ['nvidia0', 'null'], realpath: () => '' });
@@ -528,7 +541,7 @@ test('a profile\'s own network: in the Linux script by profile, and in the Windo
   assert.match(sh, /'it'\\''s mine'\) netmode=none ;;/);
   assert.match(sh, /'b'\) netmode=games ;;/);
   assert.match(sh, /if \[ "\$netmode" = games \]; then/);
-  assert.match(sh, /\[ "\$netmode" = none \] && set -- --unshare-net "\$@"/);
+  assert.match(sh, /\[ "\$netmode" = none \] && set -- --unshare-net --tmpfs \/run\/systemd\/resolve "\$@"/);
   // nothing for 'games' when no profile uses it
   assert.doesNotMatch(sb.linuxScript({ args: [], netMode: 'all' }), /netmode" = games|havihub-proxy\.XXXXXX/);
   // with 'games' as the general one, a profile with all the network skips it

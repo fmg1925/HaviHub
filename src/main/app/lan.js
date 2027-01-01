@@ -132,6 +132,7 @@ function broadcastTargets() {
 }
 
 async function startShare(id, { includeWorlds = false } = {}) {
+  need('modpacks').refuseHalf(id);
   if (includeWorlds === true) await refuseOpenWorlds(id);
   await stopShare();
   const inst = await need('instances').get(id);

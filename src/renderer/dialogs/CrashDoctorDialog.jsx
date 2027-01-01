@@ -92,6 +92,19 @@ export default function CrashDoctorDialog({ instance, diagnosis: d, onResolve })
           <Button variant="secondary" icon="file" onClick={() => onResolve(null)}>
             {t('Ver el informe')}
           </Button>
+          {/* something was fixed: what comes next is trying it */}
+          {done.length ? (
+            <Button
+              variant="primary"
+              icon="play"
+              onClick={() => {
+                onResolve(null);
+                app.launch(instance.id);
+              }}
+            >
+              {t('Jugar')}
+            </Button>
+          ) : null}
         </>
       }
     >
@@ -107,7 +120,7 @@ export default function CrashDoctorDialog({ instance, diagnosis: d, onResolve })
       {d.actions.length ? (
         <div className="doctor-actions">
           {d.actions.map((a, i) => (
-            <Button key={i} variant={i === 0 ? 'primary' : 'secondary'} icon={done.includes(i) ? 'check' : ACTION_ICON[a.kind]} disabled={done.includes(i) || Boolean(busy)} loading={busy === String(i)} onClick={() => run(a, i)}>
+            <Button key={i} variant={i === 0 && !done.length ? 'primary' : 'secondary'} icon={done.includes(i) ? 'check' : ACTION_ICON[a.kind]} disabled={done.includes(i) || Boolean(busy)} loading={busy === String(i)} onClick={() => run(a, i)}>
               {actionLabel(a)}
             </Button>
           ))}

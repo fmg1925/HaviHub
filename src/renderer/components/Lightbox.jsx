@@ -79,7 +79,7 @@ export default function Lightbox({ items, index, onIndex, onClose, onDelete, hea
         <span className="spacer" />
         <span className="lightbox-pos">{t('{i} de {n}', { i: index + 1, n: items.length })}</span>
         <div className="lightbox-actions">
-          {current.video ? null : <button className="lb-btn" onClick={() => call('app.copyImage', current.path).then(() => app.toast(t('Imagen copiada al portapapeles'), { type: 'success' }))} data-tip={t('Copiar imagen')}>
+          {current.video ? null : <button className="lb-btn" onClick={() => call('app.copyImage', current.path).then(() => app.toast(t('Imagen copiada al portapapeles'), { type: 'success' })).catch(app.showError)} data-tip={t('Copiar imagen')}>
             <Icon name="copy" size={18} />
             <span>{t('Copiar')}</span>
           </button>}

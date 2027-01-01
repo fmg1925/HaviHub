@@ -1,0 +1,72 @@
+name: Relatar um erro
+description: Algo no Havi Hub não funciona como deveria.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar. Você pode escrever em português, espanhol ou inglês.
+        Se for um problema de segurança, não publique aqui: siga a [política de segurança](https://github.com/havihub/HaviHub/security/policy).
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: O que você estava fazendo, o que aconteceu e o que esperava que acontecesse. Se apareceu uma mensagem de erro, copie exatamente como está ou anexe uma captura de tela.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como fazer acontecer de novo
+      description: Se você souber, os passos desde que abre o Havi Hub.
+      placeholder: |
+        1. Abrir o perfil
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Havi Hub
+      description: Aparece em Configurações, embaixo à esquerda (por exemplo, “v. 1.7.3 · instalada”).
+      placeholder: "1.7.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Como você instalou
+      options:
+        - Instalador do Windows (Setup.exe)
+        - Windows portátil (.exe ou .zip)
+        - AppImage do Linux
+        - Pacote .deb do Linux
+        - Compilado a partir do código
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Sistema operacional
+      placeholder: "Windows 11 24H2 / Ubuntu 24.04 (Wayland) / Arch Linux"
+    validations:
+      required: true
+  - type: dropdown
+    id: layout
+    attributes:
+      label: Visual
+      description: O visual do CurseForge tem as abas em cima; o do Modrinth, uma barra de ícones à esquerda.
+      options:
+        - CurseForge
+        - Modrinth
+    validations:
+      required: true
+  - type: input
+    id: profile
+    attributes:
+      label: Perfil
+      description: Se o problema for com um perfil ou ao jogar, a versão do Minecraft, o carregador de mods e, se for um modpack, o nome dele.
+      placeholder: "1.21.1 com Fabric, modpack Fabulously Optimized"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log do jogo
+      description: Se o problema acontece ao abrir o jogo ou ao jogar, abra o perfil, entre em **Console → Logs salvos** e clique na seta para cima, “Enviar para o mclo.gs e copiar o link”. Depois cole o link aqui. Se o jogo fechou com um erro, escolha antes o relatório dele em **Ver logs recentes**. Confira se não há dados que você prefere não compartilhar.

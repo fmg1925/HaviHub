@@ -53,3 +53,24 @@ test('a redirect that never ends is given up', async () => {
   setup({ 'https://edge.forgecdn.net/loop': { status: 302, headers: { location: 'https://edge.forgecdn.net/loop' } } });
   await assert.rejects(http.request('https://edge.forgecdn.net/loop', { retries: 0 }));
 });
+
+test('a request with no answer: the person reads who and what to do, the log the address', async () => {
+  http.setHostRules({});
+  http.setFetch(async () => {
+    throw new TypeError('fetch failed');
+  });
+  const url = 'https://api.modrinth.com/v2/search?facets=%5B%5D&limit=12';
+  await assert.rejects(http.getJson(url, { retries: 0 }), (e) => {
+    assert.equal(e.code, 'NETWORK');
+    assert.equal(e.message, `No se pudo conectar: ${url} (fetch failed)`);
+    assert.deepEqual(e.i18n.vars, { site: 'Modrinth' });
+    assert.ok(!/url|reason/.test(e.i18n.text));
+    return true;
+  });
+  // and an answer that is an error, without its number nor its address
+  for (const [status, host, site] of [[502, 'api.curseforge.com', 'CurseForge'], [404, 'api.modrinth.com', 'Modrinth'], [500, 'notmodrinth.com', 'notmodrinth.com']]) {
+    const err = new http.HttpError(status, `https://${host}/x?y=1`);
+    assert.equal(err.i18n.vars.site, site);
+    assert.ok(!/HTTP|https/.test(err.i18n.text));
+  }
+});

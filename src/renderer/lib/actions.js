@@ -212,7 +212,7 @@ export async function repairInstance(app, inst) {
     if (r.removedMetadata.length) lines.push(t('Metadatos huérfanos eliminados: {list}', { list: r.removedMetadata.join(', ') }));
     if (r.problems.length) lines.push(t('Problemas: {list}', { list: r.problems.map((p) => (typeof p === 'string' ? p : `${p.file}: ${tm(p.error)}`)).join('; ') }));
     lines.push(t('Las librerías nativas se regenerarán al iniciar.'));
-    await app.confirm({ title: t('Perfil reparado'), message: lines.join('\n\n'), confirmLabel: t('Listo'), cancelLabel: t('Cerrar'), icon: 'wrench' });
+    await app.confirm({ title: t('Perfil reparado'), message: lines.join('\n\n'), confirmLabel: t('Listo'), cancelLabel: false, icon: 'wrench' });
     app.bumpContent();
   } catch (e) {
     app.showError(e);
@@ -328,14 +328,16 @@ export async function playNewest(app) {
   }
 }
 
+// The version of a loader to take when nobody chose one
+export const bestLoader = (list) => list.find((x) => x.recommended) || list.find((x) => x.type === 'release') || list[0];
+
 // A profile with a friend's Minecraft and loader, to join their game with
 // (JoinGameDialog). Returns its id
 export async function profileLike(app, { mc, loader }) {
   const modded = loader && loader !== 'vanilla';
   let loaderVersion;
   if (modded) {
-    const list = await call('meta.loaderVersions', loader, mc);
-    const v = list.find((x) => x.recommended) || list.find((x) => x.type === 'release') || list[0];
+    const v = bestLoader(await call('meta.loaderVersions', loader, mc));
     if (!v) throw new Error(t('No hay {loader} para Minecraft {v}', { loader, v: mc }));
     loaderVersion = v.version;
   }

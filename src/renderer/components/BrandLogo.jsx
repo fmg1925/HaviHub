@@ -14,13 +14,14 @@ import ftbSvg from '../brands/ftb.svg';
 import technicSvg from '../brands/technic.svg';
 import { mcSettled, mcUrl, useMcTextures } from '../lib/mc-textures.js';
 import { symbolUrl } from '../lib/instance-icons.js';
+import { BRAND_MARK } from '../lib/brand-mark.js';
 import { useTrimmed } from '../lib/trim.js';
 
-const SVG = { prism: prismSvg, curseforge: curseforgeSvg, modrinth: modrinthSvg, atlauncher: atlauncherSvg, ftb: ftbSvg, technic: technicSvg };
+const SVG = { havihub: `<svg viewBox="0 0 32 32" class="logo">${BRAND_MARK}</svg>`, prism: prismSvg, curseforge: curseforgeSvg, modrinth: modrinthSvg, atlauncher: atlauncherSvg, ftb: ftbSvg, technic: technicSvg };
 // how much of the box each mark fills, so they look the same size side by side
 const FILL = { prism: 0.94, curseforge: 1, modrinth: 0.9, atlauncher: 0.96, ftb: 0.96, technic: 0.86 };
 
-export const BRAND_NAMES = { prism: 'Prism Launcher', curseforge: 'CurseForge', modrinth: 'Modrinth', minecraft: 'Minecraft', atlauncher: 'ATLauncher', ftb: 'FTB App', technic: 'Technic' };
+export const BRAND_NAMES = { havihub: 'Havi Hub', prism: 'Prism Launcher', curseforge: 'CurseForge', modrinth: 'Modrinth', minecraft: 'Minecraft', atlauncher: 'ATLauncher', ftb: 'FTB App', technic: 'Technic' };
 
 function GrassBlock({ size, className, label }) {
   useMcTextures();

@@ -1,4 +1,4 @@
-// "Compartir perfil" → "Otro launcher" → Minecraft: a .zip for the official
+// "Compartir perfil" → "Archivo" → Minecraft: a .zip for the official
 // Minecraft Launcher alone. Its Linux/macOS script is run here on a pretend
 // .minecraft folder; the Windows one is checked for its quoting.
 const test = require('node:test');

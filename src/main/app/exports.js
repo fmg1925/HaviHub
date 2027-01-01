@@ -21,7 +21,6 @@ const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { settingsOf } = require('../sandbox');
 const gamefs = require('../util/gamefs');
-const { isInside } = require('../util/fsx');
 const { gameDirOf } = require('../prism/instances');
 const { MEDIA, FILES } = require('../../shared/exportkinds');
 const state = require('./state');
@@ -117,28 +116,42 @@ async function sameFile(a, b) {
   return Boolean(x && y && x.ino === y.ino && x.dev === y.dev);
 }
 
+// A name that isn't taken in a folder (gamefs.holdChosen)
 async function free(dir, name) {
   const ext = path.extname(name);
   const base = nameFor(name.slice(0, name.length - ext.length), 'export');
   for (let i = 1; ; i++) {
-    const to = path.join(dir, `${base}${i > 1 ? ` (${i})` : ''}${ext}`);
-    if (!(await fsp.lstat(to).catch(() => null))) return to;
+    const as = `${base}${i > 1 ? ` (${i})` : ''}${ext}`;
+    if (!(await fsp.lstat(dir.at(as)).catch(() => null))) return as;
   }
 }
 
-// Where a file the person chose a place for goes, or '' (its folder isn't there
-// any more). One of that name is written over: the dialog asked them; not when
-// its ending had to be put after what they wrote
-async function placeOf(game, choice, name) {
-  const dir = path.dirname(choice.to);
-  const st = await fsp.stat(dir).catch(() => null);
-  if (!st || !st.isDirectory()) return '';
-  // (in the profile, a link of the game's could lead somewhere else)
-  if (isInside(dir, game) && !(await gamefs.safeDir(game, dir))) return '';
+// The name there of a file the person chose a place for. One of that name is
+// written over: the dialog asked them; not when its ending had to be put after
+// what they wrote
+async function nameIn(dir, choice, name) {
   const ext = path.extname(name);
-  if (path.extname(choice.to).toLowerCase() !== ext.toLowerCase()) return free(dir, `${path.basename(choice.to)}${ext}`);
-  const there = await fsp.lstat(choice.to).catch(() => null);
-  return there && !there.isFile() ? free(dir, path.basename(choice.to)) : choice.to;
+  const as = path.basename(choice.to);
+  if (path.extname(as).toLowerCase() !== ext.toLowerCase()) return free(dir, `${as}${ext}`);
+  const there = await fsp.lstat(dir.at(as)).catch(() => null);
+  return there && !there.isFile() ? free(dir, as) : as;
+}
+
+// A file of the game's put in a folder, with the name that name(dir) says →
+// { to: where it is, same: it was there already }, or null when the folder isn't
+// there any more, or is now a link of the game's to somewhere else
+async function putIn(game, file, folder, name) {
+  const dir = await gamefs.holdChosen(game, folder);
+  if (!dir) return null;
+  try {
+    const as = await name(dir);
+    // (they may have chosen the very folder it is in)
+    const same = await sameFile(dir.at(as), file);
+    if (!same) await copyOut(game, file, dir.at(as));
+    return { to: path.join(folder, as), same };
+  } finally {
+    await dir.close();
+  }
 }
 
 // One game's exports, from when it opens until it ends
@@ -166,27 +179,20 @@ class Exports {
       this.done.add(f.key);
       const at = path.relative(this.game, f.file);
       const before = this.placed.get(at);
-      let to = before ? before.to : f.choice ? await placeOf(this.game, f.choice, f.name) : '';
-      if (to && (await sameFile(to, f.file))) {
-        if (!before) saved.push(to); // (they chose the very folder it is in)
+      let put = null;
+      if (before || f.choice) {
+        const chose = before ? before.to : f.choice.to;
+        // (a place that can't be written to: in Videos, as the others)
+        put = await putIn(this.game, f.file, path.dirname(chose), (dir) => (before ? path.basename(chose) : nameIn(dir, f.choice, f.name))).catch((e) => (console.error('exports', e.message), null));
+      }
+      if (put) {
+        if (!put.same) this.placed.set(at, { key: f.key, to: put.to });
+        if (!before) saved.push(put.to);
         continue;
       }
-      if (to) {
-        try {
-          await copyOut(this.game, f.file, to);
-          this.placed.set(at, { key: f.key, to });
-          if (!before) saved.push(to);
-          continue;
-        } catch (e) {
-          // (a place that can't be written to: in Videos, as the others)
-          console.error('exports', e.message);
-          to = '';
-        }
-      }
       await fsp.mkdir(this.folder, { recursive: true });
-      to = await free(this.folder, f.name);
-      await copyOut(this.game, f.file, to);
-      saved.push(to);
+      put = await putIn(this.game, f.file, this.folder, (dir) => free(dir, f.name));
+      if (put) saved.push(put.to);
     }
     if (saved.length) await this.onSaved(saved);
     return saved;

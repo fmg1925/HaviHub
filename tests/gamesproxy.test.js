@@ -130,3 +130,22 @@ test('a site the person allows: for good from the list, once from the question',
   assert.deepEqual(inet.asked, ['packs.example.org:80', 'server-pack.example.net:80'], 'the one refused is not reached');
   assert.deepEqual(fs.readdirSync(askDir), [], 'the questions are cleaned up');
 });
+
+test('the game waits for as long as the person takes to answer', async (t) => {
+  const inet = await fakeInternet(t);
+  const askDir = fs.mkdtempSync(path.join(os.tmpdir(), 'havihub-gamesproxy-'));
+  t.after(() => fs.rmSync(askDir, { recursive: true, force: true }));
+  const proxy = await startProxy({ domains: DOMAINS, connect: inet.connect, askDir, allowFile: path.join(askDir, 'none.txt'), profile: 'p', helloWait: 300 });
+  t.after(() => proxy.close());
+  const a = await socks(proxy.port, '1.1.1.1', 80);
+  let got = '';
+  a.s.on('data', (d) => (got += d));
+  a.s.write('GET / HTTP/1.1\r\nHost: server-pack.example.net\r\n\r\n');
+  await new Promise((r) => setTimeout(r, 1200));
+  const req = fs.readdirSync(askDir).find((f) => f.endsWith('.req'));
+  fs.writeFileSync(path.join(askDir, req.replace(/\.req$/, '.ans')), 'once');
+  await closed(a.s);
+  assert.match(got, /hola/);
+  // (one that never says where it goes is still let go)
+  await closed((await socks(proxy.port, '1.1.1.1', 80)).s);
+});

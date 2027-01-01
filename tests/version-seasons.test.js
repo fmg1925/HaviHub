@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { appVersion, tagVersion, parse } = require('../scripts/version.cjs');
+const { appVersion, tagVersion, parse, notesOf } = require('../scripts/version.cjs');
 const { seasonColorsOn } = require('../src/shared/seasons.js');
 const pkg = require('../package.json');
 
@@ -29,6 +29,25 @@ test('version: this checkout counts its own commits', () => {
   assert.ok(v, 'a MAJOR.MINOR.PATCH number');
   assert.deepEqual(v.slice(0, 2), base.slice(0, 2));
   assert.ok(v[2] >= base[2]);
+});
+
+test("release notes: a minor version's are for its first release only", () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'hh-notes-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'docs/releases'), { recursive: true });
+    for (const v of ['1.7', '1.7.170', '1.8']) fs.writeFileSync(path.join(dir, 'docs/releases', `${v}.md`), 'notes');
+    assert.equal(notesOf('1.7.160', [], dir), 'docs/releases/1.7.md');
+    assert.equal(notesOf('1.7.160', ['', 'v1.6.9', 'v1.70.1', 'v1.7.160'], dir), 'docs/releases/1.7.md', 'other minors, or itself built again');
+    assert.equal(notesOf('1.7.165', ['v1.7.160'], dir), '', 'the first was out: no notes of its own, none');
+    assert.equal(notesOf('1.7.170', ['v1.7.160'], dir), 'docs/releases/1.7.170.md');
+    assert.equal(notesOf('1.7.170', [], dir), 'docs/releases/1.7.170.md', 'its own go first');
+    assert.equal(notesOf('1.8.0', ['v1.7.160'], dir), 'docs/releases/1.8.md');
+    assert.equal(notesOf('1.9.3', ['v1.8.0'], dir), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('season colors: on until a theme is chosen during that same season', () => {

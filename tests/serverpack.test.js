@@ -138,3 +138,30 @@ test('export: the chosen mods, the server configuration and the instructions', a
   const names2 = await zip.listEntries(dest2);
   assert.deepEqual(names2.filter((n) => n.startsWith('mods/')), ['mods/sodium-0.6.jar']);
 });
+
+test('export: a mod that turns a file, or its folder, into a link while the pack is made gets nothing private in it', { skip: process.platform === 'win32' }, async () => {
+  const dir = path.join((await instances.get(ID)).gameDir, 'mods');
+  const own = fs.readFileSync(path.join(dir, 'lithium-0.14.jar'));
+  const away = path.join(tmp, 'away');
+  fs.mkdirSync(away);
+  fs.writeFileSync(path.join(away, 'lithium-0.14.jar'), 'my private key');
+  const swaps = {
+    file: [() => (fs.rmSync(path.join(dir, 'lithium-0.14.jar')), fs.symlinkSync(path.join(away, 'lithium-0.14.jar'), path.join(dir, 'lithium-0.14.jar'))), () => (fs.rmSync(path.join(dir, 'lithium-0.14.jar')), fs.writeFileSync(path.join(dir, 'lithium-0.14.jar'), own))],
+    folder: [() => (fs.renameSync(dir, `${dir}-was`), fs.symlinkSync(away, dir)), () => (fs.rmSync(dir), fs.renameSync(`${dir}-was`, dir))],
+  };
+  for (const [what, [swap, back]] of Object.entries(swaps)) {
+    const racing = new ServerPack({ instances, tasks: new TaskManager(() => {}) });
+    // (what Modrinth and CurseForge are asked takes its time: the change comes then)
+    racing.preview = async (id) => sp.preview(id).then((pv) => (swap(), pv));
+    const dest = path.join(tmp, `raced-${what}.zip`);
+    await racing.export(ID, dest).catch(() => {});
+    back();
+    const got = fs.existsSync(dest) ? await zip.readEntry(dest, 'mods/lithium-0.14.jar') : null;
+    assert.ok(!got || !got.toString().includes('private'), what);
+  }
+  // the person's own mods on another disk still go
+  fs.renameSync(dir, path.join(tmp, 'disk'));
+  fs.symlinkSync(path.join(tmp, 'disk'), dir);
+  await sp.export(ID, path.join(tmp, 'disk.zip'));
+  assert.deepEqual(await zip.readEntry(path.join(tmp, 'disk.zip'), 'mods/lithium-0.14.jar'), own);
+});

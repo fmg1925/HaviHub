@@ -1250,6 +1250,12 @@ html[data-layout='modrinth'] .mr-jump-item:has(.card-open:focus-visible) {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+.mr-ct-bar-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
 .mr-select-wrap {
   display: inline-flex;
   align-items: center;
@@ -1310,6 +1316,9 @@ html[data-layout='modrinth'] .mr-select {
 .mr-bulk strong {
   color: var(--text);
   margin-right: auto;
+}
+.mr-table[hidden] {
+  display: none;
 }
 .mr-table {
   display: flex;

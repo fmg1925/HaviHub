@@ -161,9 +161,9 @@ export default function MrInstance() {
         {tab === 'content' ? <MrContent instance={instance} /> : null}
         {tab === 'worlds' ? <WorldsTab key={instance.id} instance={instance} worlds={worlds} reload={loadWorlds} /> : null}
         {/* the live console and the saved logs: one tab, two views ('logs' is the saved one) */}
-        {tab === 'console' || tab === 'logs' ? <LogsTab key="logs" instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
+        {tab === 'console' || tab === 'logs' ? <LogsTab key={instance.id} instance={instance} view={tab === 'logs' ? 'logs' : 'console'} file={route.logFile} onView={(v) => app.patchRoute({ tab: v === 'logs' ? 'logs' : 'console' })} /> : null}
         {tab === 'screenshots' ? <ScreenshotsTab key={instance.id} instance={instance} /> : null}
-        {ADVANCED.includes(tab) ? <AdvancedTab instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} layout="modrinth" /> : null}
+        {ADVANCED.includes(tab) ? <AdvancedTab key={instance.id} instance={instance} tab={tab} lab={route.lab} onTab={(v) => app.patchRoute({ tab: v })} layout="modrinth" /> : null}
       </div>
     </div>
   );

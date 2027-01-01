@@ -1,4 +1,4 @@
-// "Compartir perfil" → "Otro launcher": the launcher it is for, and what of
+// "Compartir perfil" → "Archivo": the launcher it is for, and what of
 // the profile goes in the file (every launcher gets the same choices).
 import { useState } from 'react';
 import { Checkbox } from '../components/ui.jsx';
@@ -8,9 +8,10 @@ import { t } from '../lib/i18n.js';
 
 // each launcher, the file it opens, and how to open it there
 export const SHARE_LAUNCHERS = [
+  { id: 'havihub', ext: '.zip', how: () => t('En Havi Hub: Importar → Desde un archivo, y elige el .zip. Lleva también las opciones del perfil.'), fields: ['name'], personal: true },
   { id: 'curseforge', ext: '.zip', how: () => t('En CurseForge: Importar, junto a Crear perfil, y elige el .zip.'), fields: ['name', 'version', 'author'] },
   { id: 'modrinth', ext: '.mrpack', how: () => t('En la app de Modrinth: Crear instancia → Desde archivo, y elige el .mrpack.'), fields: ['name', 'version', 'summary'], noDisabled: true },
-  { id: 'prism', ext: '.zip', how: () => t('En Havi Hub: Importar → Desde un archivo. En Prism Launcher: Agregar instancia → Importar. Elige el .zip.'), fields: ['name'], personal: true },
+  { id: 'prism', ext: '.zip', how: () => t('En Prism Launcher: Agregar instancia → Importar, y elige el .zip.'), fields: ['name'], personal: true },
   { id: 'atlauncher', ext: '.mrpack', how: () => t('En ATLauncher: Instancias → Importar, y elige el .mrpack.'), fields: ['name', 'version', 'summary'], noDisabled: true },
   { id: 'ftb', ext: '.zip', how: () => t('En la app de FTB: Importar, y elige el .zip.'), fields: ['name', 'version', 'author'] },
   {

@@ -36,9 +36,24 @@ export default function Project() {
   const [fGame, setFGame] = useState(instance ? instance.mcVersion || '' : '');
   const [fLoader, setFLoader] = useState(instance && instance.loader ? instance.loader.id : '');
   const [fType, setFType] = useState('');
+  const [going, setGoing] = useState(''); // the version being installed
   const [lightbox, setLightbox] = useState(-1);
   const viewer = useRef(null);
   useDialogFocus(viewer, Boolean(lightbox >= 0 && p && p.gallery && p.gallery[lightbox]));
+  // heard on the window: at the last picture the arrow is turned off and loses the focus
+  const pictures = p && p.gallery ? p.gallery.length : 0;
+  useEffect(() => {
+    if (lightbox < 0) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setLightbox(-1);
+      else if (e.key === 'ArrowRight' && !e.altKey) setLightbox((v) => Math.min(pictures - 1, v + 1));
+      else if (e.key === 'ArrowLeft' && !e.altKey) setLightbox((v) => Math.max(0, v - 1));
+      else return;
+      e.preventDefault(); // used here: the page below stays
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightbox, pictures]);
   const { installed } = useInstalled(instance ? instance.id : null, p ? p.type : null, route.world);
   const { install, busy } = useInstaller();
 
@@ -47,6 +62,7 @@ export default function Project() {
     setP(null);
     setError('');
     setTab('description');
+    setAllVersions(null); // (the filters offer this project's, not the last one's)
     call('platforms.project', route.source, route.id)
       .then((x) => alive && setP(x))
       .catch((e) => alive && setError(e.message));
@@ -163,6 +179,11 @@ export default function Project() {
 
   const inst = instance && isInstalled(installed, p);
   const key = `${p.source}:${p.id}`;
+  const installVersion = async (v) => {
+    setGoing(v.id);
+    await install(p, { instanceId: instance ? instance.id : undefined, versionId: v.id, version: v, world: route.world });
+    setGoing('');
+  };
   // a modpack already installed (not when adding to a profile)
   const profile = instance ? null : packProfile(app.instances, { ...p, alsoOn: p.alsoOn || route.alsoOn });
 
@@ -222,7 +243,7 @@ export default function Project() {
             </Button>
           ) : profile ? (
             // a modpack already installed: its profile
-            <Button variant="primary" size="lg" icon="play" data-tip={profile.name} onClick={() => app.navigate({ page: 'instance', id: profile.id })}>
+            <Button variant="primary" size="lg" icon="arrowRight" data-tip={profile.name} onClick={() => app.navigate({ page: 'instance', id: profile.id })}>
               {t('Ver perfil')}
             </Button>
           ) : (
@@ -253,17 +274,17 @@ export default function Project() {
               {t('Agregar a favoritos')}
             </Button>
           )}
-          <Button variant="ghost" className="with-logo" onClick={() => call('app.openExternal', p.url)}>
+          <Button variant="ghost" className="with-logo" onClick={() => call('app.openExternal', p.url).catch(app.showError)}>
             <BrandLogo brand={p.source} size={18} title="" />
             {t('Abrir en {site}', { site: p.source === 'curseforge' ? 'CurseForge' : 'Modrinth' })}
           </Button>
           {p.links && p.links.source ? (
-            <Button variant="ghost" icon="link" onClick={() => call('app.openExternal', p.links.source)}>
+            <Button variant="ghost" icon="link" onClick={() => call('app.openExternal', p.links.source).catch(app.showError)}>
               {t('Código fuente')}
             </Button>
           ) : null}
           {p.links && p.links.issues ? (
-            <Button variant="ghost" icon="alert" onClick={() => call('app.openExternal', p.links.issues)}>
+            <Button variant="ghost" icon="alert" onClick={() => call('app.openExternal', p.links.issues).catch(app.showError)}>
               {t('Reportar problemas')}
             </Button>
           ) : null}
@@ -378,7 +399,7 @@ export default function Project() {
                       {p.type === 'mod' ? <EnvBadge env={v.env || p.env} compact className="version-env" /> : null}
                       <span className="muted">{formatDate(Date.parse(v.date))}</span>
                       <span className="muted">{f ? formatSize(f.size) : ''}</span>
-                      <Button size="sm" variant="secondary" icon="download" disabled={!f || !f.url || (instance && p.type !== 'modpack' && !versionCompatible(v, instance, p.type))} title={f && !f.url ? t('El autor no permite descargas desde otras apps') : instance && p.type !== 'modpack' && !versionCompatible(v, instance, p.type) ? t('No funciona en {name}', { name: instance.name }) : ''} onClick={() => install(p, { instanceId: instance ? instance.id : undefined, versionId: v.id, version: v, world: route.world })}>
+                      <Button size="sm" variant="secondary" icon="download" loading={going === v.id} disabled={busy.has(key) || !f || !f.url || (instance && p.type !== 'modpack' && !versionCompatible(v, instance, p.type))} title={f && !f.url ? t('El autor no permite descargas desde otras apps') : instance && p.type !== 'modpack' && !versionCompatible(v, instance, p.type) ? t('No funciona en {name}', { name: instance.name }) : ''} onClick={() => installVersion(v)}>
                         {t('Instalar')}
                       </Button>
                     </div>
@@ -414,11 +435,6 @@ export default function Project() {
           aria-modal="true"
           aria-label={p.gallery[lightbox].title || p.title}
           onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && setLightbox(-1)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return;
-            e.preventDefault(); // used here: the page below stays
-            setLightbox(-1);
-          }}
         >
           <div className="lightbox-top">
             <span className="lightbox-name">{p.gallery[lightbox].title}</span>

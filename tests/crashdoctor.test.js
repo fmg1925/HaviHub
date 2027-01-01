@@ -142,6 +142,14 @@ test('doctor: reads the end of a big file, and nothing outside the game folder',
     assert.ok(text.length <= 512 * 1024 && text.includes('OutOfMemoryError'));
     assert.equal(await readCrash(dir, '../../etc/passwd'), '');
     assert.equal(await readCrash(dir, 'missing.txt'), '');
+    if (process.platform !== 'win32') {
+      // (nor what a mod's link leads to)
+      const out = path.join(dir, '..', `${path.basename(dir)}-out.txt`);
+      await fsp.writeFile(out, 'java.lang.OutOfMemoryError');
+      await fsp.symlink(out, path.join(dir, 'logs', 'link.log'));
+      assert.equal(await readCrash(dir, 'logs/link.log'), '');
+      await fsp.rm(out);
+    }
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
   }

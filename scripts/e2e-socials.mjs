@@ -73,7 +73,7 @@ async function launch(userData, log) {
     await page.locator('.welcome .lp-go', { hasText: 'Empezar' }).click();
     // the Modrinth layout: its column of channels is already there behind the welcome
     await page.locator('.lp-choice', { hasText: 'Estilo Modrinth' }).click();
-    await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+    await page.locator('.welcome .lp-go', { hasText: 'Usar este diseño' }).click();
     // the fixtures already have instances: the welcome ends here, without asking about the channels
     await page.waitForSelector('.welcome', { state: 'detached', timeout: 30000 });
     check('E: set to load only when opened', configOf(userData).privacy.socialAutoload === false && configOf(userData).privacy.socialAsked === true);

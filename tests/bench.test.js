@@ -69,6 +69,8 @@ test("the agent's lines: header, samples and end; a line cut short is skipped", 
   assert.equal(p.samples.length, 2);
   assert.equal(p.end.reason, 'complete');
   assert.deepEqual(bench.parseSamples(''), { header: null, samples: [], end: null });
+  // (a mod can write there too)
+  assert.deepEqual(bench.parseSamples('null\n5\n{"type":"s","fps":60}').samples.length, 1);
 });
 
 test('statistics: FPS average, median, lows; tick time and TPS only from the seconds that had a world', () => {

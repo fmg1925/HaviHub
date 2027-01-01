@@ -58,7 +58,7 @@ for (const layout of process.argv[3] ? [process.argv[3]] : ['curseforge', 'modri
     check(`${layout}: …and not left over every other window`, !(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isAlwaysOnTop())));
 
     if (layout === 'modrinth') {
-      await page.getByText('[26.2] Vanilla').first().click();
+      await page.locator('.mr-inst, .inst-card, .inst-row', { hasText: '[26.2] Vanilla' }).first().click();
       await page.locator('.mr-icon-btn[aria-label="Opciones del perfil"]').click();
     } else {
       await page.locator('.group-card', { hasText: 'Vanilla' }).click();

@@ -122,6 +122,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       const missing = r.items.filter((i) => i.meta && (!i.authors.length || !i.icon));
       if (missing.length) call('content.enrich', missing).then((m) => my === loadId.current && setExtra((e) => ({ ...e, ...m }))).catch(() => {});
     } catch (e) {
+      if (my !== loadId.current) return; // (another world or profile was chosen meanwhile)
       setError(e.message);
       setItems([]);
     }
@@ -234,9 +235,13 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
 
   const updateCount = Object.keys(updates).filter((f) => items && items.some((i) => i.fileName === f)).length;
 
+  const turning = useRef(new Set()); // being turned on or off: a second click waits for the first
   const toggle = async (item, enabled) => {
+    if (turning.current.has(item.baseName)) return;
+    turning.current.add(item.baseName);
     setItems((l) => l.map((i) => (i.fileName === item.fileName ? { ...i, enabled } : i)));
     await setAllEnabled([item], enabled);
+    turning.current.delete(item.baseName);
   };
 
   const scope = { kind, world };
@@ -248,7 +253,7 @@ export default function ContentTab({ instance, kind, world, onCount, toolbarStar
       return next;
     });
     await act.setEnabled(app, instance, list, enabled, scope);
-    load();
+    await load();
   };
 
   const remove = async (list) => {

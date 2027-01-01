@@ -47,7 +47,7 @@ Para comprobar la versión: abre **Ajustes** y mira abajo a la izquierda. Dice, 
 4. Al abrirlo, Havi Hub se agrega solo a tu **menú de aplicaciones** (`~/.local/share/applications/havihub.desktop`). Desde ahora lo abres como cualquier otra aplicación.
 5. Si después mueves el archivo a otra carpeta, ábrelo una vez desde la nueva ubicación y el menú se actualiza solo.
 
-> **Si no abre y dice algo de FUSE o `libfuse.so.2`**: instala FUSE 2. En Ubuntu 24.04: `sudo apt install libfuse2t64`. En Ubuntu 22.04 y Debian: `sudo apt install libfuse2`. En Fedora: `sudo dnf install fuse-libs`. En Arch: `sudo pacman -S fuse2`.
+> **Si no abre y dice algo de FUSE o `libfuse.so.2`**: instala FUSE 2. En Ubuntu 24.04 o más nuevo: `sudo apt install libfuse2t64`. En Ubuntu 22.04 y Debian: `sudo apt install libfuse2`. En Fedora: `sudo dnf install fuse-libs`. En Arch: `sudo pacman -S fuse2`.
 
 **Para todos los usuarios del equipo (opcional):** **Ajustes → Launcher → Menú de aplicaciones → Instalar para todos**. Copia Havi Hub a `/opt/havihub` y lo agrega a `/usr/share/applications`. Te pide la contraseña de administrador. Esa copia no se actualiza desde la ventana de aviso: repite este paso con la versión nueva.
 
@@ -109,7 +109,7 @@ Si cierras Havi Hub antes de elegir el diseño, la próxima vez la bienvenida em
 
 | Diseño | Cómo se ve |
 |---|---|
-| **Estilo CurseForge** | Pestañas arriba (Mis perfiles, Descubrir, Explorar, Servidores, Capturas, Skins) y la barra de juegos a la izquierda, con el naranjo de CurseForge. |
+| **Estilo CurseForge** | Pestañas arriba (Mis perfiles, Descubrir, Explorar, Servidores, Capturas, Skins) y la barra de juegos a la izquierda, con el naranja de CurseForge. |
 | **Estilo Modrinth** | Una barra de íconos a la izquierda (Inicio, Descubrir contenido, Skins, Capturas, Servidores y tus perfiles recientes), la página en un panel redondeado y a la derecha tu cuenta, tus descargas y las **redes de Havikun** (Linktree, YouTube, Twitch, Instagram, X y TikTok; cada una se despliega para ver lo último). Usa el verde original de Modrinth. |
 
 Los dos tienen **todas** las funciones; solo cambia dónde está cada cosa. Para cambiarlo después: **Ajustes → Temas → Diseño**. Al cambiar de diseño se pone el tema original de ese diseño (después puedes elegir otro color en **Temas predefinidos**, también hay **Modrinth OLED** y **Modrinth claro**).
@@ -162,7 +162,7 @@ Al crear un perfil, arriba de la lista de versiones eliges **Estables**, **Snaps
 
 ### Variables de entorno (para un perfil o para todos)
 
-Sirven para cosas como usar la tarjeta gráfica NVIDIA en un portátil con Linux o forzar una opción de los drivers.
+Sirven para cosas como usar la tarjeta gráfica NVIDIA en una laptop con Linux o forzar una opción de los drivers.
 
 **Para un perfil:**
 1. Clic derecho en el perfil (o su menú **⋮**) → **Opciones del perfil** → **Avanzado**.
@@ -206,7 +206,7 @@ Con el aislamiento, el juego tampoco puede:
 
 Antes de quitar el aislamiento (a un perfil o a todos), Havi Hub te avisa de lo que podría hacer un mod malicioso: robar tus cuentas y contraseñas, vaciar billeteras de criptomonedas, cifrar tus archivos o instalar programas que se abren solos. Lo mejor es dejarlo activado y, si hace falta, quitarlo solo al perfil que lo necesita.
 
-> **Vídeos y otras exportaciones** (Flashback, Replay Mod, Axiom…): no hace falta dar ningún permiso ni quitar el aislamiento. Cuando el mod pregunta **dónde guardar** o **qué abrir**, sale el cuadro de tu sistema, con tu Escritorio, Descargas y carpetas ancladas. Lo muestra Havi Hub desde fuera del aislamiento: el mod no ve tus carpetas, solo recibe el archivo que eliges (para abrirlo, una copia que no puede cambiar). Lo que guarda queda donde dijiste unos segundos después de terminar. Si el mod guarda sin preguntar, Havi Hub lo copia a **Vídeos/Havi Hub/(nombre del perfil)** y te avisa. Vale para vídeos, imágenes, sonidos, schematics, modelos, datos y `.zip`; nunca para programas. Se apaga en **Ajustes → Privacidad → Exportar e importar archivos con los mods**.
+> **Videos y otras exportaciones** (Flashback, Replay Mod, Axiom…): no hace falta dar ningún permiso ni quitar el aislamiento. Cuando el mod pregunta **dónde guardar** o **qué abrir**, sale el cuadro de tu sistema, con tu Escritorio, Descargas y carpetas ancladas. Lo muestra Havi Hub desde fuera del aislamiento: el mod no ve tus carpetas, solo recibe el archivo que eliges (para abrirlo, una copia que no puede cambiar). Lo que guarda queda donde dijiste unos segundos después de terminar. Si el mod guarda sin preguntar, Havi Hub lo copia a **Videos/Havi Hub/(nombre del perfil)** y te avisa. Sirve para videos, imágenes, sonidos, schematics, modelos, datos y `.zip`; nunca para programas. Se apaga en **Ajustes → Privacidad → Exportar e importar archivos con los mods**.
 >
 > **Linux**: hace falta **bubblewrap**. El paquete `.deb` lo instala solo; con el AppImage, instálalo con el gestor de tu distribución: `sudo apt install bubblewrap` (Ubuntu, Debian, Mint, Pop!_OS), `sudo pacman -S bubblewrap` (Arch, CachyOS, Manjaro, EndeavourOS, SteamOS), `sudo dnf install bubblewrap` (Fedora, Nobara; en Bazzite y otros atómicos ya viene) o `sudo zypper install bubblewrap` (openSUSE). Si falta, Havi Hub te dice el comando de tu sistema. Si tu sistema no permite los espacios de nombres de usuario (algunos Debian o Ubuntu con AppArmor estricto), Havi Hub lo avisa al abrir el juego. En esos mismos sistemas, el AppImage se abre sin la protección de Chromium para las páginas que se ven dentro de Havi Hub (videos y redes), y lo dice en Ajustes → Privacidad; con el `.deb` no pasa. Lo que el aislamiento de Linux no alcanza a cerrar:
 > - **Pantalla (X11 y Xwayland)**: Minecraft necesita la pantalla, y con X11 un programa con acceso a ella puede ver lo que escribes en otras ventanas y también escribir en ellas (por ejemplo, en una terminal abierta). En Wayland, Minecraft suele usar Xwayland, así que lo mismo vale para las demás apps que corren con Xwayland. Si te preocupa, no dejes terminales abiertas mientras juegas con mods que no conoces.
@@ -238,7 +238,7 @@ Hay dos pruebas. La **Estándar** es igual en todos los perfiles: Havi Hub crea 
 
 1. Cierra los juegos que tengas abiertos (la medición abre el juego desde cero).
 2. Elige cuándo empieza: **Al entrar en un mundo** (de un jugador: mide también los TPS, y para si sales) o **Cuando yo diga** (con el botón **Empezar ahora**; sirve también en un servidor, pero ahí solo hay FPS).
-3. Elige el **calentamiento** (segundos sin medir mientras el mundo termina de cargar), la **duración** y, si quieres, un **nombre** («GraalVM 25», «sin Sodium»…). Pulsa **Medir**.
+3. Elige el **calentamiento** (segundos sin medir mientras el mundo termina de cargar), la **duración** y, si quieres, un **nombre** («GraalVM 25», «sin Sodium»…). Presiona **Medir**.
 4. Juega o quédate quieto mientras mide; para comparar, haz siempre lo mismo (el mismo mundo, el mismo lugar, sin moverte, por ejemplo). Al terminar, el resultado aparece en la lista. **Terminar y guardar** corta antes y guarda lo medido.
 
 Para comparar Javas, memoria, argumentos o variables no hace falta salir de la pestaña. La tarjeta **Java, memoria, argumentos y variables** muestra en una línea lo que usa el perfil ahora, y **Cambiar** abre los mismos campos que **Opciones del perfil**: memoria, instalación de Java (con **Detectar**), argumentos de la JVM y variables de entorno. **Guardar** los deja puestos para la próxima medición. Mientras se mide no se pueden cambiar.
@@ -274,7 +274,7 @@ Si el juego se cae, Havi Hub vuelve al frente y abre el registro del perfil (la 
 
 Desactivar un mod no lo borra: vuelve a activarlo cuando quieras en **Contenido**. Lo mismo aparece arriba del informe, con **Cómo arreglarlo**. Si no logra entender el error, te avisa como siempre y puedes subir el informe con un clic para pedir ayuda. Si cierras el juego tú, aunque sea a la fuerza, no pasa nada de esto; salvo que Minecraft se haya quedado sin memoria y te haya mostrado su propia pantalla para decirlo: al cerrarlo, Havi Hub te ofrece darle más.
 
-Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**. Cuando la Java elegida no acepta una opción de los argumentos de Java (una de otra versión, como `-XX:+UseCompactObjectHeaders`, que es de Java 24 en adelante, en un perfil con Java 17), Havi Hub prueba esa Java con esos argumentos, quita la opción que rechaza de los argumentos de ese perfil (si eran los globales, el perfil pasa a tener los suyos, iguales pero sin ella; los de los demás perfiles no cambian) y te dice cuál quitó: vuelve a iniciarlo. Si un juego se queda abierto después de salir de él (algunos mods dejan Java funcionando sin ventana, y entonces el siguiente perfil no abre), Havi Hub lo cierra: al minuto, o a los 20 segundos si pulsas **Jugar** en otro perfil. Solo cierra los que ya escribieron en su registro que salían y llevan ese rato sin hacer nada; un juego abierto, aunque tengas dos a la vez, no se toca. La pestaña **Consola** del perfil, en **En vivo**, muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs guardados** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del equipo tapados, listos para subir con un clic.
+Si el juego **ni alcanza a iniciarse** (una descarga que falla, un Java que no arranca…), el aviso trae **Ver consola**. Cuando la Java elegida no acepta una opción de los argumentos de Java (una de otra versión, como `-XX:+UseCompactObjectHeaders`, que es de Java 24 en adelante, en un perfil con Java 17), Havi Hub prueba esa Java con esos argumentos, quita la opción que rechaza de los argumentos de ese perfil (si eran los globales, el perfil pasa a tener los suyos, iguales pero sin ella; los de los demás perfiles no cambian) y te dice cuál quitó: vuelve a iniciarlo. Si un juego se queda abierto después de salir de él (algunos mods dejan Java funcionando sin ventana, y entonces el siguiente perfil no abre), Havi Hub lo cierra: al minuto, o a los 20 segundos si presionas **Jugar** en otro perfil. Solo cierra los que ya escribieron en su registro que salían y llevan ese rato sin hacer nada; un juego abierto, aunque tengas dos a la vez, no se toca. La pestaña **Consola** del perfil, en **En vivo**, muestra los avisos y errores del motor mientras preparaba el juego. Y en **Logs guardados** → **Ver logs recientes** → **Del launcher** están los registros completos de **Havi Hub** y del **Motor (Prism Launcher)**, con tus cuentas, claves y usuario del equipo tapados, listos para subir con un clic.
 
 Las líneas largas de un registro se ven completas moviéndote de lado (con la rueda + Shift o la barra de abajo), o presionando **Ajustar líneas**.
 
@@ -305,7 +305,7 @@ De los que se guardan al cerrar el juego quedan los 5 más recientes de cada mun
 
 ### Antes de jugar: los mods se revisan
 
-Al pulsar **Jugar**, y antes de una medición o de una prueba automática, Havi Hub revisa los mods del perfil:
+Al presionar **Jugar**, y antes de una medición o de una prueba automática, Havi Hub revisa los mods del perfil:
 
 - un mod instalado desde Modrinth o CurseForge cuyo archivo ya no es el que se descargó (así se propagan virus como fractureiser: se escriben dentro de los mods que encuentran), o que no es el archivo que el perfil dice que es;
 - un mod sin origen conocido que cambió desde la última partida, con el mismo nombre;
@@ -320,11 +320,11 @@ La pestaña **Avanzado → Seguridad** del perfil lista los mods que no vienen d
 
 ### Un perfil para un servidor con mods
 
-En **Servidores** → **Mis servidores** → **Perfil para un servidor con mods**, escribe la dirección y pulsa **Consultar**. Havi Hub le pregunta al servidor qué versión de Minecraft, qué cargador y qué mods usa, y busca cada mod en Modrinth y CurseForge en la versión más parecida a la del servidor. Ves los encontrados (puedes quitar alguno) y los que no; **Crear el perfil** lo crea, instala los mods y agrega el servidor a su lista. Solo funciona con servidores de Forge que publican su lista de mods (hasta la 1.20); los de NeoForge recientes y los de Fabric no dicen cuáles usan.
+En **Servidores** → **Mis servidores** → **Perfil para un servidor con mods**, escribe la dirección y presiona **Consultar**. Havi Hub le pregunta al servidor qué versión de Minecraft, qué cargador y qué mods usa, y busca cada mod en Modrinth y CurseForge en la versión más parecida a la del servidor. Ves los encontrados (puedes quitar alguno) y los que no; **Crear el perfil** lo crea, instala los mods y agrega el servidor a su lista. Solo funciona con servidores de Forge que publican su lista de mods (hasta la 1.20); los de NeoForge recientes y los de Fabric no dicen cuáles usan.
 
 ### Pasar un perfil a otro PC de tu red
 
-En el equipo que lo tiene: **⋮** en el perfil → **Compartir perfil** → **Red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java y variables, ni tus notas ni la cuenta con la que lo juegas) y muestra un código de 6 cifras. El mismo código sirve para todos los que quieran el perfil, a la vez o más tarde: se deja de compartir media hora después del último que lo recibió (o cuando presiones **Dejar de compartir**). En el otro equipo: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y pulsa **Recibir**. También se deja de compartir tras 30 códigos incorrectos (un mismo equipo solo puede equivocarse 5 veces) y, como mucho, a las 4 horas. Si la lista se queda vacía, presiona **Actualizar** para buscar desde el principio. El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el cortafuegos deje pasar a Havi Hub.
+En el equipo que lo tiene: **⋮** en el perfil → **Compartir perfil** → **Red local** → **Compartir**. Havi Hub prepara el perfil (sin los datos de ese PC: comandos, Java y variables, ni tus notas ni la cuenta con la que lo juegas) y muestra un código de 6 cifras. El mismo código sirve para todos los que quieran el perfil, a la vez o más tarde: se deja de compartir media hora después del último que lo recibió (o cuando presiones **Dejar de compartir**). En el otro equipo: **Biblioteca** → **Importar** → **Desde la red local…**, elige el perfil, escribe el código y presiona **Recibir**. También se deja de compartir tras 30 códigos incorrectos (un mismo equipo solo puede equivocarse 5 veces) y, como mucho, a las 4 horas. Si la lista se queda vacía, presiona **Actualizar** para buscar desde el principio. El perfil viaja sin cifrar por tu red: compártelo solo en redes en las que confíes. Si no aparece, revisa que los dos PC estén en la misma red y que el firewall deje pasar a Havi Hub.
 
 ### Exportar información de diagnóstico
 
@@ -552,7 +552,7 @@ El mismo clic derecho, en Explorar, Descubrir, el Inicio (diseño Modrinth) y Ag
 
 Algunos mods llevan etiquetas de aviso en su tarjeta, en Explorar, Descubrir, Agregar contenido, su página y la lista de mods del perfil: **Telemetría** (envía datos tuyos), **Anuncios**, **Usa mucho procesador**, **Usa mucha memoria**, **Incompatible**, **Puede dañar mundos**, **Abandonado** o **Hay que configurarlo**. Al pasar el mouse ves el aviso; con un clic, todos, cada uno con **Ver la fuente**. Son solo información: no impiden instalar ni usar el mod.
 
-La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-notes.json): cada aviso de un mod necesita una fuente que lo pruebe (el código del mod, su política de privacidad, una incidencia), y sin ella no se acepta. Los de un modpack pueden ir sin enlace: lo que le falta o lo que trae a veces solo se ve al abrirlo, porque su página no lo dice; en su tarjeta dicen **Sin enlace: se ve al abrir el modpack**. Havi Hub trae una copia y, una vez al día, busca una más nueva en GitHub (si no hay red, usa la suya). Para proponer un aviso, abre una solicitud de cambios que lo agregue con su fuente. El formato:
+La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-notes.json): cada aviso de un mod necesita una fuente que lo pruebe (el código del mod, su política de privacidad, un reporte en su GitHub), y sin ella no se acepta. Los de un modpack pueden ir sin enlace: lo que le falta o lo que trae a veces solo se ve al abrirlo, porque su página no lo dice; en su tarjeta dicen **Sin enlace: se ve al abrir el modpack**. Havi Hub trae una copia y, una vez al día, busca una más nueva en GitHub (si no hay red, usa la suya). Para proponer un aviso, abre una solicitud de cambios que lo agregue con su fuente. El formato:
 
 ```json
 {
@@ -585,7 +585,7 @@ La lista está escrita a mano en [`src/shared/mod-notes.json`](src/shared/mod-no
 
 Lo anotado de una partida se guarda en la carpeta del juego, donde un mod puede escribir: un mod hecho para engañar puede esconderse o culpar a otro. Por eso cada aviso es de un archivo concreto (se ve su huella SHA-1), o de su proyecto si Modrinth o CurseForge reconocen ese mismo archivo.
 
-Quedan **en revisión** en **Ajustes → Privacidad → Avisos en tu PC** y se ven en las tarjetas con borde discontinuo. Los de los mods de un perfil salen también en su pestaña **Avanzado → Seguridad**, en **Avisos de los mods de este perfil**, con las mismas acciones. Pueden ser normales para ese mod: **Descartar** los quita (y no vuelven aunque el mod lo repita); **Copiar para la lista** copia la entrada lista para `mod-notes.json`, y **Proponer en GitHub** (en los que escribiste tú, y en las señales del código de un mod reconocido) abre una incidencia con ella, que lees antes de enviarla. En los dos casos falta la fuente (`evidence`) de cada aviso: lo que se mide en tu PC no enlaza a ningún sitio. En los textos, tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`. Nada se envía solo.
+Quedan **en revisión** en **Ajustes → Privacidad → Avisos en tu PC** y se ven en las tarjetas con borde discontinuo. Los de los mods de un perfil salen también en su pestaña **Avanzado → Seguridad**, en **Avisos de los mods de este perfil**, con las mismas acciones. Pueden ser normales para ese mod: **Descartar** los quita (y no vuelven aunque el mod lo repita); **Copiar para la lista** copia la entrada lista para `mod-notes.json`, y **Proponer en GitHub** (en los que escribiste tú, y en las señales del código de un mod reconocido) abre un reporte en GitHub con ella, que lees antes de enviarlo. En los dos casos falta la fuente (`evidence`) de cada aviso: lo que se mide en tu PC no enlaza a ningún sitio. En los textos, tu carpeta personal aparece como `~` y tu nombre de usuario como `<usuario>`. Nada se envía solo.
 
 Ahí quedan también los avisos que escribes tú con **Proponer un aviso** (de un mod, un modpack o un servidor), enviados o no, marcados **Escrito por ti**: se copian o se proponen igual, y **Borrar** los quita (**Vaciar los avisos detectados** no los toca). Los de servidores se ven también junto al servidor, con borde discontinuo.
 
@@ -719,13 +719,13 @@ En **Ajustes → Launcher → Sincronizar perfiles** ves un resumen de lo que es
 
 ## 12. Capturas de todos tus perfiles
 
-Ahí salen también los **vídeos** que exportan Flashback, Replay Mod y otros mods (los de **Vídeos/Havi Hub**). Un clic los reproduce; los formatos que Havi Hub no sabe mostrar se abren en tu reproductor.
-
 1. Abre **Capturas** (CurseForge: pestaña de arriba; Modrinth: el ícono de imagen a la izquierda).
 2. Están todas tus capturas (F2 en el juego), agrupadas por día: **Hoy**, **Ayer**, y luego la fecha.
 3. Filtra con los menús de arriba: **instancia**, **grupo**, **versión de Minecraft**, **fecha** (hoy, últimos 7 o 30 días, este año o un mes en particular) y **orden** (más recientes o más antiguas primero).
 4. Haz clic en una para verla en grande. Muévete con **← →** (o las flechas de los lados).
 5. Arriba, a la derecha, están los botones con su nombre: **Copiar** (la deja en el portapapeles para pegarla con Ctrl+V), **Carpeta** (la muestra en su carpeta), **Abrir** (con el visor de fotos del sistema), **Eliminar** (también con **Supr**) y **Cerrar** (también con **Esc**). A la izquierda, el nombre del perfil te lleva a él.
+
+**Los videos que exportas** con Flashback, Replay Mod y otros mods salen ahí también, y en la pestaña **Capturas** de su perfil. Un clic los reproduce; los formatos que Havi Hub no sabe mostrar se abren en tu reproductor. Cuando hay alguno, arriba aparece un menú para ver solo las capturas o solo los videos.
 
 ## 13. Servidores
 
@@ -752,7 +752,7 @@ Salen de dos sitios:
 - la lista escrita a mano en [`src/shared/server-notes.json`](src/shared/server-notes.json), que Havi Hub busca en GitHub una vez al día, como la de los mods. Cada aviso necesita una fuente (su tienda, sus reglas, una noticia);
 - lo que el servidor dice de sí mismo en Modrinth: si marca **Sin cuenta premium**, sale **No verifica cuentas**, con su página como fuente.
 
-El icono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el tipo y la gravedad, escribes qué pasa y pegas la fuente. Después puedes **copiar la entrada** para la lista o **proponerla en GitHub**, que abre una incidencia que lees antes de enviarla. La propuesta lleva la dirección del servidor. El formato:
+El ícono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el tipo y la gravedad, escribes qué pasa y pegas la fuente. Después puedes **copiar la entrada** para la lista o **proponerla en GitHub**, que abre un reporte que lees antes de enviarlo. La propuesta lleva la dirección del servidor. El formato:
 
 ```json
 {
@@ -793,7 +793,7 @@ El icono de etiqueta de cada servidor abre **Proponer un aviso**. Ahí eliges el
 - **Opacidad del fondo de abajo** (las calabazas, los pinos nevados o el pueblo): un solo ajuste para los tres, debajo de la lista en **Temas de temporada**. La nieve de Navidad tiene su propio ajuste mientras dura.
 - El primer día te aparece un aviso que dice dónde apagarlo: **Ajustes → Temas → Temas de temporada**. Ahí cada uno tiene su interruptor. Lo que trae cada temporada es sorpresa, aunque hay un truco para verlo antes: está a la vista, si te pica la curiosidad.
 - Fuegos artificiales: los mismos tipos del juego (bola pequeña con destello, explosión con color que se desvanece, explosión con destello, estrella con estela) más bola grande; la de forma de creeper es un **corazón**. Si tienes Minecraft descargado en tu PC, suenan con **los sonidos del propio juego**; si no, con sonidos parecidos.
-- **Aviso de los sustos**: cuando empieza la semana de Halloween (no al abrir Havi Hub), aparece un aviso que explica los sustos (una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando). Si tienes epilepsia fotosensible, un problema del corazón o ansiedad, o no te gustan los sustos, pulsa **Desactivar los sustos**. Sale una vez al año, antes de cualquier susto, y no aparece si ya los desactivaste.
+- **Aviso de los sustos**: cuando empieza la semana de Halloween (no al abrir Havi Hub), aparece un aviso que explica los sustos (una figura salta a la pantalla, con un sonido fuerte y la imagen parpadeando). Si tienes epilepsia fotosensible, un problema del corazón o ansiedad, o no te gustan los sustos, presiona **Desactivar los sustos**. Sale una vez al año, antes de cualquier susto, y no aparece si ya los desactivaste.
 - **Sustos ocultos** (solo en Halloween): al abrir Havi Hub hay **1 posibilidad en 40** y en cada clic **1 en 1.500**, como máximo **una vez al día**. Nunca aparece con **Reducir animaciones**. Puedes probarlo o apagarlo en **Temas de temporada → Sustos ocultos**.
 
 ## 15. Teclas de Minecraft (todas, personalizables)
@@ -842,9 +842,11 @@ Sirve para jugar sin internet, en LAN o en servidores en modo offline. No entra 
 
 Havi Hub le pone la skin del jugador que tiene ese nombre, si existe (también a las que ya tenías). Es la que ves en Havi Hub: dentro del juego, Minecraft no carga skins para las cuentas offline.
 
-## 17. Activar CurseForge (API key gratuita)
+## 17. CurseForge y su API key
 
-Modrinth funciona sin configurar nada. CurseForge exige que cada app use su propia API key. Havi Hub ya pidió la suya: cuando CurseForge la apruebe, las versiones que se publiquen la traerán incluida y este paso dejará de ser necesario (si pegas una key tuya, se sigue usando la tuya). Sin una key puedes buscar en CurseForge, pero no descargar: la búsqueda va por Curse Tools (api.curse.tools) o, si no responde, por MCIM (mod.mcimirror.top), dos mirrors de la comunidad que no son de CurseForge y que se apagan en **Ajustes → Addons**. Para usarlo completo:
+**Normalmente no tienes que hacer nada.** Modrinth funciona sin configurar nada, y las versiones publicadas de Havi Hub ya traen su key de CurseForge (una clave que CurseForge le pide a cada app). Lo dice en **Ajustes → Addons → API key de CurseForge**.
+
+Solo hace falta una tuya si compilaste Havi Hub tú, o si usas una versión de prueba que no la trae. Sin ninguna key puedes buscar en CurseForge, pero no descargar: la búsqueda va por Curse Tools (api.curse.tools) o, si no responde, por MCIM (mod.mcimirror.top), dos mirrors de la comunidad que no son de CurseForge y que se apagan en **Ajustes → Addons**. Para poner la tuya, que es gratis (si la pones, se usa esa):
 
 1. Entra a https://console.curseforge.com/ e inicia sesión.
 2. Si te lo pide, crea una organización (cualquier nombre sirve).
@@ -869,7 +871,7 @@ Las texturas y las skins por defecto salen del Minecraft de tu PC, igual que las
 
 ## 19. Havi Hub 1.7
 
-La primera versión. Esto es todo lo que trae:
+La primera versión. Esto es lo principal que trae:
 
 ### Diseño y temas
 
@@ -893,7 +895,10 @@ La primera versión. Esto es todo lo que trae:
 | **Editor de ícono** con más de 400 bloques y objetos de Minecraft sobre un fondo de color, y tus propias imágenes sin perder calidad | Clic derecho → Cambiar ícono… (punto 9) |
 | **Compartir un perfil** como .zip de CurseForge, .mrpack de Modrinth o .zip de Prism, o **exportar solo los mods de servidor** | Clic derecho → Compartir perfil (punto 10) |
 | **Accesos directos** que abren Havi Hub y empiezan a jugar ese perfil | Clic derecho → Crear acceso directo (punto 5) |
-| **Capturas de todos tus perfiles**, con filtros y un visor para copiarlas, abrirlas o borrarlas | Capturas (punto 12) |
+| **Capturas de todos tus perfiles**, con filtros y un visor para copiarlas, abrirlas o borrarlas, y los **videos** que exportas con Flashback o Replay Mod | Capturas; pestaña Capturas del perfil (punto 12) |
+| **Pasar un perfil a otro PC de tu red** con un código de 6 cifras | Compartir perfil → Red local (punto 5) |
+| **Historial del perfil**: cómo estaba antes de cada partida y de cada actualización, para volver atrás | Avanzado → Historial (punto 5) |
+| **Espacio en disco**: cuánto ocupa cada perfil y qué se puede quitar sin riesgo | Ajustes → Descargas (punto 5) |
 
 ### Mods y demás contenido
 
@@ -902,6 +907,7 @@ La primera versión. Esto es todo lo que trae:
 | **Mods, modpacks, resource packs, shaders, data packs y mapas** de CurseForge y Modrinth, con los filtros del perfil puestos (se pueden quitar). Lo que no sirve en el perfil no se instala, y Havi Hub dice por qué | Agregar contenido y Descubrir (punto 7) |
 | **Cambiar de versión** cualquier mod, con sus notas de cambios y la marca de la que usabas antes de actualizar | Botón ⇄ en cada fila (punto 6) |
 | **Actualizar todo eligiendo qué**, con lo que tiene actualización arriba de la lista | Contenido del perfil (punto 6) |
+| **Actualizar los mods de todos tus perfiles** de una vez, y **cambiar la versión de un modpack** sin perder lo que agregaste | Menú ⋮ (punto 6) |
 | **Tres vistas** para el contenido del perfil: mosaico, tabla y lista | Contenido del perfil → Vista (punto 6) |
 | **Mods que su autor solo deja bajar desde CurseForge**: Havi Hub los busca en Modrinth o los baja desde la página oficial de CurseForge | Automático (punto 7) |
 | **Clic derecho sobre un proyecto** (mods, modpacks, resource packs, shaders, data packs, mapas): ver detalles, instalar, abrir su página, copiar el enlace o **no verlo nunca más** (con Deshacer y una lista para devolverlo) | Explorar, Descubrir y Agregar contenido; Ajustes → Addons (punto 7) |
@@ -917,6 +923,8 @@ La primera versión. Esto es todo lo que trae:
 | **Qué tan conocido es un proyecto**: un escudo chico con 1 a 3 puntos al explorar; al pasar el mouse, por qué | Explorar y la página de cada proyecto (punto 7) |
 | **Puntos de restauración de cada mundo**: uno al cerrar el juego por cada mundo jugado, y los que guardes tú; vuelve a uno (con Deshacer) o ábrelo como mundo aparte | Mundos → el reloj de cada mundo (punto 5) |
 | **Si el juego se cierra por un error o no logra iniciar**, Havi Hub vuelve al frente, abre el registro del perfil con el archivo que explica el error y te dice en palabras simples por qué se cerró, con el arreglo a un clic cuando lo hay; si ni se inició, la consola y los registros de Havi Hub y del motor dicen por qué | Automático (punto 5) |
+| **Buscar el mod que cierra el juego**, probando el perfil por partes, y **medir los FPS** | Avanzado → Rendimiento (punto 5) |
+| **Revisión de los mods** antes de jugar, por si alguno cambió o parece malware | Automático; Avanzado → Seguridad (punto 5) |
 | **Qué hace Havi Hub al iniciar el juego**: sigue abierto, se minimiza, se esconde en la bandeja hasta que cierras el juego o se cierra. La X puede dejarlo junto al reloj, y libera memoria mientras está escondido | Ajustes → Launcher → Comportamiento (punto 5) |
 | **Aislamiento del juego**: el juego y sus mods solo ven la carpeta de su perfil y las carpetas que permitas, no tus cuentas guardadas, navegadores ni claves. Con bubblewrap en Linux y un AppContainer en Windows; viene activado y cada perfil puede quedar fuera | Ajustes → Privacidad; Opciones del perfil → Sandbox (punto 5) |
 | **El motor de juego** (Prism Launcher) se descarga de sus versiones oficiales, se verifica con su huella SHA-256 (solo la primera instalación sigue adelante si GitHub no la entrega en ese momento) y se actualiza solo, o cuando tú quieras: también puedes volver a una versión anterior (Ajustes → Launcher). Sus ventanas llevan el nombre y el logo de Havi Hub; en Linux no se ven al jugar, salvo que tenga que preguntarte algo (por ejemplo, si tu sesión caducó) o que actives su consola | Automático |
@@ -945,6 +953,9 @@ La primera versión. Esto es todo lo que trae:
 | **Apoyar a Havikun** en Ko-fi | Inicio, debajo de las redes |
 | **Privacidad**: la política nombra cada servicio al que se conecta Havi Hub (las imágenes de una descripción se cargan desde el sitio donde las puso su autor, que ve tu IP), y puedes apagar el registro del tiempo de juego | Ajustes → Privacidad |
 | **Al cerrar con algo a medias** (una descarga, una instalación, una importación), Havi Hub pregunta si seguir o detenerlo | Al cerrar con la X (punto 4) |
+| **Tu año en Minecraft**: tus horas, tu perfil favorito y tus rachas, calculados en tu PC | Menú ⋮ (punto 5) |
+| **Un buscador en Ajustes**, y tus últimos perfiles en el ícono junto al reloj | Ajustes; ícono de la bandeja (punto 5) |
+| **La terminal** (Linux): `havihub cli` abre juegos y actualiza mods sin ventanas | Punto 5 |
 | **Gasta poco**: las texturas del juego quedan guardadas para abrir rápido, y las animaciones se detienen cuando usas otra ventana | Automático |
 | **Se actualiza desde una ventana**: cuando sale una versión nueva te pregunta y, si dices que sí, la descarga, la comprueba y se reinicia con ella | Ajustes → Launcher (punto 2) |
 | **Windows y Linux**: instalador, portable y .zip para Windows; AppImage y .deb para Linux, en el menú de aplicaciones | Punto 2 |

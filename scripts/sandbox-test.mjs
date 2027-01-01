@@ -97,7 +97,7 @@ for (const p of sandbox.WEB_PORTS.filter((x) => x >= 1024)) {
 const me = { id: 'Mi perfil', inst, mc };
 const them = { id: 'Otro perfil', inst: otherInst, mc: other };
 
-async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, env = {}, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {}, main = null, onReady = null }) {
+async function run({ network, networkMode, netProfile, limits = false, downloadsOn, off = [], folders = [], profile = me, env = {}, also = {}, grants = {}, stdin = 'launch-params from the engine\n', jvm = [], proxies = {}, probe = {}, main = null, onReady = null, program = java }) {
   const settings = sandbox.settingsOf({ sandbox: { enabled: true, network, networkMode, netProfile, limits, downloads: downloadsOn, off, folders } });
   const paths = sandbox.allowedPaths({ dataDir, engineExe: '', downloadsDir: downloads, settings });
   const dir = path.join(userData, 'sandbox');
@@ -105,10 +105,10 @@ async function run({ network, networkMode, netProfile, limits = false, downloads
   const prefix = await sandbox.writeSandbox({ dir, cacheDir: path.join(work, 'cache', 'games'), settings, paths, assetsDir: assets, helperExe: win ? helperExe : undefined, bwrap: win ? undefined : sandbox.findBwrap(), home: win ? undefined : work, grants, benchDir: path.join(libs, 'havihub'), proxies, profiles: [path.join(dataDir, 'instances')] });
   // the engine's way: split the wrapper command, then add Java and its arguments
   const parts = splitArgs(prefix);
-  const args = [...parts.slice(1), java, ...jvm, '-cp', ...(main ? [main.cp, ...main.args] : [classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })])];
+  const args = [...parts.slice(1), program, ...jvm, '-cp', ...(main ? [main.cp, ...main.args] : [classes, 'Probe', JSON.stringify({ port, webPort, ...probe, files: { ...probeFiles(), ...also } })])];
   const child = spawn(parts[0], args, {
     cwd: profile.mc,
-    env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: java, ...env },
+    env: { ...process.env, GITHUB_TOKEN: 'ghp_SECRET', INST_ID: profile.id, INST_DIR: profile.inst, INST_MC_DIR: profile.mc, INST_JAVA: program, ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let out = '';
@@ -622,13 +622,12 @@ try {
   const c = await run({ network: true, downloadsOn: true, off: ['Mi perfil'] });
   expect(c.code === 7 && c.res.accounts === 'read', `a profile left out of the sandbox runs as it is (${c.res.accounts})`);
 
+  expect(a.res['env-token'] === 'none', `the environment's keys for other services don't reach it (${a.res['env-token']})`);
   if (!win) {
-    // the process itself: a system call filter, no_new_privs, no capabilities,
-    // and none of the person's keys for other services from the environment
+    // the process itself: a system call filter, no_new_privs, no capabilities
     expect(a.res['status-seccomp'] === '2', `the game runs with a system call filter (Seccomp: ${a.res['status-seccomp']})`);
     expect(a.res['status-nnp'] === '1', `and no_new_privs (${a.res['status-nnp']})`);
     expect(/^0+$/.test(a.res['status-capeff'] || ''), `and no capabilities (${a.res['status-capeff']})`);
-    expect(a.res['env-token'] === 'none', `the environment's keys for other services don't reach it (${a.res['env-token']})`);
     expect(a.res.web === 'connected', `with the whole network, a web port can be reached (${a.res.web})`);
 
     // the folders and the name of the profile, as the engine says them: only
@@ -650,6 +649,16 @@ try {
     // nor do its variables say where the programs outside look for their settings
     const e0 = await run({ network: true, downloadsOn: true, env: { XDG_CONFIG_HOME: mc, XDG_DATA_DIRS: mc, PERL5OPT: '-Mno_such_module', XDG_RUNTIME_DIR: mc, HOME: mc } });
     expect(e0.code === 7, `with other folders for programs' settings the game starts all the same (${e0.code})`);
+
+    // a Java chosen by its link in a folder of the person's (~/bin/java): the
+    // real one's folder is given, not theirs with everything in it
+    const realJava = fs.realpathSync(execFileSync('sh', ['-c', 'command -v "$1"', 'sh', java], { encoding: 'utf8' }).trim());
+    const myJava = path.join(work, 'bin', 'java');
+    fs.mkdirSync(path.dirname(myJava), { recursive: true });
+    fs.symlinkSync(realJava, myJava);
+    const q = await run({ network: true, downloadsOn: false, program: myJava });
+    fs.rmSync(myJava);
+    expect(q.code === 7 && q.res.ssh === 'denied' && q.res.accounts === 'denied' && q.res.downloadsMap === 'denied', `with a link to Java in the person's own folder, the game starts and nothing else in it is seen (${q.code}, ${q.res.ssh}, ${q.res.accounts}, ${q.res.downloadsMap})`);
 
     // a Java agent in the game's arguments: not started
     const j = await run({ network: true, downloadsOn: true, jvm: [`-javaagent:${path.join(work, 'agent.jar')}`] });

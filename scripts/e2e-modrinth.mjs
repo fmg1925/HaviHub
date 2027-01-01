@@ -101,7 +101,7 @@ try {
   await cap('00-layout-picker', 800);
   await page.locator('.lp-choice', { hasText: 'Estilo Modrinth' }).click();
   await cap('00b-layout-picked', 300);
-  await page.locator('.welcome .lp-go', { hasText: 'Continuar' }).click();
+  await page.locator('.welcome .lp-go', { hasText: 'Usar este diseño' }).click();
   await page.waitForSelector('.welcome', { state: 'detached', timeout: 15000 });
   await page.waitForSelector('.mr-app', { timeout: 15000 });
   await page.waitForSelector('.mr-inst', { timeout: 20000 });

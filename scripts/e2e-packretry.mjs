@@ -66,7 +66,7 @@ for (const layout of ['curseforge', 'modrinth']) {
     await page.locator(MR ? 'button:has-text("Importar")' : '.toolbar .btn:has-text("Importar")').first().click();
     await page.locator('.menu-item', { hasText: 'Desde una dirección (packwiz)' }).click();
     await page.locator('.packwiz input').fill('https://raw.githubusercontent.com/havi-test/pw-pack/main/pack.toml');
-    await page.locator('.modal button', { hasText: 'Continuar' }).click();
+    await page.locator('.modal button', { hasText: 'Buscar el modpack' }).click();
     await page.waitForSelector('.packwiz .open-pack-card');
     await page.locator('.modal button', { hasText: 'Instalar' }).click();
     const retry = page.locator('.modal .modal-foot button', { hasText: 'Reintentar' });

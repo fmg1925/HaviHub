@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import ModNotes from '../components/ModNotes.jsx';
 import { Checkbox, Spinner, Toggle, Select, EnvBadge } from '../components/ui.jsx';
+import NoLoader, { NO_LOADER } from '../components/NoLoader.jsx';
 import DepTag from '../components/DepTag.jsx';
 import ContentNotices from '../components/ContentNotices.jsx';
 import { useFolders, FolderBar, dragItems, FOLDER_KINDS } from '../components/ContentFolders.jsx';
@@ -66,7 +67,7 @@ export default function MrContent({ instance }) {
   const [extra, setExtra] = useState(seen && seen.extra ? seen.extra : {});
   const [updates, setUpdates] = useState(seen && seen.updates ? seen.updates : {}); // key -> update
   const [checking, setChecking] = useState(false);
-  const [filter, setFilter] = useState('all'); // all | kind
+  const [chosen, setFilter] = useState('all'); // all | kind | how to have mods, in a profile with no loader
   const [state, setState] = useState('any'); // any | enabled | disabled | updates
   const [sort, setSort] = useState('name');
   const [query, setQuery] = useState('');
@@ -81,6 +82,9 @@ export default function MrContent({ instance }) {
   const favs = useFavorites();
   const loadId = useRef(0);
   const kinds = useMemo(() => KINDS.filter((k) => modded || k === 'resourcepacks' || (lists && lists[k] && lists[k].length)), [modded, lists]);
+
+  const noMods = !kinds.includes('mods');
+  const filter = chosen === NO_LOADER && !noMods ? 'mods' : chosen;
 
   const load = useCallback(async () => {
     const my = ++loadId.current;
@@ -236,14 +240,19 @@ export default function MrContent({ instance }) {
       return n;
     });
 
+  const turning = useRef(new Set()); // being turned on or off: a second click waits for the first
   const toggle = async (i, v) => {
+    const k = `${i.kind}|${i.baseName}`;
+    if (turning.current.has(k)) return;
+    turning.current.add(k);
     await setAllEnabled([i], v);
+    turning.current.delete(k);
   };
   const fixLink = async (i) => (await act.copyLinked(app, instance, i)) && reload();
   const setAllEnabled = async (list, v) => {
     setUpdates((u) => act.bothNames(u, list, (i, f) => `${i.kind}|${f}`));
     await act.setEnabled(app, instance, list, v);
-    reload();
+    await reload();
   };
   const remove = async (list) => {
     if (!(await act.removeItems(app, instance, list))) return;
@@ -288,17 +297,17 @@ export default function MrContent({ instance }) {
   };
   const openProject = (i) => act.openProject(app, instance, i, { onLooking: (on) => setOpening(on ? keyOf(i) : '') });
   // (files dropped anywhere on the page go to this list's kind, if they can: components/DropFiles.jsx)
-  const kind = filter === 'all' ? null : filter;
+  const kind = filter === 'all' || filter === NO_LOADER ? null : filter;
   useDropList(kind, kind === 'datapacks' ? world : '');
   useFolderWatch(instance.id, filter === 'datapacks' ? [...KINDS, 'datapacks'] : KINDS, filter === 'datapacks' ? world : '');
   const addFiles = async () => {
     if ((await act.addFiles(app, instance, kind, { world })).length) reload();
   };
-  const browse = () => app.navigate({ page: 'browse', type: filter === 'all' ? (modded ? 'mod' : 'resourcepack') : TYPE_OF[filter], instanceId: instance.id, world: filter === 'datapacks' ? world : undefined });
+  const browse = () => app.navigate({ page: 'browse', type: filter === 'all' ? (modded ? 'mod' : 'resourcepack') : TYPE_OF[filter] || filter, instanceId: instance.id, world: filter === 'datapacks' ? world : undefined });
   // the folder of what the filter shows; for all of it, the one people look for: mods
   // (in a profile without them, the game folder)
   const openFolder = () => {
-    const what = filter === 'all' && modded ? 'mods' : filter;
+    const what = filter === 'all' && modded ? 'mods' : kind || 'all';
     const done = what === 'all' || (what === 'datapacks' && !world) ? call('instances.openFolder', instance.id) : call('content.openFolder', instance.id, what, what === 'datapacks' ? { world } : {});
     done.catch((e) => app.showError(e));
   };
@@ -352,6 +361,11 @@ export default function MrContent({ instance }) {
         <button className={`mr-pill ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>
           {t('Todo')}
         </button>
+        {noMods ? (
+          <button className={`mr-pill ${filter === NO_LOADER ? 'on' : ''}`} onClick={() => setFilter(NO_LOADER)}>
+            {t('Mods')}
+          </button>
+        ) : null}
         {/* the same order as the CurseForge layout's tabs: Mods, Data Packs, Resource Packs, Shaders */}
         {[...kinds.filter((k) => k === 'mods'), 'datapacks', ...kinds.filter((k) => k !== 'mods')].map((k) => (
           <button key={k} className={`mr-pill ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>
@@ -376,12 +390,14 @@ export default function MrContent({ instance }) {
             <MenuItem key={v} label={l} checked={state === v} onClick={() => (filterMenu.close(), setState(v))} />
           ))}
         </Popover>
-        <span className="spacer" />
-        <button className="mr-textbtn brand" disabled={!updatable.length || checking} onClick={() => updateAll()}>
-          {checking ? <Spinner size={16} /> : <Icon name="download" size={17} />}
-          {updatable.length ? t('Actualizar todo ({n})', { n: updatable.length }) : t('Actualizar todo')}
-        </button>
-        <RefreshButton className="mr-icon-btn" size={18} title={t('Recargar')} onRefresh={() => Promise.all([reload(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
+        {/* together, also when they go to a second row */}
+        <span className="mr-ct-bar-end">
+          <button className="mr-textbtn brand" disabled={!updatable.length || checking} onClick={() => updateAll()}>
+            {checking ? <Spinner size={16} /> : <Icon name="download" size={17} />}
+            {updatable.length ? t('Actualizar todo ({n})', { n: updatable.length }) : t('Actualizar todo')}
+          </button>
+          <RefreshButton className="mr-icon-btn" size={18} title={t('Recargar')} onRefresh={() => Promise.all([reload(), check(true)]).then(([, r]) => r)} describe={updatesFound} />
+        </span>
       </div>
       <FolderBar fs={fs} items={all} value={folderView} onChange={setFolderView} className="mr-folder-bar" />
       {sel.length ? (
@@ -422,7 +438,8 @@ export default function MrContent({ instance }) {
           </button>
         </div>
       ) : null}
-      <div className="mr-table">
+      {filter === NO_LOADER ? <NoLoader instance={instance} /> : null}
+      <div className="mr-table" hidden={filter === NO_LOADER}>
         <div className="mr-tr mr-th">
           <span className="mr-td-check">
             <Checkbox name={t('Seleccionar')} checked={allSel} indeterminate={!allSel && sel.length > 0} onChange={(v) => setSelected(new Set(v ? visible.map(keyOf) : []))} />

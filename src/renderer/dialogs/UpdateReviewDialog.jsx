@@ -71,7 +71,7 @@ export default function UpdateReviewDialog({ onResolve }) {
         <>
           <span className="muted small cb-note">{t('Puedes cambiarlo en Ajustes → Descargas.')}</span>
           <Button variant="primary" disabled={choice === null} onClick={() => onResolve(choice)}>
-            {t('Continuar')}
+            {choice === false ? t('Actualizar') : t('Ver los cambios')}
           </Button>
         </>
       }

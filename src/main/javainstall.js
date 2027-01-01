@@ -119,17 +119,23 @@ class JavaInstaller {
   async latestAsset(major) {
     const os = adoptiumOs();
     const tries = [adoptiumArch()];
+    let failed = null;
     if (os === 'mac' && tries[0] === 'aarch64') tries.push('x64'); // Java 8 has no Apple silicon build: Rosetta
     for (const arch of tries) {
       if (!os || !arch) break;
       for (const image of ['jre', 'jdk']) {
         const url = `${API}/assets/latest/${major}/hotspot?architecture=${arch}&image_type=${image}&os=${os}&vendor=eclipse`;
-        const list = await http.getJson(url, { timeout: 20000, retries: 1 }).catch(() => []);
+        const list = await http.getJson(url, { timeout: 20000, retries: 1 }).catch((e) => {
+          if (e.code === 'CANCELLED') throw e;
+          if (e.status !== 404) failed = e; // (404: none of that kind)
+          return [];
+        });
         const pkg = Array.isArray(list) && list[0] && list[0].binary && list[0].binary.package;
         // (one without its checksum is not downloaded: there would be nothing to check it against)
         if (pkg && /^https:\/\//i.test(pkg.link) && /^[0-9a-f]{64}$/i.test(pkg.checksum) && /\.(zip|tar\.gz)$/i.test(pkg.name || pkg.link)) return { name: path.basename(pkg.name || pkg.link), url: pkg.link, sha256: pkg.checksum, size: pkg.size || 0, version: (list[0].version && list[0].version.semver) || String(major) };
       }
     }
+    if (failed) throw new UserError('No se pudo descargar Java {major}: Adoptium no responde. Revisa tu internet y prueba en unos minutos.', { major }, { code: 'NETWORK' });
     return null;
   }
 

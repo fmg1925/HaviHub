@@ -57,15 +57,18 @@ function gameDirOf(instanceRoot) {
   return mc;
 }
 
+// (as text: the file can come from someone else, and the page shows it)
+const versionText = (c) => [c.version, c.cachedVersion].map((v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '')).find(Boolean) || '';
+
 async function readPack(instanceRoot) {
   const pack = await readJson(path.join(instanceRoot, 'mmc-pack.json'), null);
   const components = (pack && Array.isArray(pack.components) ? pack.components : []).filter((c) => !c.disabled);
   const mc = components.find((c) => c.uid === 'net.minecraft');
-  const mcVersion = mc ? mc.version || mc.cachedVersion || '' : '';
+  const mcVersion = mc ? versionText(mc) : '';
   let loader = null;
   for (const c of components) {
     if (LOADERS[c.uid]) {
-      loader = { ...LOADERS[c.uid], uid: c.uid, version: c.version || c.cachedVersion || '' };
+      loader = { ...LOADERS[c.uid], uid: c.uid, version: versionText(c) };
       // Cleanroom comes as a Forge of its own
       if (isCleanroom(c, mcVersion)) Object.assign(loader, { id: 'cleanroom', name: 'Cleanroom' });
       break;
@@ -194,19 +197,24 @@ function setKeyLines(lines, keys, mcVersion) {
   return n;
 }
 
-// A profile's folder, deleted for good. Windows can hold a file a moment
-// (an antivirus, the indexer, a game that just closed): a few tries, and
-// read-only files are made writable first; what still can't go is reported.
+// A profile's folder, or something in it, deleted for good. Windows can hold a
+// file a moment (an antivirus, the indexer, a game that just closed): a few
+// tries, and read-only files are made writable first; what still can't go is reported.
 async function removeTree(dir) {
+  const inUse = () => new UserError('Otro programa está usando la carpeta del perfil: ciérralo e inténtalo de nuevo');
+  const rm = () => fsp.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+  const busy = (e) => ['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY'].includes(e.code);
   try {
-    await fsp.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
-  } catch (e) {
-    if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(e.code)) {
+    await rm().catch(async (e) => {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(e.code)) throw e;
+      await fsp.chmod(dir, 0o666).catch(() => {});
       await makeWritable(dir);
-      await fsp.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
-    } else throw e;
+      await rm();
+    });
+  } catch (e) {
+    throw busy(e) ? inUse() : e;
   }
-  if (await fsp.lstat(dir).catch(() => null)) throw new UserError('Otro programa está usando la carpeta del perfil: ciérralo e inténtalo de nuevo');
+  if (await fsp.lstat(dir).catch(() => null)) throw inUse();
 }
 async function makeWritable(dir) {
   for (const ent of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -741,6 +749,8 @@ class Instances {
     await this.newId(newId);
     const dest = path.join(parent, newId);
     try {
+      // (closed half way, what was copied would look like the whole profile)
+      await unfinished.begin(dest, { copy: true });
       await this.copyInto(src, dest, { from: srcCfg.get('name', id), displayName, copyWorlds, copyScreenshots, keepPlaytime });
     } catch (e) {
       // (a synced profile's game folder would be a link: rm takes the link, not where it leads)
@@ -760,6 +770,7 @@ class Instances {
       }
     }
     const g = group !== undefined ? group : (await groups.loadGroupsSafe(this.ctx)).map.get(id);
+    await unfinished.end(dest);
     if (g) await this.setGroup(newId, g);
     return newId;
   }
@@ -807,6 +818,20 @@ class Instances {
   }
 
   // ---- deletion ----
+  // Its settings go last: with a file of it open in another program, it is still
+  // in the list to be deleted again. If Havi Hub closes meanwhile, what is left
+  // goes at the next start (unfinished.js), or it would look like a whole one.
+  async removeForGood(root) {
+    await unfinished.begin(root, { copy: true }).catch(() => {}); // (a full disk: it goes all the same)
+    try {
+      for (const e of await listDir(root)) if (e.name !== 'instance.cfg' && e.name !== unfinished.NOTE) await removeTree(path.join(root, e.name));
+      await removeTree(root);
+    } catch (e) {
+      await unfinished.end(root).catch(() => {});
+      throw e;
+    }
+  }
+
   async remove(id, trashFn) {
     const root = await this.locate(id);
     // a linked game folder (synced profile) is only unlinked, never emptied
@@ -819,9 +844,7 @@ class Instances {
       } catch {
         await removeTree(root);
       }
-    } else {
-      await removeTree(root);
-    }
+    } else await this.removeForGood(root);
     // (the profile is gone already: its place in a group doesn't undo that)
     await groups.removeInstance(this.ctx, id).catch((e) => console.error('groups', e.message));
   }

@@ -26,6 +26,9 @@ const HALF_BACKUP = /_\d{4}(-\d\d){5}\.zip\.part$/;
 
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
+// more than these in one zip: each is looked for in all of it, which would never end
+const MAX_WORLDS = 500;
+
 const textOf = (v, max) => (['string', 'number', 'bigint'].includes(typeof v) ? String(v).slice(0, max) : '');
 
 async function readLevel(worldDir, name = 'level.dat') {
@@ -217,9 +220,17 @@ class Worlds {
   // Every world in the zip; gives back the folder of the first one. name: what
   // to call one that has no folder of its own there (default: the zip's name)
   async importZip(id, zipPath, name = '') {
-    const folders = (await zip.listEntries(zipPath)).filter((n) => /(^|\/)level\.dat$/.test(n)).map((n) => n.slice(0, n.length - 'level.dat'.length));
+    const folders = new Set((await zip.listEntries(zipPath)).filter((n) => /(^|\/)level\.dat$/.test(n)).map((n) => n.slice(0, n.length - 'level.dat'.length)));
     // (a level.dat inside another world is something of that world)
-    const worlds = [...new Set(folders)].filter((p) => !folders.some((o) => o !== p && p.startsWith(o)));
+    const within = (p) => {
+      for (let i = p.length - 1; i > 0; ) {
+        i = p.lastIndexOf('/', i - 1);
+        if (folders.has(p.slice(0, i + 1))) return true;
+      }
+      return false;
+    };
+    const worlds = [...folders].filter((p) => !p || !within(p));
+    if (worlds.length > MAX_WORLDS) throw new UserError('Ese archivo trae demasiados mundos ({n}). Descomprímelo e importa los que quieras.', { n: worlds.length });
     if (!worlds.length) throw new UserError('El zip no contiene un mundo (falta level.dat)');
     const made = await this.addWorlds(id, async (stage) => {
       const out = [];
@@ -246,9 +257,25 @@ class Worlds {
     // adding a server would write a list with only that one)
     const buf = await gamefs.readFile(path.dirname(file), file, { max: 16 * 1024 * 1024 });
     if (!buf) throw new UserError('No se pudo leer {name}', { name: 'servers.dat' });
-    const parsed = nbt.parse(buf);
+    // (with no bytes, as a full disk leaves it, the game starts a new one too)
+    if (!buf.length) return { name: '', value: { servers: nbt.tag.list(nbt.T.Compound, []) } };
+    let parsed;
+    try {
+      parsed = nbt.parse(buf);
+    } catch {
+      throw new UserError('No se pudo leer {name}', { name: 'servers.dat' });
+    }
     if (!parsed.value.servers) parsed.value.servers = nbt.tag.list(nbt.T.Compound, []);
     return parsed;
+  }
+
+  // read, changed and written as one step: two at once are both kept
+  async changeServers(id, change) {
+    return inTurn(`servers|${await this.serversFile(id)}`, async () => {
+      const typed = await this.readServersTyped(id);
+      change(typed.value.servers.v);
+      await this.writeServers(id, typed);
+    });
   }
 
   async listServers(id) {
@@ -280,10 +307,10 @@ class Worlds {
 
   async addServer(id, server) {
     const { name, ip } = serverText({ name: (server && server.name) || '', ip: (server && server.ip) || '' });
-    const typed = await this.readServersTyped(id);
-    typed.value.servers.v.et = nbt.T.Compound;
-    typed.value.servers.v.items.push({ name: nbt.tag.string(name || ip), ip: nbt.tag.string(ip) });
-    await this.writeServers(id, typed);
+    await this.changeServers(id, (list) => {
+      list.et = nbt.T.Compound;
+      list.items.push({ name: nbt.tag.string(name || ip), ip: nbt.tag.string(ip) });
+    });
   }
 
   // `was`: the server the person sees in that place ({ name, ip }, as
@@ -291,22 +318,22 @@ class Worlds {
   // too: with another one there now, nothing is touched.
   async editServer(id, index, server, was) {
     const { name, ip } = serverText(server || {});
-    const typed = await this.readServersTyped(id);
-    const item = typed.value.servers.v.items[index];
-    if (!item) throw new UserError('Servidor no encontrado');
-    sameServer(item, was);
-    if (name !== undefined) item.name = nbt.tag.string(name);
-    if (ip !== undefined) item.ip = nbt.tag.string(ip);
-    await this.writeServers(id, typed);
+    await this.changeServers(id, ({ items }) => {
+      const item = items[index];
+      if (!item) throw new UserError('Servidor no encontrado');
+      sameServer(item, was);
+      if (name !== undefined) item.name = nbt.tag.string(name);
+      if (ip !== undefined) item.ip = nbt.tag.string(ip);
+    });
   }
 
   async removeServer(id, index, was) {
-    const typed = await this.readServersTyped(id);
-    // (one that isn't there: -1 would take out the last one)
-    if (!typed.value.servers.v.items[index]) throw new UserError('Servidor no encontrado');
-    sameServer(typed.value.servers.v.items[index], was);
-    typed.value.servers.v.items.splice(index, 1);
-    await this.writeServers(id, typed);
+    await this.changeServers(id, ({ items }) => {
+      // (one that isn't there: -1 would take out the last one)
+      if (!items[index]) throw new UserError('Servidor no encontrado');
+      sameServer(items[index], was);
+      items.splice(index, 1);
+    });
   }
 }
 

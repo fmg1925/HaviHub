@@ -22,11 +22,11 @@ Con que cada persona haga su parte basta. Lo que está en **negrita** es lo que 
 - [ ] Instalar un modpack grande y jugar media hora. **¿Va igual de fluido que en tu launcher de siempre?**
 - [ ] **Pantalla completa con F11**, y con dos monitores si tienes. Alt+Tab, ida y vuelta.
 - [ ] **Hablar con Simple Voice Chat** en un servidor.
-- [ ] **Exportar un vídeo** con Flashback o Replay Mod, y elegir dónde guardarlo.
+- [ ] **Exportar un video** con Flashback o Replay Mod, y elegir dónde guardarlo.
 - [ ] Entrar a un servidor, y **jugar con un amigo en LAN o por la invitación de Discord**.
 - [ ] Compartir un perfil con otro PC de la misma red, con el código.
 - [ ] Cambiar de diseño y de idioma.
-- [ ] Un PC con poca memoria (8 GB) y un portátil con pantalla de alta resolución.
+- [ ] Un PC con poca memoria (8 GB) y una laptop con pantalla de alta resolución.
 
 ## Cómo avisar de un problema
 

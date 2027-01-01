@@ -1,5 +1,5 @@
 // Closing Havi Hub with the X while a modpack is installing: it asks first,
-// "Seguir aquí" keeps everything going, "Detener y cerrar" stops the install,
+// "No cerrar" keeps everything going, "Detener y cerrar" stops the install,
 // removes the half-installed profile and closes the app.
 //   xvfb-run -s "-screen 0 1920x1080x24" node scripts/e2e-close.mjs [outDir] [curseforge|modrinth]
 import fs from 'node:fs';
@@ -54,7 +54,7 @@ try {
   console.log('installing into:', added.join(', ') || '(nothing yet)');
   if (!added.length) throw new Error('the modpack install did not start');
 
-  // 1) the X asks; "Seguir aquí" keeps going
+  // 1) the X asks; "No cerrar" keeps going
   await closeWindow();
   await page.waitForSelector('.modal', { timeout: 10000 });
   const title = (await page.locator('.modal-head h2').textContent()).trim();
@@ -67,13 +67,13 @@ try {
     return { cls: track.className, inline: b.style.width, ratio: b.getBoundingClientRect().width / track.getBoundingClientRect().width, label: document.querySelector('.close-task-top .muted').textContent };
   });
   console.log('progress bar:', JSON.stringify(bar));
-  await page.locator('.modal-foot .btn', { hasText: 'Seguir aquí' }).click();
+  await page.locator('.modal-foot .btn', { hasText: 'No cerrar' }).click();
   await page.waitForSelector('.modal', { state: 'detached', timeout: 5000 });
   await page.waitForTimeout(800);
-  if (exited) throw new Error('the app closed after "Seguir aquí"');
+  if (exited) throw new Error('the app closed after "No cerrar"');
   const running = (await page.evaluate(() => window.havihub.call('tasks.list'))).value || [];
-  console.log('tasks after "Seguir aquí":', running.map((t) => `${t.title}: ${t.status}`).join(', '));
-  if (!running.some((t) => t.status === 'running')) throw new Error('the install stopped after "Seguir aquí"');
+  console.log('tasks after "No cerrar":', running.map((t) => `${t.title}: ${t.status}`).join(', '));
+  if (!running.some((t) => t.status === 'running')) throw new Error('the install stopped after "No cerrar"');
 
   // 2) the X again; "Detener y cerrar" stops it, cleans up and quits
   await closeWindow();

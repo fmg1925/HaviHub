@@ -310,13 +310,13 @@ export default function ImportLaunchersDialog({ onResolve, only = null }) {
   const footer =
     step === 'pick' ? (
       <>
-        <span className="muted import-total">{chosen.length === 1 ? t('1 launcher elegido') : t('{n} launchers elegidos', { n: chosen.length })}</span>
+        <span className="muted import-total">{!chosen.length ? '' : chosen.length === 1 ? t('1 launcher elegido') : t('{n} launchers elegidos', { n: chosen.length })}</span>
         <span className="spacer" />
         <Button variant="ghost" onClick={close}>
           {t('Cancelar')}
         </Button>
         <Button variant="primary" iconRight="chevronRight" disabled={!chosen.length} onClick={goList}>
-          {t('Continuar')}
+          {t('Elegir perfiles')}
         </Button>
       </>
     ) : (

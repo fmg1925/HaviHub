@@ -393,3 +393,41 @@ test('a loader the format can not carry is said, on the way out and on the way i
   const back = await s.mp.importArchive(at('c.zip'), {});
   assert.deepEqual(fs.readdirSync(path.join(s.data, 'instances', back.id, 'minecraft', 'mods')), ['off.jar.disabled']);
 });
+
+test('a pack or a profile with something that is not text where its versions go: text is what the list gets', async () => {
+  const s = await setup();
+  const at = (n) => path.join(s.tmp, n);
+  const odd = { a: 1 };
+  await zip.writeZip(at('a.zip'), [{ name: 'Mio/instance.cfg', buffer: Buffer.from('[General]\nname=Mio\n') }, json('Mio/mmc-pack.json', { components: [{ uid: 'net.minecraft', version: odd, cachedVersion: '1.21.1' }, { uid: 'net.fabricmc.fabric-loader', version: [odd] }] })]);
+  await s.mp.importArchive(at('a.zip'), {});
+  await zip.writeZip(at('b.mrpack'), [json('modrinth.index.json', { name: odd, dependencies: { minecraft: odd }, files: [] })]);
+  await zip.writeZip(at('b.zip'), [json('manifest.json', curse({ name: odd, minecraft: { version: odd } }))]);
+  await assert.rejects(s.mp.importArchive(at('b.mrpack'), {}), /Falta la versión de Minecraft/);
+  await assert.rejects(s.mp.importArchive(at('b.zip'), {}), /Falta la versión de Minecraft/);
+  await zip.writeZip(at('c.mrpack'), [json('modrinth.index.json', { name: odd, dependencies: { minecraft: '1.21.1', forge: odd }, files: [] })]);
+  await s.mp.importArchive(at('c.mrpack'), {});
+  const { instances } = await s.instances.list();
+  assert.equal(instances.length, 2);
+  for (const i of instances) {
+    assert.deepEqual([i.broken, i.mcVersion], [undefined, '1.21.1']);
+    assert.ok(!i.loader || i.loader.version === '');
+  }
+  assert.ok(instances.some((i) => i.name === 'c'));
+});
+
+test('what a pack with thousands of mods in its own folders brings is known without stopping the window', async () => {
+  const s = await setup();
+  const file = path.join(s.tmp, 'big.mrpack');
+  await zip.writeZip(file, [json('modrinth.index.json', { name: 'P', dependencies: { minecraft: '1.21.1' }, files: [] }), ...Array.from({ length: 20000 }, (_, i) => ({ name: `overrides/mods/m${i}.jar`, buffer: Buffer.from('x') }))]);
+  let longest = 0;
+  let last = Date.now();
+  const beat = setInterval(() => {
+    longest = Math.max(longest, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  const { entries } = await s.mp.contents({ file });
+  clearInterval(beat);
+  longest = Math.max(longest, Date.now() - last);
+  assert.equal(entries.length, 20000);
+  assert.ok(longest < 1500, `stopped for ${longest} ms`);
+});

@@ -7,4 +7,4 @@
 <!-- Unit tests, manual steps, operating systems used. -->
 
 - [ ] `npm test` passes
-- [ ] New interface text has its English translation in `src/renderer/lib/i18n-en.js`
+- [ ] New interface text has its English and Portuguese translations in `src/renderer/lib/i18n-en.js` and `i18n-pt.js`

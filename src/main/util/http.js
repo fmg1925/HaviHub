@@ -9,7 +9,7 @@ const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { renameOver } = require('./gamefs');
 const { currentSignal, currentTask, throwIfCancelled, cancelledError, pausedError } = require('./cancel');
-const { UserError } = require('../../shared/usertext');
+const { UserError, tr } = require('../../shared/usertext');
 
 const USER_AGENT = `HaviHub/${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'} (Minecraft launcher)`;
 
@@ -99,9 +99,27 @@ function extraHeaders(url) {
   }
 }
 
+// Who an address belongs to, as the person knows it
+function siteOf(url) {
+  const host = hostOf(url) || String(url);
+  const of = (...names) => names.some((n) => host === n || host.endsWith(`.${n}`));
+  if (of('modrinth.com')) return 'Modrinth';
+  if (of('curseforge.com', 'forgecdn.net', 'curse.tools', 'mcimirror.top')) return 'CurseForge';
+  if (of('github.com', 'githubusercontent.com')) return 'GitHub';
+  if (of('mojang.com', 'minecraft.net', 'minecraftservices.com')) return 'Mojang';
+  return host;
+}
+
+// A request that got no answer: the logs keep the address and the reason, the
+// person reads who didn't answer and what to do
+const noAnswer = (url, reason, code = 'NETWORK') =>
+  new UserError('No se pudo conectar: {url} ({reason})', { url, reason: reason || '' }, { code, i18n: tr('No se pudo conectar con {site}. Revisa tu internet o prueba en unos minutos.', { site: siteOf(url) }) });
+
 class HttpError extends Error {
   constructor(status, url, body) {
     super(`HTTP ${status} - ${url}`);
+    const site = siteOf(url);
+    this.i18n = status === 404 || status === 410 ? tr('No existe o ya no está en {site}.', { site }) : tr('{site} no respondió bien. Prueba en unos minutos.', { site });
     this.status = status;
     this.url = url;
     this.body = body;
@@ -178,7 +196,13 @@ function knownPlace(url) {
   return url;
 }
 
+// Addresses come from packs, profiles and servers too. Electron's fetch also opens
+// file: ones, and on Windows file://server/… signs in to that server as the person
+const isWeb = (url) => /^https?:\/\//i.test(String(url));
+const notWeb = () => new UserError('Dirección de descarga no válida');
+
 async function request(asked, { method = 'GET', headers = {}, body, json, timeout = 30000, retries = 2, signal, redirect } = {}) {
+  if (!isWeb(asked)) throw notWeb();
   // requests made by a task stop when the task is cancelled
   const stop = signal || currentSignal();
   if (stop && stop.aborted) throw cancelledError();
@@ -212,6 +236,7 @@ async function request(asked, { method = 'GET', headers = {}, body, json, timeou
           if (!to) break;
           if (hop >= 8) throw new HttpError(res.status, url, 'too many redirects');
           at = new URL(to, at).toString();
+          if (!isWeb(at)) throw new HttpError(res.status, url, 'not a web address');
         }
       }
       if (part && res.status === 404 && url === asked) {
@@ -253,9 +278,7 @@ async function request(asked, { method = 'GET', headers = {}, body, json, timeou
       }
     }
   }
-  const err = new UserError('No se pudo conectar: {url} ({reason})', { url, reason: lastErr && lastErr.message });
-  err.code = 'NETWORK';
-  throw err;
+  throw noAnswer(url, lastErr && lastErr.message);
 }
 
 // An answer's body, whole: `max` bytes at most, given up when nothing arrives
@@ -279,7 +302,7 @@ async function readBody(res, { max = MAX_BODY, idle = 30000, signal, url = '' } 
     let got = 0;
     for (;;) {
       clearTimeout(timer);
-      timer = setTimeout(() => fail(Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: 'timeout' }), { code: 'NETWORK' })), idle);
+      timer = setTimeout(() => fail(noAnswer(url, 'timeout')), idle);
       const { done, value } = await Promise.race([reader.read(), broken]);
       if (done) return Buffer.concat(parts);
       got += value.length;
@@ -290,7 +313,7 @@ async function readBody(res, { max = MAX_BODY, idle = 30000, signal, url = '' } 
     reader.cancel().catch(() => {}); // drops the connection
     if (e instanceof UserError) throw e;
     // cut half way: said like any other failed request
-    throw Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: (e && e.message) || '' }), { code: 'NETWORK' });
+    throw noAnswer(url, e && e.message);
   } finally {
     clearTimeout(timer);
     if (stop) stop.removeEventListener('abort', onStop);
@@ -298,19 +321,26 @@ async function readBody(res, { max = MAX_BODY, idle = 30000, signal, url = '' } 
 }
 const textOf = async (res, signal) => (await readBody(res, { max: 1024 * 1024, idle: 5000, signal }).catch(() => Buffer.alloc(0))).toString('utf8');
 const bodyOpts = (url, { timeout = 30000, signal } = {}, max) => ({ url, signal, max, idle: Math.min(timeout, 30000) });
-const parse = (buf) => JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''));
+// (a hotel's sign-in page, or an answer cut short, instead of what was asked for)
+function parse(buf, url) {
+  try {
+    return JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    throw Object.assign(new UserError('{host} respondió algo que no se entiende. Si tu red pide iniciar sesión en una página, hazlo; si no, prueba en unos minutos.', { host: hostOf(url) }), { code: 'NETWORK' });
+  }
+}
 
 async function getJson(url, opts = {}) {
   const res = await request(url, opts);
   if (!res.ok) throw new HttpError(res.status, url, await textOf(res, opts.signal));
-  return parse(await readBody(res, bodyOpts(url, opts, MAX_JSON)));
+  return parse(await readBody(res, bodyOpts(url, opts, MAX_JSON)), url);
 }
 
 async function postJson(url, json, opts = {}) {
   const res = await request(url, { ...opts, method: opts.method || 'POST', json });
   if (!res.ok) throw new HttpError(res.status, url, await textOf(res, opts.signal));
   const buf = await readBody(res, bodyOpts(url, opts, MAX_JSON));
-  return buf.length ? parse(buf) : null;
+  return buf.length ? parse(buf, url) : null;
 }
 
 // max: the most bytes it may have (a picture's address can lead to anything)
@@ -552,14 +582,14 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
     if (signal && signal.aborted) throw cancelledError();
     if (paused) throw pausedError();
     if ((e && e.code === 'STALLED') || DISK.has(e && e.code)) throw e;
-    throw Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: (e && e.message) || '' }), { code: 'CUT' });
+    throw noAnswer(url, e && e.message, 'CUT');
   } finally {
     clearTimeout(stall);
     if (offPause) offPause();
     if (signal) signal.removeEventListener('abort', onAbort);
   }
   // fewer bytes than it said, and nothing else to tell it by
-  if (total && !hasher && received !== total) throw Object.assign(new UserError('No se pudo conectar: {url} ({reason})', { url, reason: `${received}/${total}` }), { code: 'CUT' });
+  if (total && !hasher && received !== total) throw noAnswer(url, `${received}/${total}`, 'CUT');
   if (hasher && hasher.digest('hex').toLowerCase() !== String(hash).toLowerCase()) throw mismatch(dest);
   await writeSlot(async () => {
     check();
@@ -568,20 +598,28 @@ async function downloadOnce(url, dest, { onProgress, hash, hashAlgo = 'sha1', he
   return { size: received };
 }
 
-// Run async jobs with a concurrency limit.
+// Run async jobs with a concurrency limit. When one fails no other begins, and
+// the error comes once those under way ended: whoever gets it takes out what
+// was made, and one still going would put its file there again.
 async function pool(items, limit, fn) {
   // 'downloads': as many as the download setting allows
   if (limit === 'downloads') limit = limits.downloads;
   const results = new Array(items.length);
   let next = 0;
+  let failed = null;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      throwIfCancelled();
-      const i = next++;
-      results[i] = await fn(items[i], i);
+    try {
+      while (!failed && next < items.length) {
+        throwIfCancelled();
+        const i = next++;
+        results[i] = await fn(items[i], i);
+      }
+    } catch (e) {
+      failed = failed || { e };
     }
   });
   await Promise.all(workers);
+  if (failed) throw failed.e;
   return results;
 }
 

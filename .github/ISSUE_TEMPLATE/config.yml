@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Guía de uso / User guide
+  - name: Guía de uso / User guide / Guia de uso
     url: https://github.com/havihub/HaviHub/blob/main/LEEME.md
-    about: Cómo instalar y usar Havi Hub, con preguntas frecuentes. / How to install and use Havi Hub, with common questions (in Spanish).
-  - name: Problema de seguridad / Security problem
+    about: Cómo instalar y usar Havi Hub, con preguntas frecuentes. / How to install and use Havi Hub, with common questions (in Spanish). / Como instalar e usar o Havi Hub (em espanhol).
+  - name: Problema de seguridad / Security problem / Problema de segurança
     url: https://github.com/havihub/HaviHub/security/advisories/new
-    about: Repórtalo en privado, no en un issue público. / Please report it privately, not in a public issue.
+    about: Repórtalo en privado, no en un issue público. / Please report it privately, not in a public issue. / Relate em particular, não em uma issue pública.

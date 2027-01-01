@@ -96,7 +96,7 @@ for (const layout of ['curseforge', 'modrinth']) {
       const rowUpdate = (name) => (layout === 'modrinth' ? page.locator('.mr-tr', { hasText: name }).locator(`.mr-icon-btn[aria-label="${L('Actualizar')}"]`) : page.locator('.ctable-row', { hasText: name }).locator('.cell-action .btn'));
       const openProfile = async () => {
         if (layout === 'modrinth') {
-          await page.getByText('[26.2] Vanilla').first().click();
+          await page.locator('.mr-inst, .inst-card, .inst-row', { hasText: '[26.2] Vanilla' }).first().click();
           await page.waitForSelector('.mr-tr:not(.mr-th)');
           await page.locator(`.mr-ct-bar .refresh-btn[aria-label="${L('Recargar')}"]`).click();
           await page.waitForSelector('.mr-textbtn.brand:not(:disabled)');

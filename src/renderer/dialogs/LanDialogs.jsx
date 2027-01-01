@@ -182,6 +182,7 @@ export function LanReceiveDialog({ onResolve }) {
       title={t('Recibir un perfil de la red local')}
       icon="download"
       width={560}
+      closeOnBackdrop={false}
       onClose={() => onResolve(null)}
       footer={
         <>

@@ -21,7 +21,7 @@ function usePreview(instanceId, version) {
   const [cache, setCache] = useState({});
   const id = version && !version.current ? version.id : null;
   useEffect(() => {
-    if (!id || cache[id]) return;
+    if (!id || (cache[id] && !cache[id].error)) return; // (one that failed is asked again)
     setCache((c) => ({ ...c, [id]: { loading: true } }));
     call('modpacks.preview', instanceId, id).then(
       (r) => setCache((c) => ({ ...c, [id]: { data: r } })),

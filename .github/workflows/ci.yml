@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# a newer push to a pull request stops the checks of the one before it (any
+# other run, a release's too, is in a group of its own)
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Tests and build (${{ matrix.os }})

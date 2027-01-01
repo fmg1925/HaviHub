@@ -6,10 +6,12 @@ Para quien mantiene Havi Hub. Publicar es un acto a mano: nada sale solo. Antes 
 
 1. El último **Release** de `main` en GitHub Actions está en verde (pruebas, interfaz, aislamiento e instaladores en Windows y Linux).
 2. Probado a mano, en un PC de verdad: instalar, iniciar sesión, crear un perfil, jugar, cerrar.
-3. **Las notas.** La página de la versión usa `docs/releases/<versión>.md` con el número exacto. Si no existe, sale sin notas.
+3. **Las notas.** Lo que cuenta la página de la versión, en los tres idiomas.
+   - **La primera versión 1.7** usa sola [`docs/releases/1.7.md`](releases/1.7.md), que ya está escrita. No hay que copiar nada. Lo mismo la primera 1.8 con `1.8.md`.
+   - **Las siguientes** usan `docs/releases/<versión>.md`, con el número exacto. Si no existe, salen sin notas: solo con la lista de cambios. También la que arregle una primera versión que salió mal.
    - El número lo da `node scripts/version.cjs`, y **cada cambio en `main` lo sube en uno**: el que trae las notas también. Si dice `1.7.160`, las notas van en `docs/releases/1.7.161.md`.
-   - Para la primera versión, copia [`docs/releases/1.7.md`](releases/1.7.md), que ya está escrita en los tres idiomas.
-   - Después de subirlas, `node scripts/version.cjs --notes` en `main` dice si están en su sitio.
+   - Escríbelas como `1.7.md`: primero en español, después `## English` y `## Português`, con una línea `---` antes de cada uno. Así el Changelog de la web muestra a cada persona solo las de su idioma.
+   - `git fetch --tags` y `node scripts/version.cjs --notes` en `main` dice qué notas saldrían. Al publicar, el paso **Plan** también lo dice, y avisa si no hay.
 
 ## Publicar
 
