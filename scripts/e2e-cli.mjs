@@ -421,8 +421,8 @@ async function stuck() {
     // (a keyring that doesn't answer is waited for 30 s: src/cli/keyring.js)
     await t.see('its game', /Vanilla está abierto/, 60000);
     w.quit();
-    // (a minute with nothing new in its log, prism/hunggames.js: sooner, it could be saving a world)
-    await t.see('stuck on exit: closed in the end, and told', /no terminaba de cerrarse, así que lo cerré/, 110000);
+    // (it is seen to write nothing, prism/hunggames.js: the whole minute isn't waited)
+    await t.see('stuck on exit: closed soon, and told', /no terminaba de cerrarse, así que lo cerré/, 20000);
     check('it is gone', await until(() => !w.open(), 5000));
     t.type('play\r');
     check('another one', await until(() => t.text().split('Vanilla está abierto').length === 3, 30000), t.text()); // (not the first one's)
