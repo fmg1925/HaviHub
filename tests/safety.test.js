@@ -73,6 +73,58 @@ test('before playing: a mod changed after it was installed, one replaced since t
   }
 });
 
+test('the check before playing only waits for the platforms when there is something to warn about', async (t) => {
+  const { base, mods } = profile();
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const file = path.join(mods, 'mine.jar');
+  fs.writeFileSync(file, 'mine');
+  const h = sha('sha1', 'mine');
+  const items = [{ baseName: 'mine.jar', fileName: 'mine.jar', name: 'Mine', path: file, enabled: true, meta: null }];
+  let info = { risk: 'none', signs: [] };
+  let answer;
+  let asked = 0;
+  const adopt = () => (asked++, new Promise((r) => (answer = r)));
+  const make = () => new Security({ content: { list: async () => ({ items }) }, adopt, dir: path.join(base, 'sec'), cache: { get: async () => info } });
+  const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r('waiting'), 300))]);
+  const says = (found, answered = true) => answer(Object.assign(new Map(found ? [['mine.jar', { sha1: h }]] : []), { answered }));
+
+  // nothing to say of it: they are asked, and the game goes on
+  let s = make();
+  const r = await soon(s.check('p'));
+  assert.deepEqual([r.changed, r.mismatch, r.since, r.suspicious, r.session, r.unknown, r.answered], [[], [], [], [], [], 1, false]);
+  assert.equal(asked, 1);
+  // what they say later is kept: from then on, another file there is noticed
+  says(true);
+  await s.asking;
+  assert.equal(await s.known.had('p', 'mine.jar'), h);
+
+  // not if the profile was deleted meanwhile
+  s = make();
+  await s.check('p');
+  await s.forget('p');
+  says(true);
+  await s.asking;
+  assert.equal(await s.known.had('p', 'mine.jar'), '');
+
+  // signs of malware, or code that takes the session: waited for
+  for (const [kind, i] of [['suspicious', { risk: 'high', signs: ['webhook'] }], ['session', { risk: 'low', signs: ['session'] }]]) {
+    info = i;
+    let p = make().check('p');
+    assert.equal(await soon(p), 'waiting', kind);
+    says(true);
+    assert.deepEqual((await p)[kind], [], `${kind}: it is that very file of a platform`);
+    p = make().check('p');
+    assert.equal(await soon(p), 'waiting', kind);
+    says(false);
+    assert.deepEqual((await p)[kind].map((m) => m.file), ['mine.jar'], `${kind}: no platform has it`);
+  }
+  // (and the session is only said when they could be asked)
+  const p = make().check('p');
+  assert.equal(await soon(p), 'waiting');
+  says(false, false);
+  assert.deepEqual((await p).session, []);
+});
+
 test('where a file is: the game\'s folder, the system, temporary files, the person\'s folder', () => {
   const where = { gameDir: '/home/ana/.local/share/havi/instances/x/minecraft', javaHome: '/usr/lib/jvm/java-21', home: '/home/ana' };
   assert.equal(placeOf('/home/ana/.local/share/havi/instances/x/minecraft/config/a.toml', where), 'game');

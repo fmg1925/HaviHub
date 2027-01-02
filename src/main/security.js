@@ -21,6 +21,10 @@ const gamefs = require('./util/gamefs');
 // what a loader takes for a mod (turned off: .jar.disabled)
 const MOD_FILE = /\.(jar|zip|litemod)$/i;
 const HASHES = new Set(['sha1', 'sha256', 'sha512', 'md5']);
+const WARNINGS = ['changed', 'mismatch', 'since', 'suspicious', 'session'];
+
+// what the platforms can say something new about
+const toAsk = (list) => list.filter((x) => !x.known || (!x.it.meta && !x.it.apart));
 
 class Security {
   // content: prism/content.js; history: history.js; adopt(id, items) → the
@@ -36,6 +40,8 @@ class Security {
     this.cache = cache;
     this.known = known || new KnownFiles();
     this.sums = sums || new FileSums();
+    this.turns = new Map(); // profile → which look at its mods is the last one
+    this.asking = Promise.resolve(); // what was asked without waiting (the tests do)
   }
 
   // a file's sha1, again only when it changed
@@ -69,6 +75,7 @@ class Security {
 
   // (a profile that is deleted)
   async forget(id) {
+    this.newTurn(id);
     await this.known.forgetProfile(id);
     const d = await this.accepted();
     if (!Object.hasOwn(d, id)) return;
@@ -102,29 +109,31 @@ class Security {
     return out;
   }
 
-  // The profile's mods, each with its sha1 and whether it is known. The ones
-  // that aren't are asked to the platforms, by their hash.
-  async look(id, { lookup = true } = {}) {
+  // The profile's mods, each with its sha1 and whether it is known, by what
+  // is kept here
+  async local(id) {
     const { items, folder } = await this.content.list(id, 'mods');
     const jars = [...items.filter((i) => !i.isDir && MOD_FILE.test(i.baseName)), ...(await this.apart(folder))];
-    const list = await Promise.all(
+    return Promise.all(
       jars.map(async (it) => {
         const sha1 = await this.sha1(it.path);
         return { it, sha1, known: Boolean(sha1 && (await this.known.get(sha1))) };
       }),
     );
-    list.answered = lookup;
-    // (and the known ones without metadata, to give them theirs)
-    const ask = lookup ? list.filter((x) => !x.known || (!x.it.meta && !x.it.apart)).map((x) => ({ ...x.it, sha1: x.sha1 })) : [];
-    if (ask.length) {
-      const found = await this.adopt(id, ask).catch(() => new Map());
-      list.answered = found.answered === true;
-      for (const x of list) {
-        const f = found.get(x.it.baseName);
-        if (!x.known && x.sha1) x.known = Boolean((f && f.sha1 === x.sha1) || (await this.known.get(x.sha1)));
-      }
+  }
+
+  // The ones that aren't known are asked to the platforms, by their hash (and
+  // the known ones without metadata, to give them theirs). Whether they could
+  // all be asked
+  async ask(id, list) {
+    const ask = toAsk(list).map((x) => ({ ...x.it, sha1: x.sha1 }));
+    if (!ask.length) return true;
+    const found = await this.adopt(id, ask).catch(() => new Map());
+    for (const x of list) {
+      const f = found.get(x.it.baseName);
+      if (!x.known && x.sha1) x.known = Boolean((f && f.sha1 === x.sha1) || (await this.known.get(x.sha1)));
     }
-    return list;
+    return found.answered === true;
   }
 
   // whether its metadata is of this very file (null: it has none to compare)
@@ -137,17 +146,59 @@ class Security {
 
   // What the profile's mods are now: { changed, mismatch, since, suspicious,
   // session, unknown, checked, answered } (each: { file, name, sha1, signs?, risk? };
-  // answered: Modrinth and CurseForge could be asked about the unknown ones)
+  // answered: Modrinth and CurseForge could be asked about the unknown ones).
+  // Their answer can only take a warning away (and "session" needs it): with
+  // none to give, the game doesn't wait for it
   async check(id, { lookup = true } = {}) {
-    const ok = new Set((await this.accepted())[id] || []);
-    const last = await this.lastPoint(id);
-    const out = { changed: [], mismatch: [], since: [], suspicious: [], session: [], unknown: 0, checked: 0 };
-    const now = {}; // what this profile's files are, for the next time
-    const list = await this.look(id, { lookup });
-    out.answered = list.answered;
+    const turn = this.newTurn(id);
+    const list = await this.local(id);
+    let out = await this.judge(id, list);
+    out.answered = lookup && !toAsk(list).length;
+    if (lookup && !out.answered) {
+      if (WARNINGS.some((k) => out[k].length)) {
+        const answered = await this.ask(id, list);
+        out = await this.judge(id, list);
+        out.answered = answered;
+      } else this.askLater(id, list, turn);
+    }
+    if (!out.answered) out.session = [];
+    await this.keep(id, list);
+    return out;
+  }
+
+  // Asked while the game starts: what is found is known from now on. Not noted
+  // in the profile if it was looked at again, or deleted, meanwhile
+  askLater(id, list, turn) {
+    const asked = list.map((x) => ({ ...x }));
+    this.asking = this.ask(id, asked)
+      .then(() => this.turns.get(id) === turn && this.keep(id, asked))
+      .catch((e) => console.error('mods looked up', e.message));
+  }
+
+  newTurn(id) {
+    const turn = (this.turns.get(id) || 0) + 1;
+    this.turns.set(id, turn);
+    return turn;
+  }
+
+  // what this profile's files are, for the next time
+  async keep(id, list) {
+    const now = {};
     for (const { it, sha1, known } of list) {
       const had = await this.known.had(id, it.baseName);
       if (known || had) now[it.baseName] = known ? sha1 : had;
+    }
+    await this.known.setProfile(id, now);
+    await this.known.save();
+  }
+
+  // what there is to warn about, by what is known of each
+  async judge(id, list) {
+    const ok = new Set((await this.accepted())[id] || []);
+    const last = await this.lastPoint(id);
+    const out = { changed: [], mismatch: [], since: [], suspicious: [], session: [], unknown: 0, checked: 0 };
+    for (const { it, sha1, known } of list) {
+      const had = await this.known.had(id, it.baseName);
       if (!it.enabled) continue;
       if (!sha1) {
         // (one the game can't load either isn't said here: the list does)
@@ -169,11 +220,9 @@ class Security {
       if (this.cache) {
         const info = await this.cache.get(it.path, sha1).catch(() => null);
         if (info && info.risk === 'high' && !ok.has(sha1)) out.suspicious.push({ ...entry, risk: info.risk, signs: info.signs });
-        else if (info && out.answered && (info.signs || []).includes('session') && !ok.has(sha1)) out.session.push(entry);
+        else if (info && (info.signs || []).includes('session') && !ok.has(sha1)) out.session.push(entry);
       }
     }
-    await this.known.setProfile(id, now);
-    await this.known.save();
     return out;
   }
 
@@ -189,7 +238,9 @@ class Security {
   // well; claims: the platform its metadata says it is from
   async unknownFiles(id) {
     const out = [];
-    for (const { it, sha1, known } of await this.look(id)) {
+    const list = await this.local(id);
+    await this.ask(id, list);
+    for (const { it, sha1, known } of list) {
       if (known) continue;
       const claims = (it.meta && it.meta.provider) || '';
       if (!sha1) {

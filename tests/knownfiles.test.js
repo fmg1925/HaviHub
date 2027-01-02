@@ -95,7 +95,10 @@ test('a known mod that changes is told, even with its metadata written again; it
   try {
     p.put('sodium.jar', 'good');
     await p.meta('sodium.jar', sha1('good'));
-    assert.equal((await p.security().check('p')).unknown, 0);
+    // (with nothing to warn about, the game doesn't wait for the answer)
+    const first = p.security();
+    assert.equal((await first.check('p')).unknown, 1);
+    await first.asking;
     assert.equal(p.net.asked, 1);
     // known from now on, with no internet too
     p.net.on = false;
@@ -115,6 +118,7 @@ test('a known mod that changes is told, even with its metadata written again; it
     p.net.on = true;
     p.put('copy.jar', 'good');
     await s.check('p');
+    await s.asking;
     assert.equal(fs.readdirSync(path.join(p.mods, '.index')).length, 2);
     // one that can't be read is said
     s.sha1 = async () => null;
